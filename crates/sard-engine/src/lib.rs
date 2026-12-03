@@ -6,9 +6,11 @@
 //! [`Engine`].
 
 mod audio;
+mod captions;
 mod export;
 
 pub use audio::{to_samples, AudioMixer};
+pub use captions::CaptionPainter;
 pub use export::{export, ExportError, ExportOptions};
 use sard_media::{fit, MediaError, RgbaFrame, VideoDecoder};
 use sard_timeline::{
@@ -220,6 +222,8 @@ fn write_atomically(path: &Path, text: &str) -> EngineResult<()> {
 #[derive(Default)]
 pub struct Renderer {
     decoders: HashMap<Id, VideoDecoder>,
+    /// Made the first time a frame has captions.
+    captions: Option<CaptionPainter>,
 }
 
 impl Renderer {
@@ -245,6 +249,12 @@ impl Renderer {
             };
             let frame = decoder.frame_at(clip.source_in + (t - clip.start), w, h)?;
             blit_centered(&mut canvas, &frame);
+        }
+        if timeline.captions.enabled && !timeline.transcripts.is_empty() {
+            let pages = timeline.caption_pages();
+            if let Some(page) = sard_timeline::page_at(&pages, t) {
+                self.captions.get_or_insert_with(CaptionPainter::new).paint(&mut canvas, page, t, &timeline.captions);
+            }
         }
         Ok(canvas)
     }

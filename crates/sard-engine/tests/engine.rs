@@ -138,3 +138,83 @@ fn save_and_open_round_trip() {
     std::fs::write(&path, "not json").unwrap();
     assert!(matches!(Engine::open(&path), Err(sard_engine::EngineError::BadProject(..))));
 }
+
+/// Writes a frame as PNG (through ffmpeg) when SARD_SHOTS names a folder.
+fn save_shot(f: &sard_media::RgbaFrame, name: &str) {
+    let Ok(dir) = std::env::var("SARD_SHOTS") else { return };
+    let raw = std::env::temp_dir().join(format!("{name}.rgba"));
+    std::fs::write(&raw, &f.data).unwrap();
+    let ok = Proc::new("ffmpeg")
+        .args(["-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgba", "-s"])
+        .arg(format!("{}x{}", f.width, f.height))
+        .arg("-i")
+        .arg(&raw)
+        .arg(PathBuf::from(dir).join(format!("{name}.png")))
+        .status()
+        .unwrap()
+        .success();
+    assert!(ok);
+}
+
+/// Counts pixels in a band of rows that look white, yellow, or dark (black,
+/// or the blue test video darkened by a caption box).
+fn colours_in_rows(f: &sard_media::RgbaFrame, y0: u32, y1: u32) -> (usize, usize, usize) {
+    let (mut white, mut yellow, mut dark) = (0, 0, 0);
+    for y in y0..y1 {
+        for x in 0..f.width {
+            let p = pixel(f, x, y);
+            if p[0] > 230 && p[1] > 230 && p[2] > 230 {
+                white += 1;
+            } else if p[0] > 230 && p[1] > 190 && p[2] < 90 {
+                yellow += 1;
+            } else if p[0] < 40 && p[1] < 40 && p[2] < 120 {
+                dark += 1;
+            }
+        }
+    }
+    (white, yellow, dark)
+}
+
+#[test]
+fn captions_are_drawn_in_arabic_and_english() {
+    use sard_timeline::{CaptionLook, CaptionStyle, Transcript, Word};
+    let mut engine = Engine::default();
+    let ids = engine.import(&[clip("blue", "blue", 2)]).unwrap();
+    let asset = engine.timeline().clip(&ids[0]).unwrap().asset.clone();
+    let s = Time::from_seconds;
+    let words = vec![
+        Word::new("أهلاً", s(0.1), s(0.5)),
+        Word::new("بكم", s(0.5), s(0.9)),
+        Word::new("في", s(0.9), s(1.1)),
+        Word::new("Sard", s(1.1), s(1.6)),
+    ];
+    engine
+        .execute(&Command::AddCaptions { transcripts: vec![(asset, Transcript { language: "ar".into(), words })] })
+        .unwrap();
+
+    // At 0.7 s "بكم" is spoken: white words, one yellow, dark outline, all
+    // in the lower part of the vertical frame and nothing at the top.
+    let f = engine.render_frame(s(0.7), 540, 960).unwrap();
+    save_shot(&f, "captions-pop");
+    let (white, yellow, dark) = colours_in_rows(&f, 560, 800);
+    assert!(white > 800 && yellow > 200 && dark > 800, "white {white}, yellow {yellow}, dark {dark}");
+    assert_eq!(colours_in_rows(&f, 0, 400), (0, 0, 0));
+
+    // Before anyone speaks there is no caption.
+    let (w0, y0, d0) = colours_in_rows(&engine.render_frame(s(0.05), 540, 960).unwrap(), 560, 800);
+    assert_eq!((w0, y0, d0), (0, 0, 0));
+
+    for (look, name) in [(CaptionLook::Boxed, "captions-boxed"), (CaptionLook::Yellow, "captions-yellow")] {
+        let style = CaptionStyle { look, ..CaptionStyle::default() };
+        engine.execute(&Command::SetCaptionStyle { style }).unwrap();
+        let f = engine.render_frame(s(1.3), 540, 960).unwrap();
+        save_shot(&f, name);
+        let (white, yellow, dark) = colours_in_rows(&f, 560, 800);
+        assert!(white + yellow > 800 && dark > 800, "{name}: white {white}, yellow {yellow}, dark {dark}");
+    }
+
+    // Turned off: the plain video again.
+    let off = CaptionStyle { enabled: false, ..CaptionStyle::default() };
+    engine.execute(&Command::SetCaptionStyle { style: off }).unwrap();
+    assert_eq!(colours_in_rows(&engine.render_frame(s(0.7), 540, 960).unwrap(), 560, 800), (0, 0, 0));
+}

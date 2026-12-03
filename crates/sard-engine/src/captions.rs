@@ -1,0 +1,267 @@
+//! Draws captions onto frames. Used by the preview and the export alike, so
+//! what people see while editing is exactly what ends up in the video.
+//!
+//! Text is shaped with cosmic-text (Arabic joining, right-to-left and mixed
+//! lines) in the bundled Cairo font, so it looks the same on every computer.
+
+use cosmic_text::{fontdb, Align, Attrs, Buffer, Color, Family, FontSystem, Metrics, Shaping, SwashCache, Wrap};
+use sard_media::RgbaFrame;
+use sard_timeline::{CaptionLook, CaptionPage, CaptionPlace, CaptionStyle, Time};
+
+/// Cairo ExtraBold, SIL Open Font License 1.1 (see assets/fonts/Cairo-OFL.txt).
+static FONT: &[u8] = include_bytes!("../assets/fonts/Cairo-ExtraBold.ttf");
+const FAMILY: &str = "Cairo";
+
+const WHITE: [u8; 3] = [255, 255, 255];
+const YELLOW: [u8; 3] = [255, 222, 46];
+const ORANGE: [u8; 3] = [255, 122, 69];
+const INK: [u8; 3] = [12, 12, 14];
+
+pub struct CaptionPainter {
+    fonts: FontSystem,
+    cache: SwashCache,
+}
+
+impl Default for CaptionPainter {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// How one look is drawn.
+struct Look {
+    text: [u8; 3],
+    active: [u8; 3],
+    /// Outline thickness as a share of the font size.
+    outline: f32,
+    /// Dark rounded box behind each line, with this opacity.
+    boxed: Option<u8>,
+}
+
+fn look(l: CaptionLook) -> Look {
+    match l {
+        CaptionLook::Pop => Look { text: WHITE, active: YELLOW, outline: 0.11, boxed: None },
+        CaptionLook::Yellow => Look { text: YELLOW, active: WHITE, outline: 0.09, boxed: None },
+        CaptionLook::Boxed => Look { text: WHITE, active: ORANGE, outline: 0.0, boxed: Some(170) },
+    }
+}
+
+impl CaptionPainter {
+    pub fn new() -> CaptionPainter {
+        let mut db = fontdb::Database::new();
+        db.load_font_data(FONT.to_vec());
+        CaptionPainter { fonts: FontSystem::new_with_locale_and_db("ar".into(), db), cache: SwashCache::new() }
+    }
+
+    /// Draws `page` onto `frame` as it should look at time `t`.
+    pub fn paint(&mut self, frame: &mut RgbaFrame, page: &CaptionPage, t: Time, style: &CaptionStyle) {
+        let (fw, fh) = (frame.width as f32, frame.height as f32);
+        if page.words.is_empty() || fw < 8.0 || fh < 8.0 {
+            return;
+        }
+        let lk = look(style.look);
+        let font_px = (fw.min(fh) * 0.075 * style.size).max(6.0);
+        let line_h = font_px * 1.3;
+        let wrap_w = fw * 0.86;
+        let active = page.active_word(t);
+
+        let mut buffer = Buffer::new(&mut self.fonts, Metrics::new(font_px, line_h));
+        buffer.set_wrap(Wrap::Word);
+        buffer.set_size(Some(wrap_w), None);
+        let base = Attrs::new().family(Family::Name(FAMILY));
+        let rgb = |c: [u8; 3]| Color::rgb(c[0], c[1], c[2]);
+        let mut spans: Vec<(&str, Attrs)> = Vec::new();
+        for (i, w) in page.words.iter().enumerate() {
+            if i > 0 {
+                spans.push((" ", base.clone().color(rgb(lk.text))));
+            }
+            let c = if Some(i) == active { lk.active } else { lk.text };
+            spans.push((w.text.as_str(), base.clone().color(rgb(c))));
+        }
+        buffer.set_rich_text(spans, &base, Shaping::Advanced, Some(Align::Center));
+        buffer.shape_until_scroll(&mut self.fonts, false);
+
+        // Where each line's ink is, for the box look and the overall height.
+        let mut lines: Vec<(f32, f32, f32, f32)> = Vec::new(); // x0, x1, top, height
+        for run in buffer.layout_runs() {
+            let x0 = run.glyphs.iter().map(|g| g.x).fold(f32::MAX, f32::min);
+            let x1 = run.glyphs.iter().map(|g| g.x + g.w).fold(f32::MIN, f32::max);
+            if x0 < x1 {
+                lines.push((x0, x1, run.line_top, run.line_height));
+            }
+        }
+        if lines.is_empty() {
+            return;
+        }
+        let text_h = lines.iter().map(|l| l.2 + l.3).fold(0.0, f32::max);
+
+        // Draw the text into its own layer first: it is outlined as a whole.
+        let pad = (font_px * 0.4).ceil();
+        let lw = (wrap_w + 2.0 * pad).ceil() as usize;
+        let lh = (text_h + 2.0 * pad).ceil() as usize;
+        let mut fill = vec![[0u8; 4]; lw * lh];
+        buffer.draw(&mut self.fonts, &mut self.cache, rgb(lk.text), |x, y, w, h, c| {
+            for yy in y..y + h as i32 {
+                for xx in x..x + w as i32 {
+                    let (px, py) = (xx + pad as i32, yy + pad as i32);
+                    if px < 0 || py < 0 || px as usize >= lw || py as usize >= lh {
+                        continue;
+                    }
+                    over(&mut fill[py as usize * lw + px as usize], [c.r(), c.g(), c.b()], c.a());
+                }
+            }
+        });
+
+        // Place the block: bottom captions sit above the buttons social apps
+        // draw over the lower part of a vertical video.
+        let center_y = match style.place {
+            CaptionPlace::Top => fh * 0.2,
+            CaptionPlace::Middle => fh * 0.5,
+            CaptionPlace::Bottom if fh > fw => fh * 0.7,
+            CaptionPlace::Bottom => fh * 0.84,
+        };
+        let ox = ((fw - wrap_w) / 2.0 - pad).round() as i64;
+        let oy = (center_y - text_h / 2.0 - pad).round().clamp(0.0, (fh - lh as f32).max(0.0)) as i64;
+
+        if let Some(alpha) = lk.boxed {
+            let r = font_px * 0.25;
+            for &(x0, x1, top, height) in &lines {
+                let rect = (x0 + pad - r * 1.2, top + pad + height * 0.08, x1 + pad + r * 1.2, top + pad + height * 0.98);
+                for py in rect.1.floor() as i64..rect.3.ceil() as i64 {
+                    for px in rect.0.floor() as i64..rect.2.ceil() as i64 {
+                        let cov = rounded_rect_coverage(px as f32 + 0.5, py as f32 + 0.5, rect, r);
+                        if cov > 0.0 {
+                            put(frame, ox + px, oy + py, INK, (cov * alpha as f32) as u8);
+                        }
+                    }
+                }
+            }
+        }
+        if lk.outline > 0.0 {
+            let mask: Vec<u8> = fill.iter().map(|p| p[3]).collect();
+            let r = (font_px * lk.outline).round().max(1.0) as usize;
+            let grown = dilate(&mask, lw, lh, r);
+            for (i, &a) in grown.iter().enumerate() {
+                if a > 0 {
+                    put(frame, ox + (i % lw) as i64, oy + (i / lw) as i64, INK, a);
+                }
+            }
+        }
+        for (i, p) in fill.iter().enumerate() {
+            if p[3] > 0 {
+                put(frame, ox + (i % lw) as i64, oy + (i / lw) as i64, [p[0], p[1], p[2]], p[3]);
+            }
+        }
+    }
+}
+
+/// Blends `c` with coverage `a` over a straight-alpha pixel.
+fn over(dst: &mut [u8; 4], c: [u8; 3], a: u8) {
+    let sa = a as u32;
+    let da = dst[3] as u32;
+    let out_a = sa + da * (255 - sa) / 255;
+    if out_a == 0 {
+        return;
+    }
+    for i in 0..3 {
+        dst[i] = ((c[i] as u32 * sa + dst[i] as u32 * da * (255 - sa) / 255) / out_a) as u8;
+    }
+    dst[3] = out_a as u8;
+}
+
+/// Blends a colour onto an opaque frame pixel; outside the frame is ignored.
+fn put(frame: &mut RgbaFrame, x: i64, y: i64, c: [u8; 3], a: u8) {
+    if x < 0 || y < 0 || x >= frame.width as i64 || y >= frame.height as i64 {
+        return;
+    }
+    let i = ((y as usize) * frame.width as usize + x as usize) * 4;
+    let a = a as u32;
+    for k in 0..3 {
+        frame.data[i + k] = ((c[k] as u32 * a + frame.data[i + k] as u32 * (255 - a)) / 255) as u8;
+    }
+}
+
+/// Grows a coverage mask by `r` pixels (a rounded outline around the text).
+fn dilate(mask: &[u8], w: usize, h: usize, r: usize) -> Vec<u8> {
+    // Offsets inside a disc; rows are done with a running maximum per offset.
+    let mut out = vec![0u8; mask.len()];
+    let r2 = (r * r + r) as i64;
+    for dy in -(r as i64)..=r as i64 {
+        let half = ((r2 - dy * dy) as f64).sqrt().floor() as i64;
+        // Row maximum over [x - half, x + half] for the source row y + dy.
+        for y in 0..h as i64 {
+            let sy = y + dy;
+            if sy < 0 || sy >= h as i64 {
+                continue;
+            }
+            let src = &mask[sy as usize * w..(sy as usize + 1) * w];
+            let row_max = window_max(src, half as usize);
+            let dst = &mut out[y as usize * w..(y as usize + 1) * w];
+            for (d, m) in dst.iter_mut().zip(row_max) {
+                *d = (*d).max(m);
+            }
+        }
+    }
+    out
+}
+
+/// Maximum of `src[i - r ..= i + r]` for every i, in linear time.
+fn window_max(src: &[u8], r: usize) -> Vec<u8> {
+    let n = src.len();
+    if r == 0 || n == 0 {
+        return src.to_vec();
+    }
+    // Van Herk / Gil-Werman: block-wise prefix and suffix maxima. Zero padding
+    // keeps every window full-sized, which the method needs.
+    let block = 2 * r + 1;
+    let mut padded = vec![0u8; n + 2 * r];
+    padded[r..r + n].copy_from_slice(src);
+    let m = padded.len();
+    let mut left = vec![0u8; m];
+    let mut right = vec![0u8; m];
+    for i in 0..m {
+        left[i] = if i % block == 0 { padded[i] } else { left[i - 1].max(padded[i]) };
+    }
+    for i in (0..m).rev() {
+        right[i] = if i == m - 1 || (i + 1) % block == 0 { padded[i] } else { right[i + 1].max(padded[i]) };
+    }
+    // Window for output i is padded[i ..= i + 2r].
+    (0..n).map(|i| right[i].max(left[i + 2 * r])).collect()
+}
+
+/// Anti-aliased coverage of a point in a rounded rectangle (x0, y0, x1, y1).
+fn rounded_rect_coverage(x: f32, y: f32, (x0, y0, x1, y1): (f32, f32, f32, f32), r: f32) -> f32 {
+    let cx = x.clamp(x0 + r, x1 - r);
+    let cy = y.clamp(y0 + r, y1 - r);
+    let d = ((x - cx).powi(2) + (y - cy).powi(2)).sqrt() - r;
+    (0.5 - d).clamp(0.0, 1.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn window_max_matches_brute_force() {
+        let src: Vec<u8> = (0..37u32).map(|i| ((i * 73) % 251) as u8).collect();
+        for r in 0..6 {
+            let fast = window_max(&src, r);
+            for i in 0..src.len() {
+                let lo = i.saturating_sub(r);
+                let hi = (i + r).min(src.len() - 1);
+                assert_eq!(fast[i], *src[lo..=hi].iter().max().unwrap(), "r={r} i={i}");
+            }
+        }
+    }
+
+    #[test]
+    fn dilate_grows_a_dot_into_a_disc() {
+        let mut m = vec![0u8; 11 * 11];
+        m[5 * 11 + 5] = 255;
+        let d = dilate(&m, 11, 11, 3);
+        assert_eq!(d[5 * 11 + 8], 255); // 3 to the right
+        assert_eq!(d[2 * 11 + 5], 255); // 3 up
+        assert_eq!(d[2 * 11 + 2], 0); // corner is outside the disc
+        assert_eq!(d[5 * 11 + 9], 0);
+    }
+}

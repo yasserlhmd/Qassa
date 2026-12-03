@@ -75,3 +75,7 @@ Builds for Linux, Windows and macOS are made by GitHub Actions on every push (se
 ## Licence
 
 GPL-3.0-or-later. See [LICENSE](LICENSE).
+
+Bundled font: Cairo ExtraBold by The Cairo Project Authors, under the SIL
+Open Font License 1.1 (`crates/sard-engine/assets/fonts/Cairo-OFL.txt`). It is
+used to draw captions so they look the same on every computer.
