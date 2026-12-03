@@ -55,3 +55,12 @@ export function formatTime(t: Time, s?: Settings): string {
 export function fileName(path: string): string {
   return path.split(/[\\/]/).pop() ?? path;
 }
+
+/** Friendly clock for people: "0:07", "1:02:03". */
+export function formatClock(t: Time): string {
+  const total = Math.max(0, Math.floor(seconds(t)));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = String(total % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
+}

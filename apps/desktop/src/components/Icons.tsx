@@ -1,0 +1,95 @@
+// Small line icons (24x24, stroke uses the current text colour).
+import type { ReactNode } from "react";
+
+function Svg({ children, size = 20 }: { children: ReactNode; size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  );
+}
+
+export const PlayIcon = (p: { size?: number }) => (
+  <Svg {...p}>
+    <polygon points="7 4 20 12 7 20 7 4" fill="currentColor" />
+  </Svg>
+);
+export const PauseIcon = (p: { size?: number }) => (
+  <Svg {...p}>
+    <rect x="6" y="4" width="4" height="16" rx="1" fill="currentColor" />
+    <rect x="14" y="4" width="4" height="16" rx="1" fill="currentColor" />
+  </Svg>
+);
+export const UndoIcon = () => (
+  <Svg>
+    <path d="M9 14 4 9l5-5" />
+    <path d="M4 9h11a5 5 0 0 1 0 10h-3" />
+  </Svg>
+);
+export const RedoIcon = () => (
+  <Svg>
+    <path d="m15 14 5-5-5-5" />
+    <path d="M20 9H9a5 5 0 0 0 0 10h3" />
+  </Svg>
+);
+export const ScissorsIcon = () => (
+  <Svg>
+    <circle cx="6" cy="6" r="3" />
+    <circle cx="6" cy="18" r="3" />
+    <path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12" />
+  </Svg>
+);
+export const TrashIcon = () => (
+  <Svg>
+    <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" />
+  </Svg>
+);
+export const PlusIcon = (p: { size?: number }) => (
+  <Svg {...p}>
+    <path d="M12 5v14M5 12h14" />
+  </Svg>
+);
+export const BackIcon = () => (
+  <Svg>
+    <path d="m15 18-6-6 6-6" />
+  </Svg>
+);
+export const ExportIcon = () => (
+  <Svg>
+    <path d="M12 3v12M7 8l5-5 5 5" />
+    <path d="M5 15v4h14v-4" />
+  </Svg>
+);
+export const CheckIcon = () => (
+  <Svg size={16}>
+    <path d="M5 12l5 5L20 7" />
+  </Svg>
+);
+export const FilmIcon = () => (
+  <Svg size={16}>
+    <rect x="3" y="3" width="18" height="18" rx="2" />
+    <path d="M7 3v18M17 3v18M3 8h4M3 16h4M17 8h4M17 16h4" />
+  </Svg>
+);
+export const MusicIcon = () => (
+  <Svg size={16}>
+    <path d="M9 18V5l12-2v13" />
+    <circle cx="6" cy="18" r="3" />
+    <circle cx="18" cy="16" r="3" />
+  </Svg>
+);
+export const FolderIcon = () => (
+  <Svg size={16}>
+    <path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+  </Svg>
+);

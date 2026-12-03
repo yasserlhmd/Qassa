@@ -6,7 +6,7 @@
 // plus tauri-driver and WebKitWebDriver on PATH, ffmpeg, and a display
 // (CI uses xvfb-run). Run with: pnpm e2e
 import { spawn, execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, test } from "node:test";
@@ -16,6 +16,7 @@ import { remote } from "webdriverio";
 const root = resolve(import.meta.dirname, "../../..");
 const app = process.env.SARD_APP ?? join(root, "target/debug/sard-desktop");
 const work = mkdtempSync(join(tmpdir(), "sard-e2e-"));
+const library = join(work, "library");
 const TICKS = 705_600_000;
 
 function makeClip(name, color, seconds) {
@@ -36,7 +37,12 @@ before(async () => {
   const red = makeClip("red", "red", 4);
   const blue = makeClip("blue", "blue", 2);
   // A fresh data folder, so no recovery file from earlier runs shows up.
-  const env = { ...process.env, XDG_DATA_HOME: join(work, "data"), XDG_CONFIG_HOME: join(work, "config") };
+  const env = {
+    ...process.env,
+    XDG_DATA_HOME: join(work, "data"),
+    XDG_CONFIG_HOME: join(work, "config"),
+    SARD_PROJECTS_DIR: library,
+  };
   driver = spawn("tauri-driver", [], { env, stdio: ["ignore", "ignore", "inherit"] });
   await new Promise((r) => setTimeout(r, 1500));
   browser = await remote({
@@ -58,6 +64,10 @@ after(async () => {
 });
 
 const clips = () => browser.$$(".clip");
+// Set SHOTS=<folder> to save screenshots of the main screens.
+const shot = async (name) => process.env.SHOTS && browser.saveScreenshot(join(process.env.SHOTS, `${name}.png`));
+// WebKitWebDriver's getText can come back empty for some styled elements; read innerText.
+const text = (sel) => browser.execute((sel) => document.querySelector(sel)?.innerText ?? null, sel);
 const invoke = (cmd, args) =>
   browser.executeAsync(
     (cmd, args, done) => window.__TAURI_INTERNALS__.invoke(cmd, args).then(done, (e) => done({ error: String(e) })),
@@ -68,8 +78,11 @@ const project = () => invoke("get_project", {});
 const durations = async () =>
   (await project()).timeline.tracks[0].clips.map((c) => Math.round((c.duration / TICKS) * 10) / 10);
 
-test("imported files appear on the timeline and in the preview", async () => {
+test("opening files starts a saved project with them on the timeline", async () => {
   await browser.waitUntil(async () => (await clips()).length === 2, { timeout: 15000 });
+  // The project lives in the library under the first file's name, saved already.
+  assert.ok(readdirSync(library).includes("red.sard"));
+  assert.equal(await text(".project-title"), "red");
   assert.deepEqual(await durations(), [4, 2]);
   // The preview canvas shows red at the start.
   await browser.waitUntil(
@@ -82,9 +95,17 @@ test("imported files appear on the timeline and in the preview", async () => {
     },
     { timeout: 10000, timeoutMsg: "preview never showed the red clip" },
   );
+  await shot("editor-first-tip");
 });
 
-test("split, ripple delete, undo and redo with the keyboard", async () => {
+test("first-use tips walk through play, cut and delete, then go away", async () => {
+  const tip = () => browser.$('[data-testid="tip"]');
+  await (await tip()).waitForExist();
+  for (let i = 0; i < 3; i++) await (await tip()).$("button.primary").click();
+  assert.equal(await (await tip()).isExisting(), false);
+});
+
+test("cut, delete, undo and redo with the keyboard", async () => {
   await browser.$(".preview").click();
   await browser.keys(["Shift", "ArrowRight"]); // playhead to 1 s
   await browser.keys(["Shift", "ArrowRight"]); // 2 s
@@ -99,6 +120,8 @@ test("split, ripple delete, undo and redo with the keyboard", async () => {
   const after = (await project()).timeline.tracks[0].clips;
   assert.equal(after[1].start / TICKS, 2, "ripple delete should close the gap");
 
+  // Undo names what it undoes, in plain words.
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo delete");
   await browser.keys(["Control", "z"]);
   await browser.waitUntil(async () => (await clips()).length === 3);
   await browser.keys(["Control", "Shift", "z"]);
@@ -118,11 +141,10 @@ test("play advances the playhead and stops when asked", async () => {
   assert.equal(await timecode(), stopped, "playback should have stopped");
 });
 
-test("export writes an MP4 of the edited timeline", async () => {
-  const out = join(work, "out.mp4");
-  const res = await invoke("export_video", { path: out });
-  assert.equal(res?.error, undefined);
-  await browser.$(".toast-ok").waitForExist({ timeout: 60000 });
+test("export writes an MP4 without asking where", async () => {
+  await browser.$("button.primary=Export").click();
+  await browser.$('[data-testid="exported"]').waitForExist({ timeout: 60000 });
+  const out = join(library, "Exports", "red.mp4");
   const probe = execFileSync("ffprobe", [
     "-v", "error", "-show_entries", "format=duration:stream=codec_name", "-of", "json", out,
   ]).toString();
@@ -131,18 +153,48 @@ test("export writes an MP4 of the edited timeline", async () => {
   assert.deepEqual(info.streams.map((s) => s.codec_name).sort(), ["aac", "h264"]);
 });
 
-test("save writes a project file that opens again", async () => {
-  const file = join(work, "test.sard");
-  const saved = await invoke("save_project", { path: file });
-  assert.equal(saved.projectPath, file);
-  assert.equal(saved.dirty, false);
-  const json = JSON.parse(readFileSync(file, "utf8"));
-  assert.equal(json.formatVersion, 1);
-  assert.equal(json.tracks[0].clips.length, 2);
-
-  await invoke("new_project", {});
-  await invoke("open_project", { path: file });
-  // These calls bypass the UI, so reload it to show the opened project.
-  await browser.refresh();
+test("the home screen lists the video and opens it again", async () => {
+  // Wait for autosave, then go back to the library.
+  await browser.waitUntil(async () => (await browser.$(".save-state").getText()).includes("saved"));
+  const json = JSON.parse(readFileSync(join(library, "red.sard"), "utf8"));
+  assert.equal(json.tracks[0].clips.length, 2, "the last edit should be saved");
+  await browser.$('[data-testid="back"]').click();
+  const card = await browser.$(".project-card*=red");
+  await card.waitForExist({ timeout: 10000 });
+  await browser.pause(800); // let the thumbnail draw
+  await shot("home");
+  await card.click();
   await browser.waitUntil(async () => (await clips()).length === 2, { timeout: 10000 });
+  await browser.$('[data-testid="back"]').click();
+});
+
+test("a new video asks what you are making and sets the size", async () => {
+  await browser.$('[data-testid="new-video"]').click();
+  await shot("new-video-picker");
+  await browser.$('[data-format="landscape"]').click();
+  await browser.$(".empty").waitForExist();
+  const s = (await project()).timeline.settings;
+  assert.deepEqual([s.width, s.height], [1920, 1080]);
+  assert.ok(readdirSync(library).includes("My video.sard"));
+});
+
+test("rename changes the file name", async () => {
+  await browser.$(".project-title").click();
+  // The name field opens focused; type over the old name.
+  await browser.waitUntil(() => browser.execute(() => document.activeElement?.className === "project-title-input"));
+  await browser.keys(["Control", "a"]);
+  await browser.keys("Trip to Muscat");
+  await browser.keys("Enter");
+  await browser.waitUntil(async () => readdirSync(library).includes("Trip to Muscat.sard"));
+  assert.ok(!readdirSync(library).includes("My video.sard"));
+});
+
+test("Arabic switches the whole interface to right-to-left", async () => {
+  await browser.$('[data-testid="back"]').click();
+  await browser.$("button=العربية").click();
+  assert.equal(await browser.execute(() => document.documentElement.dir), "rtl");
+  assert.equal(await text(".home-title"), "فيديوهاتي");
+  await browser.pause(800);
+  await shot("home-arabic");
+  await browser.$("button=English").click();
 });

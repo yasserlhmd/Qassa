@@ -5,6 +5,7 @@
 //! bytes (8-byte header: width and height as little-endian u32, then RGBA).
 
 mod player;
+mod projects;
 
 use player::AudioPlayer;
 use sard_engine::Engine;
@@ -96,6 +97,84 @@ fn forget_recovery(app: &AppHandle) {
     if let Some(f) = recovery_file(app) {
         let _ = std::fs::remove_file(f);
     }
+}
+
+#[tauri::command]
+fn list_projects(app: AppHandle) -> Result<Vec<projects::ProjectSummary>, String> {
+    projects::list(&app)
+}
+
+/// Starts a new video in the library. `format` is vertical, landscape or square.
+#[tauri::command]
+fn create_project(
+    app: AppHandle,
+    engine: Shared,
+    player: State<AudioPlayer>,
+    format: String,
+    name: String,
+) -> Result<Snapshot, String> {
+    let created = projects::create(&app, &format, &name)?;
+    player.stop();
+    let mut engine = engine.lock().unwrap();
+    *engine = created;
+    Ok(snapshot(&engine))
+}
+
+#[tauri::command]
+fn rename_project(app: AppHandle, engine: Shared, name: String) -> Result<Snapshot, String> {
+    let mut engine = engine.lock().unwrap();
+    projects::rename(&app, &mut engine, &name)?;
+    Ok(snapshot(&engine))
+}
+
+/// Saves and leaves the open project (back to the home screen).
+#[tauri::command]
+fn close_project(engine: Shared, player: State<AudioPlayer>) -> Result<Snapshot, String> {
+    player.stop();
+    let mut engine = engine.lock().unwrap();
+    if engine.is_dirty() {
+        if let Some(path) = engine.path().map(|p| p.to_owned()) {
+            engine.save_as(path).map_err(|e| e.to_string())?;
+        }
+    }
+    *engine = Engine::default();
+    Ok(snapshot(&engine))
+}
+
+/// Where "Export" writes, without asking: My videos/Sard/Exports/<name>.mp4.
+#[tauri::command]
+fn export_path(app: AppHandle, engine: Shared) -> Result<String, String> {
+    let dir = projects::projects_dir(&app)?.join("Exports");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let name = engine
+        .lock()
+        .unwrap()
+        .path()
+        .and_then(|p| p.file_stem())
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "My video".into());
+    let mut path = dir.join(format!("{name}.mp4"));
+    let mut n = 2;
+    while path.exists() {
+        path = dir.join(format!("{name} {n}.mp4"));
+        n += 1;
+    }
+    Ok(path.display().to_string())
+}
+
+/// A small picture of a saved project for the home screen, same byte
+/// layout as `render_frame`.
+#[tauri::command]
+async fn project_thumbnail(path: String, max_width: u32, max_height: u32) -> Result<Response, String> {
+    let mut engine = Engine::open(&path).map_err(|e| e.to_string())?;
+    let duration = engine.timeline().duration();
+    let at = Time((duration.0 / 3).min(Time::from_seconds(1.0).0));
+    let frame = engine.render_frame(at, max_width, max_height).map_err(|e| e.to_string())?;
+    let mut bytes = Vec::with_capacity(8 + frame.data.len());
+    bytes.extend_from_slice(&frame.width.to_le_bytes());
+    bytes.extend_from_slice(&frame.height.to_le_bytes());
+    bytes.extend_from_slice(&frame.data);
+    Ok(Response::new(bytes))
 }
 
 #[tauri::command]
@@ -257,17 +336,29 @@ pub fn run() {
             Err(e) => eprintln!("could not open {p}: {e}"),
         }
     }
-    if !media.is_empty() {
-        if let Err(e) = engine.import(&media) {
-            eprintln!("could not import {media:?}: {e}");
-        }
-    }
     tauri::Builder::default()
+        .setup(move |app| {
+            // Media files start a new video named after the first one.
+            if let Some(first) = media.first() {
+                let name = std::path::Path::new(first).file_stem().unwrap_or_default().to_string_lossy().into_owned();
+                let state = app.state::<Mutex<Engine>>();
+                let mut engine = state.lock().unwrap();
+                match projects::create(app.handle(), "vertical", &name) {
+                    Ok(e) => *engine = e,
+                    Err(e) => eprintln!("could not create a project: {e}"),
+                }
+                if let Err(e) = engine.import(&media) {
+                    eprintln!("could not import {media:?}: {e}");
+                }
+            }
+            Ok(())
+        })
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .manage(Mutex::new(engine))
         .manage(AudioPlayer::new())
         .manage(Exporting::default())
-        .invoke_handler(tauri::generate_handler![get_project, import_media, execute, new_id, undo, redo, render_frame, play, pause, sync_audio, export_video, cancel_export, new_project, open_project, save_project, autosave, has_recovery, restore_recovery, discard_recovery])
+        .invoke_handler(tauri::generate_handler![get_project, import_media, execute, new_id, undo, redo, render_frame, play, pause, sync_audio, export_video, cancel_export, new_project, list_projects, create_project, rename_project, close_project, project_thumbnail, export_path, open_project, save_project, autosave, has_recovery, restore_recovery, discard_recovery])
         .run(tauri::generate_context!())
         .expect("error while running Sard");
 }

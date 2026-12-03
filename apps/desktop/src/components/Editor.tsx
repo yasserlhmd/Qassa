@@ -1,0 +1,418 @@
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { open } from "@tauri-apps/plugin-dialog";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { api, type ExportDone } from "../api";
+import { LangContext, undoText, useT } from "../i18n";
+import { splitTargets } from "../timelineMath";
+import type { Command, Id, Snapshot, Time } from "../types";
+import { TICKS_PER_SECOND, fileName, formatClock, frameTicks, timelineEnd } from "../types";
+import { BackIcon, CheckIcon, ExportIcon, FolderIcon, PauseIcon, PlayIcon, PlusIcon, RedoIcon, ScissorsIcon, TrashIcon, UndoIcon } from "./Icons";
+import { Preview } from "./Preview";
+import { Timeline, type ClipChange } from "./Timeline";
+import { Tips } from "./Tips";
+
+const MEDIA_EXTENSIONS = [
+  "mp4", "mov", "mkv", "webm", "avi", "m4v",
+  "mp3", "wav", "m4a", "aac", "ogg", "opus", "flac",
+  "png", "jpg", "jpeg", "webp", "gif",
+];
+
+interface Props {
+  snap: Snapshot;
+  onSnap: (s: Snapshot) => void;
+  onClose: () => void;
+  onError: (e: unknown) => void;
+}
+
+export function Editor({ snap, onSnap, onClose, onError }: Props) {
+  const t = useT();
+  const { lang } = useContext(LangContext);
+  const [playhead, setPlayhead] = useState<Time>(0);
+  const [playing, setPlaying] = useState(false);
+  const [selected, setSelected] = useState<Id[]>([]);
+  const [pxPerSecond, setPxPerSecond] = useState(80);
+  const [busy, setBusy] = useState(false);
+  const [dropping, setDropping] = useState(false);
+  /** Export progress from 0 to 1, or null when no export is running. */
+  const [exportProgress, setExportProgress] = useState<number | null>(null);
+  const [exported, setExported] = useState<string | null>(null);
+
+  // Refs let the keyboard handler and the playback loop see fresh values.
+  const state = useRef({ snap, playhead, selected, playing });
+  state.current = { snap, playhead, selected, playing };
+
+  const update = useCallback(
+    (s: Snapshot) => {
+      onSnap(s);
+      const ids = new Set(s.timeline.tracks.flatMap((tr) => tr.clips.map((c) => c.id)));
+      setSelected((sel) => sel.filter((id) => ids.has(id)));
+    },
+    [onSnap],
+  );
+
+  // Work is saved shortly after every change, without asking.
+  useEffect(() => {
+    if (!snap.dirty) return;
+    const id = window.setTimeout(() => api.autosave().then(update).catch(onError), 800);
+    return () => window.clearTimeout(id);
+  }, [snap.revision, snap.dirty, update, onError]);
+
+  const projectName = snap.projectPath ? fileName(snap.projectPath).replace(/\.sard$/i, "") : t("untitled");
+  useEffect(() => {
+    getCurrentWindow().setTitle(`${projectName} - Sard`).catch(() => {});
+  }, [projectName]);
+
+  const importPaths = useCallback(
+    async (paths: string[]) => {
+      if (paths.length === 0) return;
+      setBusy(true);
+      try {
+        update(await api.importMedia(paths));
+      } catch (e) {
+        onError(e);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [update, onError],
+  );
+
+  async function chooseFiles() {
+    const picked = await open({ multiple: true, filters: [{ name: "Video, audio, photos", extensions: MEDIA_EXTENSIONS }] });
+    if (picked) importPaths(Array.isArray(picked) ? picked : [picked]);
+  }
+
+  useEffect(() => {
+    const un = getCurrentWebview().onDragDropEvent((e) => {
+      if (e.payload.type === "enter" || e.payload.type === "over") setDropping(true);
+      else if (e.payload.type === "leave") setDropping(false);
+      else if (e.payload.type === "drop") {
+        setDropping(false);
+        importPaths(e.payload.paths);
+      }
+    });
+    return () => {
+      un.then((f) => f());
+    };
+  }, [importPaths]);
+
+  useEffect(() => {
+    const unProgress = listen<number>("export-progress", (e) => setExportProgress(e.payload));
+    const unDone = listen<ExportDone>("export-done", (e) => {
+      setExportProgress(null);
+      const d = e.payload;
+      if (d.error) onError(t("exportFailed", { error: d.error }));
+      else if (!d.cancelled) setExported(d.path);
+    });
+    return () => {
+      unProgress.then((f) => f());
+      unDone.then((f) => f());
+    };
+  }, [onError, t]);
+
+  async function exportVideo() {
+    setPlaying(false);
+    try {
+      const path = await api.exportPath();
+      setExported(null);
+      setExportProgress(0);
+      await api.exportVideo(path);
+    } catch (e) {
+      setExportProgress(null);
+      onError(e);
+    }
+  }
+
+  const run = useCallback(
+    async (command: Command) => {
+      try {
+        update(await api.execute(command));
+      } catch (e) {
+        onError(e);
+      }
+    },
+    [update, onError],
+  );
+
+  function onClipChange(c: ClipChange) {
+    if (c.kind === "move") run({ command: "move", clip: c.clip, track: c.track, start: c.start });
+    else run({ command: "trim", clip: c.clip, edge: c.edge, to: c.to });
+  }
+
+  const end = timelineEnd(snap.timeline);
+
+  // Playback: the picture follows wall-clock time; the engine plays the sound.
+  useEffect(() => {
+    if (!playing) return;
+    let raf = 0;
+    const t0 = performance.now();
+    const p0 = state.current.playhead >= end ? 0 : state.current.playhead;
+    api.play(p0).catch(onError);
+    const tick = (now: number) => {
+      const pos = p0 + Math.round(((now - t0) / 1000) * TICKS_PER_SECOND);
+      if (pos >= end) {
+        setPlayhead(end);
+        setPlaying(false);
+        return;
+      }
+      setPlayhead(pos);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(raf);
+      api.pause().catch(onError);
+    };
+  }, [playing, end, onError]);
+
+  useEffect(() => {
+    if (state.current.playing) api.syncAudio().catch(onError);
+  }, [snap.revision, onError]);
+
+  const seek = useCallback((pos: Time) => {
+    setPlaying(false);
+    setPlayhead(Math.max(0, pos));
+  }, []);
+
+  const cutHere = useCallback(async () => {
+    const { snap, playhead, selected } = state.current;
+    const targets = splitTargets(snap.timeline, playhead, selected);
+    if (targets.length === 0) return onError(t("cutNeedsClip"));
+    for (const c of targets) {
+      const newClip = await api.newId("clip");
+      await run({ command: "split", clip: c.id, at: playhead, newClip });
+    }
+  }, [run, onError, t]);
+
+  const remove = useCallback(
+    (ripple: boolean) => {
+      const { selected } = state.current;
+      if (selected.length) run({ command: "delete", clips: selected, ripple });
+    },
+    [run],
+  );
+
+  const undo = useCallback(async () => update(await api.undo()), [update]);
+  const redo = useCallback(async () => update(await api.redo()), [update]);
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const target = e.target as HTMLElement;
+      if (target.closest("input, textarea, [contenteditable]")) return;
+      const { snap, playhead } = state.current;
+      const frame = frameTicks(snap.timeline.settings);
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+      if (mod && key === "z") e.shiftKey ? redo() : undo();
+      else if (mod && key === "y") redo();
+      else if (mod) return;
+      else if (e.key === " ") setPlaying((p) => !p);
+      else if (key === "s") cutHere();
+      else if (e.key === "Delete" || e.key === "Backspace") remove(!e.shiftKey);
+      else if (e.key === "ArrowLeft") seek(playhead - (e.shiftKey ? TICKS_PER_SECOND : frame));
+      else if (e.key === "ArrowRight") seek(playhead + (e.shiftKey ? TICKS_PER_SECOND : frame));
+      else if (e.key === "Home") seek(0);
+      else if (e.key === "End") seek(timelineEnd(snap.timeline));
+      else if (e.key === "+" || e.key === "=") setPxPerSecond((z) => Math.min(z * 1.5, 800));
+      else if (e.key === "-") setPxPerSecond((z) => Math.max(z / 1.5, 5));
+      else return;
+      e.preventDefault();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [undo, redo, cutHere, remove, seek]);
+
+  // Ctrl + mouse wheel zooms the timeline, as in most apps.
+  function onWheel(e: React.WheelEvent) {
+    if (!e.ctrlKey) return;
+    setPxPerSecond((z) => Math.min(Math.max(z * (e.deltaY < 0 ? 1.2 : 1 / 1.2), 5), 800));
+  }
+
+  const tl = snap.timeline;
+  const empty = tl.tracks.every((tr) => tr.clips.length === 0);
+  const canCut = splitTargets(tl, playhead, selected).length > 0;
+
+  return (
+    <div className={`app ${dropping ? "dropping" : ""}`} data-drop-text={t("dropOverlay")}>
+      <header className="toolbar">
+        <button className="ghost icon-text" onClick={onClose} data-testid="back">
+          <BackIcon />
+          <span>{t("back")}</span>
+        </button>
+        <ProjectName name={projectName} onRename={async (n) => update(await api.renameProject(n))} />
+        <span className="save-state" aria-live="polite">
+          {snap.dirty ? t("saving") : (
+            <>
+              <CheckIcon /> {t("saved")}
+            </>
+          )}
+        </span>
+        <span className="grow" />
+        <button
+          className="ghost icon-text"
+          onClick={undo}
+          disabled={!snap.canUndo}
+          title={`${snap.canUndo ? undoText(lang, "undo", snap.undoLabel) : t("nothingToUndo")} (Ctrl+Z)`}
+          data-testid="undo"
+        >
+          <UndoIcon />
+          <span>{snap.canUndo ? undoText(lang, "undo", snap.undoLabel) : t("undo")}</span>
+        </button>
+        <button
+          className="ghost icon-only"
+          onClick={redo}
+          disabled={!snap.canRedo}
+          title={`${snap.canRedo ? undoText(lang, "redo", snap.redoLabel) : t("nothingToRedo")} (Ctrl+Shift+Z)`}
+        >
+          <RedoIcon />
+        </button>
+        <button className="primary icon-text" onClick={exportVideo} disabled={empty || exportProgress !== null} data-tip="export">
+          <ExportIcon />
+          <span>{t("export")}</span>
+        </button>
+      </header>
+
+      {snap.missingMedia.length > 0 && (
+        <div className="banner banner-warn" title={snap.missingMedia.join("\n")}>
+          {snap.missingMedia.length === 1
+            ? t("missingOne", { name: fileName(snap.missingMedia[0]) })
+            : t("missingMany", { n: snap.missingMedia.length })}
+        </div>
+      )}
+
+      <main className="stage">
+        {empty ? (
+          <button className="empty" onClick={chooseFiles} disabled={busy}>
+            <span className="empty-plus">
+              <PlusIcon size={40} />
+            </span>
+            <span className="empty-title">{busy ? t("importing") : t("dropTitle")}</span>
+            <span className="empty-sub">{t("dropSub")}</span>
+          </button>
+        ) : (
+          <Preview time={playhead} revision={snap.revision} settings={tl.settings} empty={empty} />
+        )}
+      </main>
+
+      <div className="controls">
+        <div className="controls-side">
+          <button className="soft icon-text" onClick={chooseFiles} disabled={busy}>
+            <PlusIcon />
+            <span>{busy ? t("importing") : t("addClips")}</span>
+          </button>
+        </div>
+        <div className="controls-center">
+          <button
+            className="play"
+            onClick={() => setPlaying((p) => !p)}
+            disabled={empty}
+            title={playing ? t("pause") : t("play")}
+            data-tip="play"
+          >
+            {playing ? <PauseIcon size={22} /> : <PlayIcon size={22} />}
+          </button>
+          <span className="timecode" dir="ltr">
+            {formatClock(playhead)} / {formatClock(end)}
+          </span>
+        </div>
+        <div className="controls-side controls-end">
+          <button className="soft icon-text" onClick={cutHere} disabled={!canCut} title={t("cutHint")} data-tip="cut">
+            <ScissorsIcon />
+            <span>{t("cut")}</span>
+          </button>
+          <button
+            className="soft icon-text"
+            onClick={() => remove(true)}
+            disabled={selected.length === 0}
+            title={t("deleteHint")}
+            data-tip="delete"
+          >
+            <TrashIcon />
+            <span>{t("delete")}</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="timeline-wrap" dir="ltr" onWheel={onWheel}>
+        <Timeline
+          timeline={tl}
+          playhead={playhead}
+          selected={selected}
+          pxPerSecond={pxPerSecond}
+          onSeek={seek}
+          onSelect={setSelected}
+          onChange={onClipChange}
+        />
+      </div>
+
+      {!empty && <Tips />}
+
+      {exportProgress !== null && (
+        <div className="modal-backdrop">
+          <div className="modal">
+            <div className="modal-title">{t("exporting")}</div>
+            <div className="progress">
+              <div className="progress-bar" style={{ width: `${Math.round(exportProgress * 100)}%` }} />
+            </div>
+            <div className="modal-row">
+              <span dir="ltr">{Math.round(exportProgress * 100)}%</span>
+              <button onClick={() => api.cancelExport()}>{t("cancel")}</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {exported && (
+        <div className="toast toast-ok" data-testid="exported">
+          <div>
+            <strong>{t("exportDone")}</strong>
+            <div className="toast-sub">{t("showFile", { path: fileName(exported) })}</div>
+          </div>
+          <button className="soft icon-text" onClick={() => revealItemInDir(exported).catch(onError)}>
+            <FolderIcon />
+          </button>
+          <button className="ghost" onClick={() => setExported(null)}>
+            ✕
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The project name; click it to rename. */
+function ProjectName({ name, onRename }: { name: string; onRename: (n: string) => void }) {
+  const t = useT();
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(name);
+  useEffect(() => setValue(name), [name]);
+  if (!editing)
+    return (
+      <button className="project-title" onClick={() => setEditing(true)} title={t("rename")}>
+        {name}
+      </button>
+    );
+  const done = () => {
+    setEditing(false);
+    if (value.trim() && value.trim() !== name) onRename(value.trim());
+    else setValue(name);
+  };
+  return (
+    <input
+      className="project-title-input"
+      autoFocus
+      value={value}
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={done}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") done();
+        if (e.key === "Escape") {
+          setValue(name);
+          setEditing(false);
+        }
+      }}
+    />
+  );
+}

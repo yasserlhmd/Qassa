@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import type { Clip, Id, Timeline as TimelineDoc, Time, Track } from "../types";
-import { TICKS_PER_SECOND, clipEnd, fileName, formatTime, timelineEnd } from "../types";
+import { TICKS_PER_SECOND, clipEnd, fileName, formatClock, timelineEnd } from "../types";
+import { FilmIcon, MusicIcon } from "./Icons";
 import { dragStart, rulerStep, trimEndTo, trimStartTo } from "../timelineMath";
 
 export type ClipChange =
@@ -17,7 +18,7 @@ interface Props {
   onChange: (change: ClipChange) => void;
 }
 
-const HEADER_W = 112;
+const HEADER_W = 44;
 
 /** A clip being dragged: what it would look like if dropped now. */
 interface Drag {
@@ -118,18 +119,17 @@ export function Timeline(p: Props) {
     <div className="timeline" ref={scrollRef}>
       <div className="timeline-inner" style={{ width: width + HEADER_W }}>
         <div className="ruler" onPointerDown={seekFromPointer}>
-          <div className="corner">{formatTime(playhead, timeline.settings)}</div>
+          <div className="corner" />
           {ticksList.map((s) => (
             <div key={s} className="tick" style={{ left: HEADER_W + s * pxPerSecond }}>
-              {formatTime(s * TICKS_PER_SECOND).slice(0, 5)}
+              {formatClock(s * TICKS_PER_SECOND)}
             </div>
           ))}
         </div>
         {timeline.tracks.map((track) => (
           <div key={track.id} className={`track track-${track.kind}`}>
-            <div className="track-header">
-              <span>{track.name}</span>
-              {track.locked && <span title="Locked">🔒</span>}
+            <div className="track-header" title={track.name}>
+              {track.kind === "video" ? <FilmIcon /> : <MusicIcon />}
             </div>
             <div
               className="lane"
