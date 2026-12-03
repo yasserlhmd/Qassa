@@ -11,6 +11,9 @@ rust-version.workspace = true
 default = ["whisper"]
 # Off only for builds that can't compile whisper.cpp; captions then need the stand-in.
 whisper = ["dep:whisper-rs"]
+# whisper.cpp on the graphics card through Vulkan (NVIDIA, AMD, Intel).
+# Without a usable card it runs on the processor as before.
+vulkan = ["whisper", "whisper-rs/vulkan"]
 
 [dependencies]
 sard-timeline = { path = "../sard-timeline" }

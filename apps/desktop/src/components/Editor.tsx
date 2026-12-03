@@ -21,6 +21,7 @@ import { CaptionsPanel } from "./Captions";
 import { TextPanel, type CleanKind } from "./TextPanel";
 import { ShortsPanel, type ShortsFound } from "./Shorts";
 import { VerticalButton } from "./Vertical";
+import { ClickTest } from "./ClickTest";
 
 const MEDIA_EXTENSIONS = [
   "mp4", "mov", "mkv", "webm", "avi", "m4v",
@@ -54,6 +55,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
   const togglePanel = (which: "captions" | "text" | "shorts") => setPanel((o) => (o === which ? null : which));
   const [exported, setExported] = useState<string | null>(null);
   const [exportedOnce, setExportedOnce] = useState(false);
+  const [clickTest, setClickTest] = useState(false);
   const [dismissed, setDismissed] = useState<ReadonlySet<StepKind>>(new Set());
   useEffect(() => {
     setExportedOnce(false);
@@ -63,7 +65,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
   const [marks, setMarks] = useState<Span[] | null>(null);
   useEffect(() => setMarks(null), [panel, snap.revision]);
   /** What the last big change did, in plain words, with Undo. */
-  const [receipt, setReceipt] = useState<{ kind: CleanKind; n: number; saved: Time } | null>(null);
+  const [receipt, setReceipt] = useState<{ kind: CleanKind; n: number; saved: Time; title?: string } | null>(null);
   useEffect(() => {
     if (!receipt) return;
     const id = window.setTimeout(() => setReceipt(null), 8000);
@@ -268,7 +270,8 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
       const frame = frameTicks(snap.timeline.settings);
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
-      if (mod && key === "z") e.shiftKey ? redo() : undo();
+      if (mod && e.shiftKey && key === "t") setClickTest(true);
+      else if (mod && key === "z") e.shiftKey ? redo() : undo();
       else if (mod && key === "y") redo();
       else if (mod) return;
       else if (e.key === " ") setPlaying((p) => !p);
@@ -306,10 +309,10 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
   }, [hasWords, snap.revision]);
 
   const cleaned = useCallback(
-    (kind: CleanKind, n: number, after: Snapshot) => {
+    (kind: CleanKind, n: number, after: Snapshot, title?: string) => {
       const saved = timelineEnd(state.current.snap.timeline) - timelineEnd(after.timeline);
       update(after);
-      setReceipt({ kind, n, saved });
+      setReceipt({ kind, n, saved, title });
     },
     [update],
   );
@@ -400,7 +403,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
         >
           <RedoIcon />
         </button>
-        <button className="primary icon-text" onClick={exportVideo} disabled={empty || exportProgress !== null} data-tip="export">
+        <button className="primary icon-text" onClick={exportVideo} disabled={empty || exportProgress !== null} data-tip="export" data-testid="export">
           <ExportIcon />
           <span>{t("export")}</span>
         </button>
@@ -510,6 +513,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
             disabled={empty}
             title={playing ? t("pause") : t("play")}
             data-tip="play"
+            data-testid="play"
           >
             {playing ? <PauseIcon size={22} /> : <PlayIcon size={22} />}
           </button>
@@ -532,7 +536,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
             duck={musicTracks.length ? musicTracks.every((tr) => tr.duck) : null}
             onDuck={(duck) => run({ command: "duckTracks", tracks: musicTracks.map((tr) => tr.id), duck })}
           />
-          <button className="soft icon-text" onClick={cutHere} disabled={!canCut} title={t("cutHint")} data-tip="cut">
+          <button className="soft icon-text" onClick={cutHere} disabled={!canCut} title={t("cutHint")} data-tip="cut" data-testid="cut">
             <ScissorsIcon />
             <span>{t("cut")}</span>
           </button>
@@ -542,6 +546,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
             disabled={selected.length === 0}
             title={t("deleteHint")}
             data-tip="delete"
+            data-testid="delete"
           >
             <TrashIcon />
             <span>{t("delete")}</span>
@@ -578,12 +583,14 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
           </div>
         </div>
       )}
+      {clickTest && <ClickTest onClose={() => setClickTest(false)} />}
       {receipt && (
         <div className="toast receipt" role="status" data-testid="receipt">
           <span>
             {t(receiptKey(receipt.kind, receipt.n), {
               n: receipt.n,
               s: shortSeconds(receipt.saved),
+              title: receipt.title ?? "",
             })}
           </span>
           <button
@@ -620,6 +627,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
 }
 
 function receiptKey(kind: CleanKind, n: number) {
+  if (kind === "moved") return "receiptMoved" as const;
   const base = kind === "pauses" ? "receiptPauses" : kind === "fillers" ? "receiptFillers" : "receiptWords";
   return n === 1 ? (`${base}One` as const) : base;
 }

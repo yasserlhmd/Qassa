@@ -32,3 +32,6 @@ sard-director = { path = "../../../crates/sard-director" }
 [features]
 default = ["whisper"]
 whisper = ["sard-speech/whisper"]
+# AI on the graphics card (Vulkan): captions in the app, and a second
+# Shorts helper built by scripts/helper.mjs. Needs Vulkan headers and glslc.
+gpu = ["whisper", "sard-speech/vulkan"]

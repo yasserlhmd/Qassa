@@ -147,3 +147,15 @@ mod tests {
         assert!(settings_for("cinema").is_err());
     }
 }
+
+/// Saves a first-click test result next to the videos, in "click-tests",
+/// where the person running the test can find and collect it.
+#[tauri::command]
+pub fn save_click_test(app: AppHandle, json: String) -> Result<String, String> {
+    let dir = projects_dir(&app)?.join("click-tests");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let secs = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let path = dir.join(format!("click-test-{secs}.json"));
+    std::fs::write(&path, json).map_err(|e| format!("could not save {}: {e}", path.display()))?;
+    Ok(path.display().to_string())
+}

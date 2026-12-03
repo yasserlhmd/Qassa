@@ -9,19 +9,62 @@ use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextPar
 
 pub struct WhisperTranscriber {
     ctx: WhisperContext,
+    path: String,
+    /// Loaded for the graphics card (builds with the `vulkan` feature).
+    gpu: bool,
+}
+
+/// `SARD_NO_GPU=1` keeps all AI on the processor, for a troublesome driver.
+pub fn gpu_allowed() -> bool {
+    cfg!(feature = "vulkan") && std::env::var_os("SARD_NO_GPU").map_or(true, |v| v != "1")
+}
+
+fn context(path: &str, gpu: bool) -> SpeechResult<WhisperContext> {
+    let mut params = WhisperContextParameters::default();
+    params.use_gpu(gpu);
+    WhisperContext::new_with_params(path, params).map_err(|e| SpeechError::Model(e.to_string()))
 }
 
 impl WhisperTranscriber {
+    /// Loads the model, on the graphics card when this build and computer
+    /// allow it, else (or if that fails) on the processor.
     pub fn load(model: impl AsRef<Path>) -> SpeechResult<WhisperTranscriber> {
-        let path = model.as_ref().to_str().ok_or_else(|| SpeechError::Model("model path is not text".into()))?;
-        let ctx = WhisperContext::new_with_params(path, WhisperContextParameters::default())
-            .map_err(|e| SpeechError::Model(e.to_string()))?;
-        Ok(WhisperTranscriber { ctx })
+        let path = model.as_ref().to_str().ok_or_else(|| SpeechError::Model("model path is not text".into()))?.to_owned();
+        if gpu_allowed() {
+            if let Ok(ctx) = context(&path, true) {
+                return Ok(WhisperTranscriber { ctx, path, gpu: true });
+            }
+        }
+        Ok(WhisperTranscriber { ctx: context(&path, false)?, path, gpu: false })
+    }
+
+    pub fn on_gpu(&self) -> bool {
+        self.gpu
     }
 }
 
 impl Transcriber for WhisperTranscriber {
     fn transcribe(
+        &mut self,
+        pcm: &[f32],
+        language: Option<&str>,
+        progress: &mut dyn FnMut(f32) -> bool,
+    ) -> SpeechResult<(String, Vec<Word>)> {
+        match self.run(pcm, language, progress) {
+            // A graphics card that runs out of memory or trips its driver:
+            // do it again on the processor, which always works.
+            Err(SpeechError::Model(_)) if self.gpu => {
+                self.ctx = context(&self.path, false)?;
+                self.gpu = false;
+                self.run(pcm, language, progress)
+            }
+            other => other,
+        }
+    }
+}
+
+impl WhisperTranscriber {
+    fn run(
         &mut self,
         pcm: &[f32],
         language: Option<&str>,

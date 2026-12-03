@@ -1,10 +1,11 @@
 //! Asking the language model: the prompt, a grammar that keeps its answer
 //! to the JSON we read, checking the answer, and running the helper program.
 
-use crate::moments::{quick_moments, Moment, Sentence, ShortLength};
+use crate::moments::{assess, quick_moments, Moment, PickedBy, Sentence, ShortLength, Sure};
 use serde::Deserialize;
 use std::io::{BufRead, BufReader, Write};
-use std::path::PathBuf;
+use std::cell::{Cell, RefCell};
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use thiserror::Error;
 
@@ -162,21 +163,53 @@ pub fn parse_reply(text: &str, all: &[Sentence], len: ShortLength) -> Vec<Moment
                 why: tidy(&p.why, 30),
                 // The model's own ranking, above anything the simple rules find.
                 score: 1.0 - 0.4 * rank as f32 / n,
+                by: PickedBy::Ai,
+                sure: Sure::Medium,
+                signals: Vec::new(),
             },
         ));
     }
-    out.into_iter().map(|(_, _, m)| m).collect()
+    out.into_iter()
+        .map(|(_, _, mut m)| {
+            assess(&mut m, all, len);
+            m
+        })
+        .collect()
 }
 
 /// Runs the language model through the `sard-think` helper program.
 pub struct Thinker {
-    /// The helper program.
+    /// The helper program (processor only).
     pub helper: PathBuf,
     /// The model file.
     pub model: PathBuf,
+    /// A helper built for graphics cards (Vulkan). Tried first; if it fails
+    /// to start or to run, the plain helper takes over for the rest.
+    pub gpu: Option<PathBuf>,
+    gpu_failed: Cell<bool>,
+    device: RefCell<Option<String>>,
 }
 
 impl Thinker {
+    pub fn new(helper: PathBuf, model: PathBuf) -> Thinker {
+        Thinker { helper, model, gpu: None, gpu_failed: Cell::new(false), device: RefCell::new(None) }
+    }
+
+    pub fn with_gpu(mut self, gpu: Option<PathBuf>) -> Thinker {
+        self.gpu = gpu;
+        self
+    }
+
+    /// The graphics card the model ran on last, if any.
+    pub fn device(&self) -> Option<String> {
+        self.device.borrow().clone()
+    }
+
+    /// True once the graphics-card helper failed and the processor took over.
+    pub fn gpu_failed(&self) -> bool {
+        self.gpu_failed.get()
+    }
+
     /// Up to `count` moments, best first. Long transcripts are read in
     /// parts. If the model finds fewer than asked, the simple rules fill in.
     /// `progress` gets 0..1 and returns false to cancel.
@@ -224,6 +257,22 @@ impl Thinker {
 
     /// One request to the helper; returns the model's text.
     pub fn run(&self, prompt: &str, grammar: &str, progress: &mut dyn FnMut(f32) -> bool) -> Result<String, ThinkError> {
+        if let Some(gpu) = self.gpu.as_ref().filter(|_| !self.gpu_failed.get()) {
+            match self.run_with(gpu, prompt, grammar, progress) {
+                Err(ThinkError::Model(_)) => {
+                    // No Vulkan driver, too little video memory, a driver
+                    // crash: the processor can always do it, only slower.
+                    self.gpu_failed.set(true);
+                    *self.device.borrow_mut() = None;
+                }
+                other => return other,
+            }
+        }
+        let helper = self.helper.clone();
+        self.run_with(&helper, prompt, grammar, progress)
+    }
+
+    fn run_with(&self, helper: &Path, prompt: &str, grammar: &str, progress: &mut dyn FnMut(f32) -> bool) -> Result<String, ThinkError> {
         let request = serde_json::json!({
             "model": self.model,
             "prompt": prompt,
@@ -231,12 +280,12 @@ impl Thinker {
             "maxTokens": 1200,
             "context": 16384,
         });
-        let mut child = Command::new(&self.helper)
+        let mut child = Command::new(helper)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
-            .map_err(|e| ThinkError::Model(format!("could not start {}: {e}", self.helper.display())))?;
+            .map_err(|e| ThinkError::Model(format!("could not start {}: {e}", helper.display())))?;
         {
             let mut stdin = child.stdin.take().expect("stdin is piped");
             stdin.write_all(request.to_string().as_bytes())?;
@@ -246,7 +295,9 @@ impl Thinker {
         for line in BufReader::new(stdout).lines() {
             let Ok(line) = line else { break };
             let Ok(v) = serde_json::from_str::<serde_json::Value>(&line) else { continue };
-            if let Some(p) = v.get("progress").and_then(|p| p.as_f64()) {
+            if let Some(d) = v.get("device") {
+                *self.device.borrow_mut() = d.as_str().map(str::to_owned);
+            } else if let Some(p) = v.get("progress").and_then(|p| p.as_f64()) {
                 if !progress(p as f32) {
                     let _ = child.kill();
                     let _ = child.wait();

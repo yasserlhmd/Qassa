@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { api, type ShortsDone, type ShortsProgress, type ThinkState } from "../api";
 import { useT } from "../i18n";
-import { momentSpan, niceSize, type Moment } from "../shortsMath";
+import { momentSpan, niceSize, sortSignals, type Moment } from "../shortsMath";
 import type { Snapshot, Time } from "../types";
 import { SparkIcon } from "./Icons";
 import { ListenBox } from "./Listen";
@@ -113,6 +113,11 @@ export function ShortsPanel(p: Props) {
           <div className="progress">
             <div className="progress-bar" style={{ width: `${Math.round(job.progress * 100)}%` }} />
           </div>
+          {job.stage === "think" && job.progress > 0 && (
+            <p className="panel-note" data-testid="think-device">
+              {job.device ? t("onGpu", { name: job.device }) : t("onCpu")}
+            </p>
+          )}
           <button className="soft" onClick={() => api.cancelShorts()} data-testid="stop-shorts">
             {t("cancel")}
           </button>
@@ -155,6 +160,7 @@ export function ShortsPanel(p: Props) {
                       {m.why ? <span dir="auto"> · {m.why}</span> : null}
                     </span>
                   </button>
+                  <Honest m={m} />
                   <div className="short-actions">
                     <button className="ghost" onClick={() => copy(i, `${m.title}\n${m.hook}`)} data-testid="copy-hook">
                       {copied === i ? t("copied") : t("copyText")}
@@ -171,5 +177,35 @@ export function ShortsPanel(p: Props) {
         </div>
       )}
     </aside>
+  );
+}
+
+/** How sure Sard is and why, in checks anyone can verify by watching. */
+function Honest({ m }: { m: Moment }) {
+  const t = useT();
+  const { good, bad } = sortSignals(m.signals ?? []);
+  const sure = m.sure ?? "medium";
+  return (
+    <div className="short-honest" data-testid="short-honest" data-sure={sure}>
+      <div className="short-sure">
+        <span className={`sure-dot sure-${sure}`} aria-hidden="true" />
+        <strong>{t(sure === "high" ? "sureHigh" : sure === "low" ? "sureLow" : "sureMedium")}</strong>
+        <span className="short-by">· {t(m.by === "ai" ? "pickedByAi" : "pickedByRules")}</span>
+      </div>
+      {(bad.length > 0 || good.length > 0) && (
+        <ul className="short-signals">
+          {bad.map((s) => (
+            <li key={s} className="signal-bad" data-signal={s}>
+              <span aria-hidden="true">!</span> {t(`sig:${s}` as Parameters<typeof t>[0])}
+            </li>
+          ))}
+          {good.map((s) => (
+            <li key={s} className="signal-good" data-signal={s}>
+              <span aria-hidden="true">✓</span> {t(`sig:${s}` as Parameters<typeof t>[0])}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

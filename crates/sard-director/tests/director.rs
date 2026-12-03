@@ -141,7 +141,7 @@ fn thinker_talks_to_the_helper_program() {
         "ok.sh",
         &format!("echo '{{\"progress\":0.5}}'\necho '{}'", serde_json::json!({ "text": answer })),
     );
-    let thinker = Thinker { helper: ok, model: "/models/m.gguf".into() };
+    let thinker = Thinker::new(ok, "/models/m.gguf".into());
     let mut seen = Vec::new();
     let found = thinker.find(&ss, "en", ShortLength::default(), 3, &mut |p| {
         seen.push(p);
@@ -154,18 +154,31 @@ fn thinker_talks_to_the_helper_program() {
 
     // Cancelling stops the helper.
     let slow = script("slow.sh", "echo '{\"progress\":0.1}'\nsleep 30\necho '{\"text\":\"late\"}'");
-    let t = Thinker { helper: slow, model: "m".into() };
+    let t = Thinker::new(slow, "m".into());
     let started = std::time::Instant::now();
     assert!(matches!(t.run("p", "g", &mut |_| false), Err(ThinkError::Cancelled)));
     assert!(started.elapsed().as_secs() < 10);
 
     // Errors from the helper, or a helper that dies, come back as errors.
     let bad = script("bad.sh", "echo '{\"error\":\"out of memory\"}'\nexit 1");
-    let e = Thinker { helper: bad, model: "m".into() }.run("p", "g", &mut |_| true).unwrap_err();
+    let e = Thinker::new(bad.clone(), "m".into()).run("p", "g", &mut |_| true).unwrap_err();
     assert!(e.to_string().contains("out of memory"));
     let dead = script("dead.sh", "exit 3");
-    assert!(Thinker { helper: dead, model: "m".into() }.run("p", "g", &mut |_| true).is_err());
-    assert!(Thinker { helper: "/no/such/helper".into(), model: "m".into() }.run("p", "g", &mut |_| true).is_err());
+    assert!(Thinker::new(dead.clone(), "m".into()).run("p", "g", &mut |_| true).is_err());
+    assert!(Thinker::new("/no/such/helper".into(), "m".into()).run("p", "g", &mut |_| true).is_err());
+
+    // The graphics-card helper goes first and says which card it uses.
+    let gpu = script("gpu.sh", "echo '{\"device\":\"Test GPU\"}'\necho '{\"text\":\"from gpu\"}'");
+    let t = Thinker::new(dead.clone(), "m".into()).with_gpu(Some(gpu));
+    assert_eq!(t.run("p", "g", &mut |_| true).unwrap(), "from gpu");
+    assert_eq!(t.device().as_deref(), Some("Test GPU"));
+    // When it cannot run (no driver, too little memory), the processor takes over, for good.
+    let ok2 = script("ok2.sh", "echo '{\"device\":null}'\necho '{\"text\":\"from cpu\"}'");
+    let t = Thinker::new(ok2, "m".into()).with_gpu(Some("/no/such/gpu-helper".into()));
+    assert_eq!(t.run("p", "g", &mut |_| true).unwrap(), "from cpu");
+    assert!(t.gpu_failed() && t.device().is_none());
+    let t = Thinker::new(script("ok3.sh", "echo '{\"text\":\"cpu\"}'"), "m".into()).with_gpu(Some(bad));
+    assert_eq!(t.run("p", "g", &mut |_| true).unwrap(), "cpu");
 }
 
 #[test]
@@ -185,7 +198,7 @@ fn real_helper_answers_in_the_grammar() {
         return;
     };
     let ss = sentences(&talk());
-    let thinker = Thinker { helper: helper.into(), model: model.into() };
+    let thinker = Thinker::new(helper.into(), model.into());
     let text = thinker.run(&prompt(&ss, 0, "ar", 3, ShortLength::default()), &grammar(3), &mut |_| true).unwrap();
     let v: serde_json::Value = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}: {text}"));
     let moments = v["moments"].as_array().unwrap();
@@ -196,4 +209,71 @@ fn real_helper_answers_in_the_grammar() {
     // And the whole path, whatever the nonsense model picks.
     let found = thinker.find(&ss, "ar", ShortLength::default(), 3, &mut |_| true).unwrap();
     assert_eq!(found.len(), 3);
+}
+
+#[test]
+fn every_pick_says_honestly_what_speaks_for_and_against_it() {
+    let len = ShortLength::default();
+    // A strong part: opens with a question, ends on a full stop, steady talk.
+    let good = speak(&[
+        ("Why do most people never finish their first video?", 0.3),
+        ("The biggest mistake is waiting for the perfect camera.", 0.3),
+        ("I filmed my first 100 videos on an old phone.", 0.3),
+        ("Nobody cared about the picture, they cared about the story.", 0.3),
+        ("So start today with what you have and keep going every single week.", 0.3),
+        ("That is the whole secret and it works for everyone who tries it.", 0.3),
+        ("Try it this week and tell me how it went for you.", 0.0),
+    ]);
+    let ss = sentences(&good);
+    let mut m = Moment {
+        start: ss[0].start,
+        end: ss.last().unwrap().end,
+        title: "t".into(),
+        hook: "h".into(),
+        why: String::new(),
+        score: 1.0,
+        by: PickedBy::Ai,
+        sure: Sure::Low,
+        signals: vec![],
+    };
+    assess(&mut m, &ss, len);
+    assert!(m.signals.contains(&Signal::OpensWithQuestion), "{:?}", m.signals);
+    assert!(m.signals.contains(&Signal::EndsCleanly));
+    assert!(m.signals.iter().all(|s| s.is_good()), "{:?}", m.signals);
+    assert_eq!(m.sure, Sure::High, "{:?}", m.signals);
+
+    // A weak part: flat opening, a long silence inside, stops mid-sentence.
+    let weak = speak(&[(FILLER, 0.8), (FILLER, 2.5), (FILLER, 0.0)]);
+    let ss = sentences(&weak);
+    let mut w = Moment { start: ss[0].start, end: ss.last().unwrap().end, ..m.clone() };
+    assess(&mut w, &ss, len);
+    for bad in [Signal::FlatOpening, Signal::LongPause, Signal::EndsMidThought] {
+        assert!(w.signals.contains(&bad), "{bad:?} missing from {:?}", w.signals);
+    }
+    assert_eq!(w.sure, Sure::Low);
+
+    // Quick picks are labelled as the rules' picks and assessed too.
+    let picks = quick_moments(&sentences(&talk()), len, 2);
+    assert!(picks.iter().all(|p| p.by == PickedBy::Rules && !p.signals.is_empty()));
+}
+
+#[test]
+fn the_outline_splits_a_talk_into_touching_parts_at_pauses() {
+    let words = talk();
+    let ss = sentences(&words);
+    let end = words.last().unwrap().end + s(2.0);
+    let parts = outline(&ss, end);
+    assert!(parts.len() >= 3, "{} parts", parts.len());
+    assert_eq!(parts[0].start, Time::ZERO);
+    assert_eq!(parts.last().unwrap().end, end);
+    for w in parts.windows(2) {
+        assert_eq!(w[0].end, w[1].start, "parts touch");
+        // A boundary never falls inside a word.
+        assert!(!words.iter().any(|x| x.start < w[0].end && w[0].end < x.end));
+    }
+    assert_eq!(parts.iter().map(|p| p.words).sum::<usize>(), words.len());
+    assert!(parts.iter().all(|p| !p.title.is_empty() && p.title.split_whitespace().count() <= 7));
+    // A short clip is one part.
+    let short = speak(&[("Hello there, welcome back.", 0.3), ("Today is a good day.", 0.0)]);
+    assert_eq!(outline(&sentences(&short), s(5.0)).len(), 1);
 }

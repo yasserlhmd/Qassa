@@ -2,7 +2,31 @@
 import { TICKS_PER_SECOND, type Time } from "./types";
 
 /** A suggested short, as the director sends it. Times are timeline flicks. */
-export interface Moment { start: Time; end: Time; title: string; hook: string; why: string; score: number }
+export type Sure = "high" | "medium" | "low";
+export type Signal =
+  | "opensWithQuestion" | "opensWithNumber" | "strongOpening" | "endsCleanly" | "lively" | "goodLength"
+  | "endsMidThought" | "longPause" | "slowStart" | "flatOpening" | "tooShort" | "tooLong";
+export const GOOD_SIGNALS: ReadonlySet<Signal> = new Set([
+  "opensWithQuestion", "opensWithNumber", "strongOpening", "endsCleanly", "lively", "goodLength",
+]);
+export interface Moment {
+  start: Time;
+  end: Time;
+  title: string;
+  hook: string;
+  why: string;
+  score: number;
+  /** Who picked it: the language model or the simple rules. */
+  by: "ai" | "rules";
+  /** How sure Sard is, from checks anyone can see. */
+  sure: Sure;
+  signals: Signal[];
+}
+
+/** Warnings first: what might be wrong matters more than praise. */
+export function sortSignals(signals: Signal[]): { good: Signal[]; bad: Signal[] } {
+  return { good: signals.filter((s) => GOOD_SIGNALS.has(s)), bad: signals.filter((s) => !GOOD_SIGNALS.has(s)) };
+}
 
 /** "1:05" from flicks. */
 export function clock(t: Time): string {

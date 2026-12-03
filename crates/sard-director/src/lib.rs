@@ -13,7 +13,9 @@
 mod llm;
 mod model;
 mod moments;
+mod outline;
 
 pub use llm::{grammar, parse_reply, prompt, Thinker, ThinkError, CHUNK_WORDS};
 pub use model::{download_model, LanguageModel, QWEN3_4B};
-pub use moments::{quick_moments, sentences, Moment, Sentence, ShortLength};
+pub use outline::{outline, Part};
+pub use moments::{assess, quick_moments, sentences, Moment, PickedBy, Sentence, ShortLength, Signal, Sure};

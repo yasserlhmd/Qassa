@@ -10,7 +10,7 @@ mod whisper;
 
 pub use download::{download_model, DownloadError};
 #[cfg(feature = "whisper")]
-pub use whisper::WhisperTranscriber;
+pub use whisper::{gpu_allowed, WhisperTranscriber};
 
 use sard_media::AudioDecoder;
 use sard_timeline::{Time, Transcript, Word, TICKS_PER_SECOND};

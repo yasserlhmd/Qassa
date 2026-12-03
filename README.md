@@ -93,6 +93,41 @@ shorts, export) and does it in one click. It never hides any tool, and ✕ puts
 a suggestion away for that video. The order lives in `apps/desktop/src/nextStep.ts`.
 The reasons for these choices are in the UX research report.
 
+### Story outline
+
+The **Story** tab in the Text panel splits a talk into a few parts (15 to 60
+seconds each, ending at sentence ends and long pauses), each named by its first
+words. Click a part to go there; the arrows move it earlier or later. The
+picture and the speech move together, music stays put, and the video keeps its
+length. Each move is one undo step (`Command::MoveSpan` in
+`crates/sard-timeline/src/story.rs`; the parts come from
+`crates/sard-director/src/outline.rs`).
+
+### Honest AI labels
+
+Every Shorts suggestion says how sure Sard is (strong pick, worth a look, check
+before using), whether the AI or the simple rules picked it, and the checks
+behind that: opens with a question or a number, ends on a full sentence, a long
+pause inside, may end mid-thought, and so on. The same checks apply whoever
+picked it (`assess` in `crates/sard-director/src/moments.rs`).
+
+### Graphics card
+
+Builds made with `--features gpu` (the Linux test builds) run captions and
+Shorts on the graphics card through Vulkan: NVIDIA, AMD and Intel. Captions
+use whisper.cpp's Vulkan backend inside the app; Shorts use a second helper,
+`sard-think-gpu`. If the card can't be used (no driver, too little memory), Sard
+quietly does the work on the processor. `SARD_NO_GPU=1` keeps everything on the
+processor. Building it needs the Vulkan headers and `glslc`
+(`sudo apt install libvulkan-dev glslc` or `sudo pacman -S vulkan-headers shaderc`).
+
+### First-click test
+
+Press **Ctrl+Shift+T** in the editor to run the first-click test: eight short
+tasks with no button names, a clear layer that notes where each first click
+lands without changing the video, a score at the end, and a result file in
+`Videos/Sard/click-tests/`. Any task under 80% right points at a screen to fix.
+
 ### Ready for Reels
 
 - **Vertical** makes the frame 9:16 and has every clip fill it, following the
@@ -144,6 +179,7 @@ helper.
 | Left / Right | One frame back / forward (with Shift: one second) |
 | + / - | Zoom the timeline |
 | Ctrl+N / Ctrl+O / Ctrl+S | New / open / save project |
+| Ctrl+Shift+T | First-click test |
 
 Builds for Linux, Windows and macOS are made by GitHub Actions on every push (see `.github/workflows/build.yml`).
 

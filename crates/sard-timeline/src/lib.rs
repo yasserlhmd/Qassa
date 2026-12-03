@@ -14,6 +14,7 @@ mod excerpt;
 mod framing;
 mod model;
 mod ops;
+mod story;
 mod time;
 
 pub use captions::{

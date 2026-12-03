@@ -35,6 +35,124 @@ pub struct Moment {
     pub why: String,
     /// 0..1, higher is better.
     pub score: f32,
+    /// Who picked it: the language model or the simple rules.
+    #[serde(default)]
+    pub by: PickedBy,
+    /// How sure Sard is that it works as a short, from what can be checked.
+    #[serde(default)]
+    pub sure: Sure,
+    /// What speaks for it and against it, checked against the transcript.
+    #[serde(default)]
+    pub signals: Vec<Signal>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PickedBy {
+    Ai,
+    #[default]
+    Rules,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Sure {
+    High,
+    #[default]
+    Medium,
+    Low,
+}
+
+/// One checkable reason, named by a key the interface translates.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Signal {
+    // For it.
+    OpensWithQuestion,
+    OpensWithNumber,
+    StrongOpening,
+    EndsCleanly,
+    Lively,
+    GoodLength,
+    // Against it.
+    EndsMidThought,
+    LongPause,
+    SlowStart,
+    FlatOpening,
+    TooShort,
+    TooLong,
+}
+
+impl Signal {
+    pub fn is_good(self) -> bool {
+        matches!(
+            self,
+            Signal::OpensWithQuestion | Signal::OpensWithNumber | Signal::StrongOpening | Signal::EndsCleanly | Signal::Lively | Signal::GoodLength
+        )
+    }
+}
+
+/// A pause this long inside a short is worth a warning.
+const LONG_PAUSE: Time = Time(TICKS_PER_SECOND * 3 / 2);
+
+/// Checks a moment against the transcript and says, honestly, what speaks for
+/// and against it, and how sure that makes Sard. The same checks apply
+/// whoever picked it, so an AI pick gets no free pass.
+pub fn assess(m: &mut Moment, all: &[Sentence], len: ShortLength) {
+    let slack = Time(TICKS_PER_SECOND / 10);
+    let inside: Vec<&Sentence> = all.iter().filter(|x| x.start + slack >= m.start && x.end <= m.end + slack).collect();
+    let mut sig = Vec::new();
+    if let (Some(first), Some(last)) = (inside.first(), inside.last()) {
+        let q = first.is_question();
+        let n = has_number(&first.text);
+        let h = has_hook_word(&first.text);
+        if q {
+            sig.push(Signal::OpensWithQuestion);
+        }
+        if n {
+            sig.push(Signal::OpensWithNumber);
+        }
+        if h && !q {
+            sig.push(Signal::StrongOpening);
+        }
+        if !q && !n && !h {
+            sig.push(Signal::FlatOpening);
+        }
+        sig.push(if last.ends_cleanly() { Signal::EndsCleanly } else { Signal::EndsMidThought });
+        let dur = (m.end - m.start).as_seconds().max(0.1);
+        let words: usize = inside.iter().map(|x| x.words).sum();
+        let spoken: f64 = inside.iter().map(|x| x.spoken.as_seconds()).sum();
+        let rate = words as f64 / dur;
+        if (2.0..=4.5).contains(&rate) && spoken / dur >= 0.7 {
+            sig.push(Signal::Lively);
+        }
+        if inside.windows(2).any(|w| w[1].start - w[0].end >= LONG_PAUSE) {
+            sig.push(Signal::LongPause);
+        }
+        if first.start - m.start >= LONG_PAUSE {
+            sig.push(Signal::SlowStart);
+        }
+    } else {
+        sig.push(Signal::FlatOpening);
+    }
+    let d = m.end - m.start;
+    if d < len.min {
+        sig.push(Signal::TooShort);
+    } else if d > len.max {
+        sig.push(Signal::TooLong);
+    } else if (25.0..=45.0).contains(&d.as_seconds()) {
+        sig.push(Signal::GoodLength);
+    }
+    let good = sig.iter().filter(|s| s.is_good()).count();
+    let bad = sig.len() - good;
+    m.sure = if bad == 0 && good >= 3 {
+        Sure::High
+    } else if bad >= 2 || (bad == 1 && good <= 1) {
+        Sure::Low
+    } else {
+        Sure::Medium
+    };
+    m.signals = sig;
 }
 
 impl Moment {
@@ -202,7 +320,13 @@ pub fn quick_moments(s: &[Sentence], len: ShortLength, count: usize) -> Vec<Mome
             hook: shorten(&s[a].text, 12),
             why: why.into(),
             score: sc,
+            by: PickedBy::Rules,
+            sure: Sure::Medium,
+            signals: Vec::new(),
         });
+    }
+    for m in &mut out {
+        assess(m, s, len);
     }
     out
 }

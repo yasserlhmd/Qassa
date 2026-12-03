@@ -52,7 +52,8 @@ export type Command =
   | { command: "cleanVoice"; clips: Id[]; clean: boolean }
   | { command: "duckTracks"; tracks: Id[]; duck: boolean }
   | { command: "setCaptionStyle"; style: CaptionStyle }
-  | { command: "removeCaptions" };
+  | { command: "removeCaptions" }
+  | { command: "moveSpan"; from: Time; to: Time; at: Time; tracks: Id[] };
 
 export const seconds = (t: Time) => t / TICKS_PER_SECOND;
 export const ticks = (s: number) => Math.round(s * TICKS_PER_SECOND);

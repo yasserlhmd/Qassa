@@ -404,7 +404,36 @@ test("the AI director finds shorts and makes one into its own vertical video", a
   const meta = await text(".short-meta");
   const secs = Number(/· (\d+) s/.exec(meta)[1]);
   assert.ok(secs >= 20 && secs <= 60, meta);
+  // Each pick says honestly how sure Sard is, who picked it, and why.
+  const honest = await browser.$$('[data-testid="short-honest"]');
+  assert.equal(honest.length, found.length);
+  for (const h of honest) {
+    assert.ok(["high", "medium", "low"].includes(await h.getAttribute("data-sure")));
+    assert.ok((await h.$$("[data-signal]")).length > 0, "every pick lists its reasons");
+  }
+  assert.match(await honest[0].getText(), /picked by/);
   await shot("shorts-found");
+
+  // The story outline: the talk in parts, reordered like paragraphs.
+  await browser.$('[data-testid="text"]').click();
+  await browser.$('[data-testid="tab-story"]').click();
+  const parts = () => browser.$$('[data-testid="story-part"]');
+  await browser.waitUntil(async () => (await parts()).length >= 3, { timeout: 10000, timeoutMsg: "no story parts" });
+  const titles = () => browser.execute(() => [...document.querySelectorAll(".story-title")].map((e) => e.textContent.trim()));
+  const before = await titles();
+  const lengthOf = async () => (await project()).timeline.tracks[0].clips.reduce((n, c) => n + c.duration, 0);
+  const total = await lengthOf();
+  await shot("story-outline");
+  await (await browser.$$('[data-testid="part-up"]'))[1].click();
+  await browser.waitUntil(async () => (await titles())[0] === before[1], { timeout: 10000, timeoutMsg: "part did not move" });
+  assert.equal((await titles())[1], before[0]);
+  assert.equal(await lengthOf(), total, "moving a part keeps the length");
+  assert.ok((await text('[data-testid="receipt"]')).includes("Moved"));
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo move part");
+  await shot("story-moved");
+  await browser.$('[data-testid="receipt-undo"]').click();
+  await browser.waitUntil(async () => (await titles())[0] === before[0], { timeout: 10000, timeoutMsg: "undo did not put it back" });
+  await browser.$('[data-testid="shorts"]').click();
 
   // Clicking a suggestion goes there; "Make this short" opens it as its own video.
   await (await browser.$$('[data-testid="make-short"]'))[0].click();
@@ -431,4 +460,64 @@ test("Arabic switches the whole interface to right-to-left", async () => {
   await browser.pause(800);
   await shot("home-arabic");
   await browser.$("button=English").click();
+});
+
+test("the first-click test records where people click and scores it", async () => {
+  await browser.$(".project-card*=Trip to Muscat").click();
+  await browser.waitUntil(async () => (await clips()).length >= 1, { timeout: 15000 });
+  await browser.keys(["Control", "Shift", "t"]);
+  await browser.$('[data-testid="ct-start"]').click();
+  const tasks = [
+    ["text", "next-step-go"],
+    ["captions"],
+    ["make-vertical"],
+    ["shorts"],
+    ["cut"],
+    ["undo"],
+    ["export"],
+    ["back"],
+  ];
+  for (let i = 0; i < tasks.length; i++) {
+    await browser.$('[data-testid="ct-ask"]').waitForExist();
+    // The right place carries words, not only an icon (principle 7).
+    const label = await browser.execute((ids) => {
+      for (const id of ids) {
+        const el = document.querySelector(`[data-testid="${id}"]`);
+        if (el && el.getBoundingClientRect().width > 0) return { id, text: el.textContent.trim() };
+      }
+      return null;
+    }, tasks[i]);
+    assert.ok(label && label.text.length > 1, `task ${i + 1} has a labelled target: ${JSON.stringify(label)}`);
+    // Click there; the clear layer takes the click so nothing changes.
+    const wrong = i === 5; // answer one task wrong on purpose
+    await browser.execute(
+      (id, wrong) => {
+        const target = wrong ? document.querySelector(".timecode") : document.querySelector(`[data-testid="${id}"]`);
+        const r = target.getBoundingClientRect();
+        const layer = document.querySelector('[data-testid="ct-layer"]');
+        layer.dispatchEvent(
+          new PointerEvent("pointerdown", { bubbles: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }),
+        );
+      },
+      label.id,
+      wrong,
+    );
+    await browser.waitUntil(async () => {
+      const done = await browser.$('[data-testid="click-test-done"]').isExisting();
+      const n = await browser.execute(() => document.querySelector('[data-testid="ct-ask"] bdi')?.textContent ?? "");
+      return done || !n.startsWith(`${i + 1} /`);
+    });
+  }
+  await browser.$('[data-testid="click-test-done"]').waitForExist();
+  assert.match(await text('[data-testid="ct-score"]'), /7 \/ 8/);
+  await shot("click-test-done");
+  const saved = readdirSync(join(library, "click-tests"));
+  assert.equal(saved.length, 1);
+  const result = JSON.parse(readFileSync(join(library, "click-tests", saved[0]), "utf8"));
+  assert.equal(result.clicks.length, 8);
+  assert.equal(result.clicks[5].right, false);
+  assert.equal(result.clicks[2].target, "make-vertical");
+  // Nothing in the video changed during the test: the clicks were only noted.
+  assert.equal((await project()).canUndo, false);
+  await browser.$('[data-testid="ct-close"]').click();
 });

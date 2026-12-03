@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Command, Snapshot, Time } from "./types";
 import type { Moment } from "./shortsMath";
+import type { Outline } from "./outlineMath";
 
 /** Engine frames: width and height as u32 little-endian, then RGBA. */
 function toImage(buf: ArrayBuffer): ImageData {
@@ -27,7 +28,12 @@ export interface Cleanup {
 export interface CaptionsDone { error: string | null; cancelled: boolean; words: number }
 
 export interface ThinkState { ready: boolean; available: boolean; bytes: number }
-export interface ShortsProgress { stage: "download" | "think"; progress: number }
+export interface ShortsProgress {
+  stage: "download" | "think";
+  progress: number;
+  /** The graphics card doing the work; null or absent on the processor. */
+  device?: string | null;
+}
 export interface ShortsDone { moments: Moment[]; smart: boolean; error: string | null; cancelled: boolean }
 export interface Thumbs { interval: number; frames: ImageData[] }
 
@@ -108,6 +114,9 @@ export const api = {
   cancelShorts: () => invoke<void>("cancel_shorts"),
   /** Opens a new project made from the moment (pauses removed). */
   makeShort: (moment: Moment) => invoke<Snapshot>("make_short", { moment }),
+  storyOutline: () => invoke<Outline>("story_outline"),
+  /** Saves a first-click test result; returns where. */
+  saveClickTest: (json: string) => invoke<string>("save_click_test", { json }),
   cancelVertical: () => invoke<void>("cancel_vertical"),
   /** Cleans voices set to be cleaned, in the background; ends with "voice-done". */
   prepareVoice: () => invoke<void>("prepare_voice"),

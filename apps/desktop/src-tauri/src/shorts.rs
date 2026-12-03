@@ -2,9 +2,9 @@
 //! shorts, and turn one into its own vertical project.
 
 use crate::{snapshot, Shared, Snapshot};
-use sard_director::{quick_moments, sentences, Moment, ShortLength, ThinkError, Thinker, QWEN3_4B};
+use sard_director::{outline, quick_moments, sentences, Moment, Part, ShortLength, ThinkError, Thinker, QWEN3_4B};
 use sard_engine::Engine;
-use sard_timeline::{Command, CutReason, Time};
+use sard_timeline::{Command, CutReason, Id, Time, TrackKind};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -26,8 +26,26 @@ fn helper() -> Option<PathBuf> {
     if let Some(p) = std::env::var_os("SARD_THINK_HELPER") {
         return Some(p.into());
     }
+    beside_app("sard-think")
+}
+
+/// The graphics-card build of the helper, if this build has one
+/// (`SARD_THINK_GPU` overrides; `SARD_THINK_GPU=0` turns it off).
+fn gpu_helper() -> Option<PathBuf> {
+    if std::env::var_os("SARD_NO_GPU").is_some_and(|v| v == "1") {
+        return None;
+    }
+    match std::env::var_os("SARD_THINK_GPU") {
+        Some(v) if v == "0" => None,
+        Some(p) => Some(p.into()),
+        None if std::env::var_os("SARD_THINK_HELPER").is_some() => None,
+        None => beside_app("sard-think-gpu"),
+    }
+}
+
+fn beside_app(name: &str) -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
-    let name = if cfg!(windows) { "sard-think.exe" } else { "sard-think" };
+    let name = if cfg!(windows) { format!("{name}.exe") } else { name.to_owned() };
     let p = exe.parent()?.join(name);
     p.exists().then_some(p)
 }
@@ -55,6 +73,8 @@ struct Progress {
     /// "download" or "think".
     stage: &'static str,
     progress: f32,
+    /// The graphics card doing the work; None on the processor.
+    device: Option<String>,
 }
 
 #[derive(Clone, Serialize)]
@@ -119,7 +139,7 @@ fn find(app: &AppHandle, running: &AtomicBool, smart: bool) -> Result<Vec<Moment
         return Ok(quick_moments(&all, len, COUNT));
     }
     let emit = |stage, progress: f32| {
-        let _ = app.emit("shorts-progress", Progress { stage, progress });
+        let _ = app.emit("shorts-progress", Progress { stage, progress, device: None });
     };
     if fake() {
         for i in 0..=10 {
@@ -144,12 +164,12 @@ fn find(app: &AppHandle, running: &AtomicBool, smart: bool) -> Result<Vec<Moment
         })?;
     }
     emit("think", 0.0);
-    let thinker = Thinker { helper, model: QWEN3_4B.path_in(&dir) };
+    let thinker = Thinker::new(helper, QWEN3_4B.path_in(&dir)).with_gpu(gpu_helper());
     let mut last = 0.0f32;
     thinker.find(&all, &language, len, COUNT, &mut |p| {
         if p - last >= 0.01 {
             last = p;
-            emit("think", p);
+            let _ = app.emit("shorts-progress", Progress { stage: "think", progress: p, device: thinker.device() });
         }
         running.load(Ordering::SeqCst)
     })
@@ -183,4 +203,28 @@ pub fn make_short(app: AppHandle, engine: Shared, player: State<crate::player::A
     created.save_as(crate::projects::unused_path(&dir, &moment.title)).map_err(|e| e.to_string())?;
     *engine = created;
     Ok(snapshot(&engine))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Outline {
+    parts: Vec<Part>,
+    /// The tracks a part moves on: the picture and anything with speech.
+    /// Music stays where it is.
+    tracks: Vec<Id>,
+}
+
+/// The story outline: the video's parts, named by their opening words.
+#[tauri::command]
+pub fn story_outline(engine: Shared) -> Outline {
+    let engine = engine.lock().unwrap();
+    let tl = engine.timeline();
+    let parts = outline(&sentences(&tl.timed_words()), tl.duration());
+    let tracks = tl
+        .tracks
+        .iter()
+        .filter(|t| t.kind == TrackKind::Video || t.clips.iter().any(|c| tl.transcripts.contains_key(&c.asset)))
+        .map(|t| t.id.clone())
+        .collect();
+    Outline { parts, tracks }
 }

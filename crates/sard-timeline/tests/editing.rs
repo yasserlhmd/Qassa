@@ -247,3 +247,32 @@ fn excerpt_is_a_moment_as_its_own_project() {
     assert!(Timeline::from_json(&ex.to_json()).is_ok());
     assert!(tl.excerpt(s(5.0), s(5.0)).tracks.iter().all(|t| t.clips.is_empty()));
 }
+
+#[test]
+fn a_part_moves_earlier_or_later_and_nothing_is_lost() {
+    let mut ed = project();
+    // Lift 12..16 s of the talk to the very start; the music stays put.
+    ed.execute(&Command::MoveSpan { from: s(12.0), to: s(16.0), at: s(0.0), tracks: vec!["v1".into()] }).unwrap();
+    assert_eq!(ed.timeline().clip(&"c1".into()).unwrap().start, s(4.0));
+    // What was 12..16 now plays first and shows the same source (32..36 s).
+    let first = ed.timeline().track(&"v1".into()).unwrap().clips[0].clone();
+    assert_eq!((first.start, first.source_in, first.duration), (s(0.0), s(22.0), s(4.0)));
+    let total: f64 = starts(&ed, "v1").iter().map(|c| c.2).sum();
+    assert_eq!(total, 20.0);
+    assert_eq!(starts(&ed, "a1"), vec![("m1".into(), 0.0, 20.0)]);
+    assert_eq!(ed.undo_label(), Some("Move part"));
+    assert!(ed.undo());
+    assert_eq!(starts(&ed, "v1"), vec![("c1".into(), 0.0, 10.0), ("c2".into(), 10.0, 10.0)]);
+
+    // Move 2..5 s to after 15 s: 5..15 slides left, the part ends at 15.
+    ed.execute(&Command::MoveSpan { from: s(2.0), to: s(5.0), at: s(15.0), tracks: vec![] }).unwrap();
+    let tl = ed.timeline();
+    let at = |t: f64| {
+        tl.tracks[0].clips.iter().find(|c| c.start <= s(t) && s(t) < c.end()).map(|c| (c.source_in + (s(t) - c.start)).as_seconds())
+    };
+    assert_eq!(at(12.5), Some(2.5), "the moved part sits at 12..15");
+    assert_eq!(at(2.0), Some(5.0), "what followed it slid left");
+    assert_eq!(at(15.0), Some(25.0), "after the landing point nothing changed");
+    // With no tracks named, the music moved along with the picture.
+    assert_eq!(ed.timeline().track(&"a1".into()).unwrap().clips.len(), 4);
+}

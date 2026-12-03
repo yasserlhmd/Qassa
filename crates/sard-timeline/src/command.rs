@@ -53,6 +53,16 @@ pub enum Command {
     CleanVoice { clips: Vec<Id>, clean: bool },
     /// Make tracks' sound quieter while someone talks on the others.
     DuckTracks { tracks: Vec<Id>, duck: bool },
+    /// Move the part `from..to` so it starts at `at` (before it) or ends at
+    /// `at` (after it), sliding what is between. Tracks: those to move, or
+    /// every unlocked track when empty.
+    MoveSpan {
+        from: Time,
+        to: Time,
+        at: Time,
+        #[serde(default)]
+        tracks: Vec<Id>,
+    },
 }
 
 impl Command {
@@ -77,6 +87,7 @@ impl Command {
             Command::Reframe { .. } => "Reframe",
             Command::CleanVoice { .. } => "Clean voice",
             Command::DuckTracks { .. } => "Duck music",
+            Command::MoveSpan { .. } => "Move part",
         }
     }
 
@@ -166,6 +177,7 @@ impl Command {
                     tl.track(t).map(|_| Op::SetTrackDuck { track: t.clone(), duck: *duck }).ok_or_else(|| EditError::UnknownTrack(t.clone()))
                 })
                 .collect(),
+            Command::MoveSpan { from, to, at, tracks } => crate::story::move_span_ops(tl, *from, *to, *at, tracks),
             Command::RemoveCaptions => Ok(tl
                 .transcripts
                 .keys()

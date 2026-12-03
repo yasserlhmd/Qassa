@@ -1,6 +1,8 @@
 //! `sard-think`: reads one request as JSON on stdin, runs the language model
 //! on it and writes JSON lines on stdout: `{"progress":0.4}` while it reads
 //! the prompt and writes, then `{"text":"..."}` or `{"error":"..."}`.
+//! Before that it says where the model runs: `{"device":"NVIDIA ..."}`, or
+//! `{"device":null}` on the processor.
 //! The app kills the process to cancel.
 
 use serde::Deserialize;
@@ -76,6 +78,10 @@ fn run(req: &Request, progress: &mut dyn FnMut(f32)) -> Result<String, String> {
     // Everything on the graphics card when there is one; plain CPU otherwise.
     let params = LlamaModelParams::default().with_n_gpu_layers(999);
     let model = LlamaModel::load_from_file(&backend, &req.model, &params).map_err(|e| format!("could not load the model: {e}"))?;
+    let gpu = llama_cpp_2::list_llama_ggml_backend_devices().into_iter().find(|d| {
+        matches!(d.device_type, llama_cpp_2::LlamaBackendDeviceType::Gpu | llama_cpp_2::LlamaBackendDeviceType::IntegratedGpu)
+    });
+    say(serde_json::json!({ "device": gpu.map(|d| if d.description.is_empty() { d.name } else { d.description }) }));
     let vocab = model.vocab();
     let tokens = vocab.tokenize(req.prompt.as_bytes(), false, true);
     let need = tokens.len() as u32 + req.max_tokens + 8;
