@@ -44,7 +44,7 @@
           "libavformat60",
           "libswscale7",
           "libswresample4",
-          "libasound2t64 | libasound2"
+          "libasound2t64 | libasound2", "libgomp1", "libstdc++6"
         ]
       }
     }

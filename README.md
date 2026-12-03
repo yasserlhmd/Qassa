@@ -29,7 +29,8 @@ Drop in a talking video and get back a captioned, tightened, vertical clip, then
 ```
 crates/sard-timeline   project document, edit operations, undo (no media dependencies)
 crates/sard-media      FFmpeg: probe files, decode video and audio, write MP4
-crates/sard-engine     an open project: edits, preview compositor, audio mixer, export
+crates/sard-engine     an open project: edits, preview compositor, captions, audio mixer, export
+crates/sard-speech     speech to timed words with whisper.cpp; model download
 apps/desktop           Tauri 2 desktop app (React + TypeScript UI in src/, Rust shell in src-tauri/)
 ```
 
@@ -42,13 +43,13 @@ On Ubuntu / Kubuntu 24.04 or newer:
 ```sh
 sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev patchelf clang pkg-config \
   libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev \
-  libavfilter-dev libavdevice-dev libasound2-dev ffmpeg
+  libavfilter-dev libavdevice-dev libasound2-dev cmake ffmpeg
 ```
 
 On Arch / CachyOS:
 
 ```sh
-sudo pacman -S --needed webkit2gtk-4.1 gtk3 librsvg patchelf clang pkgconf ffmpeg alsa-lib nodejs pnpm
+sudo pacman -S --needed webkit2gtk-4.1 gtk3 librsvg patchelf clang cmake pkgconf ffmpeg alsa-lib nodejs pnpm
 ```
 
 Then:
@@ -57,6 +58,18 @@ Then:
 cargo test --workspace --exclude sard-desktop   # engine tests (they call the ffmpeg command to make test clips)
 cd apps/desktop && pnpm install && pnpm tauri dev
 ```
+
+### Captions
+
+Captions are made on the user's computer by whisper.cpp with the
+large-v3-turbo model (5-bit, 547 MiB, MIT licence). The model downloads from
+Hugging Face the first time someone adds captions and is checked against its
+published SHA-1. It is kept in the app data folder under `models/`
+(`SARD_MODELS_DIR` overrides). Set `SARD_FAKE_SPEECH=1` to use a stand-in that
+needs no model; the end-to-end tests do.
+
+whisper.cpp is built for AVX2-class x86 CPUs, not the build machine's own CPU
+(see `.cargo/config.toml`), so builds run on any computer from about 2013 on.
 
 ### Keys
 

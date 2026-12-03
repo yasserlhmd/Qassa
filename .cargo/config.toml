@@ -1,0 +1,11 @@
+# whisper.cpp (built by whisper-rs-sys) would otherwise tune itself for the
+# CPU that compiles it, and a build made on a newer machine would crash on
+# older ones. Target AVX2/FMA/F16C instead: every x86-64 CPU since about 2013
+# (Intel Haswell, AMD Zen). On ARM these x86 options are ignored.
+[env]
+GGML_NATIVE = "OFF"
+GGML_AVX = "ON"
+GGML_AVX2 = "ON"
+GGML_FMA = "ON"
+GGML_F16C = "ON"
+GGML_AVX512 = "OFF"
