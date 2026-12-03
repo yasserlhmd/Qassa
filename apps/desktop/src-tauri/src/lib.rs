@@ -280,6 +280,13 @@ fn play(engine: Shared, player: State<AudioPlayer>, time: i64) {
     player.play(timeline, Time(time.max(0)));
 }
 
+/// The timeline time being heard, so the picture can follow the sound.
+/// `None` when no sound is playing (no device, or not started yet).
+#[tauri::command]
+fn playback_clock(player: State<AudioPlayer>) -> Option<i64> {
+    player.position().map(|t| t.0)
+}
+
 #[tauri::command]
 fn pause(player: State<AudioPlayer>) {
     player.stop();
@@ -386,7 +393,7 @@ pub fn run() {
         .manage(Mutex::new(engine))
         .manage(AudioPlayer::new())
         .manage(Exporting::default())
-        .invoke_handler(tauri::generate_handler![get_project, import_media, execute, new_id, undo, redo, render_frame, play, pause, sync_audio, export_video, cancel_export, new_project, list_projects, create_project, rename_project, close_project, project_thumbnail, media_thumbnails, media_waveform, export_path, open_project, save_project, autosave, has_recovery, restore_recovery, discard_recovery])
+        .invoke_handler(tauri::generate_handler![get_project, import_media, execute, new_id, undo, redo, render_frame, play, pause, playback_clock, sync_audio, export_video, cancel_export, new_project, list_projects, create_project, rename_project, close_project, project_thumbnail, media_thumbnails, media_waveform, export_path, open_project, save_project, autosave, has_recovery, restore_recovery, discard_recovery])
         .run(tauri::generate_context!())
         .expect("error while running Sard");
 }

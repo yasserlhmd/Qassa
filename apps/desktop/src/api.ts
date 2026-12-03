@@ -67,6 +67,8 @@ export const api = {
   async mediaWaveform(path: string): Promise<Uint8Array> {
     return new Uint8Array(await invoke<ArrayBuffer>("media_waveform", { path }));
   },
+  /** Timeline time being heard now, or null when no sound is playing. */
+  playbackClock: () => invoke<number | null>("playback_clock"),
   hasRecovery: () => invoke<boolean>("has_recovery"),
   restoreRecovery: () => invoke<Snapshot>("restore_recovery"),
   discardRecovery: () => invoke<void>("discard_recovery"),

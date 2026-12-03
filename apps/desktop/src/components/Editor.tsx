@@ -13,6 +13,7 @@ import { BackIcon, CheckIcon, ExportIcon, FolderIcon, PauseIcon, PlayIcon, PlusI
 import { Preview } from "./Preview";
 import { Timeline, type ClipChange } from "./Timeline";
 import { Tips } from "./Tips";
+import { PlayClock } from "../playClock";
 import { VolumeControl } from "./Volume";
 
 const MEDIA_EXTENSIONS = [
@@ -145,15 +146,32 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
 
   const end = timelineEnd(snap.timeline);
 
-  // Playback: the picture follows wall-clock time; the engine plays the sound.
+  // Playback: the engine plays the sound; the picture runs on the wall clock
+  // and is steered to the sound's clock about ten times a second.
   useEffect(() => {
     if (!playing) return;
     let raf = 0;
-    const t0 = performance.now();
     const p0 = state.current.playhead >= end ? 0 : state.current.playhead;
+    const clock = new PlayClock(p0, performance.now());
+    let asking = false;
+    let lastAsk = 0;
     api.play(p0).catch(onError);
+    const ask = (now: number) => {
+      if (asking || now - lastAsk < 100) return;
+      asking = true;
+      lastAsk = now;
+      api
+        .playbackClock()
+        .then((audio) => {
+          // No sound device or not started yet: stay on the wall clock.
+          if (audio !== null) clock.correct(audio, (now + performance.now()) / 2);
+        })
+        .catch(() => {})
+        .finally(() => (asking = false));
+    };
     const tick = (now: number) => {
-      const pos = p0 + Math.round(((now - t0) / 1000) * TICKS_PER_SECOND);
+      ask(now);
+      const pos = clock.at(now);
       if (pos >= end) {
         setPlayhead(end);
         setPlaying(false);
