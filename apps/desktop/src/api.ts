@@ -11,6 +11,10 @@ function toImage(buf: ArrayBuffer): ImageData {
 
 export const WAVE_PER_SECOND = 50;
 
+export interface CaptionLine { asset: string; first: number; count: number; start: Time; end: Time; text: string }
+export interface CaptionsProgress { stage: "download" | "listen"; progress: number }
+export interface CaptionsDone { error: string | null; cancelled: boolean; words: number }
+
 export interface Thumbs { interval: number; frames: ImageData[] }
 
 /** Header: count u32, interval i64 (ticks), width u32, height u32, all LE. */
@@ -69,6 +73,13 @@ export const api = {
   },
   /** Timeline time being heard now, or null when no sound is playing. */
   playbackClock: () => invoke<number | null>("playback_clock"),
+  captionsModel: () => invoke<{ ready: boolean; bytes: number }>("captions_model"),
+  /** Starts in the background; see CaptionsProgress / CaptionsDone events. */
+  addCaptions: (language: string | null) => invoke<void>("add_captions", { language }),
+  cancelCaptions: () => invoke<void>("cancel_captions"),
+  captionLines: () => invoke<CaptionLine[]>("caption_lines"),
+  editCaptionLine: (asset: string, first: number, count: number, text: string) =>
+    invoke<Snapshot>("edit_caption_line", { asset, first, count, text }),
   hasRecovery: () => invoke<boolean>("has_recovery"),
   restoreRecovery: () => invoke<Snapshot>("restore_recovery"),
   discardRecovery: () => invoke<void>("discard_recovery"),

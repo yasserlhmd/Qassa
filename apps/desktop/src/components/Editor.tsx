@@ -9,12 +9,13 @@ import { LangContext, undoText, useT } from "../i18n";
 import { splitTargets } from "../timelineMath";
 import type { Command, Id, Snapshot, Time } from "../types";
 import { TICKS_PER_SECOND, fileName, formatClock, frameTicks, timelineEnd } from "../types";
-import { BackIcon, CheckIcon, ExportIcon, FolderIcon, PauseIcon, PlayIcon, PlusIcon, RedoIcon, ScissorsIcon, TrashIcon, UndoIcon } from "./Icons";
+import { BackIcon, CaptionsIcon, CheckIcon, ExportIcon, FolderIcon, PauseIcon, PlayIcon, PlusIcon, RedoIcon, ScissorsIcon, TrashIcon, UndoIcon } from "./Icons";
 import { Preview } from "./Preview";
 import { Timeline, type ClipChange } from "./Timeline";
 import { Tips } from "./Tips";
 import { PlayClock } from "../playClock";
 import { VolumeControl } from "./Volume";
+import { CaptionsPanel } from "./Captions";
 
 const MEDIA_EXTENSIONS = [
   "mp4", "mov", "mkv", "webm", "avi", "m4v",
@@ -40,6 +41,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
   const [dropping, setDropping] = useState(false);
   /** Export progress from 0 to 1, or null when no export is running. */
   const [exportProgress, setExportProgress] = useState<number | null>(null);
+  const [captionsOpen, setCaptionsOpen] = useState(false);
   const [exported, setExported] = useState<string | null>(null);
 
   // Refs let the keyboard handler and the playback loop see fresh values.
@@ -318,6 +320,17 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
         ) : (
           <Preview time={playhead} revision={snap.revision} settings={tl.settings} empty={empty} />
         )}
+        {captionsOpen && !empty && (
+          <CaptionsPanel
+            snap={snap}
+            playhead={playhead}
+            onSnap={update}
+            onRun={run}
+            onSeek={seek}
+            onError={onError}
+            onClose={() => setCaptionsOpen(false)}
+          />
+        )}
       </main>
 
       <div className="controls">
@@ -325,6 +338,17 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
           <button className="soft icon-text" onClick={chooseFiles} disabled={busy}>
             <PlusIcon />
             <span>{busy ? t("importing") : t("addClips")}</span>
+          </button>
+          <button
+            className={captionsOpen ? "soft icon-text active" : "soft icon-text"}
+            onClick={() => setCaptionsOpen((o) => !o)}
+            disabled={empty}
+            title={t("captionsHint")}
+            aria-pressed={captionsOpen}
+            data-testid="captions"
+          >
+            <CaptionsIcon />
+            <span>{t("captions")}</span>
           </button>
         </div>
         <div className="controls-center">

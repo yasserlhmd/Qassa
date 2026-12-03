@@ -32,6 +32,12 @@ export const VolumeIcon = (p: { size?: number; muted?: boolean }) => (
     )}
   </Svg>
 );
+export const CaptionsIcon = (p: { size?: number }) => (
+  <Svg {...p}>
+    <rect x="3" y="5" width="18" height="14" rx="3" />
+    <path d="M10 10.5a2 2 0 1 0 0 3M17 10.5a2 2 0 1 0 0 3" />
+  </Svg>
+);
 export const PlayIcon = (p: { size?: number }) => (
   <Svg {...p}>
     <polygon points="7 4 20 12 7 20 7 4" fill="currentColor" />

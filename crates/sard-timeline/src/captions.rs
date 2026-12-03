@@ -5,7 +5,7 @@
 //! timeline are worked out from the clips, so cutting, trimming, moving or
 //! deleting a clip takes its words with it and nothing has to be redone.
 
-use crate::model::{AssetKind, Timeline, TrackKind};
+use crate::model::{AssetKind, Id, Timeline, TrackKind};
 use crate::time::{Time, TICKS_PER_SECOND};
 use serde::{Deserialize, Serialize};
 
@@ -109,6 +109,9 @@ pub struct TimedWord {
     pub text: String,
     pub start: Time,
     pub end: Time,
+    /// Where it came from: the asset and its index in that transcript.
+    pub asset: Id,
+    pub index: usize,
 }
 
 /// Words shown together on screen.
@@ -147,13 +150,19 @@ impl Timeline {
                 if !audible {
                     continue;
                 }
-                for w in &tr.words {
+                for (index, w) in tr.words.iter().enumerate() {
                     let mid = Time((w.start.0 + w.end.0) / 2);
                     if mid < clip.source_in || mid >= clip.source_out() {
                         continue;
                     }
                     let to_tl = |t: Time| clip.start + (t.max(clip.source_in).min(clip.source_out()) - clip.source_in);
-                    out.push(TimedWord { text: w.text.clone(), start: to_tl(w.start), end: to_tl(w.end) });
+                    out.push(TimedWord {
+                        text: w.text.clone(),
+                        start: to_tl(w.start),
+                        end: to_tl(w.end),
+                        asset: clip.asset.clone(),
+                        index,
+                    });
                 }
             }
         }
@@ -179,7 +188,12 @@ pub fn group_pages(words: Vec<TimedWord>, max_words: usize) -> Vec<CaptionPage> 
     let mut current: Vec<TimedWord> = Vec::new();
     for w in words {
         let breaks = current.last().is_some_and(|last| {
-            current.len() >= max_words || w.start - last.end > PAUSE || ends_sentence(&last.text) || w.start < last.end
+            current.len() >= max_words
+                || w.start - last.end > PAUSE
+                || ends_sentence(&last.text)
+                || w.start < last.end
+                || w.asset != last.asset
+                || w.index != last.index + 1
         });
         if breaks {
             pages.push(page(std::mem::take(&mut current)));

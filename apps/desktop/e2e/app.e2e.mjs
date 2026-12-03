@@ -42,6 +42,8 @@ before(async () => {
     XDG_DATA_HOME: join(work, "data"),
     XDG_CONFIG_HOME: join(work, "config"),
     SARD_PROJECTS_DIR: library,
+    // Captions use the stand-in transcriber: the cloud can't fetch the model.
+    SARD_FAKE_SPEECH: "1",
   };
   driver = spawn("tauri-driver", [], { env, stdio: ["ignore", "ignore", "inherit"] });
   await new Promise((r) => setTimeout(r, 1500));
@@ -164,6 +166,52 @@ test("volume turns a clip down as one undo step", async () => {
   await browser.waitUntil(async () => (await project()).timeline.tracks[0].clips[0].volume === 1);
   await browser.keys(["Control", "Shift", "z"]);
   await browser.waitUntil(async () => (await project()).timeline.tracks[0].clips[0].volume === 0.5);
+});
+
+test("captions are made, shown, fixed and restyled", async () => {
+  await browser.$('[data-testid="captions"]').click();
+  await browser.$("button=English").click();
+  await shot("captions-start");
+  await browser.$('[data-testid="add-captions"]').click();
+  const lines = () => browser.$$('[data-testid="caption-lines"] li');
+  await browser.waitUntil(async () => (await lines()).length > 0, { timeout: 20000, timeoutMsg: "no caption lines" });
+  const tl = (await project()).timeline;
+  assert.equal(Object.keys(tl.transcripts).length, 2, "both clips were listened to");
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo captions");
+
+  // Clicking a line jumps there and the preview shows white caption text low down.
+  await (await lines())[0].$("button").click();
+  const whiteLow = () =>
+    browser.execute(() => {
+      const c = document.querySelector(".preview-canvas");
+      const g = c.getContext("2d");
+      const d = g.getImageData(0, Math.floor(c.height * 0.55), c.width, Math.floor(c.height * 0.3)).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i] > 230 && d[i + 1] > 230 && d[i + 2] > 230) n++;
+      return n;
+    });
+  await browser.waitUntil(async () => (await whiteLow()) > 50, { timeout: 10000, timeoutMsg: "no caption on the preview" });
+  await shot("captions-panel");
+
+  // Fix the words of the first line.
+  const input = await (await lines())[0].$("input");
+  await input.click();
+  await browser.keys(["Control", "a"]);
+  await browser.keys("Hi there friend"); // WebKitWebDriver drops doubled letters
+  await browser.keys("Enter");
+  await browser.waitUntil(async () => {
+    const t = (await project()).timeline;
+    const words = Object.values(t.transcripts).flatMap((tr) => tr.words.map((w) => w.text));
+    return words.includes("Hi") && words.includes("friend");
+  });
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo caption edit");
+
+  // Another look, then undo it.
+  await browser.$('[data-look="boxed"]').click();
+  await browser.waitUntil(async () => (await project()).timeline.captions.look === "boxed");
+  await browser.keys(["Control", "z"]);
+  await browser.waitUntil(async () => (await project()).timeline.captions.look === "pop");
+  await browser.$('[data-testid="captions"]').click();
 });
 
 test("play advances the playhead and stops when asked", async () => {

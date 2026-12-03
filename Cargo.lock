@@ -3407,6 +3407,7 @@ dependencies = [
  "rtrb",
  "sard-engine",
  "sard-media",
+ "sard-speech",
  "sard-timeline",
  "serde",
  "serde_json",

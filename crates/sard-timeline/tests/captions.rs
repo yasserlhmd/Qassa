@@ -114,3 +114,16 @@ fn captions_survive_save_and_load() {
     let old = Timeline::from_json(r#"{"formatVersion":1}"#).unwrap();
     assert!(old.transcripts.is_empty() && old.captions.enabled);
 }
+
+#[test]
+fn each_caption_knows_its_source_words() {
+    let mut ed = project();
+    // Cut out "سرد." (3.8–4.6 s): the caption breaks where words were removed.
+    ed.execute(&Command::Split { clip: "c1".into(), at: s(3.9), new_clip: "c2".into() }).unwrap();
+    ed.execute(&Command::Split { clip: "c2".into(), at: s(4.9), new_clip: "c3".into() }).unwrap();
+    ed.execute(&Command::Delete { clips: vec!["c2".into()], ripple: true }).unwrap();
+    let pages = ed.timeline().caption_pages();
+    assert_eq!(texts(&pages[0]), vec!["مرحبا", "بكم", "في"]);
+    let w = &pages[1].words[0];
+    assert_eq!((w.text.as_str(), w.asset.0.as_str(), w.index), ("this", "talk", 4));
+}

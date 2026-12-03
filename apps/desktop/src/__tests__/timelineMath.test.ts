@@ -13,6 +13,7 @@ function tl(): Timeline {
   return {
     formatVersion: 1,
     settings: { width: 1080, height: 1920, fps: { num: 30, den: 1 }, sampleRate: 48000 },
+    captions: { enabled: true, look: "pop", place: "bottom", size: 1, maxWords: 4 },
     assets: {
       a: { id: "a", kind: "video", path: "/a.mp4", duration: s(20), width: 1080, height: 1920, hasAudio: true },
       img: { id: "img", kind: "image", path: "/p.png", duration: 0, width: 100, height: 100, hasAudio: false },

@@ -17,9 +17,18 @@ export interface Track {
   id: Id; kind: TrackKind; name: string;
   muted: boolean; hidden: boolean; locked: boolean; clips: Clip[];
 }
+export interface Word { text: string; start: Time; end: Time }
+export interface Transcript { language: string; words: Word[] }
+export type CaptionLook = "pop" | "boxed" | "yellow";
+export type CaptionPlace = "top" | "middle" | "bottom";
+export interface CaptionStyle {
+  enabled: boolean; look: CaptionLook; place: CaptionPlace; size: number; maxWords: number;
+}
 export interface Timeline {
   formatVersion: number; settings: Settings;
   assets: Record<Id, Asset>; tracks: Track[];
+  transcripts?: Record<Id, Transcript>;
+  captions: CaptionStyle;
 }
 
 export interface Snapshot {
@@ -35,7 +44,9 @@ export type Command =
   | { command: "trim"; clip: Id; edge: Edge; to: Time }
   | { command: "move"; clip: Id; track: Id; start: Time }
   | { command: "delete"; clips: Id[]; ripple: boolean }
-  | { command: "setVolume"; clips: Id[]; volume: number };
+  | { command: "setVolume"; clips: Id[]; volume: number }
+  | { command: "setCaptionStyle"; style: CaptionStyle }
+  | { command: "removeCaptions" };
 
 export const seconds = (t: Time) => t / TICKS_PER_SECOND;
 export const ticks = (s: number) => Math.round(s * TICKS_PER_SECOND);

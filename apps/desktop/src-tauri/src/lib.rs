@@ -4,6 +4,7 @@
 //! [`Command`]s the AI assistant will use; preview frames travel back as raw
 //! bytes (8-byte header: width and height as little-endian u32, then RGBA).
 
+mod captions;
 mod player;
 mod projects;
 
@@ -19,7 +20,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Snapshot {
+pub(crate) struct Snapshot {
     timeline: Timeline,
     revision: u64,
     can_undo: bool,
@@ -31,7 +32,7 @@ struct Snapshot {
     missing_media: Vec<String>,
 }
 
-fn snapshot(engine: &Engine) -> Snapshot {
+pub(crate) fn snapshot(engine: &Engine) -> Snapshot {
     let ed = engine.editor();
     Snapshot {
         timeline: ed.timeline().clone(),
@@ -46,7 +47,7 @@ fn snapshot(engine: &Engine) -> Snapshot {
     }
 }
 
-type Shared<'a> = State<'a, Mutex<Engine>>;
+pub(crate) type Shared<'a> = State<'a, Mutex<Engine>>;
 
 #[tauri::command]
 fn get_project(engine: Shared) -> Snapshot {
@@ -393,7 +394,8 @@ pub fn run() {
         .manage(Mutex::new(engine))
         .manage(AudioPlayer::new())
         .manage(Exporting::default())
-        .invoke_handler(tauri::generate_handler![get_project, import_media, execute, new_id, undo, redo, render_frame, play, pause, playback_clock, sync_audio, export_video, cancel_export, new_project, list_projects, create_project, rename_project, close_project, project_thumbnail, media_thumbnails, media_waveform, export_path, open_project, save_project, autosave, has_recovery, restore_recovery, discard_recovery])
+        .manage(captions::Captioning::default())
+        .invoke_handler(tauri::generate_handler![get_project, import_media, execute, new_id, undo, redo, render_frame, captions::captions_model, captions::add_captions, captions::cancel_captions, captions::caption_lines, captions::edit_caption_line, play, pause, playback_clock, sync_audio, export_video, cancel_export, new_project, list_projects, create_project, rename_project, close_project, project_thumbnail, media_thumbnails, media_waveform, export_path, open_project, save_project, autosave, has_recovery, restore_recovery, discard_recovery])
         .run(tauri::generate_context!())
         .expect("error while running Sard");
 }

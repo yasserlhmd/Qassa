@@ -26,3 +26,8 @@ sard-engine = { path = "../../../crates/sard-engine" }
 cpal = "0.18"
 rtrb = "0.4"
 tauri-plugin-opener = "2"
+sard-speech = { path = "../../../crates/sard-speech", default-features = false }
+
+[features]
+default = ["whisper"]
+whisper = ["sard-speech/whisper"]
