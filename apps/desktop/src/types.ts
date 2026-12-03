@@ -1,0 +1,56 @@
+// Mirrors the JSON of crates/sard-timeline. Times are integers in flicks.
+export const TICKS_PER_SECOND = 705_600_000;
+
+export type Id = string;
+export type Time = number;
+
+export interface Rational { num: number; den: number }
+export interface Settings { width: number; height: number; fps: Rational; sampleRate: number }
+export type AssetKind = "video" | "audio" | "image";
+export interface Asset {
+  id: Id; kind: AssetKind; path: string; duration: Time;
+  width: number; height: number; hasAudio: boolean;
+}
+export type TrackKind = "video" | "audio";
+export interface Clip { id: Id; asset: Id; start: Time; sourceIn: Time; duration: Time; volume: number }
+export interface Track {
+  id: Id; kind: TrackKind; name: string;
+  muted: boolean; hidden: boolean; locked: boolean; clips: Clip[];
+}
+export interface Timeline {
+  formatVersion: number; settings: Settings;
+  assets: Record<Id, Asset>; tracks: Track[];
+}
+
+export interface Snapshot {
+  timeline: Timeline; revision: number;
+  canUndo: boolean; canRedo: boolean;
+  undoLabel: string | null; redoLabel: string | null;
+}
+
+export type Edge = "start" | "end";
+export type Command =
+  | { command: "split"; clip: Id; at: Time; newClip: Id }
+  | { command: "trim"; clip: Id; edge: Edge; to: Time }
+  | { command: "move"; clip: Id; track: Id; start: Time }
+  | { command: "delete"; clips: Id[]; ripple: boolean };
+
+export const seconds = (t: Time) => t / TICKS_PER_SECOND;
+export const ticks = (s: number) => Math.round(s * TICKS_PER_SECOND);
+export const clipEnd = (c: Clip) => c.start + c.duration;
+export const timelineEnd = (tl: Timeline) =>
+  Math.max(0, ...tl.tracks.flatMap((t) => t.clips.map(clipEnd)));
+export const frameTicks = (s: Settings) => Math.round((TICKS_PER_SECOND * s.fps.den) / s.fps.num);
+
+export function formatTime(t: Time, s?: Settings): string {
+  const total = Math.max(0, seconds(t));
+  const m = Math.floor(total / 60);
+  const sec = Math.floor(total % 60);
+  const fps = s ? s.fps.num / s.fps.den : 30;
+  const f = Math.floor((total - Math.floor(total)) * fps + 1e-6);
+  return `${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}:${String(f).padStart(2, "0")}`;
+}
+
+export function fileName(path: string): string {
+  return path.split(/[\\/]/).pop() ?? path;
+}

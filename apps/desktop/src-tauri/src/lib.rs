@@ -90,9 +90,17 @@ fn render_frame(engine: Shared, time: i64, max_width: u32, max_height: u32) -> R
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Files given on the command line ("Open with Sard") are imported at start.
+    let mut engine = Engine::default();
+    let files: Vec<String> = std::env::args().skip(1).filter(|a| std::path::Path::new(a).is_file()).collect();
+    if !files.is_empty() {
+        if let Err(e) = engine.import(&files) {
+            eprintln!("could not import {files:?}: {e}");
+        }
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .manage(Mutex::new(Engine::default()))
+        .manage(Mutex::new(engine))
         .invoke_handler(tauri::generate_handler![get_project, import_media, execute, new_id, undo, redo, render_frame])
         .run(tauri::generate_context!())
         .expect("error while running Sard");
