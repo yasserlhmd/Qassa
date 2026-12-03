@@ -56,6 +56,20 @@ jobs:
             target/release/bundle/appimage/*.AppImage
             target/release/bundle/deb/*.deb
 
+  flatpak:
+    needs: test
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        with:
+          bundle: sard.flatpak
+          manifest-path: apps/desktop/flatpak/org.sard.editor.yml
+          cache-key: flatpak-builder-${{ github.sha }}
+
   windows:
     needs: test
     runs-on: windows-latest
