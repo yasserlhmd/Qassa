@@ -95,6 +95,25 @@ test("opening files starts a saved project with them on the timeline", async () 
     },
     { timeout: 10000, timeoutMsg: "preview never showed the red clip" },
   );
+  // Clips show pictures from the video and the shape of its sound.
+  await browser.waitUntil(
+    async () => {
+      const px = await browser.execute(() => {
+        const c = document.querySelector(".clip .clip-picture");
+        if (!c || !c.width) return null;
+        const g = c.getContext("2d");
+        return {
+          top: Array.from(g.getImageData(c.width / 2, 4, 1, 1).data),
+          wave: Array.from(g.getImageData(0, c.height - 2, c.width, 1).data),
+        };
+      });
+      if (!px) return false;
+      // The red picture has no green, so green pixels on the bottom row are wave bars.
+      const whiteBars = px.wave.filter((v, i) => i % 4 === 1 && v > 100).length;
+      return px.top[0] > 200 && px.top[2] < 60 && whiteBars > 10;
+    },
+    { timeout: 10000, timeoutMsg: "timeline clip never showed its thumbnails and waveform" },
+  );
   await shot("editor-first-tip");
 });
 

@@ -9,6 +9,24 @@ function toImage(buf: ArrayBuffer): ImageData {
   return new ImageData(new Uint8ClampedArray(buf, 8, w * h * 4), w, h);
 }
 
+export const WAVE_PER_SECOND = 50;
+
+export interface Thumbs { interval: number; frames: ImageData[] }
+
+/** Header: count u32, interval i64 (ticks), width u32, height u32, all LE. */
+export function toThumbs(buf: ArrayBuffer): Thumbs {
+  const view = new DataView(buf);
+  const count = view.getUint32(0, true);
+  const interval = Number(view.getBigInt64(4, true));
+  const w = view.getUint32(12, true);
+  const h = view.getUint32(16, true);
+  const size = w * h * 4;
+  const frames: ImageData[] = [];
+  for (let i = 0; i < count && size > 0; i++)
+    frames.push(new ImageData(new Uint8ClampedArray(buf, 20 + i * size, size), w, h));
+  return { interval, frames };
+}
+
 export type VideoFormat = "vertical" | "landscape" | "square";
 
 export interface ProjectSummary {
@@ -39,6 +57,15 @@ export const api = {
   exportPath: () => invoke<string>("export_path"),
   async projectThumbnail(path: string, maxWidth: number, maxHeight: number): Promise<ImageData> {
     return toImage(await invoke<ArrayBuffer>("project_thumbnail", { path, maxWidth, maxHeight }));
+  },
+  /** Evenly spaced pictures along a media file. */
+  async mediaThumbnails(path: string, duration: Time, height: number): Promise<Thumbs> {
+    const buf = await invoke<ArrayBuffer>("media_thumbnails", { path, duration: Math.round(duration), height });
+    return toThumbs(buf);
+  },
+  /** Loudness peaks, WAVE_PER_SECOND per second, 0 to 255. */
+  async mediaWaveform(path: string): Promise<Uint8Array> {
+    return new Uint8Array(await invoke<ArrayBuffer>("media_waveform", { path }));
   },
   hasRecovery: () => invoke<boolean>("has_recovery"),
   restoreRecovery: () => invoke<Snapshot>("restore_recovery"),

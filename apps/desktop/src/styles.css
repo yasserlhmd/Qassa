@@ -204,3 +204,16 @@ button.soft { background: var(--surface-2); }
   0%, 100% { box-shadow: 0 0 0 0 rgb(255 122 69 / 0.8); }
   50% { box-shadow: 0 0 0 8px rgb(255 122 69 / 0); }
 }
+
+/* Clip pictures: thumbnails and sound shape drawn under the name. */
+.clip-picture { position: absolute; top: 0; height: 100%; pointer-events: none; }
+.clip.has-media .clip-name {
+  flex: 0 1 auto; position: relative; margin: 6px; padding: 2px 8px; align-self: flex-start;
+  background: rgb(0 0 0 / 0.5); border-radius: 6px;
+}
+.clip.has-media .clip-name + .handle { margin-inline-start: auto; }
+.handle { position: relative; z-index: 1; }
+.clip.selected::after {
+  content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  border-radius: 8px; box-shadow: inset 0 0 0 3px #fff;
+}

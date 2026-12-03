@@ -64,3 +64,25 @@ export function rulerStep(pxPerSecond: number, minPx = 80): number {
   const steps = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
   return steps.find((s) => s * pxPerSecond >= minPx) ?? 1200;
 }
+
+/** Which of `count` thumbnails, taken every `interval` ticks, shows source time `t`. */
+export function thumbIndex(t: Time, interval: number, count: number): number {
+  if (count <= 1 || interval <= 0) return 0;
+  return Math.min(count - 1, Math.max(0, Math.round(t / interval)));
+}
+
+/** Loudest peak (0 to 1) in the waveform between two source times. */
+export function peakBetween(wave: Uint8Array, perSecond: number, from: Time, to: Time): number {
+  const a = Math.max(0, Math.floor((from / TICKS_PER_SECOND) * perSecond));
+  const b = Math.min(wave.length, Math.max(a + 1, Math.ceil((to / TICKS_PER_SECOND) * perSecond)));
+  let peak = 0;
+  for (let i = a; i < b; i++) if (wave[i] > peak) peak = wave[i];
+  return peak / 255;
+}
+
+/** The part of a clip at [left, left + width) that is on screen, in clip-local pixels. */
+export function visibleSpan(left: number, width: number, viewLeft: number, viewWidth: number): [number, number] | null {
+  const from = Math.max(0, viewLeft - left);
+  const to = Math.min(width, viewLeft + viewWidth - left);
+  return to > from ? [from, to] : null;
+}

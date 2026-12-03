@@ -65,6 +65,11 @@ impl AudioDecoder {
         self.rate
     }
 
+    /// True once the whole file has been decoded and handed out.
+    pub fn at_end(&self) -> bool {
+        self.eof && self.buf.is_empty()
+    }
+
     /// Fills `out` (interleaved stereo) with the audio starting at sample
     /// position `start`. Silence where the file has no audio. Reading the
     /// position right after the previous read is cheap; anything else seeks.

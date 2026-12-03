@@ -1,8 +1,10 @@
-import { useRef, useState } from "react";
-import type { Clip, Id, Timeline as TimelineDoc, Time, Track } from "../types";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { Asset, Clip, Id, Timeline as TimelineDoc, Time, Track } from "../types";
 import { TICKS_PER_SECOND, clipEnd, fileName, formatClock, timelineEnd } from "../types";
 import { FilmIcon, MusicIcon } from "./Icons";
-import { dragStart, rulerStep, trimEndTo, trimStartTo } from "../timelineMath";
+import { dragStart, peakBetween, rulerStep, thumbIndex, trimEndTo, trimStartTo, visibleSpan } from "../timelineMath";
+import { WAVE_PER_SECOND, type Thumbs } from "../api";
+import { useThumbs, useWaveform } from "../mediaCache";
 
 export type ClipChange =
   | { kind: "move"; clip: Id; track: Id; start: Time }
@@ -33,6 +35,20 @@ export function Timeline(p: Props) {
   const { timeline, playhead, selected, pxPerSecond } = p;
   const scrollRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
+  // Which part of the lanes is on screen, so clips draw only that part.
+  const [view, setView] = useState({ left: 0, width: 2000 });
+  useEffect(() => {
+    const el = scrollRef.current!;
+    const update = () => setView({ left: el.scrollLeft, width: el.clientWidth });
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => {
+      el.removeEventListener("scroll", update);
+      ro.disconnect();
+    };
+  }, []);
 
   const px = (t: Time) => (t / TICKS_PER_SECOND) * pxPerSecond;
   const toTime = (x: number) => Math.max(0, Math.round((x / pxPerSecond) * TICKS_PER_SECOND));
@@ -146,7 +162,12 @@ export function Timeline(p: Props) {
                   <ClipView
                     key={clip.id}
                     clip={clip}
+                    asset={timeline.assets[clip.asset]}
+                    kind={track.kind}
                     name={fileName(timeline.assets[clip.asset]?.path ?? clip.asset)}
+                    pxPerSecond={pxPerSecond}
+                    viewLeft={view.left}
+                    viewWidth={view.width}
                     left={px(d ? d.start : clip.start)}
                     width={px(d ? d.duration : clip.duration)}
                     selected={selected.includes(clip.id)}
@@ -169,14 +190,25 @@ export function Timeline(p: Props) {
 
 function ClipView(props: {
   clip: Clip;
+  asset: Asset | undefined;
+  kind: Track["kind"];
   name: string;
   left: number;
   width: number;
+  pxPerSecond: number;
+  viewLeft: number;
+  viewWidth: number;
   selected: boolean;
   dragging: boolean;
   onDown: (e: React.PointerEvent, mode: Drag["mode"]) => void;
 }) {
-  const cls = ["clip", props.selected && "selected", props.dragging && "dragging"].filter(Boolean).join(" ");
+  const { asset, kind } = props;
+  const isVideo = kind === "video" && asset?.kind !== "audio";
+  const thumbs = useThumbs(isVideo ? asset?.path : undefined, asset?.duration ?? 0);
+  const wave = useWaveform(asset?.hasAudio ? asset.path : undefined);
+  const cls = ["clip", props.selected && "selected", props.dragging && "dragging", (thumbs || wave) && "has-media"]
+    .filter(Boolean)
+    .join(" ");
   return (
     <div
       className={cls}
@@ -184,9 +216,74 @@ function ClipView(props: {
       onPointerDown={(e) => props.onDown(e, "move")}
       title={props.name}
     >
+      <ClipPicture {...props} thumbs={thumbs} wave={wave} isVideo={isVideo} />
       <div className="handle handle-start" onPointerDown={(e) => props.onDown(e, "start")} />
       <span className="clip-name">{props.name}</span>
       <div className="handle handle-end" onPointerDown={(e) => props.onDown(e, "end")} />
     </div>
   );
+}
+
+/** Thumbnails along a video clip and the shape of its sound, drawn for the visible part only. */
+function ClipPicture(props: {
+  clip: Clip;
+  left: number;
+  width: number;
+  pxPerSecond: number;
+  viewLeft: number;
+  viewWidth: number;
+  thumbs: Thumbs | null;
+  wave: Uint8Array | null;
+  isVideo: boolean;
+}) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const { clip, thumbs, wave, isVideo, pxPerSecond } = props;
+  // A margin either side so short scrolls don't show blank edges.
+  const span = visibleSpan(props.left, props.width, props.viewLeft - 300, props.viewWidth + 600);
+  const from = span ? Math.floor(span[0]) : 0;
+  const to = span ? Math.ceil(span[1]) : 0;
+
+  useLayoutEffect(() => {
+    const canvas = ref.current;
+    if (!canvas || to <= from) return;
+    const dpr = window.devicePixelRatio || 1;
+    const cssH = canvas.parentElement!.clientHeight;
+    canvas.width = Math.round((to - from) * dpr);
+    canvas.height = Math.round(cssH * dpr);
+    const g = canvas.getContext("2d")!;
+    g.setTransform(dpr, 0, 0, dpr, -from * dpr, 0);
+    g.clearRect(from, 0, to - from, cssH);
+    const sourceAt = (x: number) => clip.sourceIn + (x / pxPerSecond) * TICKS_PER_SECOND;
+
+    if (isVideo && thumbs && thumbs.frames.length) {
+      const f0 = thumbs.frames[0];
+      const tileW = Math.max(8, (f0.width / f0.height) * cssH);
+      // Tiles sit on a fixed grid so they don't slide while scrolling.
+      const scratch = new OffscreenCanvas(f0.width, f0.height);
+      const sg = scratch.getContext("2d")!;
+      for (let x = Math.floor(from / tileW) * tileW; x < to; x += tileW) {
+        const frame = thumbs.frames[thumbIndex(sourceAt(x + tileW / 2), thumbs.interval, thumbs.frames.length)];
+        sg.putImageData(frame, 0, 0);
+        g.drawImage(scratch, x, 0, tileW, cssH);
+      }
+    }
+    if (wave && wave.length) {
+      // Audio clips get a full-height wave; video clips a strip along the bottom.
+      const h = isVideo ? Math.min(18, cssH / 3) : cssH - 8;
+      const mid = isVideo ? cssH - h : cssH / 2;
+      g.fillStyle = isVideo ? "rgb(0 0 0 / 0.45)" : "rgb(255 255 255 / 0.18)";
+      if (isVideo) g.fillRect(from, cssH - h, to - from, h);
+      g.fillStyle = isVideo ? "rgb(255 255 255 / 0.85)" : "rgb(255 255 255 / 0.75)";
+      for (let x = from; x < to; x += 3) {
+        const p = peakBetween(wave, WAVE_PER_SECOND, sourceAt(x), sourceAt(x + 3));
+        // Square root so quiet speech is still visible.
+        const bar = Math.max(1, Math.sqrt(p) * h);
+        if (isVideo) g.fillRect(x, cssH - bar, 2, bar);
+        else g.fillRect(x, mid - bar / 2, 2, bar);
+      }
+    }
+  }, [from, to, thumbs, wave, isVideo, clip.sourceIn, pxPerSecond]);
+
+  if (!span || (!thumbs && !wave)) return null;
+  return <canvas ref={ref} className="clip-picture" style={{ left: from, width: to - from }} />;
 }

@@ -177,6 +177,34 @@ async fn project_thumbnail(path: String, max_width: u32, max_height: u32) -> Res
     Ok(Response::new(bytes))
 }
 
+/// Small pictures along a media file for the timeline. Header: count,
+/// interval in ticks (i64), width, height (u32 LE), then the RGBA frames.
+#[tauri::command]
+async fn media_thumbnails(path: String, duration: i64, height: u32) -> Result<Response, String> {
+    let secs = duration as f64 / sard_timeline::TICKS_PER_SECOND as f64;
+    let interval = Time::from_seconds((secs / 60.0).max(1.0));
+    let count = if duration <= 0 { 1 } else { ((duration + interval.0 - 1) / interval.0).max(1) };
+    let times: Vec<Time> = (0..count).map(|i| Time(i * interval.0)).collect();
+    let frames = sard_media::thumbnails(&path, &times, height).map_err(|e| e.to_string())?;
+    let (w, h) = frames.first().map(|f| (f.width, f.height)).unwrap_or((0, 0));
+    let mut bytes = Vec::with_capacity(20 + frames.iter().map(|f| f.data.len()).sum::<usize>());
+    bytes.extend_from_slice(&(frames.len() as u32).to_le_bytes());
+    bytes.extend_from_slice(&interval.0.to_le_bytes());
+    bytes.extend_from_slice(&w.to_le_bytes());
+    bytes.extend_from_slice(&h.to_le_bytes());
+    for f in &frames {
+        bytes.extend_from_slice(&f.data);
+    }
+    Ok(Response::new(bytes))
+}
+
+/// Loudness peaks of a media file, 50 per second, 0 to 255.
+#[tauri::command]
+async fn media_waveform(path: String) -> Result<Response, String> {
+    sard_media::waveform(&path, WAVEFORM_PER_SECOND).map(Response::new).map_err(|e| e.to_string())
+}
+const WAVEFORM_PER_SECOND: u32 = 50;
+
 #[tauri::command]
 fn new_project(app: AppHandle, engine: Shared, player: State<AudioPlayer>) -> Snapshot {
     player.stop();
@@ -358,7 +386,7 @@ pub fn run() {
         .manage(Mutex::new(engine))
         .manage(AudioPlayer::new())
         .manage(Exporting::default())
-        .invoke_handler(tauri::generate_handler![get_project, import_media, execute, new_id, undo, redo, render_frame, play, pause, sync_audio, export_video, cancel_export, new_project, list_projects, create_project, rename_project, close_project, project_thumbnail, export_path, open_project, save_project, autosave, has_recovery, restore_recovery, discard_recovery])
+        .invoke_handler(tauri::generate_handler![get_project, import_media, execute, new_id, undo, redo, render_frame, play, pause, sync_audio, export_video, cancel_export, new_project, list_projects, create_project, rename_project, close_project, project_thumbnail, media_thumbnails, media_waveform, export_path, open_project, save_project, autosave, has_recovery, restore_recovery, discard_recovery])
         .run(tauri::generate_context!())
         .expect("error while running Sard");
 }

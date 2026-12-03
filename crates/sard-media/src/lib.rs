@@ -306,3 +306,50 @@ fn pack(frame: &ff::frame::Video, w: u32, h: u32) -> Vec<u8> {
     }
     out
 }
+
+/// Small pictures of a video at the given source times (sorted ascending
+/// works fastest), each `height` pixels tall. For an image, one picture.
+pub fn thumbnails(path: impl AsRef<Path>, times: &[Time], height: u32) -> MediaResult<Vec<RgbaFrame>> {
+    let mut dec = VideoDecoder::open(path)?;
+    let (w, h) = dec.source_size();
+    let width = ((w as f64 / h.max(1) as f64) * height as f64).round().max(2.0) as u32;
+    if dec.is_image {
+        return Ok(vec![dec.frame_at(Time::ZERO, width, height)?]);
+    }
+    times.iter().map(|&t| dec.frame_at(t, width, height)).collect()
+}
+
+/// Loudness outline of a file's audio: the peak level (0–255) of each
+/// 1/`per_second` of a second, from the start of the file.
+pub fn waveform(path: impl AsRef<Path>, per_second: u32) -> MediaResult<Vec<u8>> {
+    const RATE: u32 = 8_000;
+    let mut dec = AudioDecoder::open(path, RATE)?;
+    let bucket = (RATE / per_second.max(1)) as usize;
+    let mut buf = vec![0.0f32; bucket * 2 * 100];
+    let mut out = Vec::new();
+    let mut pos = 0i64;
+    let mut silent_chunks = 0;
+    // Read until the decoder only returns silence past the end of the file.
+    loop {
+        dec.read(pos, &mut buf)?;
+        pos += (buf.len() / 2) as i64;
+        let mut any = false;
+        for chunk in buf.chunks(bucket * 2) {
+            let peak = chunk.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+            any |= peak > 0.0;
+            out.push((peak.min(1.0) * 255.0).round() as u8);
+        }
+        if dec.at_end() {
+            break;
+        }
+        silent_chunks = if any { 0 } else { silent_chunks + 1 };
+        if silent_chunks > 600 {
+            break; // ten minutes of nothing: give up rather than loop forever
+        }
+    }
+    // Drop the silence read past the end.
+    while out.last() == Some(&0) {
+        out.pop();
+    }
+    Ok(out)
+}

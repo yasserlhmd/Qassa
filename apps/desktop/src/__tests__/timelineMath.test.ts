@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dragStart, rulerStep, snap, splitTargets, trimEndTo, trimStartTo, MIN_CLIP } from "../timelineMath";
+import { dragStart, peakBetween, rulerStep, snap, splitTargets, thumbIndex, trimEndTo, trimStartTo, visibleSpan, MIN_CLIP } from "../timelineMath";
 import type { Clip, Timeline } from "../types";
 import { TICKS_PER_SECOND, formatTime, frameTicks, ticks, timelineEnd } from "../types";
 
@@ -95,5 +95,28 @@ describe("helpers", () => {
     expect(rulerStep(80)).toBe(1);
     expect(rulerStep(5)).toBe(30);
     expect(rulerStep(800)).toBe(0.5);
+  });
+});
+
+describe("clip pictures and sound", () => {
+  const S = TICKS_PER_SECOND;
+  it("picks the nearest thumbnail", () => {
+    expect(thumbIndex(0, S, 5)).toBe(0);
+    expect(thumbIndex(2.4 * S, S, 5)).toBe(2);
+    expect(thumbIndex(2.6 * S, S, 5)).toBe(3);
+    expect(thumbIndex(99 * S, S, 5)).toBe(4);
+    expect(thumbIndex(3 * S, 0, 1)).toBe(0);
+  });
+  it("finds the loudest moment in a range", () => {
+    const wave = new Uint8Array([0, 51, 255, 102, 0]);
+    expect(peakBetween(wave, 1, 0, 2 * S)).toBeCloseTo(0.2);
+    expect(peakBetween(wave, 1, 1 * S, 3 * S)).toBe(1);
+    expect(peakBetween(wave, 1, 3 * S, 3.1 * S)).toBeCloseTo(0.4);
+    expect(peakBetween(wave, 1, 10 * S, 11 * S)).toBe(0);
+  });
+  it("draws only the part of a clip on screen", () => {
+    expect(visibleSpan(100, 500, 0, 300)).toEqual([0, 200]);
+    expect(visibleSpan(100, 500, 400, 1000)).toEqual([300, 500]);
+    expect(visibleSpan(100, 50, 400, 1000)).toBeNull();
   });
 });

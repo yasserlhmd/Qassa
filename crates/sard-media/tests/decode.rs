@@ -139,3 +139,19 @@ fn mp4_writer_round_trips() {
     a.read(48_000, &mut buf).unwrap();
     assert!((frequency(&buf, rate) - 440.0).abs() < 15.0);
 }
+
+#[test]
+fn thumbnails_and_waveform() {
+    let times: Vec<Time> = (0..4).map(|i| Time::from_seconds(i as f64)).collect();
+    let thumbs = thumbnails(test_clip(), &times, 64).unwrap();
+    assert_eq!(thumbs.len(), 4);
+    assert_eq!((thumbs[0].width, thumbs[0].height), (36, 64));
+    assert!((thumbs[3].time.as_seconds() - 3.0).abs() < 0.05);
+
+    let wave = waveform(test_clip(), 50).unwrap();
+    assert!((wave.len() as i64 - 200).abs() <= 3, "4 s at 50 per second, got {}", wave.len());
+    // The test tone is steady, so the outline is flat and not silent.
+    let mid = &wave[20..180];
+    assert!(mid.iter().all(|&p| p > 10), "{mid:?}");
+    assert!(mid.iter().max().unwrap() - mid.iter().min().unwrap() < 20);
+}
