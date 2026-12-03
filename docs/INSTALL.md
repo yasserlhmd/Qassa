@@ -8,9 +8,10 @@ Works on Kubuntu, CachyOS and any distro with Flatpak. FFmpeg is included.
    - Kubuntu: `sudo apt install flatpak plasma-discover-backend-flatpak`, then
      `flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo`, then log out and in.
    - CachyOS: `sudo pacman -S --needed flatpak` (Flathub is added automatically).
-2. Download `sard.flatpak` from the latest build (GitHub, Actions, the newest "Build" run, Artifacts).
+2. Download the `.flatpak` file (for now `sard-0.1.0.flatpak` from the project files; later from
+   GitHub, Actions, the newest "Build" run, Artifacts).
 3. Install it: double-click it (Discover opens), or run
-   `flatpak install --user ./sard.flatpak`
+   `flatpak install --user ./sard-0.1.0.flatpak`
    Flatpak downloads the GNOME runtime it needs the first time (about 1 GB, once).
 4. Start Sard from the app menu, or `flatpak run org.sard.editor`.
 
