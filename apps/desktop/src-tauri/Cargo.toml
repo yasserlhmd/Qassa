@@ -23,3 +23,5 @@ serde_json.workspace = true
 sard-timeline = { path = "../../../crates/sard-timeline" }
 sard-media = { path = "../../../crates/sard-media" }
 sard-engine = { path = "../../../crates/sard-engine" }
+cpal = "0.18"
+rtrb = "0.4"

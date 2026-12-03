@@ -3,8 +3,11 @@
 //! Reading media files with FFmpeg: [`probe`] describes a file, and
 //! [`VideoDecoder`] returns the RGBA frame shown at any time, scaled for
 //! preview. Sequential playback decodes forward; jumps seek to the nearest
-//! keyframe first.
+//! keyframe first. [`AudioDecoder`] returns stereo samples the same way.
 
+mod audio;
+
+pub use audio::AudioDecoder;
 use ffmpeg_next as ff;
 use sard_timeline::{Asset, AssetKind, Id, Rational, Time, TICKS_PER_SECOND};
 use std::path::Path;
@@ -19,6 +22,8 @@ pub enum MediaError {
     NoStreams(String),
     #[error("{0} has no video stream")]
     NoVideo(String),
+    #[error("{0} has no audio stream")]
+    NoAudio(String),
     #[error("could not decode any frame")]
     NoFrame,
 }

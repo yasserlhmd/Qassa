@@ -4,6 +4,9 @@
 //! [`Command`]s the AI assistant will use; preview frames travel back as raw
 //! bytes (8-byte header: width and height as little-endian u32, then RGBA).
 
+mod player;
+
+use player::AudioPlayer;
 use sard_engine::Engine;
 use sard_timeline::{Command, Time, Timeline};
 use serde::Serialize;
@@ -74,6 +77,24 @@ fn redo(engine: Shared) -> Snapshot {
     snapshot(&engine)
 }
 
+/// Starts sound from `time`. The UI runs its own clock for the picture.
+#[tauri::command]
+fn play(engine: Shared, player: State<AudioPlayer>, time: i64) {
+    let timeline = engine.lock().unwrap().timeline().clone();
+    player.play(timeline, Time(time.max(0)));
+}
+
+#[tauri::command]
+fn pause(player: State<AudioPlayer>) {
+    player.stop();
+}
+
+/// Lets audio that is already playing follow an edit.
+#[tauri::command]
+fn sync_audio(engine: Shared, player: State<AudioPlayer>) {
+    player.update(engine.lock().unwrap().timeline().clone());
+}
+
 #[tauri::command]
 fn render_frame(engine: Shared, time: i64, max_width: u32, max_height: u32) -> Result<Response, String> {
     let frame = engine
@@ -101,7 +122,8 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Mutex::new(engine))
-        .invoke_handler(tauri::generate_handler![get_project, import_media, execute, new_id, undo, redo, render_frame])
+        .manage(AudioPlayer::new())
+        .invoke_handler(tauri::generate_handler![get_project, import_media, execute, new_id, undo, redo, render_frame, play, pause, sync_audio])
         .run(tauri::generate_context!())
         .expect("error while running Sard");
 }

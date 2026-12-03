@@ -50,3 +50,27 @@ fn import_appends_and_preview_shows_the_right_clip() {
     let p = pixel(&engine.render_frame(Time::from_seconds(0.5), 270, 480).unwrap(), 135, 240);
     assert!(p[0] > 200, "expected red after undo, got {p:?}");
 }
+
+fn peak(buf: &[f32]) -> f32 {
+    buf.iter().map(|s| s.abs()).fold(0.0, f32::max)
+}
+
+#[test]
+fn audio_mix_follows_the_timeline() {
+    let mut engine = Engine::default();
+    let ids = engine.import(&[clip("red", "red", 2), clip("blue", "blue", 2)]).unwrap();
+    let rate = 48_000;
+    let mut mixer = sard_engine::AudioMixer::new(engine.timeline().clone(), rate);
+    let mut buf = vec![0.0f32; 4800 * 2];
+    mixer.mix(rate as i64, &mut buf); // 1.0 s: inside the first clip
+    assert!(peak(&buf) > 0.05, "tone expected");
+    mixer.mix(5 * rate as i64, &mut buf); // past the end
+    assert_eq!(peak(&buf), 0.0);
+
+    // Mid-buffer clip boundary at 2.0 s, then nothing after the first clip is deleted (no ripple).
+    engine.execute(&Command::Delete { clips: vec![ids[1].clone()], ripple: false }).unwrap();
+    mixer.set_timeline(engine.timeline().clone());
+    mixer.mix(2 * rate as i64 - 2400, &mut buf);
+    assert!(peak(&buf[..4000]) > 0.05, "first clip still sounds");
+    assert_eq!(peak(&buf[5000..]), 0.0, "deleted clip is silent");
+}

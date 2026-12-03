@@ -72,3 +72,34 @@ fn decode_speed_report() {
     let fps = 90.0 / start.elapsed().as_secs_f64();
     eprintln!("decode+scale 1080x1920 -> 540x960: {fps:.0} fps");
 }
+
+/// Estimates the frequency of a stereo buffer's left channel from zero crossings.
+fn frequency(samples: &[f32], rate: u32) -> f64 {
+    let left: Vec<f32> = samples.iter().step_by(2).copied().collect();
+    let crossings = left.windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0).count();
+    crossings as f64 * rate as f64 / left.len() as f64
+}
+
+#[test]
+fn audio_decodes_in_sequence_and_after_seeking() {
+    let rate = 48_000;
+    let mut dec = AudioDecoder::open(test_clip(), rate).unwrap();
+    let mut buf = vec![0.0f32; 4800 * 2]; // 100 ms
+    let mut pos = 0;
+    for _ in 0..10 {
+        dec.read(pos, &mut buf).unwrap();
+        pos += 4800;
+    }
+    // A 440 Hz tone, at the right pitch, from both channels.
+    assert!((frequency(&buf, rate) - 440.0).abs() < 15.0, "{}", frequency(&buf, rate));
+    assert!(buf.iter().map(|s| s.abs()).fold(0.0, f32::max) > 0.05);
+    assert_eq!(buf[100], buf[101], "mono source is copied to both channels");
+    // Jump back and forward.
+    for secs in [0.5, 3.0, 1.0] {
+        dec.read((secs * rate as f64) as i64, &mut buf).unwrap();
+        assert!((frequency(&buf, rate) - 440.0).abs() < 15.0);
+    }
+    // Past the end is silence.
+    dec.read(10 * rate as i64, &mut buf).unwrap();
+    assert!(buf.iter().all(|s| *s == 0.0));
+}

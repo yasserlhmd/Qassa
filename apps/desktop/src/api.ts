@@ -8,6 +8,9 @@ export const api = {
   newId: (prefix: string) => invoke<string>("new_id", { prefix }),
   undo: () => invoke<Snapshot>("undo"),
   redo: () => invoke<Snapshot>("redo"),
+  play: (time: Time) => invoke<void>("play", { time: Math.round(time) }),
+  pause: () => invoke<void>("pause"),
+  syncAudio: () => invoke<void>("sync_audio"),
   /** Returns the composited frame; header is width, height as u32 LE. */
   async renderFrame(time: Time, maxWidth: number, maxHeight: number): Promise<ImageData> {
     const buf = await invoke<ArrayBuffer>("render_frame", {

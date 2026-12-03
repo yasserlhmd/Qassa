@@ -5,6 +5,9 @@
 //! later the web and mobile apps, the AI assistant, tests) talk only to
 //! [`Engine`].
 
+mod audio;
+
+pub use audio::{to_samples, AudioMixer};
 use sard_media::{fit, MediaError, RgbaFrame, VideoDecoder};
 use sard_timeline::{
     AssetKind, Clip, Command, EditError, Editor, Id, Op, Time, Timeline, Track, TrackKind,

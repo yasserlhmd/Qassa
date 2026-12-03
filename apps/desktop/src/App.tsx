@@ -105,6 +105,7 @@ export default function App() {
     let raf = 0;
     const t0 = performance.now();
     const p0 = state.current.playhead >= end ? 0 : state.current.playhead;
+    api.play(p0).catch(fail);
     const tick = (now: number) => {
       const t = p0 + Math.round(((now - t0) / 1000) * TICKS_PER_SECOND);
       if (t >= end) {
@@ -116,8 +117,16 @@ export default function App() {
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [playing, end]);
+    return () => {
+      cancelAnimationFrame(raf);
+      api.pause().catch(fail);
+    };
+  }, [playing, end, fail]);
+
+  // Edits made while playing are heard right away.
+  useEffect(() => {
+    if (state.current.playing) api.syncAudio().catch(fail);
+  }, [snap?.revision, fail]);
 
   const seek = useCallback((t: Time) => {
     setPlaying(false);
