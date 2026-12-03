@@ -1,0 +1,186 @@
+//! The AI director: find the moments of a long video that make good
+//! shorts, and turn one into its own vertical project.
+
+use crate::{snapshot, Shared, Snapshot};
+use sard_director::{quick_moments, sentences, Moment, ShortLength, ThinkError, Thinker, QWEN3_4B};
+use sard_engine::Engine;
+use sard_timeline::{Command, CutReason, Time};
+use serde::Serialize;
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use tauri::{AppHandle, Emitter, Manager, State};
+
+#[derive(Default)]
+pub struct Directing(Arc<AtomicBool>);
+
+/// `SARD_FAKE_THINK=1` answers with the simple rules instead of the model,
+/// as if the model were there. For tests and for trying the flow offline.
+fn fake() -> bool {
+    std::env::var_os("SARD_FAKE_THINK").is_some_and(|v| v == "1")
+}
+
+/// The helper program sits next to the app (`SARD_THINK_HELPER` overrides).
+fn helper() -> Option<PathBuf> {
+    if let Some(p) = std::env::var_os("SARD_THINK_HELPER") {
+        return Some(p.into());
+    }
+    let exe = std::env::current_exe().ok()?;
+    let name = if cfg!(windows) { "sard-think.exe" } else { "sard-think" };
+    let p = exe.parent()?.join(name);
+    p.exists().then_some(p)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThinkState {
+    /// The model is downloaded (or not needed).
+    ready: bool,
+    /// The helper program is there, so the model can be used at all.
+    available: bool,
+    bytes: u64,
+}
+
+#[tauri::command]
+pub fn shorts_model(app: AppHandle) -> ThinkState {
+    let available = fake() || helper().is_some();
+    let ready = fake() || crate::captions::models_dir(&app).is_some_and(|d| QWEN3_4B.is_ready_in(&d));
+    ThinkState { ready, available, bytes: QWEN3_4B.bytes }
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Progress {
+    /// "download" or "think".
+    stage: &'static str,
+    progress: f32,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Done {
+    moments: Vec<Moment>,
+    /// Picked by the language model (false: by the simple rules).
+    smart: bool,
+    error: Option<String>,
+    cancelled: bool,
+}
+
+/// How many shorts to suggest.
+const COUNT: usize = 5;
+
+/// Starts looking for shorts. `smart` uses the language model (downloading
+/// it first if needed); otherwise the simple rules answer at once. Progress
+/// comes as "shorts-progress", the answer as "shorts-done".
+#[tauri::command]
+pub fn find_shorts(app: AppHandle, running: State<Directing>, smart: bool) -> Result<(), String> {
+    if running.0.swap(true, Ordering::SeqCst) {
+        return Err("Already looking for shorts.".into());
+    }
+    let flag = running.0.clone();
+    std::thread::spawn(move || {
+        let result = find(&app, &flag, smart);
+        let cancelled = !flag.swap(false, Ordering::SeqCst);
+        let done = match result {
+            Ok(moments) => Done { moments, smart, error: None, cancelled: false },
+            Err(ThinkError::Cancelled) => Done { moments: vec![], smart, error: None, cancelled: true },
+            Err(_) if cancelled => Done { moments: vec![], smart, error: None, cancelled: true },
+            Err(e) => Done { moments: vec![], smart, error: Some(e.to_string()), cancelled: false },
+        };
+        let _ = app.emit("shorts-done", done);
+    });
+    Ok(())
+}
+
+#[tauri::command]
+pub fn cancel_shorts(running: State<Directing>) {
+    running.0.store(false, Ordering::SeqCst);
+}
+
+fn find(app: &AppHandle, running: &AtomicBool, smart: bool) -> Result<Vec<Moment>, ThinkError> {
+    let (words, language) = {
+        let engine = app.state::<Mutex<Engine>>();
+        let engine = engine.lock().unwrap();
+        let tl = engine.timeline();
+        let mut langs: BTreeMap<&str, usize> = BTreeMap::new();
+        for t in tl.transcripts.values() {
+            *langs.entry(t.language.as_str()).or_default() += t.words.len();
+        }
+        let lang = langs.into_iter().max_by_key(|(_, n)| *n).map(|(l, _)| l.to_owned()).unwrap_or_else(|| "en".into());
+        (tl.timed_words(), lang)
+    };
+    let all = sentences(&words);
+    if all.is_empty() {
+        return Err(ThinkError::Model("Sard needs to hear the video first.".into()));
+    }
+    let len = ShortLength::default();
+    if !smart {
+        return Ok(quick_moments(&all, len, COUNT));
+    }
+    let emit = |stage, progress: f32| {
+        let _ = app.emit("shorts-progress", Progress { stage, progress });
+    };
+    if fake() {
+        for i in 0..=10 {
+            emit("think", i as f32 / 10.0);
+            std::thread::sleep(std::time::Duration::from_millis(60));
+            if !running.load(Ordering::SeqCst) {
+                return Err(ThinkError::Cancelled);
+            }
+        }
+        return Ok(quick_moments(&all, len, COUNT));
+    }
+    let helper = helper().ok_or_else(|| ThinkError::Model("This build of Sard has no AI helper.".into()))?;
+    let dir = crate::captions::models_dir(app).ok_or_else(|| ThinkError::Model("No folder to keep the AI model in.".into()))?;
+    if !QWEN3_4B.is_ready_in(&dir) {
+        let mut last = 0u64;
+        sard_director::download_model(&QWEN3_4B, QWEN3_4B.url, &dir, &mut |done, total| {
+            if done - last > total / 200 || done == total {
+                last = done;
+                emit("download", done as f32 / total as f32);
+            }
+            running.load(Ordering::SeqCst)
+        })?;
+    }
+    emit("think", 0.0);
+    let thinker = Thinker { helper, model: QWEN3_4B.path_in(&dir) };
+    let mut last = 0.0f32;
+    thinker.find(&all, &language, len, COUNT, &mut |p| {
+        if p - last >= 0.01 {
+            last = p;
+            emit("think", p);
+        }
+        running.load(Ordering::SeqCst)
+    })
+}
+
+/// Turns a moment into a new project in the library: that part of the
+/// video, its captions, pauses taken out, named after the title. The
+/// project being edited is saved first. The UI then makes it vertical.
+#[tauri::command]
+pub fn make_short(app: AppHandle, engine: Shared, player: State<crate::player::AudioPlayer>, moment: Moment) -> Result<Snapshot, String> {
+    let mut engine = engine.lock().unwrap();
+    if moment.end <= moment.start || moment.start < Time::ZERO {
+        return Err("That moment is empty.".into());
+    }
+    let short = engine.timeline().excerpt(moment.start, moment.end);
+    if short.tracks.iter().all(|t| t.clips.is_empty()) {
+        return Err("Nothing is on the timeline at that moment.".into());
+    }
+    player.stop();
+    if engine.is_dirty() {
+        if let Some(path) = engine.path().map(|p| p.to_owned()) {
+            engine.save_as(path).map_err(|e| e.to_string())?;
+        }
+    }
+    let mut created = Engine::new(short);
+    let pauses = created.timeline().pause_cuts();
+    if !pauses.is_empty() {
+        created.execute(&Command::CutSource { cuts: pauses, reason: CutReason::Pauses }).map_err(|e| e.to_string())?;
+    }
+    let dir = crate::projects::projects_dir(&app)?;
+    created.save_as(crate::projects::unused_path(&dir, &moment.title)).map_err(|e| e.to_string())?;
+    *engine = created;
+    Ok(snapshot(&engine))
+}

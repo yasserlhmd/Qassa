@@ -21,7 +21,7 @@ fn fake() -> bool {
     std::env::var_os("SARD_FAKE_SPEECH").is_some_and(|v| v == "1")
 }
 
-fn models_dir(app: &AppHandle) -> Option<PathBuf> {
+pub(crate) fn models_dir(app: &AppHandle) -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("SARD_MODELS_DIR") {
         return Some(dir.into());
     }

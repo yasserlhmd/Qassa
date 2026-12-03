@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Command, Snapshot, Time } from "./types";
+import type { Moment } from "./shortsMath";
 
 /** Engine frames: width and height as u32 little-endian, then RGBA. */
 function toImage(buf: ArrayBuffer): ImageData {
@@ -18,6 +19,9 @@ export interface CutEffect { count: number; saved: Time }
 export interface Cleanup { pauses: CutEffect; fillers: CutEffect }
 export interface CaptionsDone { error: string | null; cancelled: boolean; words: number }
 
+export interface ThinkState { ready: boolean; available: boolean; bytes: number }
+export interface ShortsProgress { stage: "download" | "think"; progress: number }
+export interface ShortsDone { moments: Moment[]; smart: boolean; error: string | null; cancelled: boolean }
 export interface Thumbs { interval: number; frames: ImageData[] }
 
 /** Header: count u32, interval i64 (ticks), width u32, height u32, all LE. */
@@ -91,6 +95,12 @@ export const api = {
   cutWords: (words: [string, number][]) => invoke<Snapshot>("cut_words", { words }),
   /** Starts in the background; see "reframe-progress" / "reframe-done" events. */
   makeVertical: () => invoke<void>("make_vertical"),
+  shortsModel: () => invoke<ThinkState>("shorts_model"),
+  /** Starts in the background; see ShortsProgress / ShortsDone events. */
+  findShorts: (smart: boolean) => invoke<void>("find_shorts", { smart }),
+  cancelShorts: () => invoke<void>("cancel_shorts"),
+  /** Opens a new project made from the moment (pauses removed). */
+  makeShort: (moment: Moment) => invoke<Snapshot>("make_short", { moment }),
   cancelVertical: () => invoke<void>("cancel_vertical"),
   /** Cleans voices set to be cleaned, in the background; ends with "voice-done". */
   prepareVoice: () => invoke<void>("prepare_voice"),

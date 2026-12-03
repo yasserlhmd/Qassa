@@ -214,3 +214,36 @@ fn volume_changes_several_clips_in_one_step() {
     assert!(ed.execute(&Command::SetVolume { clips: vec!["c1".into()], volume: 9.0 }).is_err());
     assert_eq!(vol(&ed, "c1"), 1.0);
 }
+
+#[test]
+fn excerpt_is_a_moment_as_its_own_project() {
+    let s = |x: f64| Time::from_seconds(x);
+    let mut tl = Timeline::default();
+    for (id, kind) in [("v", AssetKind::Video), ("m", AssetKind::Audio)] {
+        tl.assets.insert(
+            id.into(),
+            Asset { id: id.into(), kind, path: format!("/{id}"), duration: s(100.0), width: 1920, height: 1080, has_audio: true },
+        );
+    }
+    let mut v = Track::new("v1", TrackKind::Video);
+    v.clips.push(Clip::new("a", "v", s(0.0), s(10.0), s(20.0))); // 0..20 on the timeline
+    v.clips.push(Clip::new("b", "v", s(20.0), s(50.0), s(30.0))); // 20..50
+    let mut m = Track::new("a1", TrackKind::Audio);
+    m.duck = true;
+    m.clips.push(Clip::new("c", "m", s(60.0), s(0.0), s(10.0))); // outside
+    tl.tracks = vec![v, m];
+    tl.transcripts.insert("v".into(), Transcript { language: "en".into(), words: vec![Word::new("hi", s(1.0), s(2.0))] });
+    tl.transcripts.insert("m".into(), Transcript { language: "en".into(), words: vec![Word::new("la", s(1.0), s(2.0))] });
+
+    let ex = tl.excerpt(s(15.0), s(30.0));
+    let clips = &ex.tracks[0].clips;
+    assert_eq!(clips.len(), 2);
+    assert_eq!((clips[0].start, clips[0].source_in, clips[0].duration), (s(0.0), s(25.0), s(5.0)));
+    assert_eq!((clips[1].start, clips[1].source_in, clips[1].duration), (s(5.0), s(50.0), s(10.0)));
+    assert!(ex.tracks[1].clips.is_empty() && ex.tracks[1].duck);
+    assert_eq!(ex.duration(), s(15.0));
+    assert!(ex.assets.contains_key(&Id::from("v")) && !ex.assets.contains_key(&Id::from("m")));
+    assert_eq!(ex.transcripts.len(), 1);
+    assert!(Timeline::from_json(&ex.to_json()).is_ok());
+    assert!(tl.excerpt(s(5.0), s(5.0)).tracks.iter().all(|t| t.clips.is_empty()));
+}

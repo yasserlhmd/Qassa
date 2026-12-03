@@ -1,0 +1,287 @@
+//! Asking the language model: the prompt, a grammar that keeps its answer
+//! to the JSON we read, checking the answer, and running the helper program.
+
+use crate::moments::{quick_moments, Moment, Sentence, ShortLength};
+use serde::Deserialize;
+use std::io::{BufRead, BufReader, Write};
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use thiserror::Error;
+
+#[derive(Debug, Error)]
+pub enum ThinkError {
+    #[error("could not download the AI model: {0}")]
+    Network(String),
+    #[error("could not save the AI model: {0}")]
+    Disk(#[from] std::io::Error),
+    #[error("the downloaded AI model was damaged; please try again")]
+    Damaged,
+    #[error("the AI model failed: {0}")]
+    Model(String),
+    #[error("cancelled")]
+    Cancelled,
+}
+
+/// Transcripts longer than this many words are read in parts, so each part
+/// fits the model's memory comfortably on an ordinary laptop.
+pub const CHUNK_WORDS: usize = 3000;
+
+fn language_name(code: &str) -> &str {
+    match code {
+        "ar" => "Arabic",
+        "en" => "English",
+        "fr" => "French",
+        "es" => "Spanish",
+        "de" => "German",
+        "tr" => "Turkish",
+        "ur" => "Urdu",
+        "fa" => "Persian",
+        "id" => "Indonesian",
+        "hi" => "Hindi",
+        other => other,
+    }
+}
+
+fn clock(seconds: f64) -> String {
+    let s = seconds.max(0.0).round() as u64;
+    format!("{}:{:02}", s / 60, s % 60)
+}
+
+/// The request for sentences `first..first+part.len()` of the transcript,
+/// in Qwen's chat format, with thinking turned off (it isn't needed and
+/// would triple the wait).
+pub fn prompt(part: &[Sentence], first: usize, language: &str, count: usize, len: ShortLength) -> String {
+    let lang = language_name(language);
+    let (min, max) = (len.min.as_seconds().round() as u32, len.max.as_seconds().round() as u32);
+    let mut lines = String::new();
+    for (i, s) in part.iter().enumerate() {
+        lines.push_str(&format!("{} [{}] {}\n", first + i, clock(s.start.as_seconds()), s.text));
+    }
+    let end = part.last().map_or(0.0, |s| s.end.as_seconds());
+    format!(
+        "<|im_start|>system\n\
+You are the editor of a successful social media channel. You find the moments in a long video that will make people stop scrolling and watch a short (Reels, TikTok, YouTube Shorts) to the end.<|im_end|>\n\
+<|im_start|>user\n\
+Here is the transcript of a video, one numbered sentence per line with its start time (minutes:seconds). The last sentence ends at {}.\n\n\
+{lines}\n\
+Pick up to {count} moments that would each work as a short on their own. A good moment:\n\
+- starts with a line that grabs attention (a question, a surprising claim, a strong opinion, a number);\n\
+- makes sense without the rest of the video and ends on a finished thought;\n\
+- lasts between {min} and {max} seconds (start time of the sentence after the last one, minus start time of the first).\n\
+Moments must not overlap. Best moment first.\n\n\
+For each moment give: \"start\" and \"end\" (the numbers of its first and last sentence), a \"title\" of at most 7 words, a \"hook\" of at most 12 words to show on screen in the first seconds, and \"why\" in one short sentence. Write title, hook and why in {lang}, the language of the video.\n\
+Answer with JSON only. /no_think<|im_end|>\n\
+<|im_start|>assistant\n<think>\n\n</think>\n\n",
+        clock(end)
+    )
+}
+
+/// GBNF grammar for the answer: `{"moments":[{start,end,title,hook,why}…]}`
+/// with at most `count` moments and short strings.
+pub fn grammar(count: usize) -> String {
+    let more = count.saturating_sub(1);
+    format!(
+        r#"root ::= "{{" ws "\"moments\":" ws "[" ws ( moment ( "," ws moment ){{0,{more}}} )? ws "]" ws "}}"
+moment ::= "{{" ws "\"start\":" ws num "," ws "\"end\":" ws num "," ws "\"title\":" ws str "," ws "\"hook\":" ws str "," ws "\"why\":" ws str ws "}}"
+num ::= [0-9]{{1,5}}
+str ::= "\"" char{{1,160}} "\""
+char ::= [^"\\\x00-\x1F] | "\\" ["\\/nt]
+ws ::= [ \n]{{0,3}}
+"#
+    )
+}
+
+#[derive(Deserialize)]
+struct Reply {
+    moments: Vec<Pick>,
+}
+
+#[derive(Deserialize)]
+struct Pick {
+    start: usize,
+    end: usize,
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    hook: String,
+    #[serde(default)]
+    why: String,
+}
+
+fn tidy(text: &str, max_words: usize) -> String {
+    let t = text.trim().trim_matches('"').trim();
+    let words: Vec<&str> = t.split_whitespace().collect();
+    if words.len() <= max_words {
+        t.to_owned()
+    } else {
+        format!("{}…", words[..max_words].join(" "))
+    }
+}
+
+/// Reads the model's answer, keeping only moments that hold up against the
+/// transcript: real sentence numbers, the right length (nudged by whole
+/// sentences if it is a little off) and no overlaps. Best first.
+pub fn parse_reply(text: &str, all: &[Sentence], len: ShortLength) -> Vec<Moment> {
+    let json = match (text.find('{'), text.rfind('}')) {
+        (Some(a), Some(b)) if b > a => &text[a..=b],
+        _ => return Vec::new(),
+    };
+    let Ok(reply) = serde_json::from_str::<Reply>(json) else { return Vec::new() };
+    let n = reply.moments.len().max(1) as f32;
+    let mut out: Vec<(usize, usize, Moment)> = Vec::new();
+    for (rank, p) in reply.moments.into_iter().enumerate() {
+        let (a, mut b) = (p.start.min(p.end), p.start.max(p.end));
+        if a >= all.len() {
+            continue;
+        }
+        b = b.min(all.len() - 1);
+        let dur = |a: usize, b: usize| all[b].end - all[a].start;
+        while dur(a, b) > len.max && b > a {
+            b -= 1;
+        }
+        while dur(a, b) < len.min && b + 1 < all.len() && dur(a, b + 1) <= len.max {
+            b += 1;
+        }
+        let d = dur(a, b);
+        if d > len.max || d.as_seconds() < len.min.as_seconds() * 0.75 {
+            continue;
+        }
+        if out.iter().any(|&(x, y, _)| a <= y && x <= b) {
+            continue;
+        }
+        let hook = if p.hook.trim().is_empty() { tidy(&all[a].text, 12) } else { tidy(&p.hook, 14) };
+        let title = if p.title.trim().is_empty() { tidy(&all[a].text, 7) } else { tidy(&p.title, 9) };
+        out.push((
+            a,
+            b,
+            Moment {
+                start: all[a].start,
+                end: all[b].end,
+                title,
+                hook,
+                why: tidy(&p.why, 30),
+                // The model's own ranking, above anything the simple rules find.
+                score: 1.0 - 0.4 * rank as f32 / n,
+            },
+        ));
+    }
+    out.into_iter().map(|(_, _, m)| m).collect()
+}
+
+/// Runs the language model through the `sard-think` helper program.
+pub struct Thinker {
+    /// The helper program.
+    pub helper: PathBuf,
+    /// The model file.
+    pub model: PathBuf,
+}
+
+impl Thinker {
+    /// Up to `count` moments, best first. Long transcripts are read in
+    /// parts. If the model finds fewer than asked, the simple rules fill in.
+    /// `progress` gets 0..1 and returns false to cancel.
+    pub fn find(
+        &self,
+        all: &[Sentence],
+        language: &str,
+        len: ShortLength,
+        count: usize,
+        progress: &mut dyn FnMut(f32) -> bool,
+    ) -> Result<Vec<Moment>, ThinkError> {
+        let parts = split(all, CHUNK_WORDS);
+        let words: usize = all.iter().map(|s| s.words).sum::<usize>().max(1);
+        let mut found: Vec<Moment> = Vec::new();
+        let mut done = 0usize;
+        for (first, part) in parts {
+            let part_words: usize = part.iter().map(|s| s.words).sum();
+            // More moments from longer parts, at least two from each.
+            let ask = ((count as f32 * part_words as f32 / words as f32).ceil() as usize + 1).clamp(2, count.max(2));
+            let text = self.run(&prompt(part, first, language, ask, len), &grammar(ask), &mut |p| {
+                progress((done as f32 + p * part_words as f32) / words as f32)
+            })?;
+            for m in parse_reply(&text, all, len) {
+                if !found.iter().any(|f| m.start < f.end && f.start < m.end) {
+                    found.push(m);
+                }
+            }
+            done += part_words;
+        }
+        found.sort_by(|a, b| b.score.total_cmp(&a.score));
+        found.truncate(count);
+        if found.len() < count {
+            for mut m in quick_moments(all, len, count * 2) {
+                if found.len() >= count {
+                    break;
+                }
+                if !found.iter().any(|f| m.start < f.end && f.start < m.end) {
+                    m.score *= 0.5;
+                    found.push(m);
+                }
+            }
+        }
+        Ok(found)
+    }
+
+    /// One request to the helper; returns the model's text.
+    pub fn run(&self, prompt: &str, grammar: &str, progress: &mut dyn FnMut(f32) -> bool) -> Result<String, ThinkError> {
+        let request = serde_json::json!({
+            "model": self.model,
+            "prompt": prompt,
+            "grammar": grammar,
+            "maxTokens": 1200,
+            "context": 16384,
+        });
+        let mut child = Command::new(&self.helper)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| ThinkError::Model(format!("could not start {}: {e}", self.helper.display())))?;
+        {
+            let mut stdin = child.stdin.take().expect("stdin is piped");
+            stdin.write_all(request.to_string().as_bytes())?;
+        }
+        let stdout = child.stdout.take().expect("stdout is piped");
+        let mut answer: Option<Result<String, ThinkError>> = None;
+        for line in BufReader::new(stdout).lines() {
+            let Ok(line) = line else { break };
+            let Ok(v) = serde_json::from_str::<serde_json::Value>(&line) else { continue };
+            if let Some(p) = v.get("progress").and_then(|p| p.as_f64()) {
+                if !progress(p as f32) {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(ThinkError::Cancelled);
+                }
+            } else if let Some(t) = v.get("text").and_then(|t| t.as_str()) {
+                answer = Some(Ok(t.to_owned()));
+            } else if let Some(e) = v.get("error").and_then(|e| e.as_str()) {
+                answer = Some(Err(ThinkError::Model(e.to_owned())));
+            }
+        }
+        let status = child.wait()?;
+        match answer {
+            Some(a) => a,
+            None => Err(ThinkError::Model(format!("the helper stopped unexpectedly ({status})"))),
+        }
+    }
+}
+
+/// Splits sentences into parts of about `max_words` words, as (index of
+/// the first sentence, sentences).
+fn split(all: &[Sentence], max_words: usize) -> Vec<(usize, &[Sentence])> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    let mut words = 0;
+    for (i, s) in all.iter().enumerate() {
+        if words > 0 && words + s.words > max_words {
+            out.push((start, &all[start..i]));
+            start = i;
+            words = 0;
+        }
+        words += s.words;
+    }
+    if start < all.len() {
+        out.push((start, &all[start..]));
+    }
+    out
+}

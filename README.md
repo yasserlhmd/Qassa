@@ -31,6 +31,8 @@ crates/sard-timeline   project document, edit operations, undo (no media depende
 crates/sard-media      FFmpeg: probe files, decode video and audio, write MP4
 crates/sard-engine     an open project: edits, preview compositor, captions, audio mixer, export
 crates/sard-speech     speech to timed words with whisper.cpp; model download
+crates/sard-director   the AI director: best moments for shorts, titles and hooks; model download
+crates/sard-think      helper program that runs the language model (llama.cpp) in its own process
 apps/desktop           Tauri 2 desktop app (React + TypeScript UI in src/, Rust shell in src-tauri/)
 ```
 
@@ -93,6 +95,32 @@ breathing room, and **Remove filler words** cuts hesitations ("um", "uh", "آآ"
   app's cache folder; export makes any that are missing.
 - **Quieter while someone talks** (for clips on a music track) ducks the music
   about 10 dB under speech on the other tracks, holding through short gaps.
+
+### Shorts (the AI director)
+
+The **Shorts** panel finds the moments of a long talking video that work as
+shorts on their own (20 to 60 seconds, a strong opening line, a finished
+thought) and suggests a title and an on-screen hook for each. **Make this
+short** saves that part as a new video in the library, takes out the pauses and
+makes it vertical, following the face. The long video is kept as it was.
+
+- **Find shorts with AI** asks Qwen3-4B (4-bit GGUF, 2.5 GB, Apache-2.0) through
+  llama.cpp. The model downloads the first time, is checked against its
+  SHA-256 and kept next to the speech model. The answer is held to a JSON
+  grammar and checked against the transcript (real sentences, right length, no
+  overlaps). Long videos are read in parts of about 3,000 words.
+- **Quick picks** scores the transcript with simple rules (questions, numbers,
+  hook words, pace, length). Instant and offline; it also fills in when the
+  model suggests fewer moments than asked.
+
+The model runs in a separate program, `sard-think`, so llama.cpp's copy of
+ggml never meets whisper.cpp's inside the app and its memory is freed when it
+finishes. `apps/desktop/scripts/helper.mjs` builds it for AVX2-class CPUs and
+puts it where Tauri bundles it; `pnpm tauri build` runs it first. For a plain
+`cargo build` of the app, run `node apps/desktop/scripts/helper.mjs` once.
+Set `SARD_FAKE_THINK=1` to answer with the simple rules as if the model were
+there (the end-to-end tests do), and `SARD_THINK_HELPER` to point at another
+helper.
 
 ### Keys
 

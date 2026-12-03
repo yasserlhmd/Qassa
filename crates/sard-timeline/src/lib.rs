@@ -10,6 +10,7 @@ mod captions;
 mod command;
 mod cuts;
 mod editor;
+mod excerpt;
 mod framing;
 mod model;
 mod ops;

@@ -32,11 +32,20 @@ function makeClip(name, color, seconds, sound = `sine=duration=${seconds}`) {
 
 let driver;
 let browser;
+let talk;
 
 before(async () => {
   // The red clip "talks" with a silence from 0.45 s to 1.55 s, for pause removal.
   const red = makeClip("red", "red", 4, "aevalsrc=0.5*sin(2*PI*440*t)*(lt(t\\,0.45)+gte(t\\,1.55)):s=44100:d=4");
   const blue = makeClip("blue", "blue", 2);
+  // A wide 75 s "talk": speech with a 1 s breath every 8 s, so it falls into sentences.
+  talk = join(work, "talk.mp4");
+  execFileSync("ffmpeg", [
+    "-y", "-loglevel", "error",
+    "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=75",
+    "-f", "lavfi", "-i", "aevalsrc=0.5*sin(2*PI*300*t)*lt(mod(t\\,8)\\,7):s=44100:d=75",
+    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", talk,
+  ]);
   // A fresh data folder, so no recovery file from earlier runs shows up.
   const env = {
     ...process.env,
@@ -45,6 +54,8 @@ before(async () => {
     SARD_PROJECTS_DIR: library,
     // Captions use the stand-in transcriber: the cloud can't fetch the model.
     SARD_FAKE_SPEECH: "1",
+    // The AI director answers with its simple rules: no 2.5 GB model here.
+    SARD_FAKE_THINK: "1",
   };
   driver = spawn("tauri-driver", [], { env, stdio: ["ignore", "ignore", "inherit"] });
   await new Promise((r) => setTimeout(r, 1500));
@@ -351,6 +362,46 @@ test("rename changes the file name", async () => {
   await browser.keys("Enter");
   await browser.waitUntil(async () => readdirSync(library).includes("Trip to Muscat.sard"));
   assert.ok(!readdirSync(library).includes("My video.sard"));
+});
+
+test("the AI director finds shorts and makes one into its own vertical video", async () => {
+  // "Trip to Muscat" is open and empty: add the long talk, then reopen it from the library.
+  const imported = await invoke("import_media", { paths: [talk] });
+  assert.ok(!imported.error, imported.error);
+  await browser.$('[data-testid="back"]').click();
+  await browser.$(".project-card*=Trip to Muscat").click();
+  await browser.waitUntil(async () => (await clips()).length === 1, { timeout: 15000, timeoutMsg: "talk never imported" });
+
+  await browser.$('[data-testid="shorts"]').click();
+  await browser.$('[data-testid="shorts-listen"]').click();
+  const find = browser.$('[data-testid="find-shorts"]');
+  await find.waitForExist({ timeout: 30000, timeoutMsg: "never listened" });
+  await find.click();
+  await browser.$('[data-testid="stop-shorts"]').waitForExist({ timeout: 5000 });
+  const cards = () => browser.$$('[data-testid="short-card"]');
+  await browser.waitUntil(async () => (await cards()).length > 0, { timeout: 20000, timeoutMsg: "no shorts found" });
+  const found = await cards();
+  assert.ok(found.length >= 2 && found.length <= 5, `${found.length} shorts`);
+  const meta = await text(".short-meta");
+  const secs = Number(/· (\d+) s/.exec(meta)[1]);
+  assert.ok(secs >= 20 && secs <= 60, meta);
+  await shot("shorts-found");
+
+  // Clicking a suggestion goes there; "Make this short" opens it as its own video.
+  await (await browser.$$('[data-testid="make-short"]'))[0].click();
+  await browser.waitUntil(async () => (await project()).timeline.settings.height === 1920, {
+    timeout: 30000,
+    timeoutMsg: "the short was never made vertical",
+  });
+  const snap = await project();
+  assert.ok(!snap.projectPath.endsWith("Trip to Muscat.sard"), snap.projectPath);
+  const length = snap.timeline.tracks[0].clips.reduce((n, c) => n + c.duration, 0) / TICKS;
+  assert.ok(length > 10 && length <= 60, `short is ${length} s`);
+  assert.ok(snap.timeline.tracks[0].clips.every((c) => c.framing), "fills the tall frame");
+  assert.ok(Object.keys(snap.timeline.transcripts).length === 1, "keeps its words for captions");
+  assert.ok(readdirSync(library).includes("Trip to Muscat.sard"), "the long video is kept");
+  await browser.pause(500);
+  await shot("short-made");
 });
 
 test("Arabic switches the whole interface to right-to-left", async () => {

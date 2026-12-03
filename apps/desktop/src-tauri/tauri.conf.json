@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "pnpm build",
+    "beforeBuildCommand": "pnpm build && node scripts/helper.mjs",
     "frontendDist": "../dist"
   },
   "app": {
@@ -44,9 +44,14 @@
           "libavformat60",
           "libswscale7",
           "libswresample4",
-          "libasound2t64 | libasound2", "libgomp1", "libstdc++6"
+          "libasound2t64 | libasound2",
+          "libgomp1",
+          "libstdc++6"
         ]
       }
-    }
+    },
+    "externalBin": [
+      "binaries/sard-think"
+    ]
   }
 }

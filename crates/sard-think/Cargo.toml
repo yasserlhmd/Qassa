@@ -1,0 +1,24 @@
+[package]
+name = "sard-think"
+description = "Sard's thinking helper: runs a local language model (llama.cpp) in its own process"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+# A separate program, so llama.cpp's copy of ggml never meets whisper.cpp's
+# copy inside the app, and the model's memory is given back when it ends.
+[[bin]]
+name = "sard-think"
+path = "src/main.rs"
+
+[features]
+default = ["llama"]
+llama = ["dep:llama-cpp-2"]
+vulkan = ["llama", "llama-cpp-2/vulkan"]
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+llama-cpp-2 = { version = "0.1.161", default-features = false, features = ["common"], optional = true }
