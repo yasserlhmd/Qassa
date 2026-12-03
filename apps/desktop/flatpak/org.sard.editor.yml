@@ -41,9 +41,9 @@ modules:
       - --enable-pic
     cleanup: [/share/ffmpeg]
     sources:
-      - type: archive
-        url: https://github.com/FFmpeg/FFmpeg/archive/refs/tags/n7.1.1.tar.gz
-        sha256: bed0a592eb3a63e0454e66e8f0ae81a568cca800a893f61cc8161c26dd9e6219
+      - type: git
+        url: https://github.com/FFmpeg/FFmpeg.git
+        tag: n7.1.1
 
   - name: sard
     buildsystem: simple
