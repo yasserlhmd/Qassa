@@ -38,6 +38,12 @@ export const CaptionsIcon = (p: { size?: number }) => (
     <path d="M10 10.5a2 2 0 1 0 0 3M17 10.5a2 2 0 1 0 0 3" />
   </Svg>
 );
+export const TextIcon = (p: { size?: number }) => (
+  <Svg {...p}>
+    <path d="M4 6h16M4 11h16M4 16h10" />
+    <path d="M17 15l3 3M20 15l-3 3" />
+  </Svg>
+);
 export const PlayIcon = (p: { size?: number }) => (
   <Svg {...p}>
     <polygon points="7 4 20 12 7 20 7 4" fill="currentColor" />

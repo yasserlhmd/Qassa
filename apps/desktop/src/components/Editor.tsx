@@ -9,13 +9,14 @@ import { LangContext, undoText, useT } from "../i18n";
 import { splitTargets } from "../timelineMath";
 import type { Command, Id, Snapshot, Time } from "../types";
 import { TICKS_PER_SECOND, fileName, formatClock, frameTicks, timelineEnd } from "../types";
-import { BackIcon, CaptionsIcon, CheckIcon, ExportIcon, FolderIcon, PauseIcon, PlayIcon, PlusIcon, RedoIcon, ScissorsIcon, TrashIcon, UndoIcon } from "./Icons";
+import { BackIcon, CaptionsIcon, CheckIcon, ExportIcon, FolderIcon, PauseIcon, PlayIcon, PlusIcon, RedoIcon, ScissorsIcon, TextIcon, TrashIcon, UndoIcon } from "./Icons";
 import { Preview } from "./Preview";
 import { Timeline, type ClipChange } from "./Timeline";
 import { Tips } from "./Tips";
 import { PlayClock } from "../playClock";
 import { VolumeControl } from "./Volume";
 import { CaptionsPanel } from "./Captions";
+import { TextPanel } from "./TextPanel";
 
 const MEDIA_EXTENSIONS = [
   "mp4", "mov", "mkv", "webm", "avi", "m4v",
@@ -41,7 +42,9 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
   const [dropping, setDropping] = useState(false);
   /** Export progress from 0 to 1, or null when no export is running. */
   const [exportProgress, setExportProgress] = useState<number | null>(null);
-  const [captionsOpen, setCaptionsOpen] = useState(false);
+  const [panel, setPanel] = useState<"captions" | "text" | null>(null);
+  const captionsOpen = panel === "captions";
+  const togglePanel = (which: "captions" | "text") => setPanel((o) => (o === which ? null : which));
   const [exported, setExported] = useState<string | null>(null);
 
   // Refs let the keyboard handler and the playback loop see fresh values.
@@ -328,7 +331,17 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
             onRun={run}
             onSeek={seek}
             onError={onError}
-            onClose={() => setCaptionsOpen(false)}
+            onClose={() => setPanel(null)}
+          />
+        )}
+        {panel === "text" && !empty && (
+          <TextPanel
+            snap={snap}
+            playhead={playhead}
+            onSnap={update}
+            onSeek={seek}
+            onError={onError}
+            onClose={() => setPanel(null)}
           />
         )}
       </main>
@@ -341,7 +354,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
           </button>
           <button
             className={captionsOpen ? "soft icon-text active" : "soft icon-text"}
-            onClick={() => setCaptionsOpen((o) => !o)}
+            onClick={() => togglePanel("captions")}
             disabled={empty}
             title={t("captionsHint")}
             aria-pressed={captionsOpen}
@@ -349,6 +362,17 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
           >
             <CaptionsIcon />
             <span>{t("captions")}</span>
+          </button>
+          <button
+            className={panel === "text" ? "soft icon-text active" : "soft icon-text"}
+            onClick={() => togglePanel("text")}
+            disabled={empty}
+            title={t("textHint")}
+            aria-pressed={panel === "text"}
+            data-testid="text"
+          >
+            <TextIcon />
+            <span>{t("text")}</span>
           </button>
         </div>
         <div className="controls-center">

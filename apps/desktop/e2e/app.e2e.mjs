@@ -19,12 +19,12 @@ const work = mkdtempSync(join(tmpdir(), "sard-e2e-"));
 const library = join(work, "library");
 const TICKS = 705_600_000;
 
-function makeClip(name, color, seconds) {
+function makeClip(name, color, seconds, sound = `sine=duration=${seconds}`) {
   const path = join(work, `${name}.mp4`);
   execFileSync("ffmpeg", [
     "-y", "-loglevel", "error",
     "-f", "lavfi", "-i", `color=c=${color}:size=360x640:rate=30:duration=${seconds}`,
-    "-f", "lavfi", "-i", `sine=duration=${seconds}`,
+    "-f", "lavfi", "-i", sound,
     "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", path,
   ]);
   return path;
@@ -34,7 +34,8 @@ let driver;
 let browser;
 
 before(async () => {
-  const red = makeClip("red", "red", 4);
+  // The red clip "talks" with a silence from 0.45 s to 1.55 s, for pause removal.
+  const red = makeClip("red", "red", 4, "aevalsrc=0.5*sin(2*PI*440*t)*(lt(t\\,0.45)+gte(t\\,1.55)):s=44100:d=4");
   const blue = makeClip("blue", "blue", 2);
   // A fresh data folder, so no recovery file from earlier runs shows up.
   const env = {
@@ -179,7 +180,7 @@ test("captions are made, shown, fixed and restyled", async () => {
   assert.equal(Object.keys(tl.transcripts).length, 2, "both clips were listened to");
   assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo captions");
 
-  // Clicking a line jumps there and the preview shows white caption text low down.
+  // Clicking a line jumps there and the preview shows caption text low down.
   await (await lines())[0].$("button").click();
   const whiteLow = () =>
     browser.execute(() => {
@@ -187,7 +188,8 @@ test("captions are made, shown, fixed and restyled", async () => {
       const g = c.getContext("2d");
       const d = g.getImageData(0, Math.floor(c.height * 0.55), c.width, Math.floor(c.height * 0.3)).data;
       let n = 0;
-      for (let i = 0; i < d.length; i += 4) if (d[i] > 230 && d[i + 1] > 230 && d[i + 2] > 230) n++;
+      // White words, or the yellow spoken word: both are bright in red and green.
+      for (let i = 0; i < d.length; i += 4) if (d[i] > 200 && d[i + 1] > 200) n++;
       return n;
     });
   await browser.waitUntil(async () => (await whiteLow()) > 50, { timeout: 10000, timeoutMsg: "no caption on the preview" });
@@ -212,6 +214,57 @@ test("captions are made, shown, fixed and restyled", async () => {
   await browser.keys(["Control", "z"]);
   await browser.waitUntil(async () => (await project()).timeline.captions.look === "pop");
   await browser.$('[data-testid="captions"]').click();
+});
+
+test("text editing cuts words, pauses and fillers", async () => {
+  const total = async () =>
+    (await project()).timeline.tracks[0].clips.reduce((sum, c) => sum + c.duration, 0) / TICKS;
+  const near = (want) => async () => Math.abs((await total()) - want) < 0.02;
+  const undoText = () => browser.$('[data-testid="undo"]').getText();
+  assert.ok(await near(4)());
+
+  await browser.$('[data-testid="text"]').click();
+  const words = () => browser.$$('[data-testid="text-doc"] .tw');
+  await browser.waitUntil(async () => (await words()).length === 8, { timeoutMsg: "words never showed" });
+  // The fake listener says "um" every fourth word: one is on the timeline.
+  assert.equal((await browser.$$('[data-testid="text-doc"] .tw.filler')).length, 1);
+  await browser.waitUntil(async () => (await browser.$('[data-testid="remove-fillers"]').getText()).includes("1 found"));
+  await shot("text-panel");
+
+  await browser.$('[data-testid="remove-fillers"]').click();
+  await browser.waitUntil(near(3.5), { timeoutMsg: "filler was not cut" });
+  assert.equal(await undoText(), "Undo remove fillers");
+  await browser.waitUntil(async () => (await words()).length === 7);
+
+  // The silence in the red clip shrinks to two short breaths.
+  await browser.waitUntil(async () => (await browser.$('[data-testid="remove-pauses"]').getText()).includes("0.8"));
+  await browser.$('[data-testid="remove-pauses"]').click();
+  await browser.waitUntil(near(2.7), { timeoutMsg: "pause was not cut" });
+  assert.equal(await undoText(), "Undo remove pauses");
+
+  // Select the first three words (click, shift-click) and delete them.
+  const press = (i, shiftKey) =>
+    browser.execute(
+      (i, shiftKey) =>
+        document
+          .querySelectorAll('[data-testid="text-doc"] .tw')
+          [i].dispatchEvent(new MouseEvent("mousedown", { bubbles: true, shiftKey })),
+      i,
+      shiftKey,
+    );
+  await press(0, false);
+  await press(2, true);
+  await browser.waitUntil(async () => (await browser.$$('[data-testid="text-doc"] .tw.sel')).length === 3);
+  await shot("text-selected");
+  await browser.keys("Delete");
+  await browser.waitUntil(near(2.0), { timeoutMsg: "words were not cut" });
+  assert.equal(await undoText(), "Undo cut words");
+  assert.equal((await project()).timeline.tracks[0].clips.length >= 2, true, "Delete cut words, not the clip");
+  await browser.waitUntil(async () => (await words()).length === 4);
+
+  for (let i = 0; i < 3; i++) await browser.keys(["Control", "z"]);
+  await browser.waitUntil(near(4), { timeoutMsg: "undo did not bring everything back" });
+  await browser.$('[data-testid="text"]').click();
 });
 
 test("play advances the playhead and stops when asked", async () => {

@@ -13,6 +13,9 @@ export const WAVE_PER_SECOND = 50;
 
 export interface CaptionLine { asset: string; first: number; count: number; start: Time; end: Time; text: string }
 export interface CaptionsProgress { stage: "download" | "listen"; progress: number }
+export interface TextWord { asset: string; index: number; text: string; start: Time; end: Time; filler: boolean }
+export interface CutEffect { count: number; saved: Time }
+export interface Cleanup { pauses: CutEffect; fillers: CutEffect }
 export interface CaptionsDone { error: string | null; cancelled: boolean; words: number }
 
 export interface Thumbs { interval: number; frames: ImageData[] }
@@ -80,6 +83,12 @@ export const api = {
   captionLines: () => invoke<CaptionLine[]>("caption_lines"),
   editCaptionLine: (asset: string, first: number, count: number, text: string) =>
     invoke<Snapshot>("edit_caption_line", { asset, first, count, text }),
+  transcriptWords: () => invoke<TextWord[]>("transcript_words"),
+  cleanupSummary: () => invoke<Cleanup>("cleanup_summary"),
+  removePauses: () => invoke<Snapshot>("remove_pauses"),
+  removeFillers: () => invoke<Snapshot>("remove_fillers"),
+  /** Cuts words, named by file and word number, out of the video. */
+  cutWords: (words: [string, number][]) => invoke<Snapshot>("cut_words", { words }),
   hasRecovery: () => invoke<boolean>("has_recovery"),
   restoreRecovery: () => invoke<Snapshot>("restore_recovery"),
   discardRecovery: () => invoke<void>("discard_recovery"),

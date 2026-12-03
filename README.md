@@ -4,7 +4,7 @@
 
 Drop in a talking video and get back a captioned, tightened, vertical clip, then fine-tune it on a real timeline. Arabic and English first.
 
-> Status: early development. v0.1 is nearly ready: import, edit, play with sound, export MP4, save projects.
+> Status: early development. Import, edit, play with sound, export MP4 and save projects (v0.1); captions in Arabic and English (v0.2); remove pauses and filler words, and edit the video by deleting words from its text (v0.3).
 
 ## Plan
 
@@ -70,6 +70,15 @@ needs no model; the end-to-end tests do.
 
 whisper.cpp is built for AVX2-class x86 CPUs, not the build machine's own CPU
 (see `.cargo/config.toml`), so builds run on any computer from about 2013 on.
+
+### Editing by text
+
+The **Text** panel shows what is said as a document. Click a word to jump
+there; click and Shift+click to select words, then press Delete to cut them out
+of the video. **Remove pauses** shortens silences over 0.6 s to 0.3 s of
+breathing room, and **Remove filler words** cuts hesitations ("um", "uh", "آآ",
+"امم"…), each as one undo step. Words that often carry meaning, like "يعني" or
+"like", are left alone. The logic lives in `crates/sard-timeline/src/cuts.rs`.
 
 ### Keys
 

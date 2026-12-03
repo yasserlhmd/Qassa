@@ -261,3 +261,22 @@ button.active { background: var(--accent-soft); color: var(--accent); }
 }
 .line-text:hover { background: var(--surface-2); }
 .line-text:focus { background: var(--surface-2); outline: 2px solid var(--accent); }
+
+/* Text panel: the video as a document. */
+.cleanup { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cleanup-button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); color: var(--text); text-align: start; box-shadow: inset 0 0 0 1px rgb(255 122 69 / 0.35); }
+.cleanup-button:not(:disabled):hover { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.cleanup-button:disabled { opacity: 0.5; box-shadow: none; }
+.cleanup-label { font-weight: 600; color: var(--accent); }
+.cleanup-button:disabled .cleanup-label { color: inherit; }
+.cleanup-sub { font-size: 12px; color: var(--muted); }
+.text-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; }
+.text-doc { font-size: 15px; line-height: 1.9; outline: none; user-select: none; padding-bottom: 24px; }
+.text-doc .tw { cursor: pointer; padding: 2px 0; }
+.text-doc .tw:hover { background: var(--surface-2); }
+.text-doc .tw.filler { color: var(--muted); text-decoration: underline dotted; }
+.text-doc .tw.now { color: var(--accent); }
+.text-doc .tw.sel { background: rgb(255 122 69 / 0.35); color: var(--text); }
+.text-doc .text-pause { color: var(--muted); letter-spacing: 1px; }
+.text-doc .text-break { display: block; height: 10px; }
+button.danger { color: #e5484d; }

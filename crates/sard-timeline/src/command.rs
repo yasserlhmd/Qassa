@@ -4,6 +4,7 @@
 //! [`Op`]s. The [`crate::Editor`] applies them as one undoable step.
 
 use crate::captions::{CaptionStyle, Transcript};
+use crate::cuts::{keep_after_cuts, merge_ranges, AssetCuts, CutReason};
 use crate::model::{Clip, Id, Timeline};
 use crate::ops::{EditError, EditResult, Op};
 use crate::time::Time;
@@ -43,6 +44,8 @@ pub enum Command {
     SetCaptionStyle { style: CaptionStyle },
     /// Forget every transcript.
     RemoveCaptions,
+    /// Take source ranges out of every clip that shows them, closing gaps.
+    CutSource { cuts: Vec<AssetCuts>, reason: CutReason },
 }
 
 impl Command {
@@ -61,6 +64,9 @@ impl Command {
             Command::EditCaptions { .. } => "Edit captions",
             Command::SetCaptionStyle { .. } => "Caption style",
             Command::RemoveCaptions => "Remove captions",
+            Command::CutSource { reason: CutReason::Pauses, .. } => "Remove pauses",
+            Command::CutSource { reason: CutReason::Fillers, .. } => "Remove filler words",
+            Command::CutSource { reason: CutReason::Words, .. } => "Cut words",
         }
     }
 
@@ -131,6 +137,7 @@ impl Command {
                 Ok(vec![Op::SetTranscript { asset: asset.clone(), transcript: Some(transcript.clone()) }])
             }
             Command::SetCaptionStyle { style } => Ok(vec![Op::SetCaptionStyle { style: style.clone() }]),
+            Command::CutSource { cuts, .. } => cut_source_ops(tl, cuts),
             Command::RemoveCaptions => Ok(tl
                 .transcripts
                 .keys()
@@ -138,6 +145,42 @@ impl Command {
                 .collect()),
         }
     }
+}
+
+/// Cuts clip by clip on a scratch copy, so each step sees the clips the
+/// previous steps moved; the collected ops replay the same way in the editor.
+pub(crate) fn cut_source_ops(tl: &Timeline, cuts: &[AssetCuts]) -> EditResult<Vec<Op>> {
+    let mut scratch = tl.clone();
+    let mut all = Vec::new();
+    let targets: Vec<(Id, Vec<(Time, Time)>)> = cuts
+        .iter()
+        .map(|c| (c.asset.clone(), merge_ranges(c.ranges.clone())))
+        .filter(|(_, r)| !r.is_empty())
+        .collect();
+    let clip_ids: Vec<Id> = tl.tracks.iter().filter(|t| !t.locked).flat_map(|t| t.clips.iter().map(|c| c.id.clone())).collect();
+    let mut n = 0usize;
+    for id in clip_ids {
+        let Some(clip) = scratch.clip(&id).cloned() else { continue };
+        let Some((_, ranges)) = targets.iter().find(|(a, _)| *a == clip.asset) else { continue };
+        let keep = keep_after_cuts(clip.source_in, clip.source_out(), ranges);
+        if keep == [(clip.source_in, clip.source_out())] {
+            continue;
+        }
+        let mut new_ids = Vec::new();
+        while new_ids.len() + 1 < keep.len() {
+            n += 1;
+            let candidate = Id(format!("{}.{n}", clip.id));
+            if scratch.find_clip(&candidate).is_none() {
+                new_ids.push(candidate);
+            }
+        }
+        let ops = keep_ranges_ops(&scratch, &clip.id, &keep, &new_ids)?;
+        for op in &ops {
+            op.clone().apply(&mut scratch)?;
+        }
+        all.extend(ops);
+    }
+    Ok(all)
 }
 
 fn get_clip<'a>(tl: &'a Timeline, id: &Id) -> EditResult<&'a Clip> {

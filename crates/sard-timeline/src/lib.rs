@@ -8,6 +8,7 @@
 
 mod captions;
 mod command;
+mod cuts;
 mod editor;
 mod model;
 mod ops;
@@ -17,6 +18,9 @@ pub use captions::{
     group_pages, page_at, retime_line, CaptionLook, CaptionPage, CaptionPlace, CaptionStyle, TimedWord, Transcript, Word,
 };
 pub use command::{Command, Edge};
+pub use cuts::{
+    find_fillers, find_pauses, is_filler, keep_after_cuts, merge_ranges, word_cut, words_cut, AssetCuts, CutEffect, CutReason, MIN_PIECE, PAUSE_MIN, PAUSE_PAD,
+};
 pub use editor::{Editor, Transaction};
 pub use model::{Asset, AssetKind, Clip, Id, Settings, Timeline, Track, TrackKind, FORMAT_VERSION};
 pub use ops::{EditError, EditResult, Op};

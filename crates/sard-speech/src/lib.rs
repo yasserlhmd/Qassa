@@ -140,7 +140,8 @@ pub fn tidy(pieces: Vec<Word>) -> Vec<Word> {
 }
 
 /// A stand-in that "hears" one numbered word every half second of sound
-/// above a whisper. For tests and for trying the captions flow without a model.
+/// above a whisper, with an "um" as every fourth. For tests and for trying
+/// the captions flow without a model.
 #[derive(Default)]
 pub struct FakeTranscriber;
 
@@ -160,7 +161,10 @@ impl Transcriber for FakeTranscriber {
             let loud = chunk.iter().any(|s| s.abs() > 0.01);
             if loud && chunk.len() == step {
                 let start = from_centis(i as i64 * 50);
-                words.push(Word::new(format!(" word{}", words.len() + 1), start, start + from_centis(40)));
+                // Every fourth word is a hesitation, so filler removal has something to find.
+                let n = words.len() + 1;
+                let text = if n % 4 == 0 { " um".to_string() } else { format!(" word{n}") };
+                words.push(Word::new(text, start, start + from_centis(40)));
             }
         }
         progress(1.0);
