@@ -186,10 +186,20 @@ impl VideoDecoder {
     /// The frame visible at source time `t`, scaled to fit inside
     /// `max_w` x `max_h` with its aspect ratio kept.
     pub fn frame_at(&mut self, t: Time, max_w: u32, max_h: u32) -> MediaResult<RgbaFrame> {
+        self.frame_sized(t, |fw, fh| fit(fw, fh, max_w, max_h))
+    }
+
+    /// The frame visible at source time `t`, scaled (up if needed) so it
+    /// covers `w` x `h` with its aspect ratio kept; the caller crops it.
+    pub fn frame_covering(&mut self, t: Time, w: u32, h: u32) -> MediaResult<RgbaFrame> {
+        self.frame_sized(t, |fw, fh| cover(fw, fh, w, h))
+    }
+
+    fn frame_sized(&mut self, t: Time, size: impl Fn(u32, u32) -> (u32, u32)) -> MediaResult<RgbaFrame> {
         self.advance_to(t)?;
         let (time, frame) = self.current.as_ref().ok_or(MediaError::NoFrame)?;
         let time = *time;
-        let (w, h) = fit(frame.width(), frame.height(), max_w, max_h);
+        let (w, h) = size(frame.width(), frame.height());
         let key = (frame.format(), frame.width(), frame.height(), w, h);
         if self.scaler.as_ref().map(|s| s.key) != Some(key) {
             let ctx = ff::software::scaling::Context::get(
@@ -287,6 +297,16 @@ impl VideoDecoder {
 
 /// Largest size with the same aspect ratio as `w` x `h` that fits in the
 /// box, rounded to even numbers.
+/// The smallest even size with `w`:`h`'s shape that covers `min_w` x `min_h`.
+pub fn cover(w: u32, h: u32, min_w: u32, min_h: u32) -> (u32, u32) {
+    if w == 0 || h == 0 {
+        return (min_w.max(2), min_h.max(2));
+    }
+    let scale = (min_w as f64 / w as f64).max(min_h as f64 / h as f64);
+    let even_up = |v: f64| (v.ceil() as u32).div_ceil(2) * 2;
+    (even_up(w as f64 * scale).max(min_w), even_up(h as f64 * scale).max(min_h))
+}
+
 pub fn fit(w: u32, h: u32, max_w: u32, max_h: u32) -> (u32, u32) {
     if w == 0 || h == 0 {
         return (2, 2);

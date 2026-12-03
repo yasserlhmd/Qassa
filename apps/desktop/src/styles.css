@@ -280,3 +280,7 @@ button.active { background: var(--accent-soft); color: var(--accent); }
 .text-doc .text-pause { color: var(--muted); letter-spacing: 1px; }
 .text-doc .text-break { display: block; height: 10px; }
 button.danger { color: #e5484d; }
+
+/* Sound extras under the volume slider. */
+.volume-pop { flex-wrap: wrap; width: 310px; }
+.volume-extras { flex-basis: 100%; display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--surface-3); margin-top: 4px; }

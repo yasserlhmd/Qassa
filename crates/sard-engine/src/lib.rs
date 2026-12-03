@@ -8,12 +8,14 @@
 mod audio;
 mod captions;
 mod export;
+pub mod faces;
+pub mod voice;
 
-pub use audio::{to_samples, AudioMixer};
+pub use audio::{to_samples, AudioMixer, DUCK_GAIN};
 pub use captions::CaptionPainter;
 pub use export::{export, ExportError, ExportOptions};
 use sard_media::{fit, MediaError, RgbaFrame, VideoDecoder};
-use sard_timeline::{
+use sard_timeline::{cover_crop, 
     AssetKind, Clip, Command, EditError, Editor, Id, Op, Time, Timeline, Track, TrackKind,
 };
 use std::collections::HashMap;
@@ -30,6 +32,8 @@ pub enum EngineError {
     File { path: String, message: String },
     #[error("{0} is not a Sard project or is damaged: {1}")]
     BadProject(String, String),
+    #[error("stopped")]
+    Cancelled,
 }
 
 pub type EngineResult<T> = Result<T, EngineError>;
@@ -247,8 +251,18 @@ impl Renderer {
                 std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
                 std::collections::hash_map::Entry::Vacant(e) => e.insert(VideoDecoder::open(&asset.path)?),
             };
-            let frame = decoder.frame_at(clip.source_in + (t - clip.start), w, h)?;
-            blit_centered(&mut canvas, &frame);
+            let src_t = clip.source_in + (t - clip.start);
+            match &clip.framing {
+                Some(framing) => {
+                    let frame = decoder.frame_covering(src_t, w, h)?;
+                    let (_, _, x, y) = cover_crop(frame.width, frame.height, w, h, framing.focus_at(src_t));
+                    blit_crop(&mut canvas, &frame, x, y);
+                }
+                _ => {
+                    let frame = decoder.frame_at(src_t, w, h)?;
+                    blit_centered(&mut canvas, &frame);
+                }
+            }
         }
         if timeline.captions.enabled && !timeline.transcripts.is_empty() {
             let pages = timeline.caption_pages();
@@ -257,6 +271,20 @@ impl Renderer {
             }
         }
         Ok(canvas)
+    }
+}
+
+/// Fills `dst` with the part of `src` whose top-left corner is (`x`, `y`),
+/// keeping the window inside `src` (it may be a pixel or two smaller than asked).
+fn blit_crop(dst: &mut RgbaFrame, src: &RgbaFrame, x: u32, y: u32) {
+    let w = dst.width.min(src.width) as usize;
+    let h = dst.height.min(src.height) as usize;
+    let x = (x as usize).min(src.width as usize - w);
+    let y = (y as usize).min(src.height as usize - h);
+    for row in 0..h {
+        let d = row * dst.width as usize * 4;
+        let s = ((y + row) * src.width as usize + x) * 4;
+        dst.data[d..d + w * 4].copy_from_slice(&src.data[s..s + w * 4]);
     }
 }
 

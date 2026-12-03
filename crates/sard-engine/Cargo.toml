@@ -12,3 +12,6 @@ sard-timeline = { path = "../sard-timeline" }
 sard-media = { path = "../sard-media" }
 thiserror.workspace = true
 cosmic-text = { version = "0.19", default-features = false, features = ["std", "swash"] }
+rustface = "0.1.7"
+nnnoiseless = { version = "0.5.2", default-features = false }
+ebur128 = "0.1.11"

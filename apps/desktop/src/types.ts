@@ -12,10 +12,14 @@ export interface Asset {
   width: number; height: number; hasAudio: boolean;
 }
 export type TrackKind = "video" | "audio";
-export interface Clip { id: Id; asset: Id; start: Time; sourceIn: Time; duration: Time; volume: number }
+export interface FocusKey { at: Time; x: number; y: number }
+export interface Clip {
+  id: Id; asset: Id; start: Time; sourceIn: Time; duration: Time; volume: number;
+  framing?: { keys: FocusKey[] } | null; cleanVoice?: boolean;
+}
 export interface Track {
   id: Id; kind: TrackKind; name: string;
-  muted: boolean; hidden: boolean; locked: boolean; clips: Clip[];
+  muted: boolean; hidden: boolean; locked: boolean; duck?: boolean; clips: Clip[];
 }
 export interface Word { text: string; start: Time; end: Time }
 export interface Transcript { language: string; words: Word[] }
@@ -45,6 +49,8 @@ export type Command =
   | { command: "move"; clip: Id; track: Id; start: Time }
   | { command: "delete"; clips: Id[]; ripple: boolean }
   | { command: "setVolume"; clips: Id[]; volume: number }
+  | { command: "cleanVoice"; clips: Id[]; clean: boolean }
+  | { command: "duckTracks"; tracks: Id[]; duck: boolean }
   | { command: "setCaptionStyle"; style: CaptionStyle }
   | { command: "removeCaptions" };
 

@@ -267,6 +267,31 @@ test("text editing cuts words, pauses and fillers", async () => {
   await browser.$('[data-testid="text"]').click();
 });
 
+test("vertical and voice clean-up are one click and one undo each", async () => {
+  const undoText = () => browser.$('[data-testid="undo"]').getText();
+  await browser.$('[data-testid="make-vertical"]').click();
+  await browser.waitUntil(async () => (await undoText()) === "Undo vertical", { timeout: 20000, timeoutMsg: "vertical never finished" });
+  const tl = (await project()).timeline;
+  assert.deepEqual([tl.settings.width, tl.settings.height], [1080, 1920]);
+  assert.ok(tl.tracks[0].clips.every((c) => c.framing), "every clip fills the frame");
+  await browser.keys(["Control", "z"]);
+  await browser.waitUntil(async () => (await project()).timeline.tracks[0].clips.every((c) => !c.framing));
+
+  // Clean up the first clip's voice: the cleaned copy is made in the background.
+  await (await clips())[0].click();
+  await browser.$('[data-testid="volume"]').click();
+  // Video clips aren't music, so there's nothing to duck.
+  assert.equal(await browser.$('[data-testid="duck-music"]').isExisting(), false);
+  await browser.$('[data-testid="clean-voice"]').click();
+  await browser.waitUntil(async () => (await project()).timeline.tracks[0].clips[0].cleanVoice === true);
+  assert.equal(await undoText(), "Undo clean voice");
+  await browser.waitUntil(async () => (await invoke("voice_pending", {})) === false, { timeout: 20000, timeoutMsg: "voice never cleaned" });
+  await shot("clean-voice");
+  await browser.keys("Escape");
+  await browser.keys(["Control", "z"]);
+  await browser.waitUntil(async () => !(await project()).timeline.tracks[0].clips[0].cleanVoice);
+});
+
 test("play advances the playhead and stops when asked", async () => {
   const timecode = () => browser.$(".timecode").getText();
   await browser.keys("Home");

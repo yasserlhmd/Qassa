@@ -89,6 +89,12 @@ export const api = {
   removeFillers: () => invoke<Snapshot>("remove_fillers"),
   /** Cuts words, named by file and word number, out of the video. */
   cutWords: (words: [string, number][]) => invoke<Snapshot>("cut_words", { words }),
+  /** Starts in the background; see "reframe-progress" / "reframe-done" events. */
+  makeVertical: () => invoke<void>("make_vertical"),
+  cancelVertical: () => invoke<void>("cancel_vertical"),
+  /** Cleans voices set to be cleaned, in the background; ends with "voice-done". */
+  prepareVoice: () => invoke<void>("prepare_voice"),
+  voicePending: () => invoke<boolean>("voice_pending"),
   hasRecovery: () => invoke<boolean>("has_recovery"),
   restoreRecovery: () => invoke<Snapshot>("restore_recovery"),
   discardRecovery: () => invoke<void>("discard_recovery"),

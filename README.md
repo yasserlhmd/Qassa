@@ -4,7 +4,7 @@
 
 Drop in a talking video and get back a captioned, tightened, vertical clip, then fine-tune it on a real timeline. Arabic and English first.
 
-> Status: early development. Import, edit, play with sound, export MP4 and save projects (v0.1); captions in Arabic and English (v0.2); remove pauses and filler words, and edit the video by deleting words from its text (v0.3).
+> Status: early development. Import, edit, play with sound, export MP4 and save projects (v0.1); captions in Arabic and English (v0.2); remove pauses and filler words, and edit the video by deleting words from its text (v0.3); one-click vertical that follows the face, music ducking and voice clean-up (v0.4).
 
 ## Plan
 
@@ -79,6 +79,20 @@ of the video. **Remove pauses** shortens silences over 0.6 s to 0.3 s of
 breathing room, and **Remove filler words** cuts hesitations ("um", "uh", "آآ",
 "امم"…), each as one undo step. Words that often carry meaning, like "يعني" or
 "like", are left alone. The logic lives in `crates/sard-timeline/src/cuts.rs`.
+
+### Ready for Reels
+
+- **Vertical** makes the frame 9:16 and has every clip fill it, following the
+  speaker's face (SeetaFace frontal detector through the pure-Rust `rustface`;
+  the 1.2 MB model is built in, BSD licence in
+  `crates/sard-engine/assets/models/`). The frame holds still while the face
+  stays near the middle and pans when it moves away.
+- **Clean up voice** (in the Volume popover) plays a cleaned copy of the sound:
+  RNNoise noise removal (`nnnoiseless`, model built in) and loudness levelled to
+  -16 LUFS (EBU R128). Copies are made once in the background and kept in the
+  app's cache folder; export makes any that are missing.
+- **Quieter while someone talks** (for clips on a music track) ducks the music
+  about 10 dB under speech on the other tracks, holding through short gaps.
 
 ### Keys
 

@@ -50,6 +50,20 @@ pub fn export(
         frames += 1;
     }
 
+    // Voices set to be cleaned are cleaned now if that hasn't happened yet.
+    for track in timeline.tracks.iter().filter(|t| !t.muted) {
+        for clip in track.clips.iter().filter(|c| c.clean_voice) {
+            if let Some(asset) = timeline.assets.get(&clip.asset) {
+                if asset.has_audio && !crate::voice::is_ready(asset) {
+                    crate::voice::prepare(asset, &mut |_| progress(0.0)).map_err(|e| match e {
+                        EngineError::Cancelled => ExportError::Cancelled,
+                        e => e.into(),
+                    })?;
+                }
+            }
+        }
+    }
+
     let result = (|| {
         let mut writer =
             Mp4Writer::create(path, s.width, s.height, (num as i32, den as i32), s.sample_rate, options.quality)?;

@@ -17,6 +17,7 @@ import { PlayClock } from "../playClock";
 import { VolumeControl } from "./Volume";
 import { CaptionsPanel } from "./Captions";
 import { TextPanel } from "./TextPanel";
+import { VerticalButton } from "./Vertical";
 
 const MEDIA_EXTENSIONS = [
   "mp4", "mov", "mkv", "webm", "avi", "m4v",
@@ -132,6 +133,18 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
       onError(e);
     }
   }
+
+  // Voices being cleaned in the background; playback switches over by itself.
+  const [cleaning, setCleaning] = useState(false);
+  useEffect(() => {
+    const un = listen<{ error: string | null }>("voice-done", (e) => {
+      setCleaning(false);
+      if (e.payload.error) onError(e.payload.error);
+    });
+    return () => {
+      un.then((f) => f());
+    };
+  }, [onError]);
 
   const run = useCallback(
     async (command: Command) => {
@@ -262,6 +275,8 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
   const selectedClips = tl.tracks
     .flatMap((tr) => tr.clips)
     .filter((c) => selected.includes(c.id) && tl.assets[c.asset]?.hasAudio);
+  // Music lives on audio tracks; those are the ones that can duck under speech.
+  const musicTracks = tl.tracks.filter((tr) => tr.kind === "audio" && tr.clips.some((c) => selected.includes(c.id)));
 
   return (
     <div className={`app ${dropping ? "dropping" : ""}`} data-drop-text={t("dropOverlay")}>
@@ -374,6 +389,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
             <TextIcon />
             <span>{t("text")}</span>
           </button>
+          <VerticalButton disabled={empty} onSnap={update} onError={onError} />
         </div>
         <div className="controls-center">
           <button
@@ -393,6 +409,16 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
           <VolumeControl
             clips={selectedClips}
             onSet={(volume) => run({ command: "setVolume", clips: selectedClips.map((c) => c.id), volume })}
+            onClean={async (clean) => {
+              await run({ command: "cleanVoice", clips: selectedClips.map((c) => c.id), clean });
+              if (clean) {
+                setCleaning(true);
+                api.prepareVoice().catch(onError);
+              }
+            }}
+            cleaning={cleaning}
+            duck={musicTracks.length ? musicTracks.every((tr) => tr.duck) : null}
+            onDuck={(duck) => run({ command: "duckTracks", tracks: musicTracks.map((tr) => tr.id), duck })}
           />
           <button className="soft icon-text" onClick={cutHere} disabled={!canCut} title={t("cutHint")} data-tip="cut">
             <ScissorsIcon />

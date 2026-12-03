@@ -1,6 +1,7 @@
 //! The timeline document: what a project *is*, independent of any engine.
 
 use crate::captions::{CaptionStyle, Transcript};
+use crate::framing::Framing;
 use crate::time::{Rational, Time};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -104,6 +105,9 @@ pub struct Track {
     pub hidden: bool,
     #[serde(default)]
     pub locked: bool,
+    /// Music on this track gets quieter while someone talks on the others.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub duck: bool,
     /// Clips sorted by `start`, never overlapping.
     #[serde(default)]
     pub clips: Vec<Clip>,
@@ -111,7 +115,7 @@ pub struct Track {
 
 impl Track {
     pub fn new(id: impl Into<Id>, kind: TrackKind) -> Track {
-        Track { id: id.into(), kind, name: String::new(), muted: false, hidden: false, locked: false, clips: Vec::new() }
+        Track { id: id.into(), kind, name: String::new(), muted: false, hidden: false, locked: false, duck: false, clips: Vec::new() }
     }
 
     /// End of the last clip.
@@ -134,6 +138,12 @@ pub struct Clip {
     /// Linear gain, 1.0 = unchanged.
     #[serde(default = "one")]
     pub volume: f32,
+    /// Fill the frame and follow these focus points; None shows the whole picture.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub framing: Option<Framing>,
+    /// Play a cleaned-up copy of the voice: less noise, even loudness.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub clean_voice: bool,
 }
 
 fn one() -> f32 {
@@ -142,7 +152,7 @@ fn one() -> f32 {
 
 impl Clip {
     pub fn new(id: impl Into<Id>, asset: impl Into<Id>, start: Time, source_in: Time, duration: Time) -> Clip {
-        Clip { id: id.into(), asset: asset.into(), start, source_in, duration, volume: 1.0 }
+        Clip { id: id.into(), asset: asset.into(), start, source_in, duration, volume: 1.0, framing: None, clean_voice: false }
     }
 
     pub fn end(&self) -> Time {

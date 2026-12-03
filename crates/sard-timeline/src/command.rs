@@ -5,7 +5,8 @@
 
 use crate::captions::{CaptionStyle, Transcript};
 use crate::cuts::{keep_after_cuts, merge_ranges, AssetCuts, CutReason};
-use crate::model::{Clip, Id, Timeline};
+use crate::framing::Framing;
+use crate::model::{Clip, Id, Settings, Timeline};
 use crate::ops::{EditError, EditResult, Op};
 use crate::time::Time;
 use serde::{Deserialize, Serialize};
@@ -46,6 +47,12 @@ pub enum Command {
     RemoveCaptions,
     /// Take source ranges out of every clip that shows them, closing gaps.
     CutSource { cuts: Vec<AssetCuts>, reason: CutReason },
+    /// Change the frame's shape and how each clip fills it, as one step.
+    Reframe { settings: Settings, framing: Vec<(Id, Option<Framing>)> },
+    /// Turn voice clean-up on or off for clips.
+    CleanVoice { clips: Vec<Id>, clean: bool },
+    /// Make tracks' sound quieter while someone talks on the others.
+    DuckTracks { tracks: Vec<Id>, duck: bool },
 }
 
 impl Command {
@@ -67,6 +74,9 @@ impl Command {
             Command::CutSource { reason: CutReason::Pauses, .. } => "Remove pauses",
             Command::CutSource { reason: CutReason::Fillers, .. } => "Remove filler words",
             Command::CutSource { reason: CutReason::Words, .. } => "Cut words",
+            Command::Reframe { .. } => "Reframe",
+            Command::CleanVoice { .. } => "Clean voice",
+            Command::DuckTracks { .. } => "Duck music",
         }
     }
 
@@ -85,7 +95,7 @@ impl Command {
                     start: *at,
                     source_in: c.source_in + left,
                     duration: c.duration - left,
-                    volume: c.volume,
+                    ..c.clone()
                 };
                 let (ti, _) = tl.find_clip(clip).expect("clip exists");
                 Ok(vec![
@@ -138,6 +148,24 @@ impl Command {
             }
             Command::SetCaptionStyle { style } => Ok(vec![Op::SetCaptionStyle { style: style.clone() }]),
             Command::CutSource { cuts, .. } => cut_source_ops(tl, cuts),
+            Command::Reframe { settings, framing } => {
+                let mut ops = vec![Op::SetSettings { settings: settings.clone() }];
+                for (clip, f) in framing {
+                    get_clip(tl, clip)?;
+                    ops.push(Op::SetClipFraming { clip: clip.clone(), framing: f.clone() });
+                }
+                Ok(ops)
+            }
+            Command::CleanVoice { clips, clean } => clips
+                .iter()
+                .map(|c| get_clip(tl, c).map(|_| Op::SetClipVoice { clip: c.clone(), clean: *clean }))
+                .collect(),
+            Command::DuckTracks { tracks, duck } => tracks
+                .iter()
+                .map(|t| {
+                    tl.track(t).map(|_| Op::SetTrackDuck { track: t.clone(), duck: *duck }).ok_or_else(|| EditError::UnknownTrack(t.clone()))
+                })
+                .collect(),
             Command::RemoveCaptions => Ok(tl
                 .transcripts
                 .keys()
@@ -260,7 +288,7 @@ fn keep_ranges_ops(tl: &Timeline, clip: &Id, ranges: &[(Time, Time)], new_ids: &
                 start: pos,
                 source_in: a,
                 duration: b - a,
-                volume: c.volume,
+                ..c.clone()
             },
         });
         pos = pos + (b - a);

@@ -6,6 +6,7 @@
 //! [`crate::Editor`] applies those lists atomically with undo and redo.
 
 use crate::captions::{CaptionStyle, Transcript};
+use crate::framing::Framing;
 use crate::model::{Asset, AssetKind, Clip, Id, Settings, Timeline, Track, TrackKind};
 use crate::time::Time;
 use serde::{Deserialize, Serialize};
@@ -30,6 +31,9 @@ pub enum Op {
     /// Set or clear what was said in an asset.
     SetTranscript { asset: Id, transcript: Option<Transcript> },
     SetCaptionStyle { style: CaptionStyle },
+    SetClipFraming { clip: Id, framing: Option<Framing> },
+    SetClipVoice { clip: Id, clean: bool },
+    SetTrackDuck { track: Id, duck: bool },
 }
 
 #[derive(Clone, Debug, PartialEq, Error)]
@@ -171,6 +175,26 @@ impl Op {
                 check_unlocked(&tl.tracks[ti])?;
                 let old = std::mem::replace(&mut tl.tracks[ti].clips[ci].volume, volume);
                 Ok(Op::SetClipVolume { clip, volume: old })
+            }
+            Op::SetClipFraming { clip, framing } => {
+                if framing.as_ref().is_some_and(|f| !f.is_valid()) {
+                    return Err(EditError::Invalid("focus points must be inside the picture and in time order".into()));
+                }
+                let (ti, ci) = tl.find_clip(&clip).ok_or_else(|| EditError::UnknownClip(clip.clone()))?;
+                check_unlocked(&tl.tracks[ti])?;
+                let old = std::mem::replace(&mut tl.tracks[ti].clips[ci].framing, framing);
+                Ok(Op::SetClipFraming { clip, framing: old })
+            }
+            Op::SetClipVoice { clip, clean } => {
+                let (ti, ci) = tl.find_clip(&clip).ok_or_else(|| EditError::UnknownClip(clip.clone()))?;
+                check_unlocked(&tl.tracks[ti])?;
+                let old = std::mem::replace(&mut tl.tracks[ti].clips[ci].clean_voice, clean);
+                Ok(Op::SetClipVoice { clip, clean: old })
+            }
+            Op::SetTrackDuck { track, duck } => {
+                let ti = tl.track_index(&track).ok_or_else(|| EditError::UnknownTrack(track.clone()))?;
+                let old = std::mem::replace(&mut tl.tracks[ti].duck, duck);
+                Ok(Op::SetTrackDuck { track, duck: old })
             }
             Op::SetSettings { settings } => {
                 if settings.width == 0 || settings.height == 0 {

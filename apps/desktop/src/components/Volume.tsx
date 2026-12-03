@@ -8,7 +8,16 @@ export const MAX_VOLUME = 2;
 
 /** A "Volume" button that opens a slider for the selected clips. The change
  * is saved as one undo step when the slider is let go. */
-export function VolumeControl(props: { clips: Clip[]; onSet: (volume: number) => void }) {
+export function VolumeControl(props: {
+  clips: Clip[];
+  onSet: (volume: number) => void;
+  /** Voice clean-up of the selected clips, and whether copies are still being made. */
+  onClean: (clean: boolean) => void;
+  cleaning: boolean;
+  /** Ducking of the selected clips' tracks, or null when none is a music track. */
+  duck: boolean | null;
+  onDuck: (duck: boolean) => void;
+}) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const current = props.clips[0]?.volume ?? 1;
@@ -93,6 +102,23 @@ export function VolumeControl(props: { clips: Clip[]; onSet: (volume: number) =>
           <span className="volume-value" dir="ltr">
             {Math.round(draft * 100)}%
           </span>
+          <div className="volume-extras">
+            <label className="switch" title={t("cleanVoiceHint")}>
+              <input
+                type="checkbox"
+                checked={props.clips.length > 0 && props.clips.every((c) => c.cleanVoice)}
+                onChange={(e) => props.onClean(e.target.checked)}
+                data-testid="clean-voice"
+              />
+              <span>{props.cleaning ? t("cleaningVoice") : t("cleanVoice")}</span>
+            </label>
+            {props.duck !== null && (
+              <label className="switch" title={t("duckMusicHint")}>
+                <input type="checkbox" checked={props.duck} onChange={(e) => props.onDuck(e.target.checked)} data-testid="duck-music" />
+                <span>{t("duckMusic")}</span>
+              </label>
+            )}
+          </div>
         </div>
       )}
     </div>
