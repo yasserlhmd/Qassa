@@ -1,0 +1,99 @@
+//! Sard desktop: a thin Tauri shell around [`sard_engine::Engine`].
+//!
+//! The React UI calls these commands. Edits travel as the same JSON
+//! [`Command`]s the AI assistant will use; preview frames travel back as raw
+//! bytes (8-byte header: width and height as little-endian u32, then RGBA).
+
+use sard_engine::Engine;
+use sard_timeline::{Command, Time, Timeline};
+use serde::Serialize;
+use std::sync::Mutex;
+use tauri::ipc::Response;
+use tauri::State;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Snapshot {
+    timeline: Timeline,
+    revision: u64,
+    can_undo: bool,
+    can_redo: bool,
+    undo_label: Option<String>,
+    redo_label: Option<String>,
+}
+
+fn snapshot(engine: &Engine) -> Snapshot {
+    let ed = engine.editor();
+    Snapshot {
+        timeline: ed.timeline().clone(),
+        revision: ed.revision(),
+        can_undo: ed.can_undo(),
+        can_redo: ed.can_redo(),
+        undo_label: ed.undo_label().map(str::to_owned),
+        redo_label: ed.redo_label().map(str::to_owned),
+    }
+}
+
+type Shared<'a> = State<'a, Mutex<Engine>>;
+
+#[tauri::command]
+fn get_project(engine: Shared) -> Snapshot {
+    snapshot(&engine.lock().unwrap())
+}
+
+#[tauri::command]
+fn import_media(engine: Shared, paths: Vec<String>) -> Result<Snapshot, String> {
+    let mut engine = engine.lock().unwrap();
+    engine.import(&paths).map_err(|e| e.to_string())?;
+    Ok(snapshot(&engine))
+}
+
+#[tauri::command]
+fn execute(engine: Shared, command: Command) -> Result<Snapshot, String> {
+    let mut engine = engine.lock().unwrap();
+    engine.execute(&command).map_err(|e| e.to_string())?;
+    Ok(snapshot(&engine))
+}
+
+#[tauri::command]
+fn new_id(engine: Shared, prefix: String) -> String {
+    engine.lock().unwrap().new_id(&prefix).0
+}
+
+#[tauri::command]
+fn undo(engine: Shared) -> Snapshot {
+    let mut engine = engine.lock().unwrap();
+    engine.undo();
+    snapshot(&engine)
+}
+
+#[tauri::command]
+fn redo(engine: Shared) -> Snapshot {
+    let mut engine = engine.lock().unwrap();
+    engine.redo();
+    snapshot(&engine)
+}
+
+#[tauri::command]
+fn render_frame(engine: Shared, time: i64, max_width: u32, max_height: u32) -> Result<Response, String> {
+    let frame = engine
+        .lock()
+        .unwrap()
+        .render_frame(Time(time), max_width, max_height)
+        .map_err(|e| e.to_string())?;
+    let mut bytes = Vec::with_capacity(8 + frame.data.len());
+    bytes.extend_from_slice(&frame.width.to_le_bytes());
+    bytes.extend_from_slice(&frame.height.to_le_bytes());
+    bytes.extend_from_slice(&frame.data);
+    Ok(Response::new(bytes))
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(Mutex::new(Engine::default()))
+        .invoke_handler(tauri::generate_handler![get_project, import_media, execute, new_id, undo, redo, render_frame])
+        .run(tauri::generate_context!())
+        .expect("error while running Sard");
+}

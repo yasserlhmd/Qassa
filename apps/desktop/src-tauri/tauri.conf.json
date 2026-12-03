@@ -1,0 +1,50 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Sard",
+  "version": "0.1.0",
+  "identifier": "org.sard.editor",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Sard",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 900,
+        "minHeight": 600
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "category": "Video",
+    "shortDescription": "Free AI video editor for content creators",
+    "license": "GPL-3.0-or-later",
+    "linux": {
+      "deb": {
+        "depends": [
+          "libavcodec60 | libavcodec61 | libavcodec62",
+          "libavformat60 | libavformat61 | libavformat62",
+          "libswscale7 | libswscale8 | libswscale9"
+        ]
+      }
+    }
+  }
+}

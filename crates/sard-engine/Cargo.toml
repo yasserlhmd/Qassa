@@ -1,0 +1,13 @@
+[package]
+name = "sard-engine"
+description = "Sard's engine: owns the project, applies edits, renders preview frames"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+sard-timeline = { path = "../sard-timeline" }
+sard-media = { path = "../sard-media" }
+thiserror.workspace = true

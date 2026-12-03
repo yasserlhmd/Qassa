@@ -131,6 +131,11 @@ pub struct VideoDecoder {
     scaler: Option<Scaler>,
 }
 
+// SAFETY: FFmpeg demuxer, decoder and swscale contexts are not tied to the
+// thread that created them; they only must not be used from two threads at
+// once, which `&mut self` on every method already guarantees.
+unsafe impl Send for VideoDecoder {}
+
 /// Seeking costs more than decoding forward up to about this far.
 const FORWARD_DECODE_LIMIT: Time = Time(2 * TICKS_PER_SECOND);
 
