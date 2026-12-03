@@ -103,3 +103,39 @@ fn audio_decodes_in_sequence_and_after_seeking() {
     dec.read(10 * rate as i64, &mut buf).unwrap();
     assert!(buf.iter().all(|s| *s == 0.0));
 }
+
+#[test]
+fn mp4_writer_round_trips() {
+    let path = std::env::temp_dir().join("sard-media-tests").join("written.mp4");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let (w, h, rate) = (360u32, 640u32, 48_000u32);
+    let mut out = Mp4Writer::create(&path, w, h, (30, 1), rate, VideoQuality::default()).unwrap();
+    for i in 0..60 {
+        // Red first second, green second.
+        let px: [u8; 4] = if i < 30 { [255, 0, 0, 255] } else { [0, 255, 0, 255] };
+        let frame = RgbaFrame { width: w, height: h, data: px.repeat((w * h) as usize), time: Time::ZERO };
+        out.write_video(&frame, i).unwrap();
+        let samples: Vec<f32> = (0..1600)
+            .flat_map(|n| {
+                let t = (i * 1600 + n) as f32 / rate as f32;
+                let s = (t * 440.0 * std::f32::consts::TAU).sin() * 0.5;
+                [s, s]
+            })
+            .collect();
+        out.write_audio(&samples).unwrap();
+    }
+    out.finish().unwrap();
+
+    let info = probe(&path).unwrap();
+    assert_eq!((info.width, info.height), (w, h));
+    assert!(info.has_audio);
+    assert!((info.duration.as_seconds() - 2.0).abs() < 0.1, "{}", info.duration);
+    let mut dec = VideoDecoder::open(&path).unwrap();
+    let f = dec.frame_at(Time::from_seconds(1.5), w, h).unwrap();
+    let p = &f.data[(320 * w as usize + 180) * 4..][..3];
+    assert!(p[1] > 200 && p[0] < 60, "expected green, got {p:?}");
+    let mut a = AudioDecoder::open(&path, rate).unwrap();
+    let mut buf = vec![0.0; 9600];
+    a.read(48_000, &mut buf).unwrap();
+    assert!((frequency(&buf, rate) - 440.0).abs() < 15.0);
+}

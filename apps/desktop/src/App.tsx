@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { api } from "./api";
+import { api, type ExportDone } from "./api";
 import { Preview } from "./components/Preview";
 import { Timeline, type ClipChange } from "./components/Timeline";
 import type { Command, Id, Snapshot, Time } from "./types";
@@ -22,6 +23,9 @@ export default function App() {
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [dropping, setDropping] = useState(false);
+  /** Export progress from 0 to 1, or null when no export is running. */
+  const [exportProgress, setExportProgress] = useState<number | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   // Refs let the keyboard handler and the playback loop see fresh values.
   const state = useRef({ snap, playhead, selected, playing });
@@ -80,6 +84,36 @@ export default function App() {
       un.then((f) => f());
     };
   }, [importPaths]);
+
+  useEffect(() => {
+    const unProgress = listen<number>("export-progress", (e) => setExportProgress(e.payload));
+    const unDone = listen<ExportDone>("export-done", (e) => {
+      setExportProgress(null);
+      const d = e.payload;
+      if (d.error) fail(`Export failed: ${d.error}`);
+      else if (!d.cancelled) setNotice(`Saved ${d.path}`);
+    });
+    return () => {
+      unProgress.then((f) => f());
+      unDone.then((f) => f());
+    };
+  }, [fail]);
+
+  async function exportVideo() {
+    setPlaying(false);
+    const path = await save({
+      defaultPath: "My video.mp4",
+      filters: [{ name: "MP4 video", extensions: ["mp4"] }],
+    });
+    if (!path) return;
+    try {
+      setExportProgress(0);
+      await api.exportVideo(path.toLowerCase().endsWith(".mp4") ? path : `${path}.mp4`);
+    } catch (e) {
+      setExportProgress(null);
+      fail(e);
+    }
+  }
 
   const run = useCallback(
     async (command: Command) => {
@@ -213,8 +247,8 @@ export default function App() {
           Delete
         </button>
         <span className="grow" />
-        <button className="primary" disabled title="Coming next: export to MP4">
-          Export
+        <button className="primary" onClick={exportVideo} disabled={empty || exportProgress !== null}>
+          Export video
         </button>
       </header>
 
@@ -261,6 +295,25 @@ export default function App() {
         onChange={onClipChange}
       />
 
+      {exportProgress !== null && (
+        <div className="modal-backdrop">
+          <div className="modal">
+            <div className="modal-title">Exporting your video…</div>
+            <div className="progress">
+              <div className="progress-bar" style={{ width: `${Math.round(exportProgress * 100)}%` }} />
+            </div>
+            <div className="modal-row">
+              <span>{Math.round(exportProgress * 100)}%</span>
+              <button onClick={() => api.cancelExport()}>Cancel</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {notice && (
+        <div className="toast toast-ok" onClick={() => setNotice(null)}>
+          {notice}
+        </div>
+      )}
       {message && <div className="toast">{message}</div>}
     </div>
   );

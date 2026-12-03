@@ -154,3 +154,20 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
   background: var(--panel-2); border: 1px solid var(--danger);
   padding: 8px 16px; border-radius: 8px; z-index: 10;
 }
+
+.toast-ok { border-color: var(--audio); cursor: pointer; }
+
+.modal-backdrop {
+  position: fixed; inset: 0; z-index: 20;
+  display: grid; place-items: center;
+  background: rgb(0 0 0 / 0.55);
+}
+.modal {
+  width: min(420px, calc(100% - 32px));
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+  padding: 20px; display: flex; flex-direction: column; gap: 14px;
+}
+.modal-title { font-size: 16px; font-weight: 600; }
+.modal-row { display: flex; justify-content: space-between; align-items: center; color: var(--muted); }
+.progress { height: 8px; background: var(--panel-2); border-radius: 4px; overflow: hidden; }
+.progress-bar { height: 100%; background: var(--accent); transition: width 0.15s; }

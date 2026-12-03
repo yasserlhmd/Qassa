@@ -6,8 +6,10 @@
 //! [`Engine`].
 
 mod audio;
+mod export;
 
 pub use audio::{to_samples, AudioMixer};
+pub use export::{export, ExportError, ExportOptions};
 use sard_media::{fit, MediaError, RgbaFrame, VideoDecoder};
 use sard_timeline::{
     AssetKind, Clip, Command, EditError, Editor, Id, Op, Time, Timeline, Track, TrackKind,
@@ -31,7 +33,7 @@ pub const DEFAULT_IMAGE_DURATION: Time = Time(5 * sard_timeline::TICKS_PER_SECON
 
 pub struct Engine {
     editor: Editor,
-    decoders: HashMap<Id, VideoDecoder>,
+    renderer: Renderer,
     next_id: u64,
 }
 
@@ -43,7 +45,7 @@ impl Default for Engine {
 
 impl Engine {
     pub fn new(timeline: Timeline) -> Engine {
-        Engine { editor: Editor::new(timeline), decoders: HashMap::new(), next_id: 1 }
+        Engine { editor: Editor::new(timeline), renderer: Renderer::default(), next_id: 1 }
     }
 
     pub fn editor(&self) -> &Editor {
@@ -138,29 +140,38 @@ impl Engine {
     }
 
     /// Renders the project at time `t`, fitted inside `max_w` x `max_h`.
-    /// Video tracks are drawn bottom-up, so the first track is on top.
     pub fn render_frame(&mut self, t: Time, max_w: u32, max_h: u32) -> EngineResult<RgbaFrame> {
-        let settings = &self.timeline().settings;
+        self.renderer.render(self.editor.timeline(), t, max_w, max_h)
+    }
+}
+
+/// Draws timeline frames. Holds its own decoders, so an export can run on
+/// another thread with a copy of the timeline while editing goes on.
+#[derive(Default)]
+pub struct Renderer {
+    decoders: HashMap<Id, VideoDecoder>,
+}
+
+impl Renderer {
+    /// Video tracks are drawn bottom-up, so the first track is on top.
+    pub fn render(&mut self, timeline: &Timeline, t: Time, max_w: u32, max_h: u32) -> EngineResult<RgbaFrame> {
+        let settings = &timeline.settings;
         let (w, h) = fit(settings.width, settings.height, max_w, max_h);
         let mut canvas = RgbaFrame { width: w, height: h, data: vec![0; (w * h * 4) as usize], time: t };
-        for i in 0..canvas.data.len() / 4 {
-            canvas.data[i * 4 + 3] = 255;
+        for px in canvas.data.chunks_exact_mut(4) {
+            px[3] = 255;
         }
-
-        let layers: Vec<(Clip, String)> = self
-            .timeline()
+        let layers = timeline
             .tracks
             .iter()
             .rev()
             .filter(|tr| tr.kind == TrackKind::Video && !tr.hidden)
             .filter_map(|tr| tr.clips.iter().find(|c| c.start <= t && t < c.end()))
-            .filter_map(|c| self.timeline().assets.get(&c.asset).map(|a| (c.clone(), a.path.clone())))
-            .collect();
-
-        for (clip, path) in layers {
+            .filter_map(|c| timeline.assets.get(&c.asset).map(|a| (c, a)));
+        for (clip, asset) in layers {
             let decoder = match self.decoders.entry(clip.asset.clone()) {
                 std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
-                std::collections::hash_map::Entry::Vacant(e) => e.insert(VideoDecoder::open(&path)?),
+                std::collections::hash_map::Entry::Vacant(e) => e.insert(VideoDecoder::open(&asset.path)?),
             };
             let frame = decoder.frame_at(clip.source_in + (t - clip.start), w, h)?;
             blit_centered(&mut canvas, &frame);

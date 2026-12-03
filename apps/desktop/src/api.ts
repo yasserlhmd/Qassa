@@ -11,6 +11,8 @@ export const api = {
   play: (time: Time) => invoke<void>("play", { time: Math.round(time) }),
   pause: () => invoke<void>("pause"),
   syncAudio: () => invoke<void>("sync_audio"),
+  exportVideo: (path: string) => invoke<void>("export_video", { path }),
+  cancelExport: () => invoke<void>("cancel_export"),
   /** Returns the composited frame; header is width, height as u32 LE. */
   async renderFrame(time: Time, maxWidth: number, maxHeight: number): Promise<ImageData> {
     const buf = await invoke<ArrayBuffer>("render_frame", {
@@ -22,3 +24,5 @@ export const api = {
     return new ImageData(new Uint8ClampedArray(buf, 8, w * h * 4), w, h);
   },
 };
+
+export interface ExportDone { path: string; error: string | null; cancelled: boolean }

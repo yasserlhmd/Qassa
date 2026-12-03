@@ -74,3 +74,43 @@ fn audio_mix_follows_the_timeline() {
     assert!(peak(&buf[..4000]) > 0.05, "first clip still sounds");
     assert_eq!(peak(&buf[5000..]), 0.0, "deleted clip is silent");
 }
+
+#[test]
+fn export_writes_the_edited_timeline() {
+    let mut engine = Engine::default();
+    let ids = engine.import(&[clip("red", "red", 2), clip("blue", "blue", 2)]).unwrap();
+    // Cut the red clip to 1 s: the export should be 3 s, blue from 1 s on.
+    engine
+        .execute(&Command::Trim { clip: ids[0].clone(), edge: sard_timeline::Edge::End, to: Time::from_seconds(1.0) })
+        .unwrap();
+    let mut tl = engine.timeline().clone();
+    tl.settings.width = 270;
+    tl.settings.height = 480;
+    // Close the 1 s gap the trim left.
+    let blue = tl.tracks[0].clips[1].clone();
+    let mut ed = sard_timeline::Editor::new(tl);
+    ed.execute(&Command::Move { clip: blue.id.clone(), track: ed.timeline().tracks[0].id.clone(), start: Time::from_seconds(1.0) }).unwrap();
+
+    let path = std::env::temp_dir().join("sard-engine-tests").join("export.mp4");
+    let mut last = 0.0;
+    sard_engine::export(ed.timeline(), &path, Default::default(), |p| {
+        last = p;
+        true
+    })
+    .unwrap();
+    assert_eq!(last, 1.0);
+    let info = sard_media::probe(&path).unwrap();
+    assert_eq!((info.width, info.height), (270, 480));
+    assert!((info.duration.as_seconds() - 3.0).abs() < 0.1, "{}", info.duration);
+    assert!(info.has_audio);
+    let mut dec = sard_media::VideoDecoder::open(&path).unwrap();
+    let p = pixel(&dec.frame_at(Time::from_seconds(0.5), 270, 480).unwrap(), 135, 240);
+    assert!(p[0] > 200 && p[2] < 60, "red first, got {p:?}");
+    let p = pixel(&dec.frame_at(Time::from_seconds(2.0), 270, 480).unwrap(), 135, 240);
+    assert!(p[2] > 200 && p[0] < 60, "then blue, got {p:?}");
+
+    // Cancelling removes the partial file.
+    let err = sard_engine::export(ed.timeline(), &path, Default::default(), |p| p < 0.5).unwrap_err();
+    assert!(matches!(err, sard_engine::ExportError::Cancelled));
+    assert!(!path.exists());
+}

@@ -6,8 +6,10 @@
 //! keyframe first. [`AudioDecoder`] returns stereo samples the same way.
 
 mod audio;
+mod encode;
 
 pub use audio::AudioDecoder;
+pub use encode::{Mp4Writer, VideoQuality};
 use ffmpeg_next as ff;
 use sard_timeline::{Asset, AssetKind, Id, Rational, Time, TICKS_PER_SECOND};
 use std::path::Path;
@@ -30,7 +32,7 @@ pub enum MediaError {
 
 pub type MediaResult<T> = Result<T, MediaError>;
 
-fn init() {
+pub(crate) fn init() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         ff::init().expect("FFmpeg initialises");

@@ -10,9 +10,10 @@ use player::AudioPlayer;
 use sard_engine::Engine;
 use sard_timeline::{Command, Time, Timeline};
 use serde::Serialize;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use tauri::ipc::Response;
-use tauri::State;
+use tauri::{AppHandle, Emitter, State};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -95,6 +96,52 @@ fn sync_audio(engine: Shared, player: State<AudioPlayer>) {
     player.update(engine.lock().unwrap().timeline().clone());
 }
 
+/// Set while an export runs; clearing it cancels the export.
+#[derive(Default)]
+struct Exporting(Arc<AtomicBool>);
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ExportDone {
+    path: String,
+    error: Option<String>,
+    cancelled: bool,
+}
+
+/// Starts writing the project to an MP4 in the background. Progress comes
+/// as "export-progress" events (0 to 1), the end as one "export-done".
+#[tauri::command]
+fn export_video(app: AppHandle, engine: Shared, exporting: State<Exporting>, path: String) -> Result<(), String> {
+    if exporting.0.swap(true, Ordering::SeqCst) {
+        return Err("An export is already running.".into());
+    }
+    let timeline = engine.lock().unwrap().timeline().clone();
+    let running = exporting.0.clone();
+    std::thread::spawn(move || {
+        let mut last = -1.0f32;
+        let result = sard_engine::export(&timeline, &path, Default::default(), |p| {
+            if p - last >= 0.005 || p >= 1.0 {
+                last = p;
+                let _ = app.emit("export-progress", p);
+            }
+            running.load(Ordering::SeqCst)
+        });
+        running.store(false, Ordering::SeqCst);
+        let done = match result {
+            Ok(()) => ExportDone { path, error: None, cancelled: false },
+            Err(sard_engine::ExportError::Cancelled) => ExportDone { path, error: None, cancelled: true },
+            Err(e) => ExportDone { path, error: Some(e.to_string()), cancelled: false },
+        };
+        let _ = app.emit("export-done", done);
+    });
+    Ok(())
+}
+
+#[tauri::command]
+fn cancel_export(exporting: State<Exporting>) {
+    exporting.0.store(false, Ordering::SeqCst);
+}
+
 #[tauri::command]
 fn render_frame(engine: Shared, time: i64, max_width: u32, max_height: u32) -> Result<Response, String> {
     let frame = engine
@@ -123,7 +170,8 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(Mutex::new(engine))
         .manage(AudioPlayer::new())
-        .invoke_handler(tauri::generate_handler![get_project, import_media, execute, new_id, undo, redo, render_frame, play, pause, sync_audio])
+        .manage(Exporting::default())
+        .invoke_handler(tauri::generate_handler![get_project, import_media, execute, new_id, undo, redo, render_frame, play, pause, sync_audio, export_video, cancel_export])
         .run(tauri::generate_context!())
         .expect("error while running Sard");
 }
