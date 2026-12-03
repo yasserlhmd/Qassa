@@ -1,0 +1,169 @@
+//! # sard-speech
+//!
+//! Turns speech in a media file into timed words, entirely on the user's own
+//! computer with whisper.cpp. The model is downloaded once, on first use,
+//! and checked against its published checksum.
+
+mod download;
+#[cfg(feature = "whisper")]
+mod whisper;
+
+pub use download::{download_model, DownloadError};
+#[cfg(feature = "whisper")]
+pub use whisper::WhisperTranscriber;
+
+use sard_media::AudioDecoder;
+use sard_timeline::{Time, Transcript, Word, TICKS_PER_SECOND};
+use std::path::{Path, PathBuf};
+use thiserror::Error;
+
+/// Whisper listens at 16 kHz mono.
+pub const SAMPLE_RATE: u32 = 16_000;
+
+/// A speech model that can be downloaded.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SpeechModel {
+    /// File name in the models folder.
+    pub file: &'static str,
+    pub url: &'static str,
+    pub bytes: u64,
+    /// SHA-1 as published next to the model.
+    pub sha1: &'static str,
+}
+
+/// Whisper large-v3-turbo, 5-bit: the best balance of Arabic accuracy, speed
+/// and size on an ordinary laptop. MIT licence.
+pub const TURBO: SpeechModel = SpeechModel {
+    file: "ggml-large-v3-turbo-q5_0.bin",
+    url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin",
+    bytes: 574_041_195,
+    sha1: "e050f7970618a659205450ad97eb95a18d69c9ee",
+};
+
+impl SpeechModel {
+    pub fn path_in(&self, dir: &Path) -> PathBuf {
+        dir.join(self.file)
+    }
+
+    /// Whether a complete copy is already in `dir`. Size only: the checksum
+    /// was checked when it was downloaded.
+    pub fn is_ready_in(&self, dir: &Path) -> bool {
+        std::fs::metadata(self.path_in(dir)).is_ok_and(|m| m.len() == self.bytes)
+    }
+}
+
+#[derive(Debug, Error)]
+pub enum SpeechError {
+    #[error("could not read the sound: {0}")]
+    Media(#[from] sard_media::MediaError),
+    #[error("speech recognition failed: {0}")]
+    Model(String),
+    #[error("cancelled")]
+    Cancelled,
+}
+
+pub type SpeechResult<T> = Result<T, SpeechError>;
+
+/// Something that turns 16 kHz mono sound into words.
+pub trait Transcriber: Send {
+    /// `language` is an ISO 639-1 code, or `None` to detect it. `progress`
+    /// gets 0..1 and returns false to cancel. Returns the language heard.
+    fn transcribe(
+        &mut self,
+        pcm: &[f32],
+        language: Option<&str>,
+        progress: &mut dyn FnMut(f32) -> bool,
+    ) -> SpeechResult<(String, Vec<Word>)>;
+}
+
+/// The sound of a media file as Whisper wants it.
+pub fn load_pcm(path: impl AsRef<Path>) -> SpeechResult<Vec<f32>> {
+    let mut dec = AudioDecoder::open(path, SAMPLE_RATE)?;
+    let mut out = Vec::new();
+    let mut buf = vec![0.0f32; 8192 * 2];
+    let mut pos = 0i64;
+    while !dec.at_end() {
+        dec.read(pos, &mut buf)?;
+        out.extend(buf.chunks_exact(2).map(|p| (p[0] + p[1]) * 0.5));
+        pos += (buf.len() / 2) as i64;
+    }
+    // Drop the silence padding after the end.
+    while out.last() == Some(&0.0) {
+        out.pop();
+    }
+    Ok(out)
+}
+
+/// Transcribes one media file into a [`Transcript`] in its own time.
+pub fn transcribe_file(
+    path: impl AsRef<Path>,
+    transcriber: &mut dyn Transcriber,
+    language: Option<&str>,
+    progress: &mut dyn FnMut(f32) -> bool,
+) -> SpeechResult<Transcript> {
+    let pcm = load_pcm(path)?;
+    if !progress(0.0) {
+        return Err(SpeechError::Cancelled);
+    }
+    let (language, words) = transcriber.transcribe(&pcm, language, progress)?;
+    Ok(Transcript { language, words: tidy(words) })
+}
+
+/// Hundredths of a second, as whisper.cpp counts, to timeline time.
+pub fn from_centis(cs: i64) -> Time {
+    Time(cs * (TICKS_PER_SECOND / 100))
+}
+
+/// Joins word pieces (a piece not starting with a space belongs to the word
+/// before), drops empty and bracketed non-speech like "[Music]", and keeps
+/// times in order.
+pub fn tidy(pieces: Vec<Word>) -> Vec<Word> {
+    let mut out: Vec<Word> = Vec::new();
+    for p in pieces {
+        let glued = !p.text.starts_with(' ') && !out.is_empty();
+        let text = p.text.trim();
+        if text.is_empty() || (text.starts_with('[') && text.ends_with(']')) || (text.starts_with('(') && text.ends_with(')')) {
+            continue;
+        }
+        match out.last_mut() {
+            Some(last) if glued => {
+                last.text.push_str(text);
+                last.end = last.end.max(p.end);
+            }
+            _ => {
+                let start = out.last().map_or(p.start, |l| p.start.max(l.start));
+                out.push(Word::new(text, start, p.end.max(start)));
+            }
+        }
+    }
+    out
+}
+
+/// A stand-in that "hears" one numbered word every half second of sound
+/// above a whisper. For tests and for trying the captions flow without a model.
+#[derive(Default)]
+pub struct FakeTranscriber;
+
+impl Transcriber for FakeTranscriber {
+    fn transcribe(
+        &mut self,
+        pcm: &[f32],
+        language: Option<&str>,
+        progress: &mut dyn FnMut(f32) -> bool,
+    ) -> SpeechResult<(String, Vec<Word>)> {
+        let step = SAMPLE_RATE as usize / 2;
+        let mut words = Vec::new();
+        for (i, chunk) in pcm.chunks(step).enumerate() {
+            if !progress(i as f32 * step as f32 / pcm.len().max(1) as f32) {
+                return Err(SpeechError::Cancelled);
+            }
+            let loud = chunk.iter().any(|s| s.abs() > 0.01);
+            if loud && chunk.len() == step {
+                let start = from_centis(i as i64 * 50);
+                words.push(Word::new(format!(" word{}", words.len() + 1), start, start + from_centis(40)));
+            }
+        }
+        progress(1.0);
+        Ok((language.unwrap_or("en").to_string(), words))
+    }
+}

@@ -1,0 +1,21 @@
+[package]
+name = "sard-speech"
+description = "Sard's speech to text: whisper.cpp on the user's own computer, with model download"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[features]
+default = ["whisper"]
+# Off only for builds that can't compile whisper.cpp; captions then need the stand-in.
+whisper = ["dep:whisper-rs"]
+
+[dependencies]
+sard-timeline = { path = "../sard-timeline" }
+sard-media = { path = "../sard-media" }
+thiserror.workspace = true
+whisper-rs = { version = "0.16", optional = true }
+ureq = "3"
+sha1 = "0.10"
