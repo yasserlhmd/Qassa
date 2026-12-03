@@ -114,3 +114,27 @@ fn export_writes_the_edited_timeline() {
     assert!(matches!(err, sard_engine::ExportError::Cancelled));
     assert!(!path.exists());
 }
+
+#[test]
+fn save_and_open_round_trip() {
+    let dir = std::env::temp_dir().join("sard-engine-tests");
+    let path = dir.join("project.sard");
+    let mut engine = Engine::default();
+    let ids = engine.import(&[clip("red", "red", 2)]).unwrap();
+    assert!(engine.is_dirty());
+    engine.save_as(&path).unwrap();
+    assert!(!engine.is_dirty());
+    engine.execute(&Command::Split { clip: ids[0].clone(), at: Time::from_seconds(1.0), new_clip: "b".into() }).unwrap();
+    assert!(engine.is_dirty());
+    engine.save_as(&path).unwrap();
+
+    let opened = Engine::open(&path).unwrap();
+    assert_eq!(opened.timeline(), engine.timeline());
+    assert_eq!(opened.path(), Some(path.as_path()));
+    assert!(!opened.is_dirty());
+    assert!(!opened.editor().can_undo());
+    assert!(opened.missing_media().is_empty());
+
+    std::fs::write(&path, "not json").unwrap();
+    assert!(matches!(Engine::open(&path), Err(sard_engine::EngineError::BadProject(..))));
+}

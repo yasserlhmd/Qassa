@@ -26,6 +26,7 @@ export interface Snapshot {
   timeline: Timeline; revision: number;
   canUndo: boolean; canRedo: boolean;
   undoLabel: string | null; redoLabel: string | null;
+  projectPath: string | null; dirty: boolean; missingMedia: string[];
 }
 
 export type Edge = "start" | "end";

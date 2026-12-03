@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { open, save } from "@tauri-apps/plugin-dialog";
+import { ask, open, save } from "@tauri-apps/plugin-dialog";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { api, type ExportDone } from "./api";
 import { Preview } from "./components/Preview";
 import { Timeline, type ClipChange } from "./components/Timeline";
 import type { Command, Id, Snapshot, Time } from "./types";
-import { TICKS_PER_SECOND, clipEnd, formatTime, frameTicks, timelineEnd } from "./types";
+import { TICKS_PER_SECOND, clipEnd, fileName, formatTime, frameTicks, timelineEnd } from "./types";
+
+const PROJECT_FILTER = [{ name: "Sard project", extensions: ["sard"] }];
 
 const MEDIA_EXTENSIONS = [
   "mp4", "mov", "mkv", "webm", "avi", "m4v",
@@ -26,6 +29,7 @@ export default function App() {
   /** Export progress from 0 to 1, or null when no export is running. */
   const [exportProgress, setExportProgress] = useState<number | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [recovery, setRecovery] = useState(false);
 
   // Refs let the keyboard handler and the playback loop see fresh values.
   const state = useRef({ snap, playhead, selected, playing });
@@ -45,7 +49,92 @@ export default function App() {
 
   useEffect(() => {
     api.getProject().then(update).catch(fail);
+    api.hasRecovery().then(setRecovery).catch(() => {});
   }, [update, fail]);
+
+  // Work is saved shortly after every change, without asking.
+  useEffect(() => {
+    if (!snap?.dirty) return;
+    const id = window.setTimeout(() => api.autosave().then(update).catch(fail), 1500);
+    return () => window.clearTimeout(id);
+  }, [snap?.revision, snap?.dirty, update, fail]);
+
+  // Window title: project name, with a dot while changes are not yet on disk.
+  const projectName = snap?.projectPath ? fileName(snap.projectPath).replace(/\.sard$/i, "") : "Untitled";
+  useEffect(() => {
+    getCurrentWindow()
+      .setTitle(`${projectName}${snap?.dirty ? " •" : ""} - Sard`)
+      .catch(() => {});
+  }, [projectName, snap?.dirty]);
+
+  /** Before replacing the project: true when it is fine to go ahead. */
+  async function okToLeave(): Promise<boolean> {
+    const s = state.current.snap;
+    if (!s) return true;
+    const hasWork = s.timeline.tracks.some((t) => t.clips.length > 0);
+    if (s.projectPath || !hasWork) {
+      if (s.dirty) update(await api.autosave());
+      return true;
+    }
+    return ask("This video has not been saved yet. Continue without saving it?", {
+      title: "Sard",
+      kind: "warning",
+      okLabel: "Don't save",
+      cancelLabel: "Go back",
+    });
+  }
+
+  async function newProject() {
+    if (!(await okToLeave())) return;
+    setPlaying(false);
+    setPlayhead(0);
+    update(await api.newProject());
+  }
+
+  async function openProject() {
+    const picked = await open({ multiple: false, filters: PROJECT_FILTER });
+    if (!picked || Array.isArray(picked) || !(await okToLeave())) return;
+    try {
+      setPlaying(false);
+      setPlayhead(0);
+      update(await api.openProject(picked));
+      setRecovery(false);
+    } catch (e) {
+      fail(e);
+    }
+  }
+
+  async function saveProject() {
+    const s = state.current.snap;
+    if (s?.projectPath) {
+      update(await api.autosave());
+      setNotice("Saved");
+      return;
+    }
+    const path = await save({ defaultPath: "My video.sard", filters: PROJECT_FILTER });
+    if (!path) return;
+    try {
+      update(await api.saveProject(path.toLowerCase().endsWith(".sard") ? path : `${path}.sard`));
+      setRecovery(false);
+      setNotice("Saved. From now on, changes are saved automatically.");
+    } catch (e) {
+      fail(e);
+    }
+  }
+
+  async function restore() {
+    try {
+      update(await api.restoreRecovery());
+    } catch (e) {
+      fail(e);
+    }
+    setRecovery(false);
+  }
+
+  async function discard() {
+    await api.discardRecovery();
+    setRecovery(false);
+  }
 
   const importPaths = useCallback(
     async (paths: string[]) => {
@@ -203,6 +292,9 @@ export default function App() {
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
       if (mod && key === "z") e.shiftKey ? redo() : undo();
+      else if (mod && key === "s") saveProject();
+      else if (mod && key === "o") openProject();
+      else if (mod && key === "n") newProject();
       else if (mod && key === "y") redo();
       else if (mod) return;
       else if (e.key === " ") setPlaying((p) => !p);
@@ -219,6 +311,7 @@ export default function App() {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [undo, redo, split, remove, seek]);
 
   if (!snap) return <div className="loading">Loading…</div>;
@@ -229,6 +322,12 @@ export default function App() {
     <div className={`app ${dropping ? "dropping" : ""}`}>
       <header className="toolbar">
         <div className="brand">Sard</div>
+        <button onClick={newProject} title="New video (Ctrl+N)">New</button>
+        <button onClick={openProject} title="Open a saved video project (Ctrl+O)">Open</button>
+        <button onClick={saveProject} title="Save (Ctrl+S)">
+          {snap.projectPath ? (snap.dirty ? "Saving…" : "Saved") : "Save"}
+        </button>
+        <span className="sep" />
         <button onClick={chooseFiles} disabled={busy}>
           {busy ? "Importing…" : "Import"}
         </button>
@@ -251,6 +350,21 @@ export default function App() {
           Export video
         </button>
       </header>
+
+      {recovery && (
+        <div className="banner">
+          <span>Your last video wasn't saved. Bring it back?</span>
+          <button className="primary" onClick={restore}>Restore</button>
+          <button onClick={discard}>No, start fresh</button>
+        </div>
+      )}
+      {snap.missingMedia.length > 0 && (
+        <div className="banner banner-warn" title={snap.missingMedia.join("\n")}>
+          {snap.missingMedia.length === 1
+            ? `Can't find ${fileName(snap.missingMedia[0])}. Was it moved or deleted?`
+            : `Can't find ${snap.missingMedia.length} media files. Were they moved or deleted?`}
+        </div>
+      )}
 
       <main className="stage">
         {empty ? (

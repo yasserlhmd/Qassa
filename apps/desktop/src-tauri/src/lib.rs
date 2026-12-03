@@ -13,7 +13,8 @@ use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::ipc::Response;
-use tauri::{AppHandle, Emitter, State};
+use std::path::PathBuf;
+use tauri::{AppHandle, Emitter, Manager, State};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -24,6 +25,9 @@ struct Snapshot {
     can_redo: bool,
     undo_label: Option<String>,
     redo_label: Option<String>,
+    project_path: Option<String>,
+    dirty: bool,
+    missing_media: Vec<String>,
 }
 
 fn snapshot(engine: &Engine) -> Snapshot {
@@ -35,6 +39,9 @@ fn snapshot(engine: &Engine) -> Snapshot {
         can_redo: ed.can_redo(),
         undo_label: ed.undo_label().map(str::to_owned),
         redo_label: ed.redo_label().map(str::to_owned),
+        project_path: engine.path().map(|p| p.display().to_string()),
+        dirty: engine.is_dirty(),
+        missing_media: engine.missing_media(),
     }
 }
 
@@ -76,6 +83,87 @@ fn redo(engine: Shared) -> Snapshot {
     let mut engine = engine.lock().unwrap();
     engine.redo();
     snapshot(&engine)
+}
+
+/// Where work on a project that was never saved is kept between sessions.
+fn recovery_file(app: &AppHandle) -> Option<PathBuf> {
+    let dir = app.path().app_data_dir().ok()?;
+    std::fs::create_dir_all(&dir).ok()?;
+    Some(dir.join("unsaved-project.sard"))
+}
+
+fn forget_recovery(app: &AppHandle) {
+    if let Some(f) = recovery_file(app) {
+        let _ = std::fs::remove_file(f);
+    }
+}
+
+#[tauri::command]
+fn new_project(app: AppHandle, engine: Shared, player: State<AudioPlayer>) -> Snapshot {
+    player.stop();
+    forget_recovery(&app);
+    let mut engine = engine.lock().unwrap();
+    *engine = Engine::default();
+    snapshot(&engine)
+}
+
+#[tauri::command]
+fn open_project(app: AppHandle, engine: Shared, player: State<AudioPlayer>, path: String) -> Result<Snapshot, String> {
+    let opened = Engine::open(&path).map_err(|e| e.to_string())?;
+    player.stop();
+    forget_recovery(&app);
+    let mut engine = engine.lock().unwrap();
+    *engine = opened;
+    Ok(snapshot(&engine))
+}
+
+/// Saves to `path`, which becomes the project file.
+#[tauri::command]
+fn save_project(app: AppHandle, engine: Shared, path: String) -> Result<Snapshot, String> {
+    let mut engine = engine.lock().unwrap();
+    engine.save_as(&path).map_err(|e| e.to_string())?;
+    forget_recovery(&app);
+    Ok(snapshot(&engine))
+}
+
+/// Keeps work safe without asking: a project with a file is saved to it,
+/// an unsaved one to the recovery file.
+#[tauri::command]
+fn autosave(app: AppHandle, engine: Shared) -> Result<Snapshot, String> {
+    let mut engine = engine.lock().unwrap();
+    if !engine.is_dirty() {
+        return Ok(snapshot(&engine));
+    }
+    match engine.path().map(|p| p.to_owned()) {
+        Some(path) => engine.save_as(path).map_err(|e| e.to_string())?,
+        None => {
+            if let Some(f) = recovery_file(&app) {
+                engine.save_copy(f).map_err(|e| e.to_string())?;
+            }
+        }
+    }
+    Ok(snapshot(&engine))
+}
+
+/// True when the last session left unsaved work behind.
+#[tauri::command]
+fn has_recovery(app: AppHandle) -> bool {
+    recovery_file(&app).is_some_and(|f| f.exists())
+}
+
+#[tauri::command]
+fn restore_recovery(app: AppHandle, engine: Shared) -> Result<Snapshot, String> {
+    let file = recovery_file(&app).ok_or("no recovery file")?;
+    let restored = Engine::open(&file).map_err(|e| e.to_string())?;
+    // It is still an unsaved project: keep the timeline, drop the path.
+    let mut engine = engine.lock().unwrap();
+    *engine = Engine::new(restored.timeline().clone());
+    Ok(snapshot(&engine))
+}
+
+#[tauri::command]
+fn discard_recovery(app: AppHandle) {
+    forget_recovery(&app);
 }
 
 /// Starts sound from `time`. The UI runs its own clock for the picture.
@@ -158,12 +246,20 @@ fn render_frame(engine: Shared, time: i64, max_width: u32, max_height: u32) -> R
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // Files given on the command line ("Open with Sard") are imported at start.
+    // A .sard file on the command line ("Open with Sard") is opened; media
+    // files are imported into a new project.
     let mut engine = Engine::default();
     let files: Vec<String> = std::env::args().skip(1).filter(|a| std::path::Path::new(a).is_file()).collect();
-    if !files.is_empty() {
-        if let Err(e) = engine.import(&files) {
-            eprintln!("could not import {files:?}: {e}");
+    let (projects, media): (Vec<_>, Vec<_>) = files.into_iter().partition(|f| f.to_lowercase().ends_with(".sard"));
+    if let Some(p) = projects.first() {
+        match Engine::open(p) {
+            Ok(e) => engine = e,
+            Err(e) => eprintln!("could not open {p}: {e}"),
+        }
+    }
+    if !media.is_empty() {
+        if let Err(e) = engine.import(&media) {
+            eprintln!("could not import {media:?}: {e}");
         }
     }
     tauri::Builder::default()
@@ -171,7 +267,7 @@ pub fn run() {
         .manage(Mutex::new(engine))
         .manage(AudioPlayer::new())
         .manage(Exporting::default())
-        .invoke_handler(tauri::generate_handler![get_project, import_media, execute, new_id, undo, redo, render_frame, play, pause, sync_audio, export_video, cancel_export])
+        .invoke_handler(tauri::generate_handler![get_project, import_media, execute, new_id, undo, redo, render_frame, play, pause, sync_audio, export_video, cancel_export, new_project, open_project, save_project, autosave, has_recovery, restore_recovery, discard_recovery])
         .run(tauri::generate_context!())
         .expect("error while running Sard");
 }

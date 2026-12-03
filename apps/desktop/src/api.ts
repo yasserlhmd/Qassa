@@ -13,6 +13,13 @@ export const api = {
   syncAudio: () => invoke<void>("sync_audio"),
   exportVideo: (path: string) => invoke<void>("export_video", { path }),
   cancelExport: () => invoke<void>("cancel_export"),
+  newProject: () => invoke<Snapshot>("new_project"),
+  openProject: (path: string) => invoke<Snapshot>("open_project", { path }),
+  saveProject: (path: string) => invoke<Snapshot>("save_project", { path }),
+  autosave: () => invoke<Snapshot>("autosave"),
+  hasRecovery: () => invoke<boolean>("has_recovery"),
+  restoreRecovery: () => invoke<Snapshot>("restore_recovery"),
+  discardRecovery: () => invoke<void>("discard_recovery"),
   /** Returns the composited frame; header is width, height as u32 LE. */
   async renderFrame(time: Time, maxWidth: number, maxHeight: number): Promise<ImageData> {
     const buf = await invoke<ArrayBuffer>("render_frame", {

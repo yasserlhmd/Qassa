@@ -15,7 +15,7 @@ use sard_timeline::{
     AssetKind, Clip, Command, EditError, Editor, Id, Op, Time, Timeline, Track, TrackKind,
 };
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -24,6 +24,10 @@ pub enum EngineError {
     Edit(#[from] EditError),
     #[error(transparent)]
     Media(#[from] MediaError),
+    #[error("could not read or write {path}: {message}")]
+    File { path: String, message: String },
+    #[error("{0} is not a Sard project or is damaged: {1}")]
+    BadProject(String, String),
 }
 
 pub type EngineResult<T> = Result<T, EngineError>;
@@ -35,6 +39,11 @@ pub struct Engine {
     editor: Editor,
     renderer: Renderer,
     next_id: u64,
+    /// Where the project was last saved or opened from.
+    path: Option<PathBuf>,
+    /// Editor revision at the last save; differs from the current one when
+    /// there are unsaved changes.
+    saved_revision: u64,
 }
 
 impl Default for Engine {
@@ -45,7 +54,58 @@ impl Default for Engine {
 
 impl Engine {
     pub fn new(timeline: Timeline) -> Engine {
-        Engine { editor: Editor::new(timeline), renderer: Renderer::default(), next_id: 1 }
+        Engine {
+            editor: Editor::new(timeline),
+            renderer: Renderer::default(),
+            next_id: 1,
+            path: None,
+            saved_revision: 0,
+        }
+    }
+
+    /// Opens a saved project. Undo history starts fresh.
+    pub fn open(path: impl AsRef<Path>) -> EngineResult<Engine> {
+        let path = path.as_ref();
+        let text = std::fs::read_to_string(path).map_err(|e| file_error(path, e))?;
+        let timeline = Timeline::from_json(&text)
+            .map_err(|e| EngineError::BadProject(path.display().to_string(), e.to_string()))?;
+        let mut engine = Engine::new(timeline);
+        engine.path = Some(path.to_owned());
+        Ok(engine)
+    }
+
+    /// Writes the project to `path` and remembers it as the project file.
+    /// Writes to a temporary file first, so a crash never leaves half a project.
+    pub fn save_as(&mut self, path: impl AsRef<Path>) -> EngineResult<()> {
+        let path = path.as_ref();
+        write_atomically(path, &self.timeline().to_json())?;
+        self.path = Some(path.to_owned());
+        self.saved_revision = self.editor.revision();
+        Ok(())
+    }
+
+    /// Writes a copy elsewhere (an autosave) without changing the project file.
+    pub fn save_copy(&self, path: impl AsRef<Path>) -> EngineResult<()> {
+        write_atomically(path.as_ref(), &self.timeline().to_json())
+    }
+
+    pub fn path(&self) -> Option<&Path> {
+        self.path.as_deref()
+    }
+
+    /// True when there are changes since the last save (or since opening).
+    pub fn is_dirty(&self) -> bool {
+        self.editor.revision() != self.saved_revision
+    }
+
+    /// Asset files that no longer exist on disk.
+    pub fn missing_media(&self) -> Vec<String> {
+        self.timeline()
+            .assets
+            .values()
+            .filter(|a| !Path::new(&a.path).exists())
+            .map(|a| a.path.clone())
+            .collect()
     }
 
     pub fn editor(&self) -> &Editor {
@@ -143,6 +203,16 @@ impl Engine {
     pub fn render_frame(&mut self, t: Time, max_w: u32, max_h: u32) -> EngineResult<RgbaFrame> {
         self.renderer.render(self.editor.timeline(), t, max_w, max_h)
     }
+}
+
+fn file_error(path: &Path, e: std::io::Error) -> EngineError {
+    EngineError::File { path: path.display().to_string(), message: e.to_string() }
+}
+
+fn write_atomically(path: &Path, text: &str) -> EngineResult<()> {
+    let tmp = path.with_extension("sard.tmp");
+    std::fs::write(&tmp, text).map_err(|e| file_error(path, e))?;
+    std::fs::rename(&tmp, path).map_err(|e| file_error(path, e))
 }
 
 /// Draws timeline frames. Holds its own decoders, so an export can run on
