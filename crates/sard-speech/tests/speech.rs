@@ -126,3 +126,12 @@ fn download_resumes_and_checks_the_model() {
     assert!(!dir.join("other.bin.part").exists() && !dir.join("other.bin").exists());
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn filler_prompts_only_for_known_languages() {
+    use sard_speech::filler_prompt;
+    assert!(filler_prompt(Some("en")).unwrap().contains("Umm"));
+    assert!(filler_prompt(Some("ar")).unwrap().contains("امم"));
+    assert_eq!(filler_prompt(None), None);
+    assert_eq!(filler_prompt(Some("fr")), None);
+}

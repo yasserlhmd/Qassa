@@ -33,6 +33,11 @@ impl Transcriber for WhisperTranscriber {
         params.set_n_threads(threads as i32);
         params.set_language(Some(language.unwrap_or("auto")));
         params.set_translate(false);
+        // Whisper leaves hesitations out unless its prompt has some; keep them
+        // so "Remove filler words" can find them.
+        if let Some(prompt) = crate::filler_prompt(language) {
+            params.set_initial_prompt(prompt);
+        }
         params.set_print_special(false);
         params.set_print_progress(false);
         params.set_print_realtime(false);

@@ -139,6 +139,17 @@ pub fn tidy(pieces: Vec<Word>) -> Vec<Word> {
     out
 }
 
+/// A prompt written with hesitations, which makes Whisper write them down
+/// instead of tidying them away. Only for a known language: a prompt in the
+/// wrong one could pull detection the wrong way.
+pub fn filler_prompt(language: Option<&str>) -> Option<&'static str> {
+    match language {
+        Some("en") => Some("Umm, so, uh, I was like, hmm... Okay, um, let me think."),
+        Some("ar") => Some("امم، يعني، آآ، كنت أقول... اه، خلني أفكر."),
+        _ => None,
+    }
+}
+
 /// A stand-in that "hears" one numbered word every half second of sound
 /// above a whisper, with an "um" as every fourth. For tests and for trying
 /// the captions flow without a model.
