@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, type Cleanup, type TextWord } from "../api";
+import { api, type Cleanup, type Span, type TextWord } from "../api";
 import { useT } from "../i18n";
 import { selected, shortSeconds, textItems, wordAt, type Selection } from "../textMath";
 import type { Snapshot, Time } from "../types";
@@ -13,7 +13,13 @@ interface Props {
   onSeek: (t: Time) => void;
   onError: (e: unknown) => void;
   onClose: () => void;
+  /** A clean-up or cut happened: show what it did, with Undo. */
+  onCleaned?: (kind: CleanKind, n: number, after: Snapshot) => void;
+  /** Show (or hide, with null) on the timeline what a button would cut. */
+  onMarks?: (marks: Span[] | null) => void;
 }
+
+export type CleanKind = "pauses" | "fillers" | "words";
 
 /** Side panel: the video as text. Click a word to go there, select words and
  * delete them to cut them out, or clean up pauses and filler words at once. */
@@ -39,11 +45,14 @@ export function TextPanel(p: Props) {
     api.cleanupSummary().then(setCleanup, onError);
   }, [has, p.snap.revision, onError]);
 
-  async function act(run: () => Promise<Snapshot>) {
+  async function act(run: () => Promise<Snapshot>, kind: CleanKind, n: number) {
     if (busy) return;
     setBusy(true);
+    p.onMarks?.(null);
     try {
-      onSnap(await run());
+      const after = await run();
+      if (p.onCleaned) p.onCleaned(kind, n, after);
+      else onSnap(after);
     } catch (e) {
       onError(e);
     } finally {
@@ -55,7 +64,7 @@ export function TextPanel(p: Props) {
   function cutSelection() {
     if (!range) return;
     const picked = words.slice(range[0], range[1] + 1).map((w): [string, number] => [w.asset, w.index]);
-    act(() => api.cutWords(picked));
+    act(() => api.cutWords(picked), "words", picked.length);
   }
 
   function pick(i: number, extend: boolean) {
@@ -99,14 +108,18 @@ export function TextPanel(p: Props) {
               effect={cleanup?.pauses}
               disabled={busy}
               testId="remove-pauses"
-              onClick={() => act(api.removePauses)}
+              marks={cleanup?.pausesAt}
+              onMarks={p.onMarks}
+              onClick={() => act(api.removePauses, "pauses", cleanup?.pauses.count ?? 0)}
             />
             <CleanupButton
               label={t("removeFillers")}
               effect={cleanup?.fillers}
               disabled={busy}
               testId="remove-fillers"
-              onClick={() => act(api.removeFillers)}
+              marks={cleanup?.fillersAt}
+              onMarks={p.onMarks}
+              onClick={() => act(api.removeFillers, "fillers", cleanup?.fillers.count ?? 0)}
             />
           </div>
           <div className="text-head">
@@ -152,11 +165,33 @@ export function TextPanel(p: Props) {
   );
 }
 
-function CleanupButton(p: { label: string; effect?: { count: number; saved: Time }; disabled: boolean; testId: string; onClick: () => void }) {
+function CleanupButton(p: {
+  label: string;
+  effect?: { count: number; saved: Time };
+  marks?: Span[];
+  onMarks?: (m: Span[] | null) => void;
+  disabled: boolean;
+  testId: string;
+  onClick: () => void;
+}) {
   const t = useT();
   const n = p.effect?.count ?? 0;
+  // See it before you cut: pointing at (or tabbing to) the button marks the
+  // parts it would remove on the timeline.
+  const show = () => n > 0 && p.marks && p.onMarks?.(p.marks);
+  const hide = () => p.onMarks?.(null);
   return (
-    <button className="cleanup-button" onClick={p.onClick} disabled={p.disabled || n === 0} data-testid={p.testId}>
+    <button
+      className="cleanup-button"
+      onClick={p.onClick}
+      disabled={p.disabled || n === 0}
+      data-testid={p.testId}
+      title={n > 0 ? t("previewCuts") : undefined}
+      onPointerEnter={show}
+      onPointerLeave={hide}
+      onFocus={show}
+      onBlur={hide}
+    >
       <span className="cleanup-label">{p.label}</span>
       <span className="cleanup-sub">
         {!p.effect ? "…" : n === 0 ? t("noneFound") : t("cleanupCount", { n, s: shortSeconds(p.effect.saved) })}

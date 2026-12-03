@@ -18,6 +18,8 @@ interface Props {
   onSeek: (t: Time) => void;
   onSelect: (ids: Id[]) => void;
   onChange: (change: ClipChange) => void;
+  /** Parts a button would cut, shown while the pointer is on it. */
+  marks?: [Time, Time][] | null;
 }
 
 const HEADER_W = 44;
@@ -181,6 +183,9 @@ export function Timeline(p: Props) {
               )}
             </div>
           </div>
+        ))}
+        {p.marks?.map(([a, b], i) => (
+          <div key={i} className="cut-mark" style={{ left: HEADER_W + px(a), width: Math.max(2, px(b - a)) }} />
         ))}
         <div className="playhead" style={{ left: HEADER_W + px(playhead) }} />
       </div>

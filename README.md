@@ -81,6 +81,17 @@ of the video. **Remove pauses** shortens silences over 0.6 s to 0.3 s of
 breathing room, and **Remove filler words** cuts hesitations ("um", "uh", "آآ",
 "امم"…), each as one undo step. Words that often carry meaning, like "يعني" or
 "like", are left alone. The logic lives in `crates/sard-timeline/src/cuts.rs`.
+Pointing at either button marks on the timeline what it would cut, and after
+the cut a short note says what changed ("Removed 12 pauses. The video is 8 s
+shorter.") with an Undo button.
+
+### Next step
+
+Beside the project name, Sard suggests the one most useful next action (write
+down the words, remove pauses, remove filler words, fill the phone screen, find
+shorts, export) and does it in one click. It never hides any tool, and ✕ puts
+a suggestion away for that video. The order lives in `apps/desktop/src/nextStep.ts`.
+The reasons for these choices are in the UX research report.
 
 ### Ready for Reels
 

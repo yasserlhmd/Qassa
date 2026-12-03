@@ -4,7 +4,9 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { api, type ExportDone } from "../api";
+import { api, type Cleanup, type ExportDone, type Span } from "../api";
+import { nextStep, type Step, type StepKind } from "../nextStep";
+import { shortSeconds } from "../textMath";
 import { LangContext, undoText, useT } from "../i18n";
 import { splitTargets } from "../timelineMath";
 import type { Command, Id, Snapshot, Time } from "../types";
@@ -16,7 +18,7 @@ import { Tips } from "./Tips";
 import { PlayClock } from "../playClock";
 import { VolumeControl } from "./Volume";
 import { CaptionsPanel } from "./Captions";
-import { TextPanel } from "./TextPanel";
+import { TextPanel, type CleanKind } from "./TextPanel";
 import { ShortsPanel, type ShortsFound } from "./Shorts";
 import { VerticalButton } from "./Vertical";
 
@@ -51,6 +53,22 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
   const captionsOpen = panel === "captions";
   const togglePanel = (which: "captions" | "text" | "shorts") => setPanel((o) => (o === which ? null : which));
   const [exported, setExported] = useState<string | null>(null);
+  const [exportedOnce, setExportedOnce] = useState(false);
+  const [dismissed, setDismissed] = useState<ReadonlySet<StepKind>>(new Set());
+  useEffect(() => {
+    setExportedOnce(false);
+    setDismissed(new Set());
+  }, [snap.projectPath]);
+  /** Parts of the timeline a button would cut, while the pointer is on it. */
+  const [marks, setMarks] = useState<Span[] | null>(null);
+  useEffect(() => setMarks(null), [panel, snap.revision]);
+  /** What the last big change did, in plain words, with Undo. */
+  const [receipt, setReceipt] = useState<{ kind: CleanKind; n: number; saved: Time } | null>(null);
+  useEffect(() => {
+    if (!receipt) return;
+    const id = window.setTimeout(() => setReceipt(null), 8000);
+    return () => window.clearTimeout(id);
+  }, [receipt]);
 
   // Refs let the keyboard handler and the playback loop see fresh values.
   const state = useRef({ snap, playhead, selected, playing });
@@ -117,7 +135,10 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
       setExportProgress(null);
       const d = e.payload;
       if (d.error) onError(t("exportFailed", { error: d.error }));
-      else if (!d.cancelled) setExported(d.path);
+      else if (!d.cancelled) {
+        setExported(d.path);
+        setExportedOnce(true);
+      }
     });
     return () => {
       unProgress.then((f) => f());
@@ -273,6 +294,42 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
   }
 
   const tl = snap.timeline;
+  const hasWords = Object.keys(tl.transcripts ?? {}).length > 0;
+  const [cleanup, setCleanup] = useState<Cleanup | null>(null);
+  useEffect(() => {
+    if (!hasWords) return setCleanup(null);
+    let live = true;
+    api.cleanupSummary().then((c) => live && setCleanup(c), () => {});
+    return () => {
+      live = false;
+    };
+  }, [hasWords, snap.revision]);
+
+  const cleaned = useCallback(
+    (kind: CleanKind, n: number, after: Snapshot) => {
+      const saved = timelineEnd(state.current.snap.timeline) - timelineEnd(after.timeline);
+      update(after);
+      setReceipt({ kind, n, saved });
+    },
+    [update],
+  );
+
+  const step = nextStep({ snap, cleanup, dismissed, exported: exportedOnce });
+  async function doStep(s: Step) {
+    setMarks(null);
+    try {
+      if (s.kind === "listen") setPanel("text");
+      else if (s.kind === "pauses") cleaned("pauses", s.count ?? 0, await api.removePauses());
+      else if (s.kind === "fillers") cleaned("fillers", s.count ?? 0, await api.removeFillers());
+      else if (s.kind === "vertical") await api.makeVertical();
+      else if (s.kind === "shorts") setPanel("shorts");
+      else if (s.kind === "export") await exportVideo();
+    } catch (e) {
+      onError(e);
+    }
+  }
+  const stepMarks = step?.kind === "pauses" ? cleanup?.pausesAt : step?.kind === "fillers" ? cleanup?.fillersAt : undefined;
+
   const empty = tl.tracks.every((tr) => tr.clips.length === 0);
   const canCut = splitTargets(tl, playhead, selected).length > 0;
   // Clips the volume control acts on: selected ones that make sound.
@@ -297,6 +354,33 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
             </>
           )}
         </span>
+        {step && (
+          <span className="next-step" data-testid="next-step" data-step={step.kind}>
+            <button
+              className="next-step-go"
+              onClick={() => doStep(step)}
+              disabled={exportProgress !== null}
+              onPointerEnter={() => stepMarks && setMarks(stepMarks)}
+              onPointerLeave={() => setMarks(null)}
+              onFocus={() => stepMarks && setMarks(stepMarks)}
+              onBlur={() => setMarks(null)}
+              title={stepMarks ? t("previewCuts") : undefined}
+              data-testid="next-step-go"
+            >
+              <span className="next-step-label">{t("nextLabel")}</span>
+              <span>{stepText(t, step)}</span>
+            </button>
+            <button
+              className="next-step-close"
+              onClick={() => setDismissed((d) => new Set(d).add(step.kind))}
+              title={t("notNow")}
+              aria-label={t("notNow")}
+              data-testid="next-step-close"
+            >
+              ✕
+            </button>
+          </span>
+        )}
         <span className="grow" />
         <button
           className="ghost icon-text"
@@ -358,6 +442,8 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
             snap={snap}
             playhead={playhead}
             onSnap={update}
+            onCleaned={cleaned}
+            onMarks={setMarks}
             onSeek={seek}
             onError={onError}
             onClose={() => setPanel(null)}
@@ -472,6 +558,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
           onSeek={seek}
           onSelect={setSelected}
           onChange={onClipChange}
+          marks={marks}
         />
       </div>
 
@@ -491,7 +578,30 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
           </div>
         </div>
       )}
-      {exported && (
+      {receipt && (
+        <div className="toast receipt" role="status" data-testid="receipt">
+          <span>
+            {t(receiptKey(receipt.kind, receipt.n), {
+              n: receipt.n,
+              s: shortSeconds(receipt.saved),
+            })}
+          </span>
+          <button
+            className="soft"
+            onClick={async () => {
+              setReceipt(null);
+              await undo();
+            }}
+            data-testid="receipt-undo"
+          >
+            {t("undo")}
+          </button>
+          <button className="ghost" onClick={() => setReceipt(null)} aria-label={t("close")}>
+            ✕
+          </button>
+        </div>
+      )}
+      {exported && !receipt && (
         <div className="toast toast-ok" data-testid="exported">
           <div>
             <strong>{t("exportDone")}</strong>
@@ -507,6 +617,29 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
       )}
     </div>
   );
+}
+
+function receiptKey(kind: CleanKind, n: number) {
+  const base = kind === "pauses" ? "receiptPauses" : kind === "fillers" ? "receiptFillers" : "receiptWords";
+  return n === 1 ? (`${base}One` as const) : base;
+}
+
+function stepText(t: ReturnType<typeof useT>, s: Step): string {
+  const vars = { n: s.count ?? 0, s: shortSeconds(s.saved ?? 0) };
+  switch (s.kind) {
+    case "listen":
+      return t("stepListen");
+    case "pauses":
+      return t(vars.n === 1 ? "stepPausesOne" : "stepPauses", vars);
+    case "fillers":
+      return t(vars.n === 1 ? "stepFillersOne" : "stepFillers", vars);
+    case "vertical":
+      return t("stepVertical");
+    case "shorts":
+      return t("stepShorts");
+    case "export":
+      return t("stepExport");
+  }
 }
 
 /** The project name; click it to rename. */

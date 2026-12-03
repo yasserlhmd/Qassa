@@ -41,6 +41,9 @@ pub fn transcript_words(engine: Shared) -> Vec<TextWord> {
 pub struct Cleanup {
     pauses: CutEffect,
     fillers: CutEffect,
+    /// Where each clean-up would cut, in timeline time, to show before clicking.
+    pauses_at: Vec<(i64, i64)>,
+    fillers_at: Vec<(i64, i64)>,
 }
 
 /// What the clean-up buttons would do, so they can say it before anyone clicks.
@@ -48,7 +51,14 @@ pub struct Cleanup {
 pub fn cleanup_summary(engine: Shared) -> Cleanup {
     let engine = engine.lock().unwrap();
     let tl = engine.timeline();
-    Cleanup { pauses: tl.cut_effect(&tl.pause_cuts()), fillers: tl.cut_effect(&tl.filler_cuts()) }
+    let (pauses, fillers) = (tl.pause_cuts(), tl.filler_cuts());
+    let at = |cuts: &[AssetCuts]| tl.cuts_on_timeline(cuts).into_iter().map(|(a, b)| (a.0, b.0)).collect();
+    Cleanup {
+        pauses: tl.cut_effect(&pauses),
+        fillers: tl.cut_effect(&fillers),
+        pauses_at: at(&pauses),
+        fillers_at: at(&fillers),
+    }
 }
 
 fn cut(engine: Shared, cuts: impl FnOnce(&sard_timeline::Timeline) -> Vec<AssetCuts>, reason: CutReason) -> Result<Snapshot, String> {

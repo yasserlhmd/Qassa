@@ -296,3 +296,29 @@ button.danger { color: #e5484d; }
 .short-hook { color: var(--accent); font-size: 13px; line-height: 1.4; }
 .short-meta { color: var(--muted); font-size: 11px; line-height: 1.4; }
 .short-actions { display: flex; justify-content: flex-end; gap: 6px; padding: 2px 6px 6px; }
+
+/* ---------- See it before you cut ---------- */
+.cut-mark {
+  position: absolute; top: 24px; bottom: 0; z-index: 3; pointer-events: none;
+  background: repeating-linear-gradient(135deg, rgb(242 85 90 / 0.55) 0 6px, rgb(242 85 90 / 0.3) 6px 12px);
+  border-inline: 2px solid rgb(242 85 90);
+  animation: mark-in 120ms ease-out;
+}
+@keyframes mark-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---------- Next step ---------- */
+.next-step {
+  display: inline-flex; align-items: center; gap: 2px; margin-inline-start: 8px;
+  background: var(--accent-soft); border-radius: 999px; padding: 2px;
+}
+.next-step-go {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: transparent; color: var(--text); padding: 5px 12px; border-radius: 999px;
+}
+.next-step-go:hover:not(:disabled) { background: rgb(255 122 69 / 0.22); }
+.next-step-label { color: var(--accent); font-weight: 600; }
+.next-step-close { background: transparent; color: var(--muted); padding: 5px 9px; border-radius: 999px; }
+.next-step-close:hover { color: var(--text); background: rgb(255 255 255 / 0.06); }
+
+/* ---------- Receipt ---------- */
+.receipt { border-inline-start: 4px solid var(--accent); }

@@ -66,7 +66,7 @@ export function Home({ onOpen, onError }: Props) {
             <Thumbnail project={p} />
             <span className="project-name">{p.name}</span>
             <span className="project-meta">
-              {formatClock(p.duration)} · {ago(lang, p.modified)}
+              <bdi dir="ltr">{formatClock(p.duration)}</bdi> · {ago(lang, p.modified)}
             </span>
           </button>
         ))}

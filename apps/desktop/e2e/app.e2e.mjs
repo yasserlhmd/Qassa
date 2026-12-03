@@ -242,15 +242,34 @@ test("text editing cuts words, pauses and fillers", async () => {
   await browser.waitUntil(async () => (await browser.$('[data-testid="remove-fillers"]').getText()).includes("1 found"));
   await shot("text-panel");
 
+  // See it before you cut: focusing the button marks the filler on the timeline.
+  await browser.execute(() => document.querySelector('[data-testid="remove-fillers"]').focus());
+  await browser.waitUntil(async () => (await browser.$$(".cut-mark")).length === 1, { timeoutMsg: "no cut marks" });
+  await shot("cut-marks");
+  await browser.execute(() => document.querySelector('[data-testid="remove-fillers"]').blur());
+  await browser.waitUntil(async () => (await browser.$$(".cut-mark")).length === 0);
+
+  // The cut comes with a receipt in plain words, and its Undo works.
+  await browser.$('[data-testid="remove-fillers"]').click();
+  await browser.waitUntil(near(3.5), { timeoutMsg: "filler was not cut" });
+  await browser.waitUntil(async () => (await browser.$('[data-testid="receipt"]').getText()).includes("Removed 1 filler word."));
+  await shot("receipt");
+  await browser.$('[data-testid="receipt-undo"]').click();
+  await browser.waitUntil(near(4), { timeoutMsg: "receipt undo did nothing" });
   await browser.$('[data-testid="remove-fillers"]').click();
   await browser.waitUntil(near(3.5), { timeoutMsg: "filler was not cut" });
   assert.equal(await undoText(), "Undo remove fillers");
   await browser.waitUntil(async () => (await words()).length === 7);
 
-  // The silence in the red clip shrinks to two short breaths.
-  await browser.waitUntil(async () => (await browser.$('[data-testid="remove-pauses"]').getText()).includes("0.8"));
-  await browser.$('[data-testid="remove-pauses"]').click();
+  // The next step suggests the pauses; one click there shrinks the silence in
+  // the red clip to two short breaths.
+  const chip = () => browser.$('[data-testid="next-step"]');
+  await browser.waitUntil(async () => (await (await chip()).getAttribute("data-step")) === "pauses", { timeoutMsg: "no pauses suggestion" });
+  assert.ok((await (await chip()).getText()).includes("(0.8 s)"), "the suggestion says how much shorter");
+  await shot("next-step");
+  await browser.$('[data-testid="next-step-go"]').click();
   await browser.waitUntil(near(2.7), { timeoutMsg: "pause was not cut" });
+  await browser.waitUntil(async () => (await (await chip()).getAttribute("data-step")) !== "pauses");
   assert.equal(await undoText(), "Undo remove pauses");
 
   // Select the first three words (click, shift-click) and delete them.

@@ -205,6 +205,23 @@ impl crate::model::Timeline {
         out
     }
 
+    /// Where cuts would land on the timeline (as it is now), merged and in
+    /// order, so they can be shown before anything is cut.
+    pub fn cuts_on_timeline(&self, cuts: &[AssetCuts]) -> Vec<(Time, Time)> {
+        let mut out = Vec::new();
+        for clip in self.tracks.iter().filter(|t| !t.locked).flat_map(|t| t.clips.iter()) {
+            for c in cuts.iter().filter(|c| c.asset == clip.asset) {
+                for &(a, b) in &c.ranges {
+                    let (a, b) = (a.max(clip.source_in), b.min(clip.source_out()));
+                    if b > a {
+                        out.push((clip.start + (a - clip.source_in), clip.start + (b - clip.source_in)));
+                    }
+                }
+            }
+        }
+        merge_ranges(out)
+    }
+
     /// How many ranges would be cut and how much time it saves, without
     /// changing anything.
     pub fn cut_effect(&self, cuts: &[AssetCuts]) -> CutEffect {

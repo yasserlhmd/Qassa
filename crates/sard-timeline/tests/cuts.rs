@@ -201,3 +201,21 @@ fn clean_up_is_planned_from_the_transcripts() {
     let cuts = tl.word_cuts(&[("talk".into(), 2), ("talk".into(), 1), ("talk".into(), 99), ("nope".into(), 0)]);
     assert_eq!(cuts, vec![AssetCuts { asset: "talk".into(), ranges: vec![(s(1.6), s(5.0))] }]);
 }
+
+#[test]
+fn cuts_show_where_they_land_on_the_timeline() {
+    let s = |x: f64| Time::from_seconds(x);
+    let mut tl = Timeline::default();
+    tl.assets.insert(
+        "v".into(),
+        Asset { id: "v".into(), kind: AssetKind::Video, path: "/v".into(), duration: s(60.0), width: 1920, height: 1080, has_audio: true },
+    );
+    let mut track = Track::new("t", TrackKind::Video);
+    track.clips.push(Clip::new("a", "v", s(0.0), s(10.0), s(10.0))); // source 10..20 at 0..10
+    track.clips.push(Clip::new("b", "v", s(10.0), s(30.0), s(10.0))); // source 30..40 at 10..20
+    tl.tracks.push(track);
+    let cuts = vec![AssetCuts { asset: "v".into(), ranges: vec![(s(12.0), s(13.0)), (s(19.0), s(31.0)), (s(50.0), s(51.0))] }];
+    // 12..13 -> 2..3; 19..31 spans the join -> 9..10 and 10..11, merged; 50..51 is not used.
+    assert_eq!(tl.cuts_on_timeline(&cuts), vec![(s(2.0), s(3.0)), (s(9.0), s(11.0))]);
+    assert!(tl.cuts_on_timeline(&[]).is_empty());
+}

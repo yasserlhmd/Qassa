@@ -151,7 +151,7 @@ export function ShortsPanel(p: Props) {
                       “{m.hook}”
                     </span>
                     <span className="short-meta">
-                      {momentSpan(m, t("secondsShort"))}
+                      <bdi dir="ltr">{momentSpan(m, t("secondsShort"))}</bdi>
                       {m.why ? <span dir="auto"> · {m.why}</span> : null}
                     </span>
                   </button>

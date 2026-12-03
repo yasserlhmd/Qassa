@@ -16,7 +16,14 @@ export interface CaptionLine { asset: string; first: number; count: number; star
 export interface CaptionsProgress { stage: "download" | "listen"; progress: number }
 export interface TextWord { asset: string; index: number; text: string; start: Time; end: Time; filler: boolean }
 export interface CutEffect { count: number; saved: Time }
-export interface Cleanup { pauses: CutEffect; fillers: CutEffect }
+export type Span = [Time, Time];
+export interface Cleanup {
+  pauses: CutEffect;
+  fillers: CutEffect;
+  /** Where each clean-up would cut, in timeline time. */
+  pausesAt: Span[];
+  fillersAt: Span[];
+}
 export interface CaptionsDone { error: string | null; cancelled: boolean; words: number }
 
 export interface ThinkState { ready: boolean; available: boolean; bytes: number }
