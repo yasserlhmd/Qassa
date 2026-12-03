@@ -1,0 +1,116 @@
+use sard_timeline::*;
+
+fn s(x: f64) -> Time {
+    Time::from_seconds(x)
+}
+
+/// A 10 s talking video on the timeline, with eight words said one per second.
+fn project() -> Editor {
+    let mut ed = Editor::new(Timeline::default());
+    ed.apply(
+        "setup",
+        vec![
+            Op::AddAsset {
+                asset: Asset {
+                    id: "talk".into(),
+                    kind: AssetKind::Video,
+                    path: "/media/talk.mp4".into(),
+                    duration: s(10.0),
+                    width: 1080,
+                    height: 1920,
+                    has_audio: true,
+                },
+            },
+            Op::AddTrack { index: 0, track: Track::new("v1", TrackKind::Video) },
+            Op::InsertClip { track: "v1".into(), clip: Clip::new("c1", "talk", s(0.0), s(0.0), s(10.0)) },
+        ],
+    )
+    .unwrap();
+    let words = ["مرحبا", "بكم", "في", "سرد.", "this", "is", "a", "test"];
+    let transcript = Transcript {
+        language: "ar".into(),
+        words: words.iter().enumerate().map(|(i, w)| Word::new(*w, s(i as f64 + 1.0), s(i as f64 + 1.8))).collect(),
+    };
+    ed.execute(&Command::AddCaptions { transcripts: vec![("talk".into(), transcript)] }).unwrap();
+    ed
+}
+
+fn texts(page: &CaptionPage) -> Vec<&str> {
+    page.words.iter().map(|w| w.text.as_str()).collect()
+}
+
+#[test]
+fn words_group_into_short_captions_broken_at_sentences() {
+    let ed = project();
+    let pages = ed.timeline().caption_pages();
+    // The full stop after "سرد." ends a caption; four words at most.
+    assert_eq!(pages.iter().map(texts).collect::<Vec<_>>(), vec![
+        vec!["مرحبا", "بكم", "في", "سرد."],
+        vec!["this", "is", "a", "test"],
+    ]);
+    // A short gap doesn't make the caption blink off.
+    assert_eq!(pages[0].start, s(1.0));
+    assert_eq!(pages[0].end, s(5.0));
+    let shown = page_at(&pages, s(3.5)).unwrap();
+    assert_eq!(shown.active_word(s(3.5)), Some(2));
+    assert!(page_at(&pages, s(0.5)).is_none());
+    assert!(page_at(&pages, s(9.5)).is_none());
+}
+
+#[test]
+fn captions_follow_cuts_and_deletes() {
+    let mut ed = project();
+    ed.execute(&Command::Split { clip: "c1".into(), at: s(3.0), new_clip: "c2".into() }).unwrap();
+    // Delete the first 3 s: the words in it go, the rest slide left with the clip.
+    ed.execute(&Command::Delete { clips: vec!["c1".into()], ripple: true }).unwrap();
+    let words = ed.timeline().timed_words();
+    assert_eq!(words[0].text, "في");
+    assert_eq!(words[0].start, s(0.0));
+    assert_eq!(words.len(), 6);
+}
+
+#[test]
+fn muted_tracks_have_no_captions_and_undo_removes_them() {
+    let mut ed = project();
+    assert_eq!(ed.undo_label(), Some("Add captions"));
+    let mut tl = ed.timeline().clone();
+    tl.tracks[0].muted = true;
+    assert!(tl.timed_words().is_empty());
+    assert!(ed.undo());
+    assert!(ed.timeline().transcripts.is_empty());
+}
+
+#[test]
+fn editing_a_line_keeps_its_timing() {
+    let old = vec![Word::new("helo", s(1.0), s(1.5)), Word::new("wrld", s(1.6), s(2.0))];
+    // Same word count: each word keeps its time.
+    let same = retime_line(&old, "hello world");
+    assert_eq!(same, vec![Word::new("hello", s(1.0), s(1.5)), Word::new("world", s(1.6), s(2.0))]);
+    // More words: spread over the span by length.
+    let more = retime_line(&old, "hi there world");
+    assert_eq!(more.len(), 3);
+    assert_eq!(more[0].start, s(1.0));
+    assert_eq!(more[2].end, s(2.0));
+    assert!(more[0].end <= more[1].start && more[1].end <= more[2].start);
+    assert!(retime_line(&old, "   ").is_empty());
+}
+
+#[test]
+fn bad_captions_are_refused() {
+    let mut ed = project();
+    let backwards = Transcript { language: "en".into(), words: vec![Word::new("b", s(2.0), s(3.0)), Word::new("a", s(1.0), s(2.0))] };
+    assert!(ed.execute(&Command::EditCaptions { asset: "talk".into(), transcript: backwards }).is_err());
+    let tiny = CaptionStyle { size: 0.1, ..CaptionStyle::default() };
+    assert!(ed.execute(&Command::SetCaptionStyle { style: tiny }).is_err());
+}
+
+#[test]
+fn captions_survive_save_and_load() {
+    let ed = project();
+    let json = ed.timeline().to_json();
+    let back = Timeline::from_json(&json).unwrap();
+    assert_eq!(&back, ed.timeline());
+    // Old projects without captions still load.
+    let old = Timeline::from_json(r#"{"formatVersion":1}"#).unwrap();
+    assert!(old.transcripts.is_empty() && old.captions.enabled);
+}

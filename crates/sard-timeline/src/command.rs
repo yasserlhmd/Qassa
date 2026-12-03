@@ -3,6 +3,7 @@
 //! A [`Command`] reads the current timeline and expands into primitive
 //! [`Op`]s. The [`crate::Editor`] applies them as one undoable step.
 
+use crate::captions::{CaptionStyle, Transcript};
 use crate::model::{Clip, Id, Timeline};
 use crate::ops::{EditError, EditResult, Op};
 use crate::time::Time;
@@ -35,6 +36,13 @@ pub enum Command {
     KeepRanges { clip: Id, ranges: Vec<(Time, Time)>, new_clip_ids: Vec<Id> },
     /// Set how loud clips play: 1.0 is as recorded, 0.0 silent.
     SetVolume { clips: Vec<Id>, volume: f32 },
+    /// Store what was said in media files, which turns captions on.
+    AddCaptions { transcripts: Vec<(Id, Transcript)> },
+    /// Replace an asset's words after the user corrected them.
+    EditCaptions { asset: Id, transcript: Transcript },
+    SetCaptionStyle { style: CaptionStyle },
+    /// Forget every transcript.
+    RemoveCaptions,
 }
 
 impl Command {
@@ -49,6 +57,10 @@ impl Command {
             Command::Delete { .. } => "Delete",
             Command::KeepRanges { .. } => "Cut out parts",
             Command::SetVolume { .. } => "Change volume",
+            Command::AddCaptions { .. } => "Add captions",
+            Command::EditCaptions { .. } => "Edit captions",
+            Command::SetCaptionStyle { .. } => "Caption style",
+            Command::RemoveCaptions => "Remove captions",
         }
     }
 
@@ -105,6 +117,25 @@ impl Command {
                 .iter()
                 .map(|c| get_clip(tl, c).map(|_| Op::SetClipVolume { clip: c.clone(), volume: *volume }))
                 .collect(),
+            Command::AddCaptions { transcripts } => {
+                let mut ops: Vec<Op> = transcripts
+                    .iter()
+                    .map(|(asset, t)| Op::SetTranscript { asset: asset.clone(), transcript: Some(t.clone()) })
+                    .collect();
+                if !tl.captions.enabled {
+                    ops.push(Op::SetCaptionStyle { style: CaptionStyle { enabled: true, ..tl.captions.clone() } });
+                }
+                Ok(ops)
+            }
+            Command::EditCaptions { asset, transcript } => {
+                Ok(vec![Op::SetTranscript { asset: asset.clone(), transcript: Some(transcript.clone()) }])
+            }
+            Command::SetCaptionStyle { style } => Ok(vec![Op::SetCaptionStyle { style: style.clone() }]),
+            Command::RemoveCaptions => Ok(tl
+                .transcripts
+                .keys()
+                .map(|a| Op::SetTranscript { asset: a.clone(), transcript: None })
+                .collect()),
         }
     }
 }

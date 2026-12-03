@@ -6,12 +6,16 @@
 //! applied by an [`Editor`], which makes every change validated, atomic and
 //! undoable. The UI and the AI assistant use exactly the same commands.
 
+mod captions;
 mod command;
 mod editor;
 mod model;
 mod ops;
 mod time;
 
+pub use captions::{
+    group_pages, page_at, retime_line, CaptionLook, CaptionPage, CaptionPlace, CaptionStyle, TimedWord, Transcript, Word,
+};
 pub use command::{Command, Edge};
 pub use editor::{Editor, Transaction};
 pub use model::{Asset, AssetKind, Clip, Id, Settings, Timeline, Track, TrackKind, FORMAT_VERSION};

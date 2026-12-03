@@ -1,5 +1,6 @@
 //! The timeline document: what a project *is*, independent of any engine.
 
+use crate::captions::{CaptionStyle, Transcript};
 use crate::time::{Rational, Time};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -165,11 +166,24 @@ pub struct Timeline {
     /// Top of the list is drawn on top (for video tracks).
     #[serde(default)]
     pub tracks: Vec<Track>,
+    /// What was said in each asset, by asset id.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub transcripts: BTreeMap<Id, Transcript>,
+    /// How captions look.
+    #[serde(default)]
+    pub captions: CaptionStyle,
 }
 
 impl Default for Timeline {
     fn default() -> Timeline {
-        Timeline { format_version: FORMAT_VERSION, settings: Settings::default(), assets: BTreeMap::new(), tracks: Vec::new() }
+        Timeline {
+            format_version: FORMAT_VERSION,
+            settings: Settings::default(),
+            assets: BTreeMap::new(),
+            tracks: Vec::new(),
+            transcripts: BTreeMap::new(),
+            captions: CaptionStyle::default(),
+        }
     }
 }
 

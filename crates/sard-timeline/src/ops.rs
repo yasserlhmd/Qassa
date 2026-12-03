@@ -5,6 +5,7 @@
 //! level edits ([`crate::Command`]) expand into lists of ops, and
 //! [`crate::Editor`] applies those lists atomically with undo and redo.
 
+use crate::captions::{CaptionStyle, Transcript};
 use crate::model::{Asset, AssetKind, Clip, Id, Settings, Timeline, Track, TrackKind};
 use crate::time::Time;
 use serde::{Deserialize, Serialize};
@@ -26,6 +27,9 @@ pub enum Op {
     SetClipRange { clip: Id, start: Time, source_in: Time, duration: Time },
     SetClipVolume { clip: Id, volume: f32 },
     SetSettings { settings: Settings },
+    /// Set or clear what was said in an asset.
+    SetTranscript { asset: Id, transcript: Option<Transcript> },
+    SetCaptionStyle { style: CaptionStyle },
 }
 
 #[derive(Clone, Debug, PartialEq, Error)]
@@ -183,6 +187,24 @@ impl Op {
                 }
                 let old = std::mem::replace(&mut tl.settings, settings);
                 Ok(Op::SetSettings { settings: old })
+            }
+            Op::SetTranscript { asset, transcript } => {
+                if !tl.assets.contains_key(&asset) {
+                    return Err(EditError::UnknownAsset(asset));
+                }
+                let old = match transcript {
+                    Some(t) => {
+                        t.validate().map_err(EditError::Invalid)?;
+                        tl.transcripts.insert(asset.clone(), t)
+                    }
+                    None => tl.transcripts.remove(&asset),
+                };
+                Ok(Op::SetTranscript { asset, transcript: old })
+            }
+            Op::SetCaptionStyle { style } => {
+                style.validate().map_err(EditError::Invalid)?;
+                let old = std::mem::replace(&mut tl.captions, style);
+                Ok(Op::SetCaptionStyle { style: old })
             }
         }
     }
