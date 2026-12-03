@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import type { Clip, Id, Timeline as TimelineDoc, Time, Track } from "../types";
 import { TICKS_PER_SECOND, clipEnd, fileName, formatTime, timelineEnd } from "../types";
+import { dragStart, rulerStep, trimEndTo, trimStartTo } from "../timelineMath";
 
 export type ClipChange =
   | { kind: "move"; clip: Id; track: Id; start: Time }
@@ -17,7 +18,6 @@ interface Props {
 }
 
 const HEADER_W = 112;
-const SNAP_PX = 8;
 
 /** A clip being dragged: what it would look like if dropped now. */
 interface Drag {
@@ -44,23 +44,6 @@ export function Timeline(p: Props) {
     return clientX - el.getBoundingClientRect().left + el.scrollLeft - HEADER_W;
   }
 
-  /** Snap `t` to the playhead or a clip edge when close enough. */
-  function snap(t: Time, ignore: Id): Time {
-    const targets = [0, playhead];
-    for (const tr of timeline.tracks)
-      for (const c of tr.clips) if (c.id !== ignore) targets.push(c.start, clipEnd(c));
-    let best = t;
-    let bestDist = (SNAP_PX / pxPerSecond) * TICKS_PER_SECOND;
-    for (const s of targets) {
-      const d = Math.abs(s - t);
-      if (d < bestDist) {
-        best = s;
-        bestDist = d;
-      }
-    }
-    return best;
-  }
-
   function seekFromPointer(e: React.PointerEvent) {
     const move = (ev: PointerEvent) => p.onSeek(toTime(laneX(ev.clientX)));
     move(e.nativeEvent);
@@ -83,7 +66,6 @@ export function Timeline(p: Props) {
     }
     if (track.locked) return;
 
-    const asset = timeline.assets[clip.asset];
     const x0 = e.clientX;
     let moved = false;
     let current: Drag = { clip: clip.id, mode, track: track.id, start: clip.start, duration: clip.duration };
@@ -94,23 +76,17 @@ export function Timeline(p: Props) {
       moved = true;
       const dt = Math.round((dx / pxPerSecond) * TICKS_PER_SECOND);
       if (mode === "move") {
-        let start = Math.max(0, clip.start + dt);
-        const snappedStart = snap(start, clip.id);
-        const snappedEnd = snap(start + clip.duration, clip.id) - clip.duration;
-        start = snappedStart !== start ? snappedStart : snappedEnd;
+        const start = dragStart(clip, dt, timeline, playhead, pxPerSecond);
         // Dragging onto another track of the same kind.
         const under = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>("[data-track]");
         const target = timeline.tracks.find((t) => t.id === under?.dataset.track);
         const trackId = target && target.kind === track.kind && !target.locked ? target.id : current.track;
-        current = { ...current, track: trackId, start: Math.max(0, start) };
+        current = { ...current, track: trackId, start };
       } else if (mode === "start") {
-        const minStart = Math.max(0, clip.start - clip.sourceIn);
-        const start = Math.min(Math.max(snap(clip.start + dt, clip.id), minStart), clipEnd(clip) - TICKS_PER_SECOND / 10);
+        const start = trimStartTo(clip, dt, timeline, playhead, pxPerSecond);
         current = { ...current, start, duration: clipEnd(clip) - start };
       } else {
-        const maxEnd =
-          asset && asset.kind !== "image" ? clip.start + (asset.duration - clip.sourceIn) : Number.MAX_SAFE_INTEGER;
-        const endT = Math.max(Math.min(snap(clipEnd(clip) + dt, clip.id), maxEnd), clip.start + TICKS_PER_SECOND / 10);
+        const endT = trimEndTo(clip, dt, timeline, playhead, pxPerSecond);
         current = { ...current, duration: endT - clip.start };
       }
       setDrag(current);
@@ -134,8 +110,7 @@ export function Timeline(p: Props) {
   }
 
   // Ruler ticks: pick a step that keeps labels about 80 px apart.
-  const steps = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300];
-  const step = steps.find((s) => s * pxPerSecond >= 80) ?? 600;
+  const step = rulerStep(pxPerSecond);
   const ticksList: number[] = [];
   for (let s = 0; s * TICKS_PER_SECOND <= end; s += step) ticksList.push(s);
 

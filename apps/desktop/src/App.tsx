@@ -7,7 +7,8 @@ import { api, type ExportDone } from "./api";
 import { Preview } from "./components/Preview";
 import { Timeline, type ClipChange } from "./components/Timeline";
 import type { Command, Id, Snapshot, Time } from "./types";
-import { TICKS_PER_SECOND, clipEnd, fileName, formatTime, frameTicks, timelineEnd } from "./types";
+import { splitTargets } from "./timelineMath";
+import { TICKS_PER_SECOND, fileName, formatTime, frameTicks, timelineEnd } from "./types";
 
 const PROJECT_FILTER = [{ name: "Sard project", extensions: ["sard"] }];
 
@@ -259,12 +260,7 @@ export default function App() {
   const split = useCallback(async () => {
     const { snap, playhead, selected } = state.current;
     if (!snap) return;
-    // Split the selected clips under the playhead, or else every clip there.
-    const under = snap.timeline.tracks
-      .filter((t) => !t.locked)
-      .flatMap((t) => t.clips)
-      .filter((c) => c.start < playhead && playhead < clipEnd(c));
-    const targets = under.some((c) => selected.includes(c.id)) ? under.filter((c) => selected.includes(c.id)) : under;
+    const targets = splitTargets(snap.timeline, playhead, selected);
     if (targets.length === 0) return fail("Move the playhead over a clip to split it.");
     for (const c of targets) {
       const newClip = await api.newId("clip");
