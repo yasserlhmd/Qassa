@@ -1,0 +1,296 @@
+//! # sard-media
+//!
+//! Reading media files with FFmpeg: [`probe`] describes a file, and
+//! [`VideoDecoder`] returns the RGBA frame shown at any time, scaled for
+//! preview. Sequential playback decodes forward; jumps seek to the nearest
+//! keyframe first.
+
+use ffmpeg_next as ff;
+use sard_timeline::{Asset, AssetKind, Id, Rational, Time, TICKS_PER_SECOND};
+use std::path::Path;
+use std::sync::Once;
+use thiserror::Error;
+
+#[derive(Debug, Error)]
+pub enum MediaError {
+    #[error("ffmpeg: {0}")]
+    Ffmpeg(#[from] ff::Error),
+    #[error("{0} has no video or audio stream")]
+    NoStreams(String),
+    #[error("{0} has no video stream")]
+    NoVideo(String),
+    #[error("could not decode any frame")]
+    NoFrame,
+}
+
+pub type MediaResult<T> = Result<T, MediaError>;
+
+fn init() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        ff::init().expect("FFmpeg initialises");
+        ff::util::log::set_level(ff::util::log::Level::Error);
+    });
+}
+
+/// What a media file contains.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MediaInfo {
+    pub kind: AssetKind,
+    pub duration: Time,
+    pub width: u32,
+    pub height: u32,
+    pub fps: Option<Rational>,
+    pub has_audio: bool,
+    pub video_codec: Option<String>,
+}
+
+const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff", "gif"];
+
+pub fn probe(path: impl AsRef<Path>) -> MediaResult<MediaInfo> {
+    init();
+    let path = path.as_ref();
+    let ictx = ff::format::input(path)?;
+    let video = ictx.streams().best(ff::media::Type::Video);
+    let audio = ictx.streams().best(ff::media::Type::Audio);
+    let is_image = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| IMAGE_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+        .unwrap_or(false);
+
+    let (width, height, fps, video_codec) = match &video {
+        Some(stream) => {
+            let ctx = ff::codec::context::Context::from_parameters(stream.parameters())?;
+            let dec = ctx.decoder().video()?;
+            let rate = stream.avg_frame_rate();
+            let fps = (rate.numerator() > 0 && rate.denominator() > 0)
+                .then(|| Rational::new(rate.numerator() as i64, rate.denominator() as i64));
+            let codec = dec.codec().map(|c| c.name().to_owned());
+            (dec.width(), dec.height(), fps, codec)
+        }
+        None => (0, 0, None, None),
+    };
+
+    let kind = match (&video, &audio, is_image) {
+        (Some(_), _, true) => AssetKind::Image,
+        (Some(_), _, false) => AssetKind::Video,
+        (None, Some(_), _) => AssetKind::Audio,
+        (None, None, _) => return Err(MediaError::NoStreams(path.display().to_string())),
+    };
+    let duration = if kind == AssetKind::Image || ictx.duration() <= 0 {
+        Time::ZERO
+    } else {
+        Time((ictx.duration() as i128 * TICKS_PER_SECOND as i128 / ff::ffi::AV_TIME_BASE as i128) as i64)
+    };
+    Ok(MediaInfo { kind, duration, width, height, fps, has_audio: audio.is_some(), video_codec })
+}
+
+/// Probes `path` and describes it as a timeline [`Asset`].
+pub fn asset_from_file(id: impl Into<Id>, path: impl AsRef<Path>) -> MediaResult<Asset> {
+    let info = probe(&path)?;
+    Ok(Asset {
+        id: id.into(),
+        kind: info.kind,
+        path: path.as_ref().to_string_lossy().into_owned(),
+        duration: info.duration,
+        width: info.width,
+        height: info.height,
+        has_audio: info.has_audio,
+    })
+}
+
+/// A decoded picture, tightly packed RGBA (4 bytes per pixel, no padding).
+#[derive(Clone, Debug)]
+pub struct RgbaFrame {
+    pub width: u32,
+    pub height: u32,
+    pub data: Vec<u8>,
+    /// When this frame starts, in source time.
+    pub time: Time,
+}
+
+struct Scaler {
+    ctx: ff::software::scaling::Context,
+    key: (ff::format::Pixel, u32, u32, u32, u32),
+}
+
+/// Decodes one video (or image) stream on demand.
+pub struct VideoDecoder {
+    input: ff::format::context::Input,
+    decoder: ff::decoder::Video,
+    stream_index: usize,
+    time_base: ff::Rational,
+    is_image: bool,
+    /// Last frame shown, and a decoded frame that is still in the future.
+    current: Option<(Time, ff::frame::Video)>,
+    pending: Option<(Time, ff::frame::Video)>,
+    eof: bool,
+    /// The decoder has returned every frame after end of file.
+    drained: bool,
+    scaler: Option<Scaler>,
+}
+
+/// Seeking costs more than decoding forward up to about this far.
+const FORWARD_DECODE_LIMIT: Time = Time(2 * TICKS_PER_SECOND);
+
+impl VideoDecoder {
+    pub fn open(path: impl AsRef<Path>) -> MediaResult<VideoDecoder> {
+        init();
+        let path = path.as_ref();
+        let input = ff::format::input(path)?;
+        let stream = input
+            .streams()
+            .best(ff::media::Type::Video)
+            .ok_or_else(|| MediaError::NoVideo(path.display().to_string()))?;
+        let stream_index = stream.index();
+        let time_base = stream.time_base();
+        let mut ctx = ff::codec::context::Context::from_parameters(stream.parameters())?;
+        ctx.set_threading(ff::threading::Config { kind: ff::threading::Type::Frame, count: 0 });
+        let decoder = ctx.decoder().video()?;
+        let is_image = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| IMAGE_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+            .unwrap_or(false);
+        Ok(VideoDecoder {
+            input,
+            decoder,
+            stream_index,
+            time_base,
+            is_image,
+            current: None,
+            pending: None,
+            eof: false,
+            drained: false,
+            scaler: None,
+        })
+    }
+
+    pub fn source_size(&self) -> (u32, u32) {
+        (self.decoder.width(), self.decoder.height())
+    }
+
+    /// The frame visible at source time `t`, scaled to fit inside
+    /// `max_w` x `max_h` with its aspect ratio kept.
+    pub fn frame_at(&mut self, t: Time, max_w: u32, max_h: u32) -> MediaResult<RgbaFrame> {
+        self.advance_to(t)?;
+        let (time, frame) = self.current.as_ref().ok_or(MediaError::NoFrame)?;
+        let time = *time;
+        let (w, h) = fit(frame.width(), frame.height(), max_w, max_h);
+        let key = (frame.format(), frame.width(), frame.height(), w, h);
+        if self.scaler.as_ref().map(|s| s.key) != Some(key) {
+            let ctx = ff::software::scaling::Context::get(
+                frame.format(),
+                frame.width(),
+                frame.height(),
+                ff::format::Pixel::RGBA,
+                w,
+                h,
+                ff::software::scaling::Flags::BILINEAR,
+            )?;
+            self.scaler = Some(Scaler { ctx, key });
+        }
+        let mut rgba = ff::frame::Video::empty();
+        let frame = &self.current.as_ref().unwrap().1;
+        self.scaler.as_mut().unwrap().ctx.run(frame, &mut rgba)?;
+        Ok(RgbaFrame { width: w, height: h, data: pack(&rgba, w, h), time })
+    }
+
+    fn advance_to(&mut self, t: Time) -> MediaResult<()> {
+        if self.is_image {
+            if self.current.is_none() {
+                self.decode_next()?;
+                self.current = self.pending.take();
+            }
+            return Ok(());
+        }
+        let can_go_forward = match &self.current {
+            Some((ct, _)) => t >= *ct && t - *ct <= FORWARD_DECODE_LIMIT,
+            None => false,
+        };
+        if !can_go_forward {
+            self.seek(t)?;
+        }
+        loop {
+            if self.pending.is_none() && !self.drained {
+                self.decode_next()?;
+            }
+            match self.pending.take() {
+                Some((pt, f)) if pt <= t || self.current.is_none() => self.current = Some((pt, f)),
+                Some(p) => {
+                    self.pending = Some(p);
+                    return Ok(());
+                }
+                None => return Ok(()), // end of stream: keep showing the last frame
+            }
+        }
+    }
+
+    fn seek(&mut self, t: Time) -> MediaResult<()> {
+        let us = (t.0 as i128 * ff::ffi::AV_TIME_BASE as i128 / TICKS_PER_SECOND as i128) as i64;
+        // Seeking to a keyframe at or before `t`, then decoding forward.
+        self.input.seek(us, ..us + 1)?;
+        self.decoder.flush();
+        self.current = None;
+        self.pending = None;
+        self.eof = false;
+        self.drained = false;
+        Ok(())
+    }
+
+    /// Decodes the next frame into `pending`, or sets `eof`.
+    fn decode_next(&mut self) -> MediaResult<()> {
+        loop {
+            let mut frame = ff::frame::Video::empty();
+            if self.decoder.receive_frame(&mut frame).is_ok() {
+                let pts = frame.timestamp().or(frame.pts()).unwrap_or(0);
+                let time = Time(
+                    (pts as i128 * TICKS_PER_SECOND as i128 * self.time_base.numerator() as i128
+                        / self.time_base.denominator() as i128) as i64,
+                );
+                self.pending = Some((time, frame));
+                return Ok(());
+            }
+            if self.eof {
+                self.drained = true;
+                return Ok(());
+            }
+            let mut packet = ff::Packet::empty();
+            match packet.read(&mut self.input) {
+                Ok(()) => {
+                    if packet.stream() == self.stream_index {
+                        self.decoder.send_packet(&packet)?;
+                    }
+                }
+                Err(ff::Error::Eof) => {
+                    self.decoder.send_eof()?;
+                    self.eof = true;
+                }
+                Err(e) => return Err(e.into()),
+            }
+        }
+    }
+}
+
+/// Largest size with the same aspect ratio as `w` x `h` that fits in the
+/// box, rounded to even numbers.
+pub fn fit(w: u32, h: u32, max_w: u32, max_h: u32) -> (u32, u32) {
+    if w == 0 || h == 0 {
+        return (2, 2);
+    }
+    let scale = (max_w as f64 / w as f64).min(max_h as f64 / h as f64).min(1.0);
+    let even = |v: f64| ((v.round() as u32) / 2 * 2).max(2);
+    (even(w as f64 * scale), even(h as f64 * scale))
+}
+
+fn pack(frame: &ff::frame::Video, w: u32, h: u32) -> Vec<u8> {
+    let stride = frame.stride(0);
+    let row = w as usize * 4;
+    let src = frame.data(0);
+    let mut out = Vec::with_capacity(row * h as usize);
+    for y in 0..h as usize {
+        out.extend_from_slice(&src[y * stride..y * stride + row]);
+    }
+    out
+}
