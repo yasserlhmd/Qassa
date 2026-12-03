@@ -275,14 +275,14 @@ function ClipPicture(props: {
       if (isVideo) g.fillRect(from, cssH - h, to - from, h);
       g.fillStyle = isVideo ? "rgb(255 255 255 / 0.85)" : "rgb(255 255 255 / 0.75)";
       for (let x = from; x < to; x += 3) {
-        const p = peakBetween(wave, WAVE_PER_SECOND, sourceAt(x), sourceAt(x + 3));
+        const p = Math.min(1, peakBetween(wave, WAVE_PER_SECOND, sourceAt(x), sourceAt(x + 3)) * clip.volume);
         // Square root so quiet speech is still visible.
         const bar = Math.max(1, Math.sqrt(p) * h);
         if (isVideo) g.fillRect(x, cssH - bar, 2, bar);
         else g.fillRect(x, mid - bar / 2, 2, bar);
       }
     }
-  }, [from, to, thumbs, wave, isVideo, clip.sourceIn, pxPerSecond]);
+  }, [from, to, thumbs, wave, isVideo, clip.sourceIn, clip.volume, pxPerSecond]);
 
   if (!span || (!thumbs && !wave)) return null;
   return <canvas ref={ref} className="clip-picture" style={{ left: from, width: to - from }} />;

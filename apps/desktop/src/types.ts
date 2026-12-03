@@ -34,7 +34,8 @@ export type Command =
   | { command: "split"; clip: Id; at: Time; newClip: Id }
   | { command: "trim"; clip: Id; edge: Edge; to: Time }
   | { command: "move"; clip: Id; track: Id; start: Time }
-  | { command: "delete"; clips: Id[]; ripple: boolean };
+  | { command: "delete"; clips: Id[]; ripple: boolean }
+  | { command: "setVolume"; clips: Id[]; volume: number };
 
 export const seconds = (t: Time) => t / TICKS_PER_SECOND;
 export const ticks = (s: number) => Math.round(s * TICKS_PER_SECOND);

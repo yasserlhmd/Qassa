@@ -33,6 +33,8 @@ pub enum Command {
     /// Keep only the given source ranges of a clip and close the gaps.
     /// This is what "remove silences" and "edit by text" produce.
     KeepRanges { clip: Id, ranges: Vec<(Time, Time)>, new_clip_ids: Vec<Id> },
+    /// Set how loud clips play: 1.0 is as recorded, 0.0 silent.
+    SetVolume { clips: Vec<Id>, volume: f32 },
 }
 
 impl Command {
@@ -46,6 +48,7 @@ impl Command {
             Command::Delete { ripple: true, .. } => "Ripple delete",
             Command::Delete { .. } => "Delete",
             Command::KeepRanges { .. } => "Cut out parts",
+            Command::SetVolume { .. } => "Change volume",
         }
     }
 
@@ -98,6 +101,10 @@ impl Command {
             }
             Command::Delete { clips, ripple } => delete_ops(tl, clips, *ripple),
             Command::KeepRanges { clip, ranges, new_clip_ids } => keep_ranges_ops(tl, clip, ranges, new_clip_ids),
+            Command::SetVolume { clips, volume } => clips
+                .iter()
+                .map(|c| get_clip(tl, c).map(|_| Op::SetClipVolume { clip: c.clone(), volume: *volume }))
+                .collect(),
         }
     }
 }

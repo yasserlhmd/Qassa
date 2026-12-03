@@ -147,6 +147,25 @@ test("cut, delete, undo and redo with the keyboard", async () => {
   await browser.waitUntil(async () => (await clips()).length === 2);
 });
 
+test("volume turns a clip down as one undo step", async () => {
+  await (await clips())[0].click();
+  await browser.$('[data-testid="volume"]').click();
+  const slider = await browser.$('[data-testid="volume-slider"]');
+  await slider.click();
+  await browser.keys("End"); // 200 %
+  for (let i = 0; i < 30; i++) await browser.keys("ArrowLeft"); // down to 50 %
+  await shot("volume");
+  await browser.keys("Escape");
+  await browser.waitUntil(async () => (await project()).timeline.tracks[0].clips[0].volume !== 1);
+  const vols = (await project()).timeline.tracks[0].clips.map((c) => c.volume);
+  assert.deepEqual(vols, [0.5, 1]);
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo volume");
+  await browser.keys(["Control", "z"]);
+  await browser.waitUntil(async () => (await project()).timeline.tracks[0].clips[0].volume === 1);
+  await browser.keys(["Control", "Shift", "z"]);
+  await browser.waitUntil(async () => (await project()).timeline.tracks[0].clips[0].volume === 0.5);
+});
+
 test("play advances the playhead and stops when asked", async () => {
   const timecode = () => browser.$(".timecode").getText();
   await browser.keys("Home");

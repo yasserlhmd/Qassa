@@ -13,6 +13,7 @@ import { BackIcon, CheckIcon, ExportIcon, FolderIcon, PauseIcon, PlayIcon, PlusI
 import { Preview } from "./Preview";
 import { Timeline, type ClipChange } from "./Timeline";
 import { Tips } from "./Tips";
+import { VolumeControl } from "./Volume";
 
 const MEDIA_EXTENSIONS = [
   "mp4", "mov", "mkv", "webm", "avi", "m4v",
@@ -234,6 +235,10 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
   const tl = snap.timeline;
   const empty = tl.tracks.every((tr) => tr.clips.length === 0);
   const canCut = splitTargets(tl, playhead, selected).length > 0;
+  // Clips the volume control acts on: selected ones that make sound.
+  const selectedClips = tl.tracks
+    .flatMap((tr) => tr.clips)
+    .filter((c) => selected.includes(c.id) && tl.assets[c.asset]?.hasAudio);
 
   return (
     <div className={`app ${dropping ? "dropping" : ""}`} data-drop-text={t("dropOverlay")}>
@@ -319,6 +324,10 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
           </span>
         </div>
         <div className="controls-side controls-end">
+          <VolumeControl
+            clips={selectedClips}
+            onSet={(volume) => run({ command: "setVolume", clips: selectedClips.map((c) => c.id), volume })}
+          />
           <button className="soft icon-text" onClick={cutHere} disabled={!canCut} title={t("cutHint")} data-tip="cut">
             <ScissorsIcon />
             <span>{t("cut")}</span>

@@ -200,3 +200,17 @@ fn new_edit_clears_redo() {
     ed.execute(&Command::Trim { clip: "c1".into(), edge: Edge::End, to: s(5.0) }).unwrap();
     assert!(!ed.can_redo());
 }
+
+#[test]
+fn volume_changes_several_clips_in_one_step() {
+    let mut ed = project();
+    ed.execute(&Command::SetVolume { clips: vec!["c1".into(), "m1".into()], volume: 0.3 }).unwrap();
+    let vol = |ed: &Editor, id: &str| ed.timeline().clip(&id.into()).unwrap().volume;
+    assert_eq!((vol(&ed, "c1"), vol(&ed, "c2"), vol(&ed, "m1")), (0.3, 1.0, 0.3));
+    assert_eq!(ed.undo_label(), Some("Change volume"));
+    assert!(ed.undo());
+    assert_eq!((vol(&ed, "c1"), vol(&ed, "m1")), (1.0, 1.0));
+    // Too loud is refused and nothing changes.
+    assert!(ed.execute(&Command::SetVolume { clips: vec!["c1".into()], volume: 9.0 }).is_err());
+    assert_eq!(vol(&ed, "c1"), 1.0);
+}

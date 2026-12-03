@@ -19,6 +19,19 @@ function Svg({ children, size = 20 }: { children: ReactNode; size?: number }) {
   );
 }
 
+export const VolumeIcon = (p: { size?: number; muted?: boolean }) => (
+  <Svg size={p.size}>
+    <polygon points="4 9 8 9 13 5 13 19 8 15 4 15 4 9" />
+    {p.muted ? (
+      <>
+        <line x1="17" y1="9" x2="22" y2="14" />
+        <line x1="22" y1="9" x2="17" y2="14" />
+      </>
+    ) : (
+      <path d="M16.5 8.5a5 5 0 0 1 0 7M19.5 5.5a9 9 0 0 1 0 13" />
+    )}
+  </Svg>
+);
 export const PlayIcon = (p: { size?: number }) => (
   <Svg {...p}>
     <polygon points="7 4 20 12 7 20 7 4" fill="currentColor" />

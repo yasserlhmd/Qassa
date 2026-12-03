@@ -9,6 +9,8 @@ describe("interface text", () => {
     expect(undoText("ar", "undo", "Split clip")).toBe("تراجع القص");
     expect(undoText("en", "undo", null)).toBe("Undo");
     expect(undoText("en", "undo", "Something new")).toBe("Undo");
+    expect(undoText("en", "undo", "Change volume")).toBe("Undo volume");
+    expect(undoText("ar", "redo", "Change volume")).toBe("إعادة تغيير الصوت");
   });
 
   it("fills in values", () => {

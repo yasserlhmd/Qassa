@@ -36,6 +36,10 @@ const en = {
   cutHint: "Cut the clip at the white line (S)",
   delete: "Delete",
   deleteHint: "Remove the selected clip and close the gap (Delete)",
+  volume: "Volume",
+  volumeHint: "How loud the selected clips play",
+  mute: "Mute",
+  soundOn: "Sound on",
   play: "Play (Space)",
   pause: "Pause (Space)",
   dropTitle: "Drop your videos, music or photos here",
@@ -64,6 +68,7 @@ const en = {
   "op:Delete": "delete",
   "op:Import": "add clips",
   "op:Cut out parts": "remove parts",
+  "op:Change volume": "volume",
   "op:Edit": "edit",
 };
 
@@ -101,6 +106,10 @@ const ar: Record<Key, string> = {
   cutHint: "قص المقطع عند الخط الأبيض (S)",
   delete: "حذف",
   deleteHint: "احذف المقطع المحدد وأغلق الفراغ (Delete)",
+  volume: "الصوت",
+  volumeHint: "مستوى صوت المقاطع المحددة",
+  mute: "كتم",
+  soundOn: "تشغيل الصوت",
   play: "تشغيل (مسافة)",
   pause: "إيقاف (مسافة)",
   dropTitle: "اسحب الفيديوهات أو الموسيقى أو الصور إلى هنا",
@@ -128,6 +137,7 @@ const ar: Record<Key, string> = {
   "op:Delete": "الحذف",
   "op:Import": "إضافة المقاطع",
   "op:Cut out parts": "إزالة الأجزاء",
+  "op:Change volume": "تغيير الصوت",
   "op:Edit": "التعديل",
 };
 
