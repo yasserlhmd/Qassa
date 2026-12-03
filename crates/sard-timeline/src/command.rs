@@ -1,0 +1,188 @@
+//! High-level edits, the vocabulary shared by the UI and the AI assistant.
+//!
+//! A [`Command`] reads the current timeline and expands into primitive
+//! [`Op`]s. The [`crate::Editor`] applies them as one undoable step.
+
+use crate::model::{Clip, Id, Timeline};
+use crate::ops::{EditError, EditResult, Op};
+use crate::time::Time;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Edge {
+    Start,
+    End,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "command", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Command {
+    /// Apply raw operations as one step.
+    Ops { ops: Vec<Op> },
+    /// Cut a clip in two at `at`; the right part gets id `new_clip`.
+    Split { clip: Id, at: Time, new_clip: Id },
+    /// Move one edge of a clip to `to`, revealing or hiding source media.
+    Trim { clip: Id, edge: Edge, to: Time },
+    /// Move a clip, optionally to another track.
+    Move { clip: Id, track: Id, start: Time },
+    /// Delete clips. With `ripple`, later clips on the same track slide left
+    /// to close the gaps.
+    Delete { clips: Vec<Id>, ripple: bool },
+    /// Keep only the given source ranges of a clip and close the gaps.
+    /// This is what "remove silences" and "edit by text" produce.
+    KeepRanges { clip: Id, ranges: Vec<(Time, Time)>, new_clip_ids: Vec<Id> },
+}
+
+impl Command {
+    /// A short human label for the undo history.
+    pub fn label(&self) -> &'static str {
+        match self {
+            Command::Ops { .. } => "Edit",
+            Command::Split { .. } => "Split clip",
+            Command::Trim { .. } => "Trim clip",
+            Command::Move { .. } => "Move clip",
+            Command::Delete { ripple: true, .. } => "Ripple delete",
+            Command::Delete { .. } => "Delete",
+            Command::KeepRanges { .. } => "Cut out parts",
+        }
+    }
+
+    pub fn to_ops(&self, tl: &Timeline) -> EditResult<Vec<Op>> {
+        match self {
+            Command::Ops { ops } => Ok(ops.clone()),
+            Command::Split { clip, at, new_clip } => {
+                let c = get_clip(tl, clip)?;
+                if *at <= c.start || *at >= c.end() {
+                    return Err(EditError::Invalid(format!("split point {at} is not inside clip {clip}")));
+                }
+                let left = *at - c.start;
+                let right = Clip {
+                    id: new_clip.clone(),
+                    asset: c.asset.clone(),
+                    start: *at,
+                    source_in: c.source_in + left,
+                    duration: c.duration - left,
+                    volume: c.volume,
+                };
+                let (ti, _) = tl.find_clip(clip).expect("clip exists");
+                Ok(vec![
+                    Op::SetClipRange { clip: clip.clone(), start: c.start, source_in: c.source_in, duration: left },
+                    Op::InsertClip { track: tl.tracks[ti].id.clone(), clip: right },
+                ])
+            }
+            Command::Trim { clip, edge, to } => {
+                let c = get_clip(tl, clip)?;
+                let op = match edge {
+                    Edge::Start => {
+                        let delta = *to - c.start;
+                        Op::SetClipRange {
+                            clip: clip.clone(),
+                            start: *to,
+                            source_in: c.source_in + delta,
+                            duration: c.duration - delta,
+                        }
+                    }
+                    Edge::End => Op::SetClipRange {
+                        clip: clip.clone(),
+                        start: c.start,
+                        source_in: c.source_in,
+                        duration: *to - c.start,
+                    },
+                };
+                Ok(vec![op])
+            }
+            Command::Move { clip, track, start } => {
+                Ok(vec![Op::MoveClip { clip: clip.clone(), track: track.clone(), start: *start }])
+            }
+            Command::Delete { clips, ripple } => delete_ops(tl, clips, *ripple),
+            Command::KeepRanges { clip, ranges, new_clip_ids } => keep_ranges_ops(tl, clip, ranges, new_clip_ids),
+        }
+    }
+}
+
+fn get_clip<'a>(tl: &'a Timeline, id: &Id) -> EditResult<&'a Clip> {
+    tl.clip(id).ok_or_else(|| EditError::UnknownClip(id.clone()))
+}
+
+fn delete_ops(tl: &Timeline, clips: &[Id], ripple: bool) -> EditResult<Vec<Op>> {
+    let doomed: BTreeSet<&Id> = clips.iter().collect();
+    for id in &doomed {
+        get_clip(tl, id)?;
+    }
+    let mut ops: Vec<Op> = doomed.iter().map(|id| Op::RemoveClip { clip: (*id).clone() }).collect();
+    if ripple {
+        for track in &tl.tracks {
+            let removed: Vec<&Clip> = track.clips.iter().filter(|c| doomed.contains(&c.id)).collect();
+            if removed.is_empty() {
+                continue;
+            }
+            // Clips are sorted, so shifting in ascending order never overlaps.
+            for c in track.clips.iter().filter(|c| !doomed.contains(&c.id)) {
+                let shift: i64 = removed.iter().filter(|r| r.start < c.start).map(|r| r.duration.0).sum();
+                if shift > 0 {
+                    ops.push(Op::MoveClip { clip: c.id.clone(), track: track.id.clone(), start: c.start - Time(shift) });
+                }
+            }
+        }
+    }
+    Ok(ops)
+}
+
+fn keep_ranges_ops(tl: &Timeline, clip: &Id, ranges: &[(Time, Time)], new_ids: &[Id]) -> EditResult<Vec<Op>> {
+    let c = get_clip(tl, clip)?;
+    let (ti, ci) = tl.find_clip(clip).expect("clip exists");
+    let track = &tl.tracks[ti];
+    if ranges.is_empty() {
+        return delete_ops(tl, std::slice::from_ref(clip), true);
+    }
+    if new_ids.len() + 1 < ranges.len() {
+        return Err(EditError::Invalid(format!(
+            "{} ranges need {} new clip ids, got {}",
+            ranges.len(),
+            ranges.len() - 1,
+            new_ids.len()
+        )));
+    }
+    let mut prev_end = c.source_in;
+    for &(a, b) in ranges {
+        if a < prev_end || b <= a || b > c.source_out() {
+            return Err(EditError::Invalid(format!(
+                "ranges must be sorted, non-empty, and inside the clip's source {}..{}",
+                c.source_in,
+                c.source_out()
+            )));
+        }
+        prev_end = b;
+    }
+    let kept: i64 = ranges.iter().map(|(a, b)| (*b - *a).0).sum();
+    let removed = c.duration - Time(kept);
+
+    let mut ops = Vec::new();
+    // Slide later clips left first, so the new pieces never collide with them.
+    // Ascending order is safe because every shift is the same.
+    let later: Vec<&Clip> = track.clips[ci + 1..].iter().collect();
+    // First the original clip becomes the first kept range.
+    let (a0, b0) = ranges[0];
+    ops.push(Op::SetClipRange { clip: clip.clone(), start: c.start, source_in: a0, duration: b0 - a0 });
+    for later_clip in &later {
+        ops.push(Op::MoveClip { clip: later_clip.id.clone(), track: track.id.clone(), start: later_clip.start - removed });
+    }
+    let mut pos = c.start + (b0 - a0);
+    for (i, &(a, b)) in ranges.iter().enumerate().skip(1) {
+        ops.push(Op::InsertClip {
+            track: track.id.clone(),
+            clip: Clip {
+                id: new_ids[i - 1].clone(),
+                asset: c.asset.clone(),
+                start: pos,
+                source_in: a,
+                duration: b - a,
+                volume: c.volume,
+            },
+        });
+        pos = pos + (b - a);
+    }
+    Ok(ops)
+}

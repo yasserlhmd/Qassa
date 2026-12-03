@@ -1,0 +1,209 @@
+//! The timeline document: what a project *is*, independent of any engine.
+
+use crate::time::{Rational, Time};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::fmt;
+
+/// Current version of the serialized format. Bump when the JSON shape changes
+/// and add a migration in [`crate::Timeline::from_json`].
+pub const FORMAT_VERSION: u32 = 1;
+
+/// A stable identifier chosen by whoever creates the object (UI, AI agent,
+/// importer). Ids are part of operations, so replaying the same operations
+/// always gives the same document.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Id(pub String);
+
+impl Id {
+    pub fn new(s: impl Into<String>) -> Id {
+        Id(s.into())
+    }
+}
+
+impl fmt::Display for Id {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl From<&str> for Id {
+    fn from(s: &str) -> Id {
+        Id(s.to_owned())
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Settings {
+    pub width: u32,
+    pub height: u32,
+    pub fps: Rational,
+    pub sample_rate: u32,
+}
+
+impl Default for Settings {
+    /// Vertical 1080x1920 at 30 fps: the shape most creators publish in.
+    fn default() -> Settings {
+        Settings { width: 1080, height: 1920, fps: Rational::new(30, 1), sample_rate: 48_000 }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AssetKind {
+    Video,
+    Audio,
+    Image,
+}
+
+/// A media file the project uses. The file itself is never copied in.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Asset {
+    pub id: Id,
+    pub kind: AssetKind,
+    /// Absolute path or URI of the original media.
+    pub path: String,
+    /// Length of the media. Images use [`Time::ZERO`] (any duration allowed).
+    pub duration: Time,
+    #[serde(default)]
+    pub width: u32,
+    #[serde(default)]
+    pub height: u32,
+    #[serde(default)]
+    pub has_audio: bool,
+}
+
+impl Asset {
+    /// Whether the media limits how long a clip of it can be.
+    pub fn is_bounded(&self) -> bool {
+        self.kind != AssetKind::Image
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TrackKind {
+    Video,
+    Audio,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Track {
+    pub id: Id,
+    pub kind: TrackKind,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub muted: bool,
+    #[serde(default)]
+    pub hidden: bool,
+    #[serde(default)]
+    pub locked: bool,
+    /// Clips sorted by `start`, never overlapping.
+    #[serde(default)]
+    pub clips: Vec<Clip>,
+}
+
+impl Track {
+    pub fn new(id: impl Into<Id>, kind: TrackKind) -> Track {
+        Track { id: id.into(), kind, name: String::new(), muted: false, hidden: false, locked: false, clips: Vec::new() }
+    }
+
+    /// End of the last clip.
+    pub fn end(&self) -> Time {
+        self.clips.last().map(|c| c.end()).unwrap_or(Time::ZERO)
+    }
+}
+
+/// A piece of an asset placed on a track.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Clip {
+    pub id: Id,
+    pub asset: Id,
+    /// Position on the timeline.
+    pub start: Time,
+    /// Where in the source media the clip begins.
+    pub source_in: Time,
+    pub duration: Time,
+    /// Linear gain, 1.0 = unchanged.
+    #[serde(default = "one")]
+    pub volume: f32,
+}
+
+fn one() -> f32 {
+    1.0
+}
+
+impl Clip {
+    pub fn new(id: impl Into<Id>, asset: impl Into<Id>, start: Time, source_in: Time, duration: Time) -> Clip {
+        Clip { id: id.into(), asset: asset.into(), start, source_in, duration, volume: 1.0 }
+    }
+
+    pub fn end(&self) -> Time {
+        self.start + self.duration
+    }
+
+    pub fn source_out(&self) -> Time {
+        self.source_in + self.duration
+    }
+}
+
+/// The whole editable project.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Timeline {
+    pub format_version: u32,
+    #[serde(default)]
+    pub settings: Settings,
+    #[serde(default)]
+    pub assets: BTreeMap<Id, Asset>,
+    /// Top of the list is drawn on top (for video tracks).
+    #[serde(default)]
+    pub tracks: Vec<Track>,
+}
+
+impl Default for Timeline {
+    fn default() -> Timeline {
+        Timeline { format_version: FORMAT_VERSION, settings: Settings::default(), assets: BTreeMap::new(), tracks: Vec::new() }
+    }
+}
+
+impl Timeline {
+    pub fn duration(&self) -> Time {
+        self.tracks.iter().map(Track::end).max().unwrap_or(Time::ZERO)
+    }
+
+    pub fn track(&self, id: &Id) -> Option<&Track> {
+        self.tracks.iter().find(|t| &t.id == id)
+    }
+
+    pub fn track_index(&self, id: &Id) -> Option<usize> {
+        self.tracks.iter().position(|t| &t.id == id)
+    }
+
+    /// Finds a clip and returns (track index, clip index).
+    pub fn find_clip(&self, id: &Id) -> Option<(usize, usize)> {
+        self.tracks
+            .iter()
+            .enumerate()
+            .find_map(|(ti, t)| t.clips.iter().position(|c| &c.id == id).map(|ci| (ti, ci)))
+    }
+
+    pub fn clip(&self, id: &Id) -> Option<&Clip> {
+        self.find_clip(id).map(|(t, c)| &self.tracks[t].clips[c])
+    }
+
+    pub fn to_json(&self) -> String {
+        serde_json::to_string_pretty(self).expect("timeline always serializes")
+    }
+
+    pub fn from_json(s: &str) -> Result<Timeline, serde_json::Error> {
+        // Version 1 is the first format; future migrations go here.
+        serde_json::from_str(s)
+    }
+}

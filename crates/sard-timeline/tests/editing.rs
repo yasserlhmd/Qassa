@@ -1,0 +1,202 @@
+use sard_timeline::*;
+
+fn s(seconds: f64) -> Time {
+    Time::from_seconds(seconds)
+}
+
+/// One 60 s talking-head video, a music file, a video track and an audio track.
+fn project() -> Editor {
+    let mut ed = Editor::new(Timeline::default());
+    ed.apply(
+        "setup",
+        vec![
+            Op::AddAsset {
+                asset: Asset {
+                    id: "talk".into(),
+                    kind: AssetKind::Video,
+                    path: "/media/talk.mp4".into(),
+                    duration: s(60.0),
+                    width: 1080,
+                    height: 1920,
+                    has_audio: true,
+                },
+            },
+            Op::AddAsset {
+                asset: Asset {
+                    id: "music".into(),
+                    kind: AssetKind::Audio,
+                    path: "/media/music.opus".into(),
+                    duration: s(120.0),
+                    width: 0,
+                    height: 0,
+                    has_audio: true,
+                },
+            },
+            Op::AddTrack { index: 0, track: Track::new("v1", TrackKind::Video) },
+            Op::AddTrack { index: 1, track: Track::new("a1", TrackKind::Audio) },
+            Op::InsertClip { track: "v1".into(), clip: Clip::new("c1", "talk", s(0.0), s(0.0), s(10.0)) },
+            Op::InsertClip { track: "v1".into(), clip: Clip::new("c2", "talk", s(10.0), s(20.0), s(10.0)) },
+            Op::InsertClip { track: "a1".into(), clip: Clip::new("m1", "music", s(0.0), s(0.0), s(20.0)) },
+        ],
+    )
+    .unwrap();
+    ed
+}
+
+fn starts(ed: &Editor, track: &str) -> Vec<(String, f64, f64)> {
+    ed.timeline()
+        .track(&track.into())
+        .unwrap()
+        .clips
+        .iter()
+        .map(|c| (c.id.0.clone(), c.start.as_seconds(), c.duration.as_seconds()))
+        .collect()
+}
+
+#[test]
+fn split_then_undo_redo() {
+    let mut ed = project();
+    let before = ed.timeline().clone();
+    ed.execute(&Command::Split { clip: "c1".into(), at: s(4.0), new_clip: "c1b".into() }).unwrap();
+    assert_eq!(starts(&ed, "v1"), vec![("c1".into(), 0.0, 4.0), ("c1b".into(), 4.0, 6.0), ("c2".into(), 10.0, 10.0)]);
+    assert_eq!(ed.timeline().clip(&"c1b".into()).unwrap().source_in, s(4.0));
+
+    assert!(ed.undo());
+    assert_eq!(ed.timeline(), &before);
+    assert!(ed.redo());
+    assert_eq!(starts(&ed, "v1").len(), 3);
+}
+
+#[test]
+fn overlap_is_rejected_and_nothing_changes() {
+    let mut ed = project();
+    let before = ed.timeline().clone();
+    let rev = ed.revision();
+    let err = ed.execute(&Command::Move { clip: "c1".into(), track: "v1".into(), start: s(5.0) }).unwrap_err();
+    assert!(matches!(err, EditError::Overlap { .. }));
+    assert_eq!(ed.timeline(), &before);
+    assert_eq!(ed.revision(), rev);
+}
+
+#[test]
+fn failed_multi_op_rolls_back() {
+    let mut ed = project();
+    let before = ed.timeline().clone();
+    let err = ed
+        .apply(
+            "two moves",
+            vec![
+                Op::MoveClip { clip: "c2".into(), track: "v1".into(), start: s(30.0) },
+                // This one fails: c1 would run past the end of the media.
+                Op::SetClipRange { clip: "c1".into(), start: s(0.0), source_in: s(55.0), duration: s(10.0) },
+            ],
+        )
+        .unwrap_err();
+    assert_eq!(err, EditError::BeyondMedia("c1".into()));
+    assert_eq!(ed.timeline(), &before, "first op must be rolled back");
+    assert!(!ed.can_undo() || ed.undo_label() == Some("setup"));
+}
+
+#[test]
+fn trim_both_edges() {
+    let mut ed = project();
+    ed.execute(&Command::Trim { clip: "c2".into(), edge: Edge::Start, to: s(12.0) }).unwrap();
+    let c2 = ed.timeline().clip(&"c2".into()).unwrap().clone();
+    assert_eq!((c2.start, c2.source_in, c2.duration), (s(12.0), s(22.0), s(8.0)));
+    ed.execute(&Command::Trim { clip: "c2".into(), edge: Edge::End, to: s(15.0) }).unwrap();
+    assert_eq!(ed.timeline().clip(&"c2".into()).unwrap().duration, s(3.0));
+    // Extending the start before the source begins is refused.
+    let err = ed.execute(&Command::Trim { clip: "c1".into(), edge: Edge::Start, to: s(-1.0) }).unwrap_err();
+    assert!(matches!(err, EditError::NegativeTime(_)));
+}
+
+#[test]
+fn ripple_delete_closes_the_gap() {
+    let mut ed = project();
+    ed.execute(&Command::Delete { clips: vec!["c1".into()], ripple: true }).unwrap();
+    assert_eq!(starts(&ed, "v1"), vec![("c2".into(), 0.0, 10.0)]);
+    // Other tracks are untouched.
+    assert_eq!(starts(&ed, "a1"), vec![("m1".into(), 0.0, 20.0)]);
+    ed.undo();
+    assert_eq!(starts(&ed, "v1").len(), 2);
+}
+
+#[test]
+fn keep_ranges_removes_silences() {
+    let mut ed = project();
+    // c1 shows source 0..10 s; keep 0..2, 3..5 and 8..10 (silences at 2..3 and 5..8).
+    ed.execute(&Command::KeepRanges {
+        clip: "c1".into(),
+        ranges: vec![(s(0.0), s(2.0)), (s(3.0), s(5.0)), (s(8.0), s(10.0))],
+        new_clip_ids: vec!["c1-2".into(), "c1-3".into()],
+    })
+    .unwrap();
+    assert_eq!(
+        starts(&ed, "v1"),
+        vec![
+            ("c1".into(), 0.0, 2.0),
+            ("c1-2".into(), 2.0, 2.0),
+            ("c1-3".into(), 4.0, 2.0),
+            ("c2".into(), 6.0, 10.0),
+        ]
+    );
+    assert_eq!(ed.undo_label(), Some("Cut out parts"));
+    ed.undo();
+    assert_eq!(starts(&ed, "v1"), vec![("c1".into(), 0.0, 10.0), ("c2".into(), 10.0, 10.0)]);
+}
+
+#[test]
+fn audio_only_asset_cannot_go_on_video_track() {
+    let mut ed = project();
+    let err = ed
+        .apply("bad", vec![Op::InsertClip { track: "v1".into(), clip: Clip::new("x", "music", s(30.0), s(0.0), s(5.0)) }])
+        .unwrap_err();
+    assert!(matches!(err, EditError::WrongTrackKind { .. }));
+}
+
+#[test]
+fn locked_track_refuses_edits() {
+    let mut ed = project();
+    ed.apply(
+        "lock",
+        vec![Op::SetTrackProps { track: "v1".into(), name: "Main".into(), muted: false, hidden: false, locked: true }],
+    )
+    .unwrap();
+    let err = ed.execute(&Command::Delete { clips: vec!["c1".into()], ripple: false }).unwrap_err();
+    assert_eq!(err, EditError::TrackLocked("v1".into()));
+}
+
+#[test]
+fn asset_in_use_cannot_be_removed() {
+    let mut ed = project();
+    let err = ed.apply("rm", vec![Op::RemoveAsset { asset: "talk".into() }]).unwrap_err();
+    assert!(matches!(err, EditError::AssetInUse(..)));
+}
+
+#[test]
+fn json_round_trip_and_shape() {
+    let ed = project();
+    let json = ed.timeline().to_json();
+    assert!(json.contains("\"formatVersion\": 1"));
+    assert!(json.contains("\"sourceIn\""));
+    let back = Timeline::from_json(&json).unwrap();
+    assert_eq!(&back, ed.timeline());
+}
+
+#[test]
+fn commands_are_json_for_the_ui_and_ai() {
+    let cmd: Command = serde_json::from_str(r#"{"command":"split","clip":"c1","at":2822400000,"newClip":"c1b"}"#).unwrap();
+    assert_eq!(cmd, Command::Split { clip: "c1".into(), at: s(4.0), new_clip: "c1b".into() });
+    let op = serde_json::to_string(&Op::RemoveClip { clip: "c1".into() }).unwrap();
+    assert_eq!(op, r#"{"op":"removeClip","clip":"c1"}"#);
+}
+
+#[test]
+fn new_edit_clears_redo() {
+    let mut ed = project();
+    ed.execute(&Command::Delete { clips: vec!["c2".into()], ripple: false }).unwrap();
+    ed.undo();
+    assert!(ed.can_redo());
+    ed.execute(&Command::Trim { clip: "c1".into(), edge: Edge::End, to: s(5.0) }).unwrap();
+    assert!(!ed.can_redo());
+}

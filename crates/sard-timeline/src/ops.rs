@@ -1,0 +1,258 @@
+//! Primitive edit operations.
+//!
+//! Every change to a [`Timeline`] is an [`Op`]. Applying an op validates it,
+//! changes the document, and returns the op that exactly reverses it. Higher
+//! level edits ([`crate::Command`]) expand into lists of ops, and
+//! [`crate::Editor`] applies those lists atomically with undo and redo.
+
+use crate::model::{Asset, AssetKind, Clip, Id, Settings, Timeline, Track, TrackKind};
+use crate::time::Time;
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Op {
+    AddAsset { asset: Asset },
+    RemoveAsset { asset: Id },
+    AddTrack { index: usize, track: Track },
+    RemoveTrack { track: Id },
+    SetTrackProps { track: Id, name: String, muted: bool, hidden: bool, locked: bool },
+    InsertClip { track: Id, clip: Clip },
+    RemoveClip { clip: Id },
+    /// Move a clip to `track` at `start`, keeping its source range.
+    MoveClip { clip: Id, track: Id, start: Time },
+    /// Change which part of the source a clip shows and where it sits.
+    SetClipRange { clip: Id, start: Time, source_in: Time, duration: Time },
+    SetClipVolume { clip: Id, volume: f32 },
+    SetSettings { settings: Settings },
+}
+
+#[derive(Clone, Debug, PartialEq, Error)]
+pub enum EditError {
+    #[error("unknown asset {0}")]
+    UnknownAsset(Id),
+    #[error("asset {0} already exists")]
+    DuplicateAsset(Id),
+    #[error("asset {0} is still used by clip {1}")]
+    AssetInUse(Id, Id),
+    #[error("unknown track {0}")]
+    UnknownTrack(Id),
+    #[error("track {0} already exists")]
+    DuplicateTrack(Id),
+    #[error("track {0} is locked")]
+    TrackLocked(Id),
+    #[error("track index {0} is out of range")]
+    BadTrackIndex(usize),
+    #[error("unknown clip {0}")]
+    UnknownClip(Id),
+    #[error("clip {0} already exists")]
+    DuplicateClip(Id),
+    #[error("clip {clip} would overlap clip {other} on track {track}")]
+    Overlap { clip: Id, other: Id, track: Id },
+    #[error("clip {0} must have a positive duration")]
+    EmptyClip(Id),
+    #[error("clip {0} cannot start before zero")]
+    NegativeTime(Id),
+    #[error("clip {0} reaches past the end of its media")]
+    BeyondMedia(Id),
+    #[error("a {asset:?} asset cannot go on a {track:?} track")]
+    WrongTrackKind { asset: AssetKind, track: TrackKind },
+    #[error("volume must be between 0 and 4, got {0}")]
+    BadVolume(f32),
+    #[error("invalid settings: {0}")]
+    BadSettings(&'static str),
+    #[error("{0}")]
+    Invalid(String),
+}
+
+pub type EditResult<T> = Result<T, EditError>;
+
+impl Op {
+    /// Applies the op and returns its inverse. On error the timeline is unchanged.
+    pub fn apply(self, tl: &mut Timeline) -> EditResult<Op> {
+        match self {
+            Op::AddAsset { asset } => {
+                if tl.assets.contains_key(&asset.id) {
+                    return Err(EditError::DuplicateAsset(asset.id));
+                }
+                let id = asset.id.clone();
+                tl.assets.insert(id.clone(), asset);
+                Ok(Op::RemoveAsset { asset: id })
+            }
+            Op::RemoveAsset { asset } => {
+                if let Some(c) = tl.tracks.iter().flat_map(|t| &t.clips).find(|c| c.asset == asset) {
+                    return Err(EditError::AssetInUse(asset, c.id.clone()));
+                }
+                let removed = tl.assets.remove(&asset).ok_or(EditError::UnknownAsset(asset))?;
+                Ok(Op::AddAsset { asset: removed })
+            }
+            Op::AddTrack { index, track } => {
+                if index > tl.tracks.len() {
+                    return Err(EditError::BadTrackIndex(index));
+                }
+                if tl.track(&track.id).is_some() {
+                    return Err(EditError::DuplicateTrack(track.id));
+                }
+                validate_track(tl, &track)?;
+                let id = track.id.clone();
+                tl.tracks.insert(index, track);
+                Ok(Op::RemoveTrack { track: id })
+            }
+            Op::RemoveTrack { track } => {
+                let index = tl.track_index(&track).ok_or(EditError::UnknownTrack(track))?;
+                let removed = tl.tracks.remove(index);
+                Ok(Op::AddTrack { index, track: removed })
+            }
+            Op::SetTrackProps { track, name, muted, hidden, locked } => {
+                let index = tl.track_index(&track).ok_or_else(|| EditError::UnknownTrack(track.clone()))?;
+                let t = &mut tl.tracks[index];
+                let inverse = Op::SetTrackProps {
+                    track,
+                    name: std::mem::replace(&mut t.name, name),
+                    muted: std::mem::replace(&mut t.muted, muted),
+                    hidden: std::mem::replace(&mut t.hidden, hidden),
+                    locked: std::mem::replace(&mut t.locked, locked),
+                };
+                Ok(inverse)
+            }
+            Op::InsertClip { track, clip } => {
+                if tl.find_clip(&clip.id).is_some() {
+                    return Err(EditError::DuplicateClip(clip.id));
+                }
+                let ti = tl.track_index(&track).ok_or_else(|| EditError::UnknownTrack(track.clone()))?;
+                check_unlocked(&tl.tracks[ti])?;
+                validate_clip(tl, &tl.tracks[ti], &clip, None)?;
+                let id = clip.id.clone();
+                insert_sorted(&mut tl.tracks[ti], clip);
+                Ok(Op::RemoveClip { clip: id })
+            }
+            Op::RemoveClip { clip } => {
+                let (ti, ci) = tl.find_clip(&clip).ok_or_else(|| EditError::UnknownClip(clip.clone()))?;
+                check_unlocked(&tl.tracks[ti])?;
+                let removed = tl.tracks[ti].clips.remove(ci);
+                Ok(Op::InsertClip { track: tl.tracks[ti].id.clone(), clip: removed })
+            }
+            Op::MoveClip { clip, track, start } => {
+                let (from_ti, ci) = tl.find_clip(&clip).ok_or_else(|| EditError::UnknownClip(clip.clone()))?;
+                let to_ti = tl.track_index(&track).ok_or_else(|| EditError::UnknownTrack(track.clone()))?;
+                check_unlocked(&tl.tracks[from_ti])?;
+                check_unlocked(&tl.tracks[to_ti])?;
+                let mut moved = tl.tracks[from_ti].clips[ci].clone();
+                let old_start = moved.start;
+                moved.start = start;
+                validate_clip(tl, &tl.tracks[to_ti], &moved, Some(&clip))?;
+                tl.tracks[from_ti].clips.remove(ci);
+                insert_sorted(&mut tl.tracks[to_ti], moved);
+                Ok(Op::MoveClip { clip, track: tl.tracks[from_ti].id.clone(), start: old_start })
+            }
+            Op::SetClipRange { clip, start, source_in, duration } => {
+                let (ti, ci) = tl.find_clip(&clip).ok_or_else(|| EditError::UnknownClip(clip.clone()))?;
+                check_unlocked(&tl.tracks[ti])?;
+                let old = tl.tracks[ti].clips[ci].clone();
+                let mut changed = old.clone();
+                changed.start = start;
+                changed.source_in = source_in;
+                changed.duration = duration;
+                validate_clip(tl, &tl.tracks[ti], &changed, Some(&clip))?;
+                tl.tracks[ti].clips.remove(ci);
+                insert_sorted(&mut tl.tracks[ti], changed);
+                Ok(Op::SetClipRange { clip, start: old.start, source_in: old.source_in, duration: old.duration })
+            }
+            Op::SetClipVolume { clip, volume } => {
+                if !(0.0..=4.0).contains(&volume) || volume.is_nan() {
+                    return Err(EditError::BadVolume(volume));
+                }
+                let (ti, ci) = tl.find_clip(&clip).ok_or_else(|| EditError::UnknownClip(clip.clone()))?;
+                check_unlocked(&tl.tracks[ti])?;
+                let old = std::mem::replace(&mut tl.tracks[ti].clips[ci].volume, volume);
+                Ok(Op::SetClipVolume { clip, volume: old })
+            }
+            Op::SetSettings { settings } => {
+                if settings.width == 0 || settings.height == 0 {
+                    return Err(EditError::BadSettings("width and height must be positive"));
+                }
+                if settings.width % 2 != 0 || settings.height % 2 != 0 {
+                    return Err(EditError::BadSettings("width and height must be even for video encoders"));
+                }
+                if settings.fps.num <= 0 || settings.fps.den <= 0 {
+                    return Err(EditError::BadSettings("frame rate must be positive"));
+                }
+                if settings.sample_rate == 0 {
+                    return Err(EditError::BadSettings("sample rate must be positive"));
+                }
+                let old = std::mem::replace(&mut tl.settings, settings);
+                Ok(Op::SetSettings { settings: old })
+            }
+        }
+    }
+}
+
+fn check_unlocked(track: &Track) -> EditResult<()> {
+    if track.locked {
+        Err(EditError::TrackLocked(track.id.clone()))
+    } else {
+        Ok(())
+    }
+}
+
+fn validate_track(tl: &Timeline, track: &Track) -> EditResult<()> {
+    for (i, clip) in track.clips.iter().enumerate() {
+        validate_clip_alone(tl, track, clip)?;
+        if let Some(next) = track.clips.get(i + 1) {
+            if next.start < clip.end() {
+                return Err(EditError::Overlap { clip: next.id.clone(), other: clip.id.clone(), track: track.id.clone() });
+            }
+        }
+        if tl.find_clip(&clip.id).is_some() {
+            return Err(EditError::DuplicateClip(clip.id.clone()));
+        }
+    }
+    Ok(())
+}
+
+fn validate_clip_alone(tl: &Timeline, track: &Track, clip: &Clip) -> EditResult<()> {
+    let asset = tl.assets.get(&clip.asset).ok_or_else(|| EditError::UnknownAsset(clip.asset.clone()))?;
+    let fits = match (asset.kind, track.kind) {
+        (AssetKind::Video | AssetKind::Image, TrackKind::Video) => true,
+        (AssetKind::Audio, TrackKind::Audio) => true,
+        (AssetKind::Video, TrackKind::Audio) => asset.has_audio,
+        _ => false,
+    };
+    if !fits {
+        return Err(EditError::WrongTrackKind { asset: asset.kind, track: track.kind });
+    }
+    if clip.duration <= Time::ZERO {
+        return Err(EditError::EmptyClip(clip.id.clone()));
+    }
+    if clip.start.is_negative() || clip.source_in.is_negative() {
+        return Err(EditError::NegativeTime(clip.id.clone()));
+    }
+    if asset.is_bounded() && clip.source_out() > asset.duration {
+        return Err(EditError::BeyondMedia(clip.id.clone()));
+    }
+    if !(0.0..=4.0).contains(&clip.volume) {
+        return Err(EditError::BadVolume(clip.volume));
+    }
+    Ok(())
+}
+
+/// Validates `clip` for placement on `track`, ignoring the clip `ignore`
+/// (the clip's own old position when it is being moved or resized).
+fn validate_clip(tl: &Timeline, track: &Track, clip: &Clip, ignore: Option<&Id>) -> EditResult<()> {
+    validate_clip_alone(tl, track, clip)?;
+    for other in &track.clips {
+        if Some(&other.id) == ignore {
+            continue;
+        }
+        if clip.start < other.end() && other.start < clip.end() {
+            return Err(EditError::Overlap { clip: clip.id.clone(), other: other.id.clone(), track: track.id.clone() });
+        }
+    }
+    Ok(())
+}
+
+fn insert_sorted(track: &mut Track, clip: Clip) {
+    let at = track.clips.partition_point(|c| c.start <= clip.start);
+    track.clips.insert(at, clip);
+}
