@@ -99,7 +99,8 @@ pub fn export_still(timeline: &Timeline, path: impl AsRef<Path>, t: Time) -> Res
     std::fs::write(path, png(&frame)?).map_err(|e| ExportError::Engine(crate::EngineError::Invalid(e.to_string())))
 }
 
-pub(crate) fn png(frame: &RgbaFrame) -> Result<Vec<u8>, ExportError> {
+/// A picture as PNG bytes.
+pub fn png(frame: &RgbaFrame) -> Result<Vec<u8>, ExportError> {
     let mut pixmap = resvg::tiny_skia::Pixmap::new(frame.width, frame.height)
         .ok_or_else(|| ExportError::Engine(crate::EngineError::Invalid("empty picture".into())))?;
     pixmap.data_mut().copy_from_slice(&frame.data);

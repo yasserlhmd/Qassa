@@ -11,6 +11,7 @@ mod textedit;
 mod reframe;
 mod voice;
 mod shorts;
+mod cover;
 mod postkit;
 mod translate;
 mod tts;
@@ -168,7 +169,7 @@ fn export_path(app: AppHandle, engine: Shared) -> Result<String, String> {
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let name = engine
         .lock()
-        .unwrap()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
         .path()
         .and_then(|p| p.file_stem())
         .map(|s| s.to_string_lossy().into_owned())
@@ -476,7 +477,7 @@ pub fn run() {
             basics::voice_stop,
             basics::voice_cancel,
             basics::make_slideshow,
-            chat::chat_plan, textedit::cut_words, reframe::make_vertical, reframe::cancel_vertical, voice::prepare_voice, voice::voice_pending, shorts::shorts_model, shorts::find_shorts, shorts::cancel_shorts, shorts::make_short, shorts::story_outline, translate::translate_captions, translate::cancel_translate, postkit::post_kit, postkit::cancel_post_kit, tts::tts_voices, tts::tts_speak, tts::tts_cancel, tts::tts_preview, projects::save_click_test, brand::get_brand, brand::save_brand, matte::matte_state, matte::prepare_background, matte::cancel_background, models::ai_models, models::ai_use, models::ai_delete, models::ai_service_test, models::ai_service_save, models::ai_service_forget, music::music_preview, music::add_music, music::sfx_preview, music::add_sound_effects, play, pause, playback_clock, sync_audio, export_video, cancel_export, new_project, list_projects, create_project, rename_project, close_project, project_thumbnail, media_thumbnails, media_waveform, export_path, save_captions, outputs::export_many, open_project, save_project, autosave, has_recovery, restore_recovery, discard_recovery])
+            chat::chat_plan, textedit::cut_words, reframe::make_vertical, reframe::cancel_vertical, voice::prepare_voice, voice::voice_pending, shorts::shorts_model, shorts::find_shorts, shorts::cancel_shorts, shorts::make_short, shorts::story_outline, translate::translate_captions, translate::cancel_translate, postkit::post_kit, postkit::cancel_post_kit, cover::cover_moments, cover::cover_preview, cover::save_cover, tts::tts_voices, tts::tts_speak, tts::tts_cancel, tts::tts_preview, projects::save_click_test, projects::search_library, brand::get_brand, brand::save_brand, matte::matte_state, matte::prepare_background, matte::cancel_background, models::ai_models, models::ai_use, models::ai_delete, models::ai_service_test, models::ai_service_save, models::ai_service_forget, music::music_preview, music::add_music, music::sfx_preview, music::add_sound_effects, play, pause, playback_clock, sync_audio, export_video, cancel_export, new_project, list_projects, create_project, rename_project, close_project, project_thumbnail, media_thumbnails, media_waveform, export_path, save_captions, outputs::export_many, open_project, save_project, autosave, has_recovery, restore_recovery, discard_recovery])
         .run(tauri::generate_context!())
         .expect("error while running Qassa");
 }

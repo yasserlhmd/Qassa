@@ -79,3 +79,22 @@ fn a_short_gif_and_a_cover() {
     assert_eq!(&bytes[1..4], b"PNG");
     assert_eq!(u32::from_be_bytes(bytes[16..20].try_into().unwrap()), 320);
 }
+
+#[test]
+fn a_cover_from_a_good_frame_with_big_words() {
+    use qassa_engine::cover::CoverShape;
+    let mut e = engine();
+    let moments = e.cover_moments(3, &mut |_| true).unwrap();
+    assert!(!moments.is_empty() && moments.len() <= 3);
+    assert!(moments.windows(2).all(|w| w[0].score >= w[1].score));
+    let tall = e.cover(moments[0].at, "3 tips", CoverShape::Tall, false, 0.25).unwrap();
+    assert_eq!((tall.width, tall.height), (270, 480));
+    let plain = e.cover(moments[0].at, "", CoverShape::Tall, false, 0.25).unwrap();
+    assert_ne!(tall.data, plain.data, "the words are drawn");
+    let png = out("cover-wide.png");
+    e.save_cover(moments[0].at, "Bread at home", CoverShape::Wide, true, &png).unwrap();
+    let bytes = std::fs::read(&png).unwrap();
+    assert_eq!(&bytes[1..4], b"PNG");
+    assert_eq!(u32::from_be_bytes(bytes[16..20].try_into().unwrap()), 1280);
+    assert_eq!(u32::from_be_bytes(bytes[20..24].try_into().unwrap()), 720);
+}

@@ -38,6 +38,8 @@ export function stepName(t: T, step: ChatStep): string {
       return t(v && v !== "blur" ? "tool:backgroundColour" : "tool:background");
     case "speak":
       return v ? t("tool:speakText", { text: v }) : t("tool:speak");
+    case "cover":
+      return t("tool:cover");
     case "postKit":
       return t("tool:postKit");
     case "translate":

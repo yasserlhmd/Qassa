@@ -9,6 +9,7 @@ import type { Snapshot } from "./types";
 export default function App() {
   const [lang, setLangState] = useState<Lang>(initialLang);
   const [snap, setSnap] = useState<Snapshot | null>(null);
+  const [startAt, setStartAt] = useState(0);
   const [loaded, setLoaded] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -53,9 +54,15 @@ export default function App() {
       {!loaded ? (
         <div className="loading">Qassa</div>
       ) : snap ? (
-        <Editor snap={snap} onSnap={setSnap} onClose={close} onError={fail} />
+        <Editor snap={snap} startAt={startAt} onSnap={setSnap} onClose={close} onError={fail} />
       ) : (
-        <Home onOpen={setSnap} onError={fail} />
+        <Home
+          onOpen={(s, at) => {
+            setStartAt(at ?? 0);
+            setSnap(s);
+          }}
+          onError={fail}
+        />
       )}
       {message && (
         <div className="toast toast-error" role="alert">

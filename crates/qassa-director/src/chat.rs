@@ -60,6 +60,7 @@ pub const TOOLS: &[(&str, &str, &str)] = &[
     ("background", "blur|black|white|green", "remove or blur what is behind the person"),
     ("shorts", "", "find short clips worth posting in a long video"),
     ("postKit", "", "write a title, a description, YouTube chapters and hashtags for posting the video"),
+    ("cover", "", "make a cover picture (thumbnail) from the best frame with big words"),
     ("freeze", "", "hold the picture at the playhead for 2 seconds"),
     ("marker", "", "add a marker at the playhead"),
     ("export", "", "export the video as an MP4"),
@@ -194,7 +195,9 @@ fn rule(c: &str, original: &str) -> Vec<Step> {
     if has(c, &["pause", "silence", "gap", "سكت", "سكوت", "صمت", "فراغ", "وقف"]) && !has(c, &["playhead"]) {
         push("pauses", None);
     }
-    if has(c, &["filler", "um", "uh", "hesitat", "تردد", "اممم", "امم", "اه "]) {
+    // "um" and "uh" as words only: not inside "thumbnail" or "summary".
+    let padded = format!(" {c} ");
+    if has(c, &["filler", "hesitat", "تردد", "اممم", "امم", "اه "]) || has(&padded, &[" um ", " uh ", " ums ", " uhs "]) {
         push("fillers", None);
     }
     if let Some(to) = translate_target(c) {
@@ -315,6 +318,9 @@ fn rule(c: &str, original: &str) -> Vec<Step> {
     if post_kit {
         push("postKit", None);
     }
+    if has(c, &["thumbnail", "cover", "ثمبنيل", "غلاف", "صوره مصغره", "كفر"]) {
+        push("cover", None);
+    }
     if has(c, &["freeze", "hold the frame", "still frame", "ثبت الصوره", "تجميد"]) {
         push("freeze", None);
     }
@@ -408,7 +414,7 @@ pub fn order(steps: &mut [Step]) {
         "title" => 12,
         "sfx" | "music" | "speak" => 13,
         "shorts" => 14,
-        "postKit" => 19,
+        "postKit" | "cover" => 19,
         "export" => 20,
         _ => 15,
     };
@@ -525,6 +531,8 @@ mod tests {
         assert_eq!(tools("find shorts in this"), vec![t("shorts", None)]);
         assert_eq!(tools("write a description and hashtags for youtube"), vec![t("postKit", None)]);
         assert_eq!(tools("اكتب وصف وهاشتاقات للفيديو"), vec![t("postKit", None)]);
+        assert_eq!(tools("make a thumbnail"), vec![t("cover", None)]);
+        assert_eq!(tools("سوي غلاف للفيديو"), vec![t("cover", None)]);
     }
 
     #[test]

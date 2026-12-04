@@ -168,3 +168,34 @@ pub fn save_click_test(app: AppHandle, json: String) -> Result<String, String> {
     std::fs::write(&path, json).map_err(|e| format!("could not save {}: {e}", path.display()))?;
     Ok(path.display().to_string())
 }
+
+/// One video's places where the words were said.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Found {
+    pub name: String,
+    pub path: String,
+    pub hits: Vec<qassa_timeline::search::Hit>,
+}
+
+/// Where `query` was said, across every video in the library: newest
+/// videos first, a few places each.
+#[tauri::command(async)]
+pub fn search_library(app: AppHandle, query: String) -> Result<Vec<Found>, String> {
+    if query.split_whitespace().map(qassa_timeline::search::normalize).all(|w| w.chars().count() < 2) {
+        return Ok(Vec::new());
+    }
+    let mut out = Vec::new();
+    for p in list(&app)? {
+        let Ok(text) = std::fs::read_to_string(&p.path) else { continue };
+        let Ok(tl) = Timeline::from_json(&text) else { continue };
+        let hits = qassa_timeline::search::find(&tl.timed_words(), &query, 5);
+        if !hits.is_empty() {
+            out.push(Found { name: p.name, path: p.path, hits });
+        }
+        if out.len() >= 30 {
+            break;
+        }
+    }
+    Ok(out)
+}

@@ -16,6 +16,7 @@ mod framing;
 mod graphics;
 mod model;
 mod ops;
+pub mod search;
 mod story;
 mod takes;
 mod time;

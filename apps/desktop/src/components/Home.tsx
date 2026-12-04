@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, type ProjectSummary, type VideoFormat } from "../api";
+import { api, type FoundVideo, type ProjectSummary, type VideoFormat } from "../api";
 import { LangContext, ago, useT } from "../i18n";
 import { useContext } from "react";
 import type { Snapshot } from "../types";
@@ -11,7 +11,8 @@ import { TEMPLATES, type Template } from "../titlesMath";
 import { DEFAULT_BRAND, type Brand } from "../types";
 
 interface Props {
-  onOpen: (snap: Snapshot) => void;
+  /** `at`: where to put the playhead, when opened from a search. */
+  onOpen: (snap: Snapshot, at?: number) => void;
   onError: (e: unknown) => void;
 }
 
@@ -23,6 +24,33 @@ export function Home({ onOpen, onError }: Props) {
   const [picking, setPicking] = useState(false);
   const [branding, setBranding] = useState<Brand | null>(null);
   const [models, setModels] = useState(false);
+  const [query, setQuery] = useState("");
+  const [found, setFound] = useState<FoundVideo[] | null>(null);
+
+  // Search what was said, a moment after typing stops.
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) {
+      setFound(null);
+      return;
+    }
+    let live = true;
+    const id = setTimeout(() => {
+      api.searchLibrary(q).then((f) => live && setFound(f), onError);
+    }, 300);
+    return () => {
+      live = false;
+      clearTimeout(id);
+    };
+  }, [query, onError]);
+
+  async function openAt(path: string, at: number) {
+    try {
+      onOpen(await api.openProject(path), at);
+    } catch (e) {
+      onError(e);
+    }
+  }
 
   async function openBrand() {
     try {
@@ -83,6 +111,37 @@ export function Home({ onOpen, onError }: Props) {
           </button>
         </span>
       </header>
+
+      <input
+        className="home-search"
+        type="search"
+        dir="auto"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder={t("searchSaid")}
+        aria-label={t("searchSaid")}
+        data-testid="library-search"
+      />
+      {found && (
+        <div className="search-results" data-testid="search-results">
+          {found.length === 0 && <p className="home-empty">{t("searchNothing", { q: query.trim() })}</p>}
+          {found.map((v) => (
+            <div key={v.path} className="search-video">
+              <div className="search-video-name">{v.name}</div>
+              {v.hits.map((h) => (
+                <button key={h.start} className="search-hit" onClick={() => openAt(v.path, h.start)} data-testid="search-hit">
+                  <bdi dir="ltr" className="search-time">{formatClock(h.start)}</bdi>
+                  <span dir="auto">
+                    {h.before && `…${h.before} `}
+                    <mark>{h.said}</mark>
+                    {h.after && ` ${h.after}…`}
+                  </span>
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
 
       <h2 className="home-title">{t("myVideos")}</h2>
       <div className="project-grid">

@@ -308,6 +308,23 @@ test("captions are made, shown, fixed and restyled", async () => {
   await shot("post-kit");
   await browser.$('[data-testid="postkit-modal"] .modal-row .ghost').click();
   await browser.$('[data-testid="postkit-modal"]').waitForExist({ reverse: true, timeout: 3000, timeoutMsg: "post kit stayed open" });
+  // Search what was said, from the start screen: the place opens in the video.
+  await browser.$('[data-testid="back"]').click();
+  const search = await browser.$('[data-testid="library-search"]');
+  await search.waitForExist({ timeoutMsg: "no library search" });
+  await search.click();
+  await browser.keys("frend");
+  await browser.$('[data-testid="search-results"]').waitForExist({ timeoutMsg: "no search results" });
+  assert.equal((await browser.$$('[data-testid="search-hit"]')).length, 0, "a word not said is not found");
+  await browser.keys(["Control", "a"]);
+  await browser.keys("friend");
+  await browser.waitUntil(async () => (await browser.$$('[data-testid="search-hit"]')).length > 0, { timeoutMsg: "the said word is not found" });
+  assert.equal(await browser.$('[data-testid="search-hit"] mark').getText(), "friend");
+  const when = await browser.$('[data-testid="search-hit"] .search-time').getText();
+  await shot("library-search");
+  await browser.$('[data-testid="search-hit"]').click();
+  await browser.$('[data-testid="clock"]').waitForExist({ timeoutMsg: "the video did not open" });
+  assert.ok((await browser.$('[data-testid="clock"]').getText()).startsWith(`${when} /`));
 });
 
 test("text editing cuts words, pauses and fillers", async () => {
@@ -1045,6 +1062,27 @@ test("the basics: crop, freeze frame, markers, shortcuts, voice-over and a slide
   await browser.$('[data-testid="speak-modal"]').waitForExist({ reverse: true, timeout: 8000, timeoutMsg: "read-aloud window stayed open" });
   await browser.waitUntil(async () => (await project()).timeline.tracks.filter((t) => t.name.startsWith("Voice-over")).flatMap((t) => t.clips).length === 2, { timeout: 8000, timeoutMsg: "spoken text not on the timeline" });
   assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo reading aloud");
+  // The cover maker (K): frames to pick from, words on it, saved in Exports.
+  await browser.keys("k");
+  await browser.$('[data-testid="cover-modal"]').waitForExist({ timeoutMsg: "no cover maker" });
+  await browser.waitUntil(async () => (await browser.$$('[data-testid="cover-frame"]')).length > 0, { timeout: 20000, timeoutMsg: "no frames to pick" });
+  await browser.$('[data-testid="cover-preview"]').waitForExist({ timeout: 10000, timeoutMsg: "no cover preview" });
+  await browser.execute(() => {
+    const el = document.querySelector('[data-testid="cover-text"]');
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+    set.call(el, "3 tips for bread");
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await browser.$('[data-cover-shape="tall"]').click();
+  await browser.pause(400);
+  await shot("cover");
+  await browser.$('[data-testid="cover-save"]').click();
+  await browser.$('[data-testid="cover-saved"]').waitForExist({ timeout: 10000, timeoutMsg: "cover not saved" });
+  const cover = readdirSync(join(library, "Exports")).find((f) => / cover tall\.png$/.test(f));
+  assert.ok(cover, "a tall cover in Exports");
+  assert.equal(readFileSync(join(library, "Exports", cover)).readUInt32BE(20), 1920);
+  await browser.$('[data-testid="cover-modal"] .modal-row .ghost').click();
+  await browser.$('[data-testid="cover-modal"]').waitForExist({ reverse: true, timeout: 3000, timeoutMsg: "cover maker stayed open" });
   // Two pictures at once: Qassa offers a slideshow.
   const pics = ["orange", "purple"].map((c) => {
     const p = join(work, `${c}.png`);

@@ -8,6 +8,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+serde.workspace = true
 qassa-timeline = { path = "../qassa-timeline" }
 qassa-media = { path = "../qassa-media" }
 qassa-matte = { path = "../qassa-matte" }

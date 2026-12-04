@@ -18,6 +18,8 @@ The milestone names (v0.1 to v1.x) below are the steps on the [roadmap](https://
 - Downloads (AI models, voices) also trust the computer's own certificates, so they work behind company networks and antivirus that check HTTPS.
 
 ### Added
+- **Search what you said** in all your videos, from the start screen: Arabic letter forms and short vowels don't matter. Pick a result to open the video at that moment.
+- **Cover maker** (K, or ask the chat for a thumbnail): Qassa picks sharp, well-lit frames with a face, crops around the face for YouTube (16:9), Reels (9:16) or square, puts big words on it in your brand colour, and saves a picture in Exports.
 - **Post kit** (P, or ask the chat "write a description and hashtags"): a title, a description, YouTube chapters and hashtags from what is said in the video, ready to copy. Made by rules right away, or written by the AI on your computer. Arabic and English.
 - Read text aloud (More menu or T): type or paste words and an Arabic or English voice reads them at the playhead, on this computer with Piper. Two voices per language, with each voice's licence shown; hear it first, choose the pace. Also in Ask Qassa (read aloud "…").
 - Translate captions into English, Arabic, French, Spanish, German, Turkish, Urdu, Persian, Indonesian or Hindi, on your own computer (or with your own AI service). Each line keeps the timing of what was said; switch between the spoken words and the translation any time, and save it as an SRT/VTT file. Also in Ask Qassa ("translate the captions into French", "ترجم الكلام للإنجليزي").

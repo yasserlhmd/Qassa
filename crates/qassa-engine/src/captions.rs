@@ -197,6 +197,39 @@ impl CaptionPainter {
         self.block(frame, &Block { spans, font_px: m * 0.036, wrap_w: fw * 0.5, x, center_y, outline: 0.14, boxed: None, alpha: 0.95 });
     }
 
+    /// Big cover words on the top or bottom of a cover, over a shade so they
+    /// read on any picture. Numbers and strong words take the accent colour.
+    /// `avoid` is a band (top and bottom y) the words keep clear of: the brand mark.
+    pub fn paint_cover(&mut self, frame: &mut RgbaFrame, text: &str, top: bool, accent: Option<[u8; 3]>, avoid: Option<(f32, f32)>) {
+        let text = text.trim();
+        if text.is_empty() || frame.width < 8 || frame.height < 8 {
+            return;
+        }
+        crate::cover::shade(frame, top);
+        let (fw, fh) = (frame.width as f32, frame.height as f32);
+        let accent = accent.unwrap_or(ORANGE);
+        let words = split_words(text);
+        // Fewer words, bigger letters.
+        let scale = match words.len() {
+            0..=3 => 0.15,
+            4..=6 => 0.12,
+            _ => 0.095,
+        };
+        let spans: Vec<Span> = words.iter().map(|w| (*w, if qassa_timeline::is_key_word(w.trim()) { accent } else { WHITE }, 255)).collect();
+        let font_px = fw.min(fh) * scale;
+        let mut center_y = if top { fh * 0.2 } else { fh * 0.78 };
+        if let Some((a, b)) = avoid {
+            // Two lines' room between the words' middle and the mark.
+            let room = font_px * 1.4;
+            if top && center_y - room < b && center_y + room > a {
+                center_y = b + room;
+            } else if !top && center_y + room > a && center_y - room < b {
+                center_y = a - room;
+            }
+        }
+        self.block(frame, &Block { spans, font_px, wrap_w: fw * 0.9, x: XPos::Center, center_y, outline: 0.1, boxed: None, alpha: 1.0 });
+    }
+
     /// Lays out and draws one block of text. The ink is centred on
     /// `center_y`; horizontally it is centred or pinned by its left or right edge.
     fn block(&mut self, frame: &mut RgbaFrame, b: &Block) -> Option<f32> {

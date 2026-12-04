@@ -28,6 +28,8 @@ export interface RunContext {
   openPanel: (p: "shorts") => void;
   /** Opens the post kit window. */
   openPostKit: () => void;
+  /** Opens the cover maker. */
+  openCover: () => void;
   exportVideo: () => Promise<void>;
   freeze: () => Promise<void>;
   marker: () => Promise<void>;
@@ -246,6 +248,9 @@ export async function runStep(step: ChatStep, ctx: RunContext): Promise<StepResu
         }
         ctx.openPostKit();
         return done(false, "postKitOpened");
+      case "cover":
+        ctx.openCover();
+        return done(false, "coverOpened");
       case "freeze":
         await ctx.freeze();
         return done();

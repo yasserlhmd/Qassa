@@ -11,6 +11,7 @@ pub mod colour;
 mod captions;
 mod export;
 mod outputs;
+pub mod cover;
 pub mod faces;
 pub mod voice;
 pub mod stickers;
@@ -18,7 +19,7 @@ pub mod stickers;
 pub use audio::{to_samples, AudioMixer, DUCK_GAIN};
 pub use captions::CaptionPainter;
 pub use export::{export, resized, ExportError, ExportOptions};
-pub use outputs::{export_audio, export_gif, export_still};
+pub use outputs::{export_audio, export_gif, export_still, png as export_png};
 use qassa_media::{fit, MediaError, RgbaFrame, VideoDecoder};
 use qassa_timeline::{cover_crop,
     Asset, AssetKind, Brand, Clip, Command, EditError, Editor, Id, Op, Time, Timeline, Track, TrackKind,
@@ -417,19 +418,7 @@ impl Engine {
         tl.titles.clear();
         tl.captions.enabled = false;
         tl.brand = None;
-        // Show the clip's own picture, not the black bars around it in a tall frame.
-        let shown = tl
-            .tracks
-            .iter()
-            .filter(|tr| tr.kind == TrackKind::Video && !tr.hidden)
-            .flat_map(|tr| tr.clips.iter())
-            .find(|c| (clips.is_empty() || clips.contains(&c.id)) && c.start <= t && t < c.end());
-        if let Some(a) = shown.filter(|c| c.framing.is_none()).and_then(|c| tl.assets.get(&c.asset)) {
-            if a.width >= 2 && a.height >= 2 {
-                tl.settings.width = a.width & !1;
-                tl.settings.height = a.height & !1;
-            }
-        }
+        own_picture(&mut tl, t, clips);
         let mut out = Vec::with_capacity(looks.len());
         for look in looks {
             for c in tl.tracks.iter_mut().flat_map(|tr| tr.clips.iter_mut()) {
@@ -440,6 +429,78 @@ impl Engine {
             out.push(self.renderer.render(&tl, t, max_w, max_h)?);
         }
         Ok(out)
+    }
+
+    /// The project as a cover would show it: the picture alone, without
+    /// captions, titles, stickers, the progress bar or the brand mark.
+    fn clean_timeline(&self) -> Timeline {
+        let mut tl = self.editor.timeline().clone();
+        tl.titles.clear();
+        tl.stickers.clear();
+        tl.captions.enabled = false;
+        tl.progress = None;
+        tl.brand = None;
+        tl
+    }
+
+    /// Up to `n` frames that would make a good cover, best first: sharp,
+    /// well lit, a face near the middle. `progress` gets 0..1 and returns
+    /// false to stop.
+    pub fn cover_moments(&mut self, n: usize, progress: &mut dyn FnMut(f32) -> bool) -> EngineResult<Vec<cover::CoverMoment>> {
+        let base = self.clean_timeline();
+        let length = self.length();
+        let times = cover::sample_times(length, 24);
+        let mut faces = faces::FaceFinder::new();
+        let mut looked = Vec::with_capacity(times.len());
+        for (i, &t) in times.iter().enumerate() {
+            let mut tl = base.clone();
+            own_picture(&mut tl, t, &[]);
+            let frame = self.renderer.render(&tl, t, 480, 480)?;
+            looked.push((t, cover::sharpness(&frame), cover::exposure(&frame), faces.biggest_face(&frame)));
+            if !progress((i + 1) as f32 / times.len() as f32) {
+                return Err(EngineError::Invalid("stopped".into()));
+            }
+        }
+        let sharpest = looked.iter().map(|l| l.1).fold(0.0f32, f32::max);
+        let all = looked.into_iter().map(|(at, sharp, light, face)| cover::CoverMoment { at, score: cover::score(sharp, sharpest, light, face), face }).collect();
+        let gap = Time(length.0 / 20);
+        Ok(cover::pick(all, n, gap))
+    }
+
+    /// A cover: the frame at `at`, cropped to `shape` around the face, with
+    /// `text` big on the top or bottom and the brand mark in its corner.
+    /// `scale` below 1 makes a smaller preview.
+    pub fn cover(&mut self, at: Time, text: &str, shape: cover::CoverShape, top: bool, scale: f32) -> EngineResult<RgbaFrame> {
+        let mut tl = self.clean_timeline();
+        own_picture(&mut tl, at, &[]);
+        let (w, h) = shape.size();
+        let (w, h) = (((w as f32 * scale).round() as u32).max(16), ((h as f32 * scale).round() as u32).max(16));
+        // Big enough to crop from without going soft.
+        let frame = self.renderer.render(&tl, at, w.max(h) * 2, w.max(h) * 2)?;
+        // Black bars around a smaller picture don't belong on a cover.
+        let frame = cover::sub(&frame, cover::content_box(&frame));
+        let face = faces::FaceFinder::new().biggest_face(&frame);
+        let mut out = cover::crop_to(&frame, w, h, face);
+        let brand = self.editor.timeline().brand.clone();
+        let accent = brand.as_ref().and_then(|b| b.accent_rgb());
+        let avoid = brand.as_ref().filter(|b| b.has_mark()).map(|b| {
+            let (fw, fh) = (out.width as f32, out.height as f32);
+            let size = captions::logo_size(out.width, out.height);
+            let (_, y, _, lh) = captions::mark_box(fw, fh, b.corner, Some((size, size)));
+            (y, y + lh.max(fw.min(fh) * 0.06))
+        });
+        self.renderer.captions.get_or_insert_with(CaptionPainter::new).paint_cover(&mut out, text, top, accent, avoid);
+        if let Some(brand) = brand.as_ref().filter(|b| b.has_mark()) {
+            self.renderer.paint_mark(&mut out, brand);
+        }
+        Ok(out)
+    }
+
+    /// Saves a cover as a PNG picture.
+    pub fn save_cover(&mut self, at: Time, text: &str, shape: cover::CoverShape, top: bool, path: impl AsRef<Path>) -> EngineResult<()> {
+        let frame = self.cover(at, text, shape, top, 1.0)?;
+        let png = outputs::png(&frame).map_err(|e| EngineError::Invalid(e.to_string()))?;
+        std::fs::write(path.as_ref(), png).map_err(|e| EngineError::Invalid(format!("could not save the cover: {e}")))
     }
 
     /// Holds the picture at `at` still for `length`: the frame (as it looks,
@@ -738,6 +799,24 @@ impl Renderer {
         }
         let dims = logo.as_ref().map(|l| (l.width, l.height));
         self.captions.get_or_insert_with(CaptionPainter::new).paint_handle(canvas, &brand.handle, brand.corner, dims);
+    }
+}
+
+/// Sizes `tl` to the picture of the clip showing at `t` (one of `clips`,
+/// any when empty) when nothing reframes it, so a still shows the clip's own
+/// picture, not the black bars around a wide clip in a tall video.
+fn own_picture(tl: &mut Timeline, t: Time, clips: &[Id]) {
+    let shown = tl
+        .tracks
+        .iter()
+        .filter(|tr| tr.kind == TrackKind::Video && !tr.hidden)
+        .flat_map(|tr| tr.clips.iter())
+        .find(|c| (clips.is_empty() || clips.contains(&c.id)) && c.start <= t && t < c.end());
+    if let Some(a) = shown.filter(|c| c.framing.is_none()).and_then(|c| tl.assets.get(&c.asset)) {
+        if a.width >= 2 && a.height >= 2 {
+            tl.settings.width = a.width & !1;
+            tl.settings.height = a.height & !1;
+        }
     }
 }
 

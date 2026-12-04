@@ -20,5 +20,6 @@ describe("the post kit", () => {
   it("the chat names the step", () => {
     const t = (k: Key, v?: Record<string, string | number>) => translate("en", k, v);
     expect(stepName(t, { tool: "postKit", value: "" })).toBe("Write the title, description, chapters and hashtags");
+    expect(stepName(t, { tool: "cover", value: "" })).toBe("Make a cover picture");
   });
 });

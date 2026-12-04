@@ -25,6 +25,7 @@ import { CropControl } from "./Crop";
 import { MoreMenu, Shortcuts, VoiceOver, type MoreItem } from "./More";
 import { Speak } from "./Speak";
 import { PostKit } from "./PostKit";
+import { Cover } from "./Cover";
 import { allJoinClips } from "../transitionMath";
 import { CaptionsPanel } from "./Captions";
 import { TitlesPanel } from "./TitlesPanel";
@@ -45,15 +46,17 @@ const MEDIA_EXTENSIONS = [
 
 interface Props {
   snap: Snapshot;
+  /** Where the playhead starts (a place found by searching). */
+  startAt?: Time;
   onSnap: (s: Snapshot) => void;
   onClose: () => void;
   onError: (e: unknown) => void;
 }
 
-export function Editor({ snap, onSnap, onClose, onError }: Props) {
+export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
   const t = useT();
   const { lang } = useContext(LangContext);
-  const [playhead, setPlayhead] = useState<Time>(0);
+  const [playhead, setPlayhead] = useState<Time>(startAt ?? 0);
   const [playing, setPlaying] = useState(false);
   const [selected, setSelected] = useState<Id[]>([]);
   const [sticker, setSticker] = useState<Id | null>(null);
@@ -75,6 +78,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
   const [voiceAt, setVoiceAt] = useState<Time | null>(null);
   const [speakAt, setSpeakAt] = useState<Time | null>(null);
   const [postKitOpen, setPostKitOpen] = useState(false);
+  const [coverOpen, setCoverOpen] = useState(false);
   const [slideOffer, setSlideOffer] = useState<Id[] | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [dismissed, setDismissed] = useState<ReadonlySet<StepKind>>(new Set());
@@ -246,6 +250,9 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
         } else if (what === "postKit") {
           setPlaying(false);
           setPostKitOpen(true);
+        } else if (what === "cover") {
+          setPlaying(false);
+          setCoverOpen(true);
         } else if (what === "fullscreen") {
           const el = document.querySelector(".preview");
           if (document.fullscreenElement) await document.exitFullscreen();
@@ -361,6 +368,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
       else if (key === "r") more("voice");
       else if (key === "t") more("speak");
       else if (key === "p") more("postKit");
+      else if (key === "k") more("cover");
       else if (e.key === "[" || e.key === "]") {
         const at = (snap.timeline.markers ?? []).map((m) => m.at);
         const to = e.key === "[" ? [...at].reverse().find((x) => x < playhead - 1) : at.find((x) => x > playhead + 1);
@@ -605,6 +613,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
               playhead: () => state.current.playhead,
               openPanel: (which) => setPanel(which),
               openPostKit: () => setPostKitOpen(true),
+              openCover: () => setCoverOpen(true),
               exportVideo,
               freeze: () => more("freeze"),
               marker: () => more("marker"),
@@ -716,7 +725,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
           >
             {playing ? <PauseIcon size={22} /> : <PlayIcon size={22} />}
           </button>
-          <span className="timecode" dir="ltr">
+          <span className="timecode" dir="ltr" data-testid="clock">
             {formatClock(playhead)} / {formatClock(end)}
           </span>
         </div>
@@ -780,6 +789,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
 
       {!empty && <Tips />}
       {shortcutsOpen && <Shortcuts onClose={() => setShortcutsOpen(false)} />}
+      {coverOpen && <Cover start={snap.timeline.titles?.find((x) => x.look === "hook")?.text ?? ""} onError={onError} onClose={() => setCoverOpen(false)} />}
       {postKitOpen && <PostKit onError={onError} onClose={() => setPostKitOpen(false)} />}
       {speakAt !== null && (
         <Speak

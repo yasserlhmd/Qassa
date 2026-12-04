@@ -43,6 +43,10 @@ export interface PostKitView {
   hashtagText: string;
   fullText: string;
 }
+export interface SearchHit { start: Time; end: Time; asset: string; before: string; said: string; after: string }
+export interface FoundVideo { name: string; path: string; hits: SearchHit[] }
+export type CoverShape = "wide" | "tall" | "square";
+export interface CoverMoment { at: Time; score: number; face: [number, number] | null }
 export interface PostKitDone { kit: PostKitView | null; error: string | null; cancelled: boolean }
 export interface ThinkState { ready: boolean; available: boolean; bytes: number; own?: boolean }
 export interface ShortsProgress {
@@ -89,6 +93,8 @@ export const api = {
   exportMany: (path: string, plan: ExportPlan) => invoke<void>("export_many", { path, plan }),
   cancelExport: () => invoke<void>("cancel_export"),
   newProject: () => invoke<Snapshot>("new_project"),
+  /** Where these words were said, in every video in the library. */
+  searchLibrary: (query: string) => invoke<FoundVideo[]>("search_library", { query }),
   openProject: (path: string) => invoke<Snapshot>("open_project", { path }),
   saveProject: (path: string) => invoke<Snapshot>("save_project", { path }),
   autosave: () => invoke<Snapshot>("autosave"),
@@ -147,6 +153,10 @@ export const api = {
   /** Smart: written in the background (see "postkit-progress" / "postkit-done") and this gives null. */
   postKit: (smart: boolean) => invoke<PostKitView | null>("post_kit", { smart }),
   cancelPostKit: () => invoke<void>("cancel_post_kit"),
+  coverMoments: () => invoke<CoverMoment[]>("cover_moments"),
+  coverPreview: (at: Time, text: string, shape: CoverShape, top: boolean) => invoke<ArrayBuffer>("cover_preview", { at, text, shape, top }),
+  /** Saves the cover in Exports; gives its path. */
+  saveCover: (at: Time, text: string, shape: CoverShape, top: boolean) => invoke<string>("save_cover", { at, text, shape, top }),
   ttsVoices: () => invoke<TtsVoice[]>("tts_voices"),
   /** Starts in the background; see "tts-progress" / "tts-done". With `at` it goes on the timeline. */
   ttsSpeak: (text: string, voice: string, speed: number, at: Time | null) => invoke<void>("tts_speak", { text, voice, speed, at }),
