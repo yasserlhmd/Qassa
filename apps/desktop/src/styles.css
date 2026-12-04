@@ -701,3 +701,7 @@ kbd {
 .chat-ready.small { padding: 8px 12px; flex-direction: row; }
 .motion-pop .auto-zoom { width: 100%; justify-content: center; margin-bottom: 8px; }
 button.link { background: none; padding: 0; color: var(--accent); text-decoration: underline; font-size: inherit; }
+.export-pop { top: calc(100% + 8px); bottom: auto; width: 340px; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 8px; z-index: 50; max-height: calc(100vh - 80px); overflow: auto; }
+.export-list { display: flex; flex-direction: column; gap: 6px; }
+.export-pop .muted { color: var(--muted); font-size: 12px; }
+.export-go { justify-content: center; margin-top: 4px; }

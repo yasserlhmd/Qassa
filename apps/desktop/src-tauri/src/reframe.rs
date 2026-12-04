@@ -34,8 +34,7 @@ struct Plan {
     settings: Settings,
 }
 
-fn plan(engine: &Engine) -> Plan {
-    let tl = engine.timeline();
+fn plan(tl: &sard_timeline::Timeline) -> Plan {
     let mut files: BTreeMap<Id, (String, Time, Time)> = BTreeMap::new();
     let mut clips = Vec::new();
     for track in tl.tracks.iter().filter(|t| t.kind == TrackKind::Video && !t.locked) {
@@ -91,14 +90,31 @@ pub fn cancel_vertical(running: State<Reframing>) {
 
 fn reframe(app: &AppHandle, running: &AtomicBool) -> Result<(), String> {
     let engine = app.state::<Mutex<Engine>>();
-    let plan = plan(&engine.lock().unwrap());
+    let timeline = engine.lock().unwrap().timeline().clone();
+    let settings = plan(&timeline).settings;
+    let framing = face_framings(&timeline, &mut |p| {
+        let _ = app.emit("reframe-progress", Progress { progress: p });
+        running.load(Ordering::SeqCst)
+    })?;
+    let mut engine = engine.lock().unwrap();
+    // Clips removed while faces were being found are skipped.
+    let framing = framing.into_iter().filter(|(c, _)| engine.timeline().clip(c).is_some()).collect();
+    engine.execute(&Command::Reframe { settings, framing }).map_err(|e| e.to_string())
+}
+
+/// Where the speaker is in every picture clip, following their face: what
+/// fills a frame of another shape. Pictures and clips with no face found
+/// stay centred. `progress` returns false to stop.
+pub(crate) fn face_framings(timeline: &sard_timeline::Timeline, progress: &mut dyn FnMut(f32) -> bool) -> Result<Vec<(Id, Option<Framing>)>, String> {
+    let plan = plan(timeline);
     if plan.clips.is_empty() {
         return Err("There is no video to make vertical.".into());
     }
     let total: f32 = plan.files.values().map(|(_, a, b)| (*b - *a).0 as f32).sum::<f32>().max(1.0);
     let mut done = 0.0f32;
     let mut finder = FaceFinder::new();
-    let mut found: BTreeMap<Id, (Framing, Time, Time)> = BTreeMap::new();
+    let mut found: BTreeMap<Id, Framing> = BTreeMap::new();
+    let mut stopped = false;
     for (asset, (path, from, to)) in &plan.files {
         let span = (*to - *from).0 as f32;
         let mut last = -1.0f32;
@@ -107,30 +123,29 @@ fn reframe(app: &AppHandle, running: &AtomicBool) -> Result<(), String> {
                 let overall = (done + p * span) / total;
                 if overall - last >= 0.01 {
                     last = overall;
-                    let _ = app.emit("reframe-progress", Progress { progress: overall });
+                    if !progress(overall) {
+                        stopped = true;
+                    }
                 }
-                running.load(Ordering::SeqCst)
+                !stopped
             })
             .map_err(|e| e.to_string())?;
-        if !running.load(Ordering::SeqCst) {
+        if stopped {
             return Err("cancelled".into());
         }
         done += span;
-        found.insert(asset.clone(), (framing, *from, *to));
+        found.insert(asset.clone(), framing);
     }
-    let mut engine = engine.lock().unwrap();
-    let tl = engine.timeline();
-    let framing = plan
+    Ok(plan
         .clips
         .iter()
         .filter_map(|(clip, asset)| {
-            let c = tl.clip(clip)?;
+            let c = timeline.clip(clip)?;
             let f = match asset.as_ref().and_then(|a| found.get(a)) {
-                Some((whole, _, _)) => clip_framing(whole, c.source_in, c.source_out()),
+                Some(whole) => clip_framing(whole, c.source_in, c.source_out()),
                 None => Framing::centre(),
             };
             Some((clip.clone(), Some(f)))
         })
-        .collect();
-    engine.execute(&Command::Reframe { settings: plan.settings, framing }).map_err(|e| e.to_string())
+        .collect())
 }

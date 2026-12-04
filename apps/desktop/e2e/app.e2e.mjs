@@ -388,9 +388,26 @@ test("play advances the playhead and stops when asked", async () => {
   assert.equal(await timecode(), stopped, "playback should have stopped");
 });
 
-test("export writes an MP4 without asking where", async () => {
+test("export writes an MP4 without asking where, plus the extras picked", async () => {
   await browser.$("button.primary=Export").click();
-  await browser.$('[data-testid="exported"]').waitForExist({ timeout: 60000 });
+  await browser.$('[data-testid="export-pop"]').waitForExist({ timeout: 5000, timeoutMsg: "no export choices" });
+  await browser.$('[data-size="720"]').click();
+  const own = await browser.$('[data-shape-out][disabled]').getAttribute("data-shape-out");
+  const extra = own === "1:1" ? "16:9" : "1:1";
+  await browser.$(`[data-shape-out="${extra}"]`).click();
+  for (const x of ["audio", "gif", "cover"]) await browser.$(`[data-also="${x}"]`).click();
+  await shot("export-choices");
+  assert.equal(await browser.$('[data-testid="export-go"]').getText(), "Export 5 files");
+  await browser.$('[data-testid="export-go"]').click();
+  await browser.$('[data-testid="exported"]').waitForExist({ timeout: 90000 });
+  const exports = join(library, "Exports");
+  const files = readdirSync(exports);
+  for (const f of [`red (${extra.replace(":", "x")}).mp4`, "red.gif", "red (cover).png"]) assert.ok(files.includes(f), `${f} in ${files}`);
+  assert.ok(files.includes("red.mp3") || files.includes("red.m4a"), `sound in ${files}`);
+  const dims = (f) => execFileSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", join(exports, f)]).toString().trim().split(",").map(Number);
+  assert.equal(Math.min(...dims("red.mp4")), 720, "720p");
+  const [w, h] = dims(`red (${extra.replace(":", "x")}).mp4`);
+  assert.equal(extra === "1:1" ? w === h : w > h, true, `${extra}: ${w}x${h}`);
   const out = join(library, "Exports", "red.mp4");
   const probe = execFileSync("ffprobe", [
     "-v", "error", "-show_entries", "format=duration:stream=codec_name", "-of", "json", out,

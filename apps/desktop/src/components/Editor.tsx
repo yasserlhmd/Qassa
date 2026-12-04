@@ -4,14 +4,15 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { api, type Cleanup, type ExportDone, type Span } from "../api";
+import { api, type Cleanup, type ExportDone, type ExportPlan, type Span } from "../api";
+import { ExportButton } from "./ExportChoices";
 import { nextStep, type Step, type StepKind } from "../nextStep";
 import { shortSeconds } from "../textMath";
 import { LangContext, undoText, useT } from "../i18n";
 import { splitTargets } from "../timelineMath";
 import type { Command, Id, Snapshot, Time } from "../types";
 import { TICKS_PER_SECOND, fileName, formatClock, frameTicks, timelineEnd } from "../types";
-import { BackIcon, CaptionsIcon, CheckIcon, ExportIcon, FolderIcon, PauseIcon, PlayIcon, PlusIcon, RedoIcon, ScissorsIcon, SparkIcon, TextIcon, TrashIcon, UndoIcon, TitleIcon, MusicIcon, ChatIcon } from "./Icons";
+import { BackIcon, CaptionsIcon, CheckIcon, FolderIcon, PauseIcon, PlayIcon, PlusIcon, RedoIcon, ScissorsIcon, SparkIcon, TextIcon, TrashIcon, UndoIcon, TitleIcon, MusicIcon, ChatIcon } from "./Icons";
 import { ChatPanel } from "./Chat";
 import { Preview } from "./Preview";
 import { Timeline, type ClipChange } from "./Timeline";
@@ -67,6 +68,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
   const togglePanel = (which: "captions" | "text" | "shorts" | "titles" | "music" | "chat") => setPanel((o) => (o === which ? null : which));
   const [exported, setExported] = useState<string | null>(null);
   const [exportedOnce, setExportedOnce] = useState(false);
+  const [exportedFiles, setExportedFiles] = useState<string[]>([]);
   const [clickTest, setClickTest] = useState(false);
   const [voiceAt, setVoiceAt] = useState<Time | null>(null);
   const [slideOffer, setSlideOffer] = useState<Id[] | null>(null);
@@ -165,6 +167,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
       if (d.error) onError(t("exportFailed", { error: d.error }));
       else if (!d.cancelled) {
         setExported(d.path);
+        setExportedFiles(d.files ?? [d.path]);
         setExportedOnce(true);
       }
     });
@@ -174,13 +177,15 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
     };
   }, [onError, t]);
 
-  async function exportVideo() {
+  async function exportVideo(plan?: Omit<ExportPlan, "at">) {
     setPlaying(false);
     try {
       const path = await api.exportPath();
       setExported(null);
+      setExportedFiles([]);
       setExportProgress(0);
-      await api.exportVideo(path);
+      if (plan) await api.exportMany(path, { ...plan, at: state.current.playhead });
+      else await api.exportVideo(path);
     } catch (e) {
       setExportProgress(null);
       onError(e);
@@ -503,10 +508,14 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
         >
           <RedoIcon />
         </button>
-        <button className="primary icon-text" onClick={exportVideo} disabled={empty || exportProgress !== null} data-tip="export" data-testid="export">
-          <ExportIcon />
-          <span>{t("export")}</span>
-        </button>
+        <ExportButton
+          disabled={empty}
+          busy={exportProgress !== null}
+          width={tl.settings.width}
+          height={tl.settings.height}
+          hasWords={Object.keys(tl.transcripts ?? {}).length > 0}
+          onExport={(plan) => exportVideo(plan)}
+        />
       </header>
 
       {snap.missingMedia.length > 0 && (
@@ -837,7 +846,9 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
         <div className="toast toast-ok" data-testid="exported">
           <div>
             <strong>{t("exportDone")}</strong>
-            <div className="toast-sub">{t("showFile", { path: fileName(exported) })}</div>
+            <div className="toast-sub">
+              {exportedFiles.length > 1 ? t("showFiles", { n: exportedFiles.length, path: fileName(exported) }) : t("showFile", { path: fileName(exported) })}
+            </div>
           </div>
           <button className="soft icon-text" onClick={() => revealItemInDir(exported).catch(onError)}>
             <FolderIcon />

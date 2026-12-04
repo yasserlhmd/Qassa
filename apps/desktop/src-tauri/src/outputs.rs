@@ -1,0 +1,223 @@
+//! Export choices: one click makes the video at the size asked for, in more
+//! shapes if wanted (each following the speaker's face), plus the sound
+//! alone, a short GIF, a cover picture and a captions file.
+
+use crate::{Exporting, Shared};
+use sard_engine::{export, export_audio, export_gif, export_still, ExportOptions};
+use sard_timeline::{SubtitleFormat, Time, Timeline};
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
+use tauri::{AppHandle, Emitter, State};
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportPlan {
+    /// The video in the project's own shape.
+    #[serde(default = "yes")]
+    pub video: bool,
+    /// Pixels on the short side: 720, 1080 or 2160. None keeps the project's size.
+    pub size: Option<u32>,
+    /// More shapes to make as well: "9:16", "1:1", "16:9".
+    #[serde(default)]
+    pub shapes: Vec<String>,
+    #[serde(default)]
+    pub audio: bool,
+    #[serde(default)]
+    pub gif: bool,
+    #[serde(default)]
+    pub cover: bool,
+    #[serde(default)]
+    pub captions: bool,
+    /// The playhead: where the GIF starts and which frame is the cover.
+    #[serde(default)]
+    pub at: Time,
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Done {
+    /// The main file (the video when there is one), for "Show in folder".
+    path: String,
+    files: Vec<String>,
+    error: Option<String>,
+    cancelled: bool,
+}
+
+/// Width and height for a shape ("9:16") with `short` pixels on its short side.
+pub fn shape_size(shape: &str, short: u32) -> Option<(u32, u32)> {
+    let long = (short as u64 * 16 / 9) as u32 / 2 * 2;
+    match shape {
+        "9:16" => Some((short, long)),
+        "1:1" => Some((short, short)),
+        "16:9" => Some((long, short)),
+        "4:5" => Some((short, (short as u64 * 5 / 4) as u32 / 2 * 2)),
+        _ => None,
+    }
+}
+
+/// The project's own size scaled so its short side is `short`.
+pub fn scaled(w: u32, h: u32, short: u32) -> (u32, u32) {
+    let k = short as f64 / w.min(h).max(1) as f64;
+    let even = |v: f64| ((v.round() as u32) / 2 * 2).max(2);
+    (even(w as f64 * k), even(h as f64 * k))
+}
+
+fn shape_of(w: u32, h: u32) -> &'static str {
+    let r = w as f64 / h.max(1) as f64;
+    if (r - 1.0).abs() < 0.05 {
+        "1:1"
+    } else if r < 1.0 {
+        "9:16"
+    } else {
+        "16:9"
+    }
+}
+
+/// "name (1x1).mp4" next to "name.mp4".
+fn beside(main: &Path, tag: &str, ext: &str) -> PathBuf {
+    let stem = main.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "video".into());
+    let name = if tag.is_empty() { format!("{stem}.{ext}") } else { format!("{stem} ({tag}).{ext}") };
+    main.with_file_name(name)
+}
+
+#[tauri::command]
+pub fn export_many(app: AppHandle, engine: Shared, exporting: State<Exporting>, path: String, plan: ExportPlan) -> Result<(), String> {
+    if crate::matte::pending(&engine.lock().unwrap()) {
+        return Err("Sard is still finding you in the video for the new background. Export when it is done.".into());
+    }
+    if !(plan.video || plan.audio || plan.gif || plan.cover || plan.captions || !plan.shapes.is_empty()) {
+        return Err("Pick at least one thing to export.".into());
+    }
+    if exporting.0.swap(true, Ordering::SeqCst) {
+        return Err("An export is already running.".into());
+    }
+    let timeline = engine.lock().unwrap().timeline().clone();
+    let running = exporting.0.clone();
+    std::thread::spawn(move || {
+        let mut files = Vec::new();
+        let result = make_all(&timeline, Path::new(&path), &plan, &mut files, &mut |p| {
+            let _ = app.emit("export-progress", p);
+            running.load(Ordering::SeqCst)
+        });
+        running.store(false, Ordering::SeqCst);
+        let main = files.first().cloned().unwrap_or(path);
+        let done = match result {
+            Ok(()) => Done { path: main, files, error: None, cancelled: false },
+            Err(e) if e == "cancelled" => Done { path: main, files, error: None, cancelled: true },
+            Err(e) => Done { path: main, files, error: Some(e), cancelled: false },
+        };
+        let _ = app.emit("export-done", done);
+    });
+    Ok(())
+}
+
+/// Makes every output in turn. Progress is shared out by how long each takes.
+pub fn make_all(timeline: &Timeline, main: &Path, plan: &ExportPlan, files: &mut Vec<String>, progress: &mut dyn FnMut(f32) -> bool) -> Result<(), String> {
+    let s = &timeline.settings;
+    let own = shape_of(s.width, s.height);
+    let short = plan.size.unwrap_or(s.width.min(s.height)).clamp(240, 4320);
+    let shapes: Vec<&str> = plan.shapes.iter().map(String::as_str).filter(|x| *x != own && shape_size(x, short).is_some()).collect();
+    // Work, in rough units of one video render.
+    let mut jobs: Vec<(&str, f32)> = Vec::new();
+    if plan.video {
+        jobs.push(("video", 1.0));
+    }
+    if !shapes.is_empty() {
+        jobs.push(("faces", 0.6));
+    }
+    for _ in &shapes {
+        jobs.push(("shape", 1.0));
+    }
+    for (on, name, w) in [(plan.audio, "audio", 0.1), (plan.gif, "gif", 0.3), (plan.cover, "cover", 0.02), (plan.captions, "captions", 0.01)] {
+        if on {
+            jobs.push((name, w));
+        }
+    }
+    let total: f32 = jobs.iter().map(|j| j.1).sum::<f32>().max(0.01);
+    let mut before = 0.0f32;
+    let mut stopped = false;
+    let mut step = |weight: f32, before: f32, p: f32| -> bool {
+        if !progress(((before + weight * p) / total).min(1.0)) {
+            stopped = true;
+        }
+        !stopped
+    };
+    let cancelled = |e: sard_engine::ExportError| if matches!(e, sard_engine::ExportError::Cancelled) { "cancelled".to_owned() } else { e.to_string() };
+    let size = plan.size.map(|short| scaled(s.width, s.height, short));
+    let options = |size| ExportOptions { size, ..Default::default() };
+
+    if plan.video {
+        export(timeline, main, options(size), |p| step(1.0, before, p)).map_err(cancelled)?;
+        files.push(main.display().to_string());
+        before += 1.0;
+    }
+    if !shapes.is_empty() {
+        let framing = crate::reframe::face_framings(timeline, &mut |p| step(0.6, before, p))?;
+        before += 0.6;
+        for shape in shapes {
+            let (w, h) = shape_size(shape, short).unwrap();
+            let mut tl = timeline.clone();
+            tl.settings.width = w;
+            tl.settings.height = h;
+            for (clip, f) in &framing {
+                if let Some(c) = tl.tracks.iter_mut().flat_map(|t| t.clips.iter_mut()).find(|c| &c.id == clip) {
+                    c.framing = f.clone();
+                }
+            }
+            let path = beside(main, &shape.replace(':', "x"), "mp4");
+            export(&tl, &path, options(None), |p| step(1.0, before, p)).map_err(cancelled)?;
+            files.push(path.display().to_string());
+            before += 1.0;
+        }
+    }
+    if plan.audio {
+        let path = export_audio(timeline, beside(main, "", "mp3"), |p| step(0.1, before, p)).map_err(cancelled)?;
+        files.push(path.display().to_string());
+        before += 0.1;
+    }
+    if plan.gif {
+        let path = beside(main, "", "gif");
+        export_gif(timeline, &path, plan.at, 5.0, 480, 12, |p| step(0.3, before, p)).map_err(cancelled)?;
+        files.push(path.display().to_string());
+        before += 0.3;
+    }
+    if plan.cover {
+        let path = beside(main, "cover", "png");
+        let tl = sard_engine::resized(timeline, size);
+        export_still(&tl, &path, plan.at).map_err(cancelled)?;
+        files.push(path.display().to_string());
+        before += 0.02;
+    }
+    if plan.captions {
+        let text = timeline.subtitles(SubtitleFormat::Srt);
+        if !text.trim().is_empty() {
+            let path = beside(main, "", "srt");
+            std::fs::write(&path, text).map_err(|e| e.to_string())?;
+            files.push(path.display().to_string());
+        }
+    }
+    let _ = before;
+    progress(1.0);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sizes_for_each_shape() {
+        assert_eq!(shape_size("9:16", 1080), Some((1080, 1920)));
+        assert_eq!(shape_size("16:9", 2160), Some((3840, 2160)));
+        assert_eq!(shape_size("1:1", 720), Some((720, 720)));
+        assert_eq!(scaled(1080, 1920, 720), (720, 1280));
+        assert_eq!(scaled(1920, 1080, 2160), (3840, 2160));
+        assert_eq!(beside(Path::new("/x/My video.mp4"), "1x1", "mp4"), PathBuf::from("/x/My video (1x1).mp4"));
+        assert_eq!(shape_of(1080, 1920), "9:16");
+    }
+}

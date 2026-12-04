@@ -72,6 +72,7 @@ export const api = {
   pause: () => invoke<void>("pause"),
   syncAudio: () => invoke<void>("sync_audio"),
   exportVideo: (path: string) => invoke<void>("export_video", { path }),
+  exportMany: (path: string, plan: ExportPlan) => invoke<void>("export_many", { path, plan }),
   cancelExport: () => invoke<void>("cancel_export"),
   newProject: () => invoke<Snapshot>("new_project"),
   openProject: (path: string) => invoke<Snapshot>("open_project", { path }),
@@ -167,7 +168,8 @@ export const api = {
   },
 };
 
-export interface ExportDone { path: string; error: string | null; cancelled: boolean }
+export interface ExportDone { path: string; files?: string[]; error: string | null; cancelled: boolean }
+export interface ExportPlan { video: boolean; size: number | null; shapes: string[]; audio: boolean; gif: boolean; cover: boolean; captions: boolean; at: Time }
 
 export interface AiModelRow { id: string; job: string; bytes: number; light: boolean; ready: boolean; partial: number; chosen: boolean }
 export interface ServiceState { baseUrl: string; model: string; hasKey: boolean; local: boolean }
