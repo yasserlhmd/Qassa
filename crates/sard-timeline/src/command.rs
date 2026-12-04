@@ -80,6 +80,8 @@ pub enum Command {
         #[serde(default)]
         tracks: Vec<Id>,
     },
+    /// Set a clip's keyframes (None takes the motion off).
+    SetMotion { clip: Id, motion: Option<crate::motion::Motion> },
     /// Put an emoji on the picture.
     AddSticker { sticker: crate::graphics::Sticker },
     /// Move, resize or retime a sticker (matched by id).
@@ -119,6 +121,8 @@ impl Command {
             Command::SetBackdrop { .. } => "Remove background",
             Command::SetSpeed { .. } => "Change speed",
             Command::AddSticker { .. } => "Add sticker",
+            Command::SetMotion { motion: None, .. } => "Remove motion",
+            Command::SetMotion { .. } => "Motion",
             Command::EditSticker { .. } => "Move sticker",
             Command::RemoveSticker { .. } => "Remove sticker",
             Command::SetTransition { transition: None, .. } => "Remove transition",
@@ -217,6 +221,7 @@ impl Command {
                 .map(|c| get_clip(tl, c).map(|_| Op::SetClipBackdrop { clip: c.clone(), backdrop: backdrop.clone() }))
                 .collect(),
             Command::SetSpeed { clips, speed } => speed_ops(tl, clips, *speed),
+            Command::SetMotion { clip, motion } => get_clip(tl, clip).map(|_| vec![Op::SetClipMotion { clip: clip.clone(), motion: motion.clone() }]),
             Command::AddSticker { sticker } => {
                 let mut stickers = tl.stickers.clone();
                 stickers.push(sticker.clone());

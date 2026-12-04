@@ -1,0 +1,135 @@
+//! Keyframes: a clip's picture moving over time (zoom, position, fade).
+//! Keys are at times in the source file, like framing, so they stay on the
+//! same picture when the clip is trimmed, split or sped up.
+use crate::Time;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MotionKey {
+    /// Source time.
+    pub at: Time,
+    /// 1 = as framed; 2 = twice as big.
+    pub scale: f32,
+    /// Where the middle of the picture moves to, as a part of the frame
+    /// (0, 0 = centred; 0.5 = half a frame right or down).
+    pub x: f32,
+    pub y: f32,
+    /// 1 = solid, 0 = gone.
+    pub opacity: f32,
+}
+
+impl MotionKey {
+    pub const REST: MotionKey = MotionKey { at: Time::ZERO, scale: 1.0, x: 0.0, y: 0.0, opacity: 1.0 };
+
+    pub fn at(at: Time) -> MotionKey {
+        MotionKey { at, ..MotionKey::REST }
+    }
+
+    pub fn is_rest(&self) -> bool {
+        (self.scale - 1.0).abs() < 1e-4 && self.x.abs() < 1e-4 && self.y.abs() < 1e-4 && (self.opacity - 1.0).abs() < 1e-4
+    }
+}
+
+pub const MIN_SCALE: f32 = 0.25;
+pub const MAX_SCALE: f32 = 4.0;
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Motion {
+    /// Sorted by time, at least one.
+    pub keys: Vec<MotionKey>,
+}
+
+impl Motion {
+    pub fn validate(&self) -> Result<(), String> {
+        if self.keys.is_empty() || self.keys.len() > 200 {
+            return Err("motion needs between 1 and 200 keyframes".into());
+        }
+        for k in &self.keys {
+            if !(MIN_SCALE..=MAX_SCALE).contains(&k.scale) || !(-1.0..=1.0).contains(&k.x) || !(-1.0..=1.0).contains(&k.y) || !(0.0..=1.0).contains(&k.opacity) {
+                return Err("a keyframe is out of range".into());
+            }
+            if k.at.is_negative() {
+                return Err("a keyframe is before the file starts".into());
+            }
+        }
+        if self.keys.windows(2).any(|w| w[1].at <= w[0].at) {
+            return Err("keyframes must be in time order, one per moment".into());
+        }
+        Ok(())
+    }
+
+    /// Motion that changes nothing.
+    pub fn is_still(&self) -> bool {
+        self.keys.iter().all(MotionKey::is_rest)
+    }
+
+    /// The picture's state at source time `t`, eased in and out between keys
+    /// (smoothstep), held before the first and after the last.
+    pub fn at(&self, t: Time) -> MotionKey {
+        let Some(first) = self.keys.first() else { return MotionKey::at(t) };
+        if t <= first.at {
+            return MotionKey { at: t, ..*first };
+        }
+        for w in self.keys.windows(2) {
+            let (a, b) = (w[0], w[1]);
+            if t < b.at {
+                let p = (t.0 - a.at.0) as f32 / (b.at.0 - a.at.0) as f32;
+                let e = p * p * (3.0 - 2.0 * p);
+                let mix = |u: f32, v: f32| u + (v - u) * e;
+                // Zoom feels even when it changes by the same ratio per second.
+                let scale = (a.scale.ln() + (b.scale.ln() - a.scale.ln()) * e).exp();
+                return MotionKey { at: t, scale, x: mix(a.x, b.x), y: mix(a.y, b.y), opacity: mix(a.opacity, b.opacity) };
+            }
+        }
+        MotionKey { at: t, ..*self.keys.last().unwrap() }
+    }
+
+    /// Sets the key at `k.at`, replacing one within `near` of it.
+    pub fn with_key(&self, k: MotionKey, near: Time) -> Motion {
+        let mut keys: Vec<MotionKey> = self.keys.iter().copied().filter(|o| (o.at - k.at).0.abs() > near.0).collect();
+        keys.push(k);
+        keys.sort_by_key(|o| o.at);
+        Motion { keys }
+    }
+
+    pub fn without_key(&self, at: Time, near: Time) -> Motion {
+        Motion { keys: self.keys.iter().copied().filter(|o| (o.at - at).0.abs() > near.0).collect() }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn s(x: f64) -> Time {
+        Time::from_seconds(x)
+    }
+
+    #[test]
+    fn eases_between_keys_and_holds_outside() {
+        let m = Motion { keys: vec![MotionKey::at(s(1.0)), MotionKey { scale: 2.0, x: 0.2, opacity: 0.5, ..MotionKey::at(s(3.0)) }] };
+        m.validate().unwrap();
+        assert_eq!(m.at(s(0.0)).scale, 1.0);
+        assert_eq!(m.at(s(5.0)).scale, 2.0);
+        let mid = m.at(s(2.0));
+        assert!((mid.scale - 2f32.sqrt()).abs() < 1e-4, "even zoom: {}", mid.scale);
+        assert!((mid.x - 0.1).abs() < 1e-5 && (mid.opacity - 0.75).abs() < 1e-5);
+        let early = m.at(s(1.2));
+        assert!(early.x < 0.02, "eases in: {}", early.x);
+    }
+
+    #[test]
+    fn keys_are_set_and_taken_off_by_time() {
+        let m = Motion { keys: vec![MotionKey::at(s(1.0))] };
+        let m = m.with_key(MotionKey { scale: 1.5, ..MotionKey::at(s(1.02)) }, s(0.05));
+        assert_eq!(m.keys.len(), 1);
+        assert_eq!(m.keys[0].scale, 1.5);
+        let m = m.with_key(MotionKey::at(s(0.5)), s(0.05));
+        assert_eq!(m.keys[0].at, s(0.5));
+        assert_eq!(m.without_key(s(0.51), s(0.05)).keys.len(), 1);
+        assert!(Motion { keys: vec![MotionKey { scale: 9.0, ..MotionKey::REST }] }.validate().is_err());
+        assert!(Motion { keys: vec![MotionKey::at(s(1.0)), MotionKey::at(s(1.0))] }.validate().is_err());
+    }
+}

@@ -204,6 +204,56 @@ impl Engine {
         Ok(clip_ids)
     }
 
+    /// Puts a music file under the whole video on its own "Music" track,
+    /// quieter while someone talks. Music added this way before (from
+    /// `sard-music`, file names starting `sard-music-`) is replaced, so
+    /// trying another mood is one step and one undo.
+    pub fn add_music(&mut self, path: impl AsRef<Path>) -> EngineResult<Id> {
+        let asset_id = self.new_id("asset");
+        let asset = sard_media::asset_from_file(asset_id.clone(), path.as_ref())?;
+        let tl = self.timeline();
+        let ours = |c: &Clip| tl.assets.get(&c.asset).is_some_and(|a| file_name_of(&a.path).starts_with("sard-music-"));
+        let existing = tl.tracks.iter().find(|t| t.kind == TrackKind::Audio && t.name == "Music" && t.clips.iter().all(|c| ours(c)));
+        let mut ops = vec![Op::AddAsset { asset: asset.clone() }];
+        let track_id = match existing {
+            Some(t) => {
+                ops.extend(t.clips.iter().map(|c| Op::RemoveClip { clip: c.id.clone() }));
+                if !t.duck {
+                    ops.push(Op::SetTrackDuck { track: t.id.clone(), duck: true });
+                }
+                t.id.clone()
+            }
+            None => {
+                let id = self.new_id("track");
+                let mut t = Track::new(id.clone(), TrackKind::Audio);
+                t.name = "Music".into();
+                t.duck = true;
+                ops.push(Op::AddTrack { index: self.timeline().tracks.len(), track: t });
+                id
+            }
+        };
+        let clip_id = self.new_id("clip");
+        // Never longer than the video (very short videos get a 2 s piece).
+        let length = self.length();
+        let duration = if length > Time::ZERO { asset.duration.min(length) } else { asset.duration };
+        let mut clip = Clip::new(clip_id.clone(), asset_id, Time::ZERO, Time::ZERO, duration);
+        clip.volume = 0.35;
+        ops.push(Op::InsertClip { track: track_id, clip });
+        self.editor.apply("Add music", ops)?;
+        Ok(clip_id)
+    }
+
+    /// How long the video is (the end of the last picture, or of anything).
+    pub fn length(&self) -> Time {
+        let tl = self.timeline();
+        let video = tl.tracks.iter().filter(|t| t.kind == TrackKind::Video).map(Track::end).max().unwrap_or(Time::ZERO);
+        if video > Time::ZERO {
+            video
+        } else {
+            tl.tracks.iter().map(Track::end).max().unwrap_or(Time::ZERO)
+        }
+    }
+
     fn first_track(&self, kind: TrackKind) -> Option<Id> {
         self.timeline().tracks.iter().find(|t| t.kind == kind).map(|t| t.id.clone())
     }
@@ -348,6 +398,22 @@ impl Renderer {
     /// outside the clip (inside a transition) hold its first or last frame
     /// when the file has nothing more.
     fn draw_clip(&mut self, canvas: &mut RgbaFrame, timeline: &Timeline, clip: &sard_timeline::Clip, t: Time) -> EngineResult<()> {
+        let key = clip.motion.as_ref().map(|m| m.at(clip.source_at(t).max(Time::ZERO)));
+        match key.filter(|k| !k.is_rest()) {
+            None => self.draw_picture(canvas, timeline, clip, t),
+            Some(k) => {
+                let mut layer = RgbaFrame { width: canvas.width, height: canvas.height, data: vec![0; canvas.data.len()], time: canvas.time };
+                for px in layer.data.chunks_exact_mut(4) {
+                    px[3] = 255;
+                }
+                self.draw_picture(&mut layer, timeline, clip, t)?;
+                blit_transformed(canvas, &layer, k.scale, k.x, k.y, k.opacity);
+                Ok(())
+            }
+        }
+    }
+
+    fn draw_picture(&mut self, canvas: &mut RgbaFrame, timeline: &Timeline, clip: &sard_timeline::Clip, t: Time) -> EngineResult<()> {
         let Some(asset) = timeline.assets.get(&clip.asset) else { return Ok(()) };
         let (w, h) = (canvas.width, canvas.height);
         let decoder = match self.decoders.entry(clip.asset.clone()) {
@@ -466,4 +532,52 @@ fn blit_centered(dst: &mut RgbaFrame, src: &RgbaFrame) {
         let s = y * src.width as usize * 4;
         dst.data[d..d + row].copy_from_slice(&src.data[s..s + row]);
     }
+}
+
+/// Draws `src` (the same size as `dst`) over `dst`, `scale` times as big
+/// around the middle, moved by (`dx`, `dy`) frames, and `opacity` solid.
+/// Where the moved picture does not reach, `dst` shows through.
+fn blit_transformed(dst: &mut RgbaFrame, src: &RgbaFrame, scale: f32, dx: f32, dy: f32, opacity: f32) {
+    let (w, h) = (src.width.min(dst.width) as usize, src.height.min(dst.height) as usize);
+    if w < 2 || h < 2 || scale <= 0.0 {
+        return;
+    }
+    let (cx, cy) = (w as f32 / 2.0, h as f32 / 2.0);
+    let (ox, oy) = (cx + dx * w as f32, cy + dy * h as f32);
+    let inv = 1.0 / scale;
+    let a = opacity.clamp(0.0, 1.0);
+    let sw = src.width as usize;
+    for py in 0..h {
+        let sy = (py as f32 + 0.5 - oy) * inv + cy - 0.5;
+        if sy < -0.5 || sy > h as f32 - 0.5 {
+            continue;
+        }
+        let sy = sy.clamp(0.0, (h - 1) as f32);
+        let y0 = sy.floor() as usize;
+        let y1 = (y0 + 1).min(h - 1);
+        let fy = sy - y0 as f32;
+        let drow = py * dst.width as usize * 4;
+        for px in 0..w {
+            let sx = (px as f32 + 0.5 - ox) * inv + cx - 0.5;
+            if sx < -0.5 || sx > w as f32 - 0.5 {
+                continue;
+            }
+            let sx = sx.clamp(0.0, (w - 1) as f32);
+            let x0 = sx.floor() as usize;
+            let x1 = (x0 + 1).min(w - 1);
+            let fx = sx - x0 as f32;
+            let (i00, i01, i10, i11) = ((y0 * sw + x0) * 4, (y0 * sw + x1) * 4, (y1 * sw + x0) * 4, (y1 * sw + x1) * 4);
+            let d = drow + px * 4;
+            for c in 0..3 {
+                let top = src.data[i00 + c] as f32 * (1.0 - fx) + src.data[i01 + c] as f32 * fx;
+                let bottom = src.data[i10 + c] as f32 * (1.0 - fx) + src.data[i11 + c] as f32 * fx;
+                let v = top * (1.0 - fy) + bottom * fy;
+                dst.data[d + c] = (dst.data[d + c] as f32 * (1.0 - a) + v * a).round().clamp(0.0, 255.0) as u8;
+            }
+        }
+    }
+}
+
+fn file_name_of(path: &str) -> &str {
+    path.rsplit(['/', '\\']).next().unwrap_or(path)
 }

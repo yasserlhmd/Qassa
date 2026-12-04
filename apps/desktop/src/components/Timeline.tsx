@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Asset, Clip, Id, Timeline as TimelineDoc, Time, Title, Track, Transition } from "../types";
 import { useT } from "../i18n";
+import { keySpots } from "../motionMath";
 import { LENGTHS, joins, shownLength, speedLabel, type Join } from "../transitionMath";
 import { TICKS_PER_SECOND, clipEnd, fileName, formatClock, timelineEnd } from "../types";
 import { FilmIcon, MusicIcon } from "./Icons";
@@ -273,6 +274,9 @@ function ClipView(props: {
       <div className="handle handle-start" onPointerDown={(e) => props.onDown(e, "start")} />
       <span className="clip-name">{props.name}</span>
       {props.clip.speed && props.clip.speed !== 1 ? <span className="clip-speed">{speedLabel(props.clip.speed)}</span> : null}
+      {keySpots(props.clip).map((f, i) => (
+        <span key={i} className="clip-key" style={{ left: `${f * 100}%` }} data-testid="clip-key" />
+      ))}
       <div className="handle handle-end" onPointerDown={(e) => props.onDown(e, "end")} />
     </div>
   );

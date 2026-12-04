@@ -11,17 +11,19 @@ import { LangContext, undoText, useT } from "../i18n";
 import { splitTargets } from "../timelineMath";
 import type { Command, Id, Snapshot, Time } from "../types";
 import { TICKS_PER_SECOND, fileName, formatClock, frameTicks, timelineEnd } from "../types";
-import { BackIcon, CaptionsIcon, CheckIcon, ExportIcon, FolderIcon, PauseIcon, PlayIcon, PlusIcon, RedoIcon, ScissorsIcon, SparkIcon, TextIcon, TrashIcon, UndoIcon, TitleIcon } from "./Icons";
+import { BackIcon, CaptionsIcon, CheckIcon, ExportIcon, FolderIcon, PauseIcon, PlayIcon, PlusIcon, RedoIcon, ScissorsIcon, SparkIcon, TextIcon, TrashIcon, UndoIcon, TitleIcon, MusicIcon } from "./Icons";
 import { Preview } from "./Preview";
 import { Timeline, type ClipChange } from "./Timeline";
 import { Tips } from "./Tips";
 import { PlayClock } from "../playClock";
 import { VolumeControl } from "./Volume";
 import { SpeedControl } from "./Speed";
+import { MotionControl } from "./Motion";
 import { allJoinClips } from "../transitionMath";
 import { CaptionsPanel } from "./Captions";
 import { TitlesPanel } from "./TitlesPanel";
 import { StickerOverlay } from "./Stickers";
+import { MusicPanel } from "./Music";
 import { TextPanel, type CleanKind } from "./TextPanel";
 import { ShortsPanel, type ShortsFound } from "./Shorts";
 import { VerticalButton } from "./Vertical";
@@ -54,12 +56,12 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
   const [dropping, setDropping] = useState(false);
   /** Export progress from 0 to 1, or null when no export is running. */
   const [exportProgress, setExportProgress] = useState<number | null>(null);
-  const [panel, setPanel] = useState<"captions" | "text" | "shorts" | "titles" | null>(null);
+  const [panel, setPanel] = useState<"captions" | "text" | "shorts" | "titles" | "music" | null>(null);
   const [shortsFound, setShortsFound] = useState<ShortsFound | null>(null);
   // Suggestions belong to the video they were found in.
   useEffect(() => setShortsFound(null), [snap.projectPath]);
   const captionsOpen = panel === "captions";
-  const togglePanel = (which: "captions" | "text" | "shorts" | "titles") => setPanel((o) => (o === which ? null : which));
+  const togglePanel = (which: "captions" | "text" | "shorts" | "titles" | "music") => setPanel((o) => (o === which ? null : which));
   const [exported, setExported] = useState<string | null>(null);
   const [exportedOnce, setExportedOnce] = useState(false);
   const [clickTest, setClickTest] = useState(false);
@@ -355,6 +357,17 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
   const speedClips = tl.tracks
     .flatMap((tr) => tr.clips)
     .filter((c) => selected.includes(c.id) && tl.assets[c.asset] && tl.assets[c.asset].kind !== "image");
+  // Motion acts on one picture clip: the selected one, else the one showing.
+  const pictureClips = tl.tracks.filter((tr) => tr.kind === "video").flatMap((tr) => tr.clips);
+  const pickedPictures = pictureClips.filter((c) => selected.includes(c.id));
+  const motionClip =
+    pickedPictures.length === 1
+      ? pickedPictures[0]
+      : pickedPictures.length === 0
+        ? (tl.tracks.find((tr) => tr.kind === "video" && !tr.hidden && tr.clips.some((c) => c.start <= playhead && playhead < c.start + c.duration))?.clips.find(
+            (c) => c.start <= playhead && playhead < c.start + c.duration,
+          ) ?? null)
+        : null;
   // Background removal acts on the selected video clips, or all of them.
   const videoClips = tl.tracks.filter((tr) => tr.kind === "video").flatMap((tr) => tr.clips);
   const pickedVideo = videoClips.filter((c) => selected.includes(c.id) && tl.assets[c.asset]?.kind === "video");
@@ -494,6 +507,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
             onPickSticker={setSticker}
           />
         )}
+        {panel === "music" && !empty && <MusicPanel snap={snap} onSnap={update} onError={onError} onClose={() => setPanel(null)} />}
         {panel === "shorts" && !empty && (
           <ShortsPanel
             snap={snap}
@@ -547,6 +561,17 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
             <span>{t("titles")}</span>
           </button>
           <button
+            className={panel === "music" ? "soft icon-text active" : "soft icon-text"}
+            onClick={() => togglePanel("music")}
+            disabled={empty}
+            title={t("musicHint")}
+            aria-pressed={panel === "music"}
+            data-testid="music"
+          >
+            <MusicIcon />
+            <span>{t("music")}</span>
+          </button>
+          <button
             className={panel === "shorts" ? "soft icon-text active" : "soft icon-text"}
             onClick={() => togglePanel("shorts")}
             disabled={empty}
@@ -591,6 +616,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
           </span>
         </div>
         <div className="controls-side controls-end">
+          <MotionControl clip={motionClip} playhead={playhead} onRun={run} onSeek={seek} />
           <SpeedControl clips={speedClips} onSet={(speed) => run({ command: "setSpeed", clips: speedClips.map((c) => c.id), speed })} />
           <VolumeControl
             clips={selectedClips}

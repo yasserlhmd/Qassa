@@ -19,8 +19,10 @@ export type Backdrop = { kind: "blur" } | { kind: "color"; color: string } | { k
 export interface Clip {
   id: Id; asset: Id; start: Time; sourceIn: Time; duration: Time; volume: number;
   framing?: { keys: FocusKey[] } | null; cleanVoice?: boolean; backdrop?: Backdrop | null; look?: Look | null;
-  transition?: Transition | null; speed?: number;
+  transition?: Transition | null; speed?: number; motion?: Motion | null;
 }
+export interface MotionKey { at: Time; scale: number; x: number; y: number; opacity: number }
+export interface Motion { keys: MotionKey[] }
 export interface Track {
   id: Id; kind: TrackKind; name: string;
   muted: boolean; hidden: boolean; locked: boolean; duck?: boolean; clips: Clip[];
@@ -77,6 +79,7 @@ export type Command =
   | { command: "setBackdrop"; clips: Id[]; backdrop: Backdrop | null }
   | { command: "setTransition"; clips: Id[]; transition: Transition | null }
   | { command: "setSpeed"; clips: Id[]; speed: number }
+  | { command: "setMotion"; clip: Id; motion: Motion | null }
   | { command: "setLook"; clips: Id[]; look: Look | null; each?: Look[] };
 
 export const seconds = (t: Time) => t / TICKS_PER_SECOND;

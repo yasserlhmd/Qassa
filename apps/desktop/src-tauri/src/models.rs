@@ -30,7 +30,10 @@ pub const CHOICES: &[Choice] = &[
 #[serde(rename_all = "camelCase", default)]
 pub struct AiSettings {
     pub captions: Option<String>,
+    /// A model id, or "own" for the person's own AI service.
     pub shorts: Option<String>,
+    /// The own service's address and model (the key is in the keychain).
+    pub service: Option<sard_director::Remote>,
 }
 
 /// `SARD_PROJECTS_DIR` (tests) keeps the settings beside the test library.
@@ -73,6 +76,7 @@ fn chosen_id(app: &AppHandle, job: &str) -> &'static str {
         _ => None,
     };
     let fits = |c: &&Choice| c.job == job;
+    let pick = pick.filter(|p| p != OWN);
     if let Some(c) = pick.and_then(|p| CHOICES.iter().filter(fits).find(|c| c.id == p)) {
         return c.id;
     }
@@ -119,6 +123,19 @@ pub struct ModelsState {
     suggest_light: bool,
     /// Where the files are kept.
     folder: Option<String>,
+    /// The person's own AI service, if set up (never the key itself).
+    service: Option<ServiceState>,
+    /// Shorts use the own service.
+    own_chosen: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServiceState {
+    base_url: String,
+    model: String,
+    has_key: bool,
+    local: bool,
 }
 
 #[tauri::command]
@@ -140,13 +157,35 @@ pub fn ai_models(app: AppHandle) -> ModelsState {
             }
         })
         .collect();
-    ModelsState { models, memory_gb: memory, suggest_light: memory.is_some_and(|g| g < LIGHT_BELOW_GB), folder: dir.map(|d| d.display().to_string()) }
+    let set = settings(&app);
+    let service = set.service.as_ref().map(|r| ServiceState {
+        base_url: r.base_url.clone(),
+        model: r.model.clone(),
+        has_key: load_key(&app).is_some(),
+        local: r.is_local(),
+    });
+    ModelsState {
+        models,
+        memory_gb: memory,
+        suggest_light: memory.is_some_and(|g| g < LIGHT_BELOW_GB),
+        folder: dir.map(|d| d.display().to_string()),
+        own_chosen: set.service.is_some() && set.shorts.as_deref() == Some(OWN),
+        service,
+    }
 }
 
 #[tauri::command]
 pub fn ai_use(app: AppHandle, id: String) -> Result<ModelsState, String> {
-    let c = CHOICES.iter().find(|c| c.id == id).ok_or_else(|| format!("unknown model {id}"))?;
     let mut s = settings(&app);
+    if id == OWN {
+        if s.service.is_none() {
+            return Err("Set up your AI service first.".into());
+        }
+        s.shorts = Some(id);
+        save(&app, &s)?;
+        return Ok(ai_models(app));
+    }
+    let c = CHOICES.iter().find(|c| c.id == id).ok_or_else(|| format!("unknown model {id}"))?;
     match c.job {
         "captions" => s.captions = Some(id),
         "shorts" => s.shorts = Some(id),
@@ -168,5 +207,112 @@ pub fn ai_delete(app: AppHandle, id: String) -> Result<ModelsState, String> {
             std::fs::remove_file(&p).map_err(|e| format!("could not delete {}: {e}", p.display()))?;
         }
     }
+    Ok(ai_models(app))
+}
+
+/// The choice id for "use my own AI service" (Shorts picks and hooks).
+pub const OWN: &str = "own";
+
+const KEYCHAIN_SERVICE: &str = "Sard";
+const KEYCHAIN_USER: &str = "ai-service-key";
+
+/// In tests (`SARD_PROJECTS_DIR`) the key is kept in a file beside the
+/// library, since there is no keychain there.
+fn test_key_file() -> Option<PathBuf> {
+    std::env::var_os("SARD_PROJECTS_DIR").map(|d| PathBuf::from(d).join(".ai-key"))
+}
+
+fn load_key(_app: &AppHandle) -> Option<String> {
+    if let Some(f) = test_key_file() {
+        return std::fs::read_to_string(f).ok().filter(|k| !k.is_empty());
+    }
+    keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_USER).ok()?.get_password().ok().filter(|k| !k.is_empty())
+}
+
+fn store_key(key: Option<&str>) -> Result<(), String> {
+    if let Some(f) = test_key_file() {
+        return match key {
+            Some(k) => std::fs::write(f, k).map_err(|e| e.to_string()),
+            None => {
+                let _ = std::fs::remove_file(f);
+                Ok(())
+            }
+        };
+    }
+    let entry = keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_USER).map_err(|e| e.to_string())?;
+    match key {
+        Some(k) => entry
+            .set_password(k)
+            .map_err(|e| format!("Your system keychain could not keep the key ({e}). On Linux, a keyring such as KWallet or GNOME Keyring needs to be running.")),
+        None => match entry.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(e) => Err(e.to_string()),
+        },
+    }
+}
+
+/// The own AI service with its key, when Shorts are set to use it.
+pub fn own_service(app: &AppHandle) -> Option<sard_director::Remote> {
+    let s = settings(app);
+    if s.shorts.as_deref() != Some(OWN) {
+        return None;
+    }
+    let mut r = s.service?;
+    r.key = load_key(app).unwrap_or_default();
+    Some(r)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServiceForm {
+    base_url: String,
+    model: String,
+    /// None keeps the saved key; an empty string removes it.
+    key: Option<String>,
+}
+
+fn form_remote(app: &AppHandle, f: &ServiceForm) -> sard_director::Remote {
+    let key = match &f.key {
+        Some(k) => k.trim().to_owned(),
+        None => load_key(app).unwrap_or_default(),
+    };
+    sard_director::Remote { base_url: f.base_url.trim().to_owned(), key, model: f.model.trim().to_owned() }
+}
+
+/// Sends one tiny question to check the address, key and model. Runs off
+/// the main thread, since a slow service can take a while.
+#[tauri::command]
+pub async fn ai_service_test(app: AppHandle, form: ServiceForm) -> Result<(), String> {
+    let remote = form_remote(&app, &form);
+    tauri::async_runtime::spawn_blocking(move || remote.check().map_err(|e| e.to_string())).await.map_err(|e| e.to_string())?
+}
+
+/// Saves the service (key to the keychain) and uses it for Shorts.
+#[tauri::command]
+pub fn ai_service_save(app: AppHandle, form: ServiceForm) -> Result<ModelsState, String> {
+    let remote = form_remote(&app, &form);
+    if remote.base_url.is_empty() || remote.model.is_empty() {
+        return Err("Fill in the address and the model name.".into());
+    }
+    if let Some(k) = &form.key {
+        store_key(if k.trim().is_empty() { None } else { Some(k.trim()) })?;
+    }
+    let mut s = settings(&app);
+    s.service = Some(sard_director::Remote { key: String::new(), ..remote });
+    s.shorts = Some(OWN.into());
+    save(&app, &s)?;
+    Ok(ai_models(app))
+}
+
+/// Forgets the service and its key; Shorts go back to the built-in model.
+#[tauri::command]
+pub fn ai_service_forget(app: AppHandle) -> Result<ModelsState, String> {
+    store_key(None)?;
+    let mut s = settings(&app);
+    s.service = None;
+    if s.shorts.as_deref() == Some(OWN) {
+        s.shorts = None;
+    }
+    save(&app, &s)?;
     Ok(ai_models(app))
 }

@@ -411,3 +411,24 @@ fn stickers_are_added_moved_removed_and_follow_the_picture() {
     let back: Timeline = serde_json::from_str(&json).unwrap();
     assert_eq!(&back, ed.timeline());
 }
+
+#[test]
+fn motion_is_one_undo_step_and_stays_on_the_picture_after_a_cut() {
+    let mut ed = project();
+    let motion = Motion { keys: vec![MotionKey::at(s(0.0)), MotionKey { scale: 2.0, ..MotionKey::at(s(8.0)) }] };
+    ed.execute(&Command::SetMotion { clip: "c1".into(), motion: Some(motion.clone()) }).unwrap();
+    assert_eq!(ed.timeline().clip(&"c1".into()).unwrap().motion.as_ref(), Some(&motion));
+    // Both halves keep the same source-time keys, so the zoom carries on across the cut.
+    ed.execute(&Command::Split { clip: "c1".into(), at: s(4.0), new_clip: "c1b".into() }).unwrap();
+    assert_eq!(ed.timeline().clip(&"c1b".into()).unwrap().motion.as_ref(), Some(&motion));
+    assert!(ed.undo());
+    // Out-of-range keys are refused; still motion is stored as none.
+    let bad = Motion { keys: vec![MotionKey { scale: 9.0, ..MotionKey::at(s(1.0)) }] };
+    assert!(ed.execute(&Command::SetMotion { clip: "c1".into(), motion: Some(bad) }).is_err());
+    ed.execute(&Command::SetMotion { clip: "c1".into(), motion: Some(Motion { keys: vec![MotionKey::at(s(1.0))] }) }).unwrap();
+    assert!(ed.timeline().clip(&"c1".into()).unwrap().motion.is_none());
+    assert!(ed.undo());
+    assert_eq!(ed.timeline().clip(&"c1".into()).unwrap().motion.as_ref(), Some(&motion));
+    assert!(ed.undo());
+    assert!(ed.timeline().clip(&"c1".into()).unwrap().motion.is_none());
+}

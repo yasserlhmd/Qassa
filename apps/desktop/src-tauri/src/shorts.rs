@@ -61,14 +61,19 @@ pub struct ThinkState {
     /// The helper program is there, so the model can be used at all.
     available: bool,
     bytes: u64,
+    /// Shorts are picked by the person's own AI service.
+    own: bool,
 }
 
 #[tauri::command]
 pub fn shorts_model(app: AppHandle) -> ThinkState {
     let available = fake() || helper().is_some();
+    if crate::models::own_service(&app).is_some() {
+        return ThinkState { ready: true, available: true, bytes: 0, own: true };
+    }
     let model = crate::models::language_model(&app);
     let ready = fake() || crate::captions::models_dir(&app).is_some_and(|d| model.is_ready_in(&d));
-    ThinkState { ready, available, bytes: model.bytes }
+    ThinkState { ready, available, bytes: model.bytes, own: false }
 }
 
 #[derive(Clone, Serialize)]
@@ -145,6 +150,15 @@ fn find(app: &AppHandle, running: &AtomicBool, smart: bool) -> Result<Vec<Moment
     let emit = |stage, progress: f32| {
         let _ = app.emit("shorts-progress", Progress { stage, progress, device: None });
     };
+    if let Some(remote) = crate::models::own_service(app) {
+        // The person's own AI service: only the words are sent.
+        emit("think", 0.0);
+        let thinker = Thinker::remote(remote);
+        return thinker.find(&all, &language, len, COUNT, &mut |p| {
+            emit("think", p);
+            running.load(Ordering::SeqCst)
+        });
+    }
     if fake() {
         for i in 0..=10 {
             emit("think", i as f32 / 10.0);

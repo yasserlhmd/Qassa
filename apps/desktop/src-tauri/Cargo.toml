@@ -29,6 +29,7 @@ rtrb = "0.4"
 tauri-plugin-opener = "2"
 sard-speech = { path = "../../../crates/sard-speech", default-features = false }
 sard-director = { path = "../../../crates/sard-director" }
+sard-music = { path = "../../../crates/sard-music" }
 sysinfo = { version = "0.35", default-features = false, features = ["system"] }
 
 [features]
@@ -37,3 +38,11 @@ whisper = ["sard-speech/whisper"]
 # AI on the graphics card (Vulkan): captions in the app, and a second
 # Shorts helper built by scripts/helper.mjs. Needs Vulkan headers and glslc.
 gpu = ["whisper", "sard-speech/vulkan"]
+
+# The own-key setting keeps the key in the system keychain.
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
+[target.'cfg(target_os = "windows")'.dependencies]
+keyring = { version = "3", features = ["windows-native"] }

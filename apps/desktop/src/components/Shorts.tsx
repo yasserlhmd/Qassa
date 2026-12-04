@@ -139,6 +139,7 @@ export function ShortsPanel(p: Props) {
               {t("quickPicks")}
             </button>
           </div>
+          {model?.own && <p className="panel-note" data-testid="shorts-own">{t("shortsOwnService")}</p>}
           {model && !model.available && <p className="panel-note">{t("noBrain")}</p>}
           {model && model.available && !model.ready && (
             <p className="panel-note">{t("brainDownload", { size: niceSize(model.bytes) })}</p>

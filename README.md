@@ -112,6 +112,26 @@ behind that: opens with a question or a number, ends on a full sentence, a long
 pause inside, may end mid-thought, and so on. The same checks apply whoever
 picked it (`assess` in `crates/sard-director/src/moments.rs`).
 
+Only features that run a model are called AI: captions (Whisper), Shorts
+picks and hooks (Qwen, or your own service), and background removal (Robust
+Video Matting). The story outline, removing pauses and fillers, quick picks
+and the Look's *Auto fix* are simple rules and are not labelled AI.
+
+### AI models and your own key
+
+**AI models** on the home screen shows what each AI job uses, what is
+downloaded and how big it is, and deletes a model to free space (it comes back
+on next use). Captions and Shorts each have a lighter choice for computers with
+little memory: Whisper small (190 MB) and Qwen3-1.7B (1.1 GB). Under 11.5 GB of
+memory the lighter ones are chosen until the person picks.
+
+Shorts can also use **your own AI service**: any address that speaks the OpenAI
+chat format (OpenRouter, OpenAI, Gemini, Groq, DeepSeek, or Ollama and LM
+Studio on the same computer). Only the transcript text is sent, the answer gets
+the same checks as the built-in model's, and the key is kept in the system
+keychain (Secret Service on Linux, Keychain on macOS, Credential Manager on
+Windows). Sound and picture never leave the computer, and Sard runs no servers.
+
 ### Graphics card
 
 Builds made with `--features gpu` (the Linux test builds) run captions and
@@ -212,6 +232,31 @@ longer, and later clips on the track move to keep the gaps. Voices keep their
 pitch: the sound is re-timed with waveform-similarity overlap-add (WSOLA) in
 small grains placed from the clip start, so playback and export sound the
 same.
+
+### Music
+
+The **Music** button writes original music for this video, on this computer,
+in about a second. Pick a mood (calm, chill, upbeat, inspiring, Arabic with
+oud and darbuka in maqam Hijaz, or drums), listen, and ask for another take
+as often as you like. The piece is written for the video's exact length: the
+tempo is nudged so whole bars fit, and it ends on the last frame instead of
+being cut off. It goes on its own "Music" track at a low volume that dips
+under speech. A new take replaces the old one in one undo step.
+
+Every note is made by code in `crates/sard-music` (simple synthesisers and
+drum sounds, no samples), so there is nothing to license and no copyright
+claim can match it.
+
+### Motion
+
+**Motion** zooms, moves or fades the clip under the playhead (or the one you
+selected). Presets do it in one click: slow zoom in or out, punch in at the
+playhead, pan left or right, fade in or out (a fade keeps any zoom already
+there). For anything else, move the playhead and change Zoom, Left / right,
+Up / down or Solid: that adds a moment there, and the picture glides between
+moments with an eased, even-feeling zoom. Moments show as small diamonds on
+the clip, and stay on the same picture when the clip is cut, trimmed or sped
+up.
 
 ### Stickers
 

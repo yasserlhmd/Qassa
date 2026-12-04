@@ -27,7 +27,7 @@ export interface Cleanup {
 }
 export interface CaptionsDone { error: string | null; cancelled: boolean; words: number }
 
-export interface ThinkState { ready: boolean; available: boolean; bytes: number }
+export interface ThinkState { ready: boolean; available: boolean; bytes: number; own?: boolean }
 export interface ShortsProgress {
   stage: "download" | "think";
   progress: number;
@@ -107,9 +107,14 @@ export const api = {
   },
   /** Timeline time being heard now, or null when no sound is playing. */
   playbackClock: () => invoke<number | null>("playback_clock"),
+  musicPreview: (mood: string, seed: number) => invoke<ArrayBuffer>("music_preview", { mood, seed }),
+  addMusic: (mood: string, seed: number) => invoke<Snapshot>("add_music", { mood, seed }),
   aiModels: () => invoke<AiModelsState>("ai_models"),
   aiUse: (id: string) => invoke<AiModelsState>("ai_use", { id }),
   aiDelete: (id: string) => invoke<AiModelsState>("ai_delete", { id }),
+  aiServiceTest: (form: ServiceForm) => invoke<void>("ai_service_test", { form }),
+  aiServiceSave: (form: ServiceForm) => invoke<AiModelsState>("ai_service_save", { form }),
+  aiServiceForget: () => invoke<AiModelsState>("ai_service_forget"),
   captionsModel: () => invoke<{ ready: boolean; bytes: number }>("captions_model"),
   /** Starts in the background; see CaptionsProgress / CaptionsDone events. */
   addCaptions: (language: string | null) => invoke<void>("add_captions", { language }),
@@ -153,4 +158,10 @@ export const api = {
 export interface ExportDone { path: string; error: string | null; cancelled: boolean }
 
 export interface AiModelRow { id: string; job: string; bytes: number; light: boolean; ready: boolean; partial: number; chosen: boolean }
-export interface AiModelsState { models: AiModelRow[]; memoryGb: number | null; suggestLight: boolean; folder: string | null }
+export interface ServiceState { baseUrl: string; model: string; hasKey: boolean; local: boolean }
+export interface AiModelsState {
+  models: AiModelRow[]; memoryGb: number | null; suggestLight: boolean; folder: string | null;
+  service: ServiceState | null; ownChosen: boolean;
+}
+/** `key` undefined keeps the saved key; "" removes it. */
+export interface ServiceForm { baseUrl: string; model: string; key?: string }

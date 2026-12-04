@@ -503,6 +503,57 @@ test("the AI director finds shorts and makes one into its own vertical video", a
   await shot("short-made");
 });
 
+test("your own AI service is set up, tested, and picks shorts from the words only", async () => {
+  const { createServer } = await import("node:http");
+  const got = [];
+  const server = createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      got.push({ url: req.url, auth: req.headers.authorization, body });
+      const content = body.includes("Reply with")
+        ? '{"ok": true}'
+        : '{"moments":[{"start":0,"end":6,"title":"From your service","hook":"A hook from your service","why":"test"}]}';
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ choices: [{ index: 0, message: { role: "assistant", content } }] }));
+    });
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const url = `http://127.0.0.1:${server.address().port}/v1`;
+  try {
+    await browser.$('[data-testid="back"]').click();
+    await browser.$('[data-testid="home-ai"]').click();
+    await browser.$('[data-testid="ai-own-edit"]').click();
+    await browser.$('[data-testid="ai-own-form"]').waitForExist();
+    await browser.$('[data-service="groq"]').click();
+    assert.equal(await browser.$('[data-testid="ai-own-url"]').getValue(), "https://api.groq.com/openai/v1");
+    assert.equal(await browser.$('[data-testid="ai-own-key"]').isExisting(), true, "a key is asked for a service on the internet");
+    await browser.$('[data-testid="ai-own-url"]').setValue(url);
+    await browser.$('[data-testid="ai-own-model"]').setValue("test-model");
+    await browser.$('[data-testid="ai-own-test"]').click();
+    await browser.$('[data-testid="ai-own-ok"]').waitForExist({ timeout: 10000, timeoutMsg: "the test did not pass" });
+    await shot("ai-own-key");
+    await browser.$('[data-testid="ai-own-save"]').click();
+    await browser.waitUntil(async () => (await invoke("ai_models", {})).ownChosen === true, { timeoutMsg: "not saved" });
+    assert.equal((await invoke("shorts_model", {})).own, true);
+    await browser.$('[data-testid="ai-done"]').click();
+    // Back into the short, and ask for shorts: the service gets the words.
+    await (await browser.$$(".project-card:not(.new-card)"))[0].click();
+    await browser.waitUntil(async () => (await clips()).length > 0, { timeout: 10000 });
+    const asked = got.length;
+    await invoke("find_shorts", { smart: true });
+    await browser.waitUntil(async () => got.length > asked, { timeout: 10000, timeoutMsg: "the service was never asked" });
+    const req = got[got.length - 1];
+    assert.equal(req.url, "/v1/chat/completions");
+    assert.ok(req.body.includes('"model":"test-model"') && !req.body.includes("im_start"));
+    assert.ok(!/\.mp4|\.wav|base64/.test(req.body), "no media is sent");
+  } finally {
+    await invoke("ai_service_forget", {});
+    server.close();
+  }
+  assert.equal((await invoke("ai_models", {})).ownChosen, false);
+});
+
 test("titles and the brand kit go on the video, and templates start new ones", async () => {
   // The short is open. Add a banner at the playhead from the Titles panel.
   await browser.$('[data-testid="titles"]').click();
@@ -751,6 +802,52 @@ test("a sticker goes on the video, moves and comes off", async (t) => {
   await browser.$('[data-testid="undo"]').click();
   await browser.waitUntil(async () => (await stickers()).length === 1);
   await browser.$('[data-testid="titles"]').click();
+});
+
+test("music is written for the video's length and goes under it", async () => {
+  const wav = await invoke("music_preview", { mood: "arabic", seed: 1 });
+  assert.ok(!wav.error, String(wav.error));
+  await browser.$('[data-testid="music"]').click();
+  await browser.$('[data-testid="music-panel"]').waitForExist();
+  await browser.$('[data-mood="arabic"] .mood-pick').click();
+  await browser.$('[data-mood="arabic"] [data-testid="mood-again"]').waitForExist();
+  await browser.$('[data-testid="music-add"]').click();
+  const music = async () => (await project()).timeline.tracks.find((t) => t.name === "Music");
+  await browser.waitUntil(async () => (await music())?.clips.length === 1, { timeout: 20000, timeoutMsg: "no music track" });
+  const tl = (await project()).timeline;
+  const videoEnd = Math.max(...tl.tracks.filter((t) => t.kind === "video").flatMap((t) => t.clips.map((c) => c.start + c.duration)));
+  const clip = (await music()).clips[0];
+  assert.ok(Math.abs(clip.duration - videoEnd) < TICKS / 20, `music lasts as long as the video: ${clip.duration / TICKS} vs ${videoEnd / TICKS}`);
+  assert.equal((await music()).duck, true);
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo music");
+  assert.equal(await browser.$('[data-testid="music-add"]').getText(), "Use this instead");
+  await browser.pause(300);
+  await shot("music");
+  await browser.$('[data-testid="music"]').click();
+});
+
+test("motion zooms a clip in one click and adds a moment at the playhead", async () => {
+  await browser.keys("Escape");
+  await browser.keys("Home");
+  const first = async () => (await project()).timeline.tracks.find((t) => t.kind === "video").clips[0];
+  await browser.$('[data-testid="motion"]').click();
+  await browser.$('[data-testid="motion-pop"]').waitForExist({ timeoutMsg: "the motion choices did not open" });
+  await browser.$('[data-preset="zoomIn"]').click();
+  await browser.waitUntil(async () => (await first()).motion?.keys.length === 2, { timeoutMsg: "no zoom" });
+  const keys = (await first()).motion.keys;
+  assert.ok(keys[1].scale > 1.1 && keys[0].scale === 1, JSON.stringify(keys));
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo motion");
+  assert.equal(await browser.$$('[data-testid="clip-key"]').length >= 2, true, "diamonds on the clip");
+  // A fade on top keeps the zoom.
+  await browser.$('[data-preset="fadeOut"]').click();
+  await browser.waitUntil(async () => (await first()).motion.keys.some((k) => k.opacity === 0), { timeoutMsg: "no fade" });
+  await browser.pause(300);
+  await shot("motion");
+  await browser.$('[data-testid="motion-clear"]').click();
+  await browser.waitUntil(async () => !(await first()).motion, { timeoutMsg: "motion not removed" });
+  await browser.$('[data-testid="undo"]').click();
+  await browser.waitUntil(async () => (await first()).motion?.keys.length > 0, { timeoutMsg: "undo did not bring it back" });
+  await browser.keys("Escape");
 });
 
 test("Arabic switches the whole interface to right-to-left", async () => {

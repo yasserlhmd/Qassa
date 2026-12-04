@@ -160,3 +160,10 @@ export const PersonIcon = (p: { size?: number }) => (
     <path d="M6.5 21c.8-3.2 3-5 5.5-5s4.7 1.8 5.5 5" />
   </Svg>
 );
+
+export const MotionIcon = (p: { size?: number }) => (
+  <Svg size={p.size}>
+    <rect x="7" y="7" width="10" height="10" rx="2" />
+    <path d="M3 9V3h6M21 15v6h-6" />
+  </Svg>
+);
