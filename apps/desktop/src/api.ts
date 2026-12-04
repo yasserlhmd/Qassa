@@ -32,6 +32,18 @@ export interface CaptionsDone { error: string | null; cancelled: boolean; words:
 
 /** A voice that can read text aloud; missing = bytes still to download. */
 export interface TtsVoice { id: string; name: string; language: string; female: boolean; bytes: number; licence: string; free: boolean; missing: number }
+export interface PostKitView {
+  title: string;
+  description: string;
+  chapters: { at: Time; title: string }[];
+  hashtags: string[];
+  /** "rules" or "ai". */
+  by: string;
+  chapterText: string;
+  hashtagText: string;
+  fullText: string;
+}
+export interface PostKitDone { kit: PostKitView | null; error: string | null; cancelled: boolean }
 export interface ThinkState { ready: boolean; available: boolean; bytes: number; own?: boolean }
 export interface ShortsProgress {
   stage: "download" | "think";
@@ -132,6 +144,9 @@ export const api = {
   /** Starts in the background; see "translate-progress" / "translate-done". */
   translateCaptions: (to: string) => invoke<void>("translate_captions", { to }),
   cancelTranslate: () => invoke<void>("cancel_translate"),
+  /** Smart: written in the background (see "postkit-progress" / "postkit-done") and this gives null. */
+  postKit: (smart: boolean) => invoke<PostKitView | null>("post_kit", { smart }),
+  cancelPostKit: () => invoke<void>("cancel_post_kit"),
   ttsVoices: () => invoke<TtsVoice[]>("tts_voices"),
   /** Starts in the background; see "tts-progress" / "tts-done". With `at` it goes on the timeline. */
   ttsSpeak: (text: string, voice: string, speed: number, at: Time | null) => invoke<void>("tts_speak", { text, voice, speed, at }),

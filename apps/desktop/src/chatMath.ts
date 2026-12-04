@@ -38,6 +38,8 @@ export function stepName(t: T, step: ChatStep): string {
       return t(v && v !== "blur" ? "tool:backgroundColour" : "tool:background");
     case "speak":
       return v ? t("tool:speakText", { text: v }) : t("tool:speak");
+    case "postKit":
+      return t("tool:postKit");
     case "translate":
       return t("tool:translate", { lang: languageName(v || "en", typeof document === "undefined" ? "en" : document.documentElement.lang || "en") });
     case "captionStyle":

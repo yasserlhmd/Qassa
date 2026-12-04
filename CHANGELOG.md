@@ -18,6 +18,7 @@ The milestone names (v0.1 to v1.x) below are the steps on the [roadmap](https://
 - Downloads (AI models, voices) also trust the computer's own certificates, so they work behind company networks and antivirus that check HTTPS.
 
 ### Added
+- **Post kit** (P, or ask the chat "write a description and hashtags"): a title, a description, YouTube chapters and hashtags from what is said in the video, ready to copy. Made by rules right away, or written by the AI on your computer. Arabic and English.
 - Read text aloud (More menu or T): type or paste words and an Arabic or English voice reads them at the playhead, on this computer with Piper. Two voices per language, with each voice's licence shown; hear it first, choose the pace. Also in Ask Qassa (read aloud "…").
 - Translate captions into English, Arabic, French, Spanish, German, Turkish, Urdu, Persian, Indonesian or Hindi, on your own computer (or with your own AI service). Each line keeps the timing of what was said; switch between the spoken words and the translation any time, and save it as an SRT/VTT file. Also in Ask Qassa ("translate the captions into French", "ترجم الكلام للإنجليزي").
 - Hook titles move: pop, slide up or type out (new titles pop in), with numbers and strong words in your brand colour. A progress bar in your accent colour can fill along the top or bottom (right to left for Arabic videos). Make it ready now adds both.

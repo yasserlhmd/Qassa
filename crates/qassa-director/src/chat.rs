@@ -59,6 +59,7 @@ pub const TOOLS: &[(&str, &str, &str)] = &[
     ("autoZoom", "", "short zooms on numbers, questions and strong words all through the video"),
     ("background", "blur|black|white|green", "remove or blur what is behind the person"),
     ("shorts", "", "find short clips worth posting in a long video"),
+    ("postKit", "", "write a title, a description, YouTube chapters and hashtags for posting the video"),
     ("freeze", "", "hold the picture at the playhead for 2 seconds"),
     ("marker", "", "add a marker at the playhead"),
     ("export", "", "export the video as an MP4"),
@@ -178,6 +179,8 @@ pub fn ready_steps() -> Vec<Step> {
 fn rule(c: &str, original: &str) -> Vec<Step> {
     let mut out = Vec::new();
     let mut push = |tool: &str, value: Option<&str>| out.push(Step::new(tool, value));
+    // "Write a description and hashtags": the post kit, not a title on screen.
+    let post_kit = has(c, &["description", "hashtag", "chapters", "post kit", "youtube title", "وصف", "هاشتاق", "هاشتاج", "هشتاق", "وسوم", "فصول"]);
     let neg = has(c, &["remove", "delete", "cut", "get rid", "drop", "شيل", "احذف", "امسح", "زيل", "ازل", "قص"]);
 
     if has(c, &["make it ready", "get it ready", "ready to post", "ready for posting", "finish it", "جهز", "جاهز للنشر"]) {
@@ -252,7 +255,7 @@ fn rule(c: &str, original: &str) -> Vec<Step> {
     if speak {
         let words = quoted(original).or_else(|| after_marker(original));
         push("speak", words.as_deref());
-    } else if has(c, &["title", "hook", "headline", "text on", "عنوان", "هوك", "اكتب"]) {
+    } else if has(c, &["title", "hook", "headline", "text on", "عنوان", "هوك", "اكتب"]) && !(post_kit && quoted(original).is_none()) {
         // The words after "saying"/":" or in quotes, else let the app write one.
         let words = quoted(original).or_else(|| after_marker(original));
         push("title", words.as_deref());
@@ -308,6 +311,9 @@ fn rule(c: &str, original: &str) -> Vec<Step> {
     }
     if has(c, &["shorts", "short clip", "clips from", "best moment", "highlights", "مقاطع قصيره", "افضل اللحظات", "طلع مقاطع", "قصاصات"]) && !has(c, &["make it vertical"]) {
         push("shorts", None);
+    }
+    if post_kit {
+        push("postKit", None);
     }
     if has(c, &["freeze", "hold the frame", "still frame", "ثبت الصوره", "تجميد"]) {
         push("freeze", None);
@@ -402,6 +408,7 @@ pub fn order(steps: &mut [Step]) {
         "title" => 12,
         "sfx" | "music" | "speak" => 13,
         "shorts" => 14,
+        "postKit" => 19,
         "export" => 20,
         _ => 15,
     };
@@ -516,6 +523,8 @@ mod tests {
         assert_eq!(tools("warm colours and upbeat music"), vec![t("look", Some("warm")), t("music", Some("upbeat"))]);
         assert_eq!(tools("blur the background"), vec![t("background", Some("blur"))]);
         assert_eq!(tools("find shorts in this"), vec![t("shorts", None)]);
+        assert_eq!(tools("write a description and hashtags for youtube"), vec![t("postKit", None)]);
+        assert_eq!(tools("اكتب وصف وهاشتاقات للفيديو"), vec![t("postKit", None)]);
     }
 
     #[test]

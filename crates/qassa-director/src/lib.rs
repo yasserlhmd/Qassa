@@ -16,6 +16,7 @@ mod remote;
 mod model;
 mod moments;
 mod outline;
+pub mod postkit;
 pub mod translate;
 
 pub use llm::{grammar, messages, parse_reply, prompt, Thinker, ThinkError, CHUNK_WORDS};

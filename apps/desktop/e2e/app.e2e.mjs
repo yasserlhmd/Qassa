@@ -297,6 +297,17 @@ test("captions are made, shown, fixed and restyled", async () => {
   }
   await browser.waitUntil(async () => Object.keys((await project()).timeline.translations ?? {}).length === 0, { timeoutMsg: "translation not undone" });
   await browser.$('[data-testid="captions"]').click();
+  // The post kit (P): words to paste under the video, by rules, then by the AI.
+  await browser.keys("p");
+  await browser.$('[data-testid="postkit-title"]').waitForExist({ timeoutMsg: "no post kit" });
+  assert.match(await browser.$('[data-testid="postkit-title"]').getValue(), /\S/);
+  assert.match(await browser.$('[data-testid="postkit-description"]').getValue(), /\S/);
+  assert.ok((await browser.$$('[data-testid="postkit-chapters"]')).length + (await browser.$$('[data-testid="postkit-no-chapters"]')).length === 1);
+  await browser.$('[data-testid="postkit-ai"]').click();
+  await browser.waitUntil(async () => (await browser.$('[data-testid="postkit-title"]').getValue()).startsWith("[ai] "), { timeout: 8000, timeoutMsg: "the AI kit never came" });
+  await shot("post-kit");
+  await browser.$('[data-testid="postkit-modal"] .modal-row .ghost').click();
+  await browser.$('[data-testid="postkit-modal"]').waitForExist({ reverse: true, timeout: 3000, timeoutMsg: "post kit stayed open" });
 });
 
 test("text editing cuts words, pauses and fillers", async () => {

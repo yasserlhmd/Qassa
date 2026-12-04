@@ -26,6 +26,8 @@ export interface RunContext {
   playhead: () => Time;
   update: (s: Snapshot) => void;
   openPanel: (p: "shorts") => void;
+  /** Opens the post kit window. */
+  openPostKit: () => void;
   exportVideo: () => Promise<void>;
   freeze: () => Promise<void>;
   marker: () => Promise<void>;
@@ -237,6 +239,13 @@ export async function runStep(step: ChatStep, ctx: RunContext): Promise<StepResu
       case "shorts":
         ctx.openPanel("shorts");
         return done(false, "shortsOpened");
+      case "postKit":
+        if (!hasWords(s)) {
+          const r = await writeWords(ctx, null);
+          if (r) return r;
+        }
+        ctx.openPostKit();
+        return done(false, "postKitOpened");
       case "freeze":
         await ctx.freeze();
         return done();

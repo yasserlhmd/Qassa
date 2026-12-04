@@ -719,4 +719,10 @@ button.link { background: none; padding: 0; color: var(--accent); text-decoratio
 /* Read text aloud */
 .speak-modal { width: min(520px, 92vw); display: grid; gap: 10px; }
 .speak-text { width: 100%; resize: vertical; min-height: 96px; font: inherit; padding: 10px; border-radius: 10px; border: 1px solid var(--line, rgba(255,255,255,0.12)); background: var(--surface-2, #1c1c22); color: inherit; }
+.postkit-modal { width: min(560px, 94vw); max-height: 88vh; overflow-y: auto; display: grid; gap: 8px; }
+.postkit-modal input, .postkit-modal textarea { width: 100%; font: inherit; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line, rgba(255,255,255,0.12)); background: var(--surface-2, #1c1c22); color: inherit; }
+.postkit-modal textarea { resize: vertical; }
+.postkit-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
+.postkit-head button { padding: 4px 12px; font-size: 12px; }
+.panel-note.warn { color: var(--warn, #f5b14c); }
 .speak-voices .chips { flex-wrap: wrap; }
