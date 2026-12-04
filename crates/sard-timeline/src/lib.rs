@@ -19,6 +19,8 @@ mod ops;
 mod story;
 mod takes;
 mod time;
+mod zooms;
+pub use zooms::{emphasis, Emphasis, ZOOM_GAP, ZOOM_SCALE};
 
 pub use captions::{
     group_pages, page_at, retime_line, CaptionLook, CaptionPage, CaptionPlace, CaptionStyle, TimedWord, Transcript, Word,

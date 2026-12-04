@@ -59,6 +59,15 @@ async function exec(ctx: RunContext, command: Command) {
   ctx.update(await api.execute(command));
 }
 
+/** Writes down the words (and makes captions from them). Null when it worked. */
+async function writeWords(ctx: RunContext, language: string | null): Promise<StepResult | null> {
+  const r = await waitFor("captions-done", () => api.addCaptions(language));
+  if (r.error) return { ok: false, error: r.error };
+  if (r.cancelled) return { ok: false, error: "stopped" };
+  ctx.update(await api.getProject());
+  return null;
+}
+
 /** The clip showing at the playhead on the top picture track, else the first. */
 function clipHere(s: Snapshot, at: Time): Clip | undefined {
   const pics = pictureClips(s);
@@ -74,7 +83,11 @@ export async function runStep(step: ChatStep, ctx: RunContext): Promise<StepResu
       case "takes":
       case "pauses":
       case "fillers": {
-        if (!hasWords(s)) return { ok: false, error: "needWords" };
+        if (!hasWords(s)) {
+          // Listening first is what anyone would do: the cut needs the words.
+          const r = await writeWords(ctx, null);
+          if (r) return r;
+        }
         const sum = await api.cleanupSummary();
         const n = sum[step.tool].count;
         if (n === 0) return done(false, "nothingFound");
@@ -82,11 +95,12 @@ export async function runStep(step: ChatStep, ctx: RunContext): Promise<StepResu
         return done(true, `found:${n}`);
       }
       case "captions": {
-        const r = await waitFor("captions-done", () => api.addCaptions(v === "ar" || v === "en" ? v : null));
-        if (r.error) return { ok: false, error: r.error };
-        if (r.cancelled) return { ok: false, error: "stopped" };
-        ctx.update(await api.getProject());
-        return done();
+        if (hasWords(s) && s.timeline.captions) {
+          if (s.timeline.captions.enabled) return done(false, "alreadyThere");
+          await exec(ctx, { command: "setCaptionStyle", style: { ...s.timeline.captions, enabled: true } } as Command);
+          return done();
+        }
+        return (await writeWords(ctx, v === "ar" || v === "en" ? v : null)) ?? done();
       }
       case "captionStyle": {
         const look = v === "boxed" || v === "yellow" ? v : "pop";

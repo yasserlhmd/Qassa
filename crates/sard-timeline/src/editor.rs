@@ -48,6 +48,12 @@ impl Editor {
         !self.undo.is_empty()
     }
 
+    /// How many steps can be undone: lets a group of edits (a chat request)
+    /// be undone back to exactly where it started.
+    pub fn undo_depth(&self) -> usize {
+        self.undo.len()
+    }
+
     pub fn can_redo(&self) -> bool {
         !self.redo.is_empty()
     }

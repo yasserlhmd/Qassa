@@ -14,8 +14,10 @@ interface Turn {
   plan: ChatPlan | null;
   status: Status[];
   notes: string[];
-  /** How many steps made one undo step each. */
+  /** How many steps changed the video. */
   undoable: number;
+  /** Undo steps there were before the request: Undo all goes back to here. */
+  depth: number;
   /** The project revision right after the last step, so Undo all only
    * offers itself while nothing else changed since. */
   after: number | null;
@@ -50,16 +52,16 @@ export function ChatPanel(p: { hidden: boolean; snap: Snapshot; onSnap: (s: Snap
 
   const change = (id: number, f: (t: Turn) => Turn) => setTurns((all) => all.map((x) => (x.id === id ? f(x) : x)));
 
-  async function ask(request: string) {
+  async function ask(request: string, given?: ChatPlan) {
     request = request.trim();
     if (!request || working) return;
     setText("");
     setWorking(true);
     stop.current = false;
     const id = Date.now();
-    setTurns((all) => [...all, { id, request, plan: null, status: [], notes: [], undoable: 0, after: null, finished: false, stopped: false, undone: false }]);
+    setTurns((all) => [...all, { id, request, plan: null, status: [], notes: [], undoable: 0, depth: latest.current.undoDepth, after: null, finished: false, stopped: false, undone: false }]);
     try {
-      const plan = await api.chatPlan(request);
+      const plan = given ?? (await api.chatPlan(request));
       change(id, (x) => ({ ...x, plan, status: plan.steps.map(() => "wait"), notes: plan.steps.map(() => "") }));
       const ctx: RunContext = {
         ...p.ctx,
@@ -100,7 +102,7 @@ export function ChatPanel(p: { hidden: boolean; snap: Snapshot; onSnap: (s: Snap
     setWorking(true);
     try {
       let s = latest.current;
-      for (let i = 0; i < turn.undoable; i++) s = await api.undo();
+      while (s.undoDepth > turn.depth && s.canUndo) s = await api.undo();
       latest.current = s;
       p.onSnap(s);
       change(turn.id, (x) => ({ ...x, undone: true }));
@@ -121,6 +123,10 @@ export function ChatPanel(p: { hidden: boolean; snap: Snapshot; onSnap: (s: Snap
         </button>
       </div>
       <div className="panel-body chat-body">
+        <button className={turns.length ? "chat-ready small" : "chat-ready"} onClick={() => ask(t("readyRequest"))} disabled={working} data-testid="make-ready">
+          <span className="chat-ready-title">{t("ready")}</span>
+          {turns.length === 0 && <span className="chat-ready-sub">{t("readyHint")}</span>}
+        </button>
         {turns.length === 0 && (
           <>
             <p className="panel-text">{t("chatIntro")}</p>

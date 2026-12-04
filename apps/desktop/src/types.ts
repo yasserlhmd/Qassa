@@ -54,7 +54,7 @@ export interface Timeline {
 }
 
 export interface Snapshot {
-  timeline: Timeline; revision: number;
+  timeline: Timeline; revision: number; undoDepth: number;
   canUndo: boolean; canRedo: boolean;
   undoLabel: string | null; redoLabel: string | null;
   projectPath: string | null; dirty: boolean; missingMedia: string[];

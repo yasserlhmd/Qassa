@@ -128,11 +128,25 @@ fn has(c: &str, words: &[&str]) -> bool {
     words.iter().any(|w| c.contains(w))
 }
 
+/// "Make it ready": what a talking video usually needs before posting, in
+/// the order it runs (captions first, since cutting needs the words).
+pub fn ready_steps() -> Vec<Step> {
+    [("captions", Some("auto")), ("takes", None), ("pauses", None), ("fillers", None), ("vertical", None), ("punchIn", None), ("music", Some("calm")), ("title", None)]
+        .into_iter()
+        .map(|(tool, value)| Step::new(tool, value))
+        .collect()
+}
+
 /// The steps the word rules find in one ask, if any.
 fn rule(c: &str, original: &str) -> Vec<Step> {
     let mut out = Vec::new();
     let mut push = |tool: &str, value: Option<&str>| out.push(Step::new(tool, value));
     let neg = has(c, &["remove", "delete", "cut", "get rid", "drop", "شيل", "احذف", "امسح", "زيل", "ازل", "قص"]);
+
+    if has(c, &["make it ready", "get it ready", "ready to post", "ready for posting", "finish it", "جهز", "جاهز للنشر"]) {
+        out.extend(ready_steps());
+        return out;
+    }
 
     if has(c, &["take", "retake", "repeat", "said twice", "محاول", "مكرر", "اعاد", "الاعاده", "تكرار"]) {
         push("takes", None);
@@ -444,6 +458,9 @@ mod tests {
         assert_eq!(tools("اجعله طولي مع ترجمة"), vec![t("vertical", None), t("captions", Some("auto"))]);
         assert_eq!(tools("أضف موسيقى هادئة وتلاشي في النهاية"), vec![t("fadeOut", None), t("music", Some("calm"))]);
         assert_eq!(tools("نظف صوتي"), vec![t("cleanVoice", None)]);
+        let ready: Vec<String> = rules_plan("make it ready to post").steps.into_iter().map(|s| s.tool).collect();
+        assert_eq!(ready, ["takes", "pauses", "fillers", "vertical", "punchIn", "captions", "title", "music"]);
+        assert_eq!(rules_plan("جهزه للنشر").steps.len(), 8);
         let p = rules_plan("Add upbeat music and warm colours, then fade in at the start. Also dub it in French");
         assert_eq!(p.steps, vec![t("look", Some("warm")), t("fadeIn", None), t("music", Some("upbeat"))].into_iter().map(|(tool, value)| Step { tool: tool.into(), value: value.map(Into::into) }).collect::<Vec<_>>());
         assert_eq!(p.unknown.len(), 1);

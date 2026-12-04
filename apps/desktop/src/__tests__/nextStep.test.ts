@@ -22,7 +22,7 @@ function snap(opts: { width?: number; height?: number; seconds?: number; words?:
       transcripts: opts.words ? { v: { language: "en", words: [{ text: "hi", start: 0, end: s(1) }] } } : {},
       captions: { enabled: true, look: "pop", place: "bottom", size: 1, maxWords: 4 },
     },
-    revision: 1, canUndo: false, canRedo: false, undoLabel: null, redoLabel: null, projectPath: null, dirty: false, missingMedia: [],
+    revision: 1, undoDepth: 0, canUndo: false, canRedo: false, undoLabel: null, redoLabel: null, projectPath: null, dirty: false, missingMedia: [],
   } as Snapshot;
 }
 

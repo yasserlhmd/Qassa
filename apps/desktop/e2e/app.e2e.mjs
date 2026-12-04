@@ -948,6 +948,19 @@ test("Ask Sard: a request becomes steps that run, and undo together", async () =
   await shot("chat-done");
   await browser.$('[data-testid="chat-undo-all"]').click();
   await browser.waitUntil(async () => JSON.stringify((await project()).timeline) === before, { timeoutMsg: "Undo all did not put everything back" });
+  // Make it ready: the whole routine for a talking video, then one Undo all.
+  const titles = ((await project()).timeline.titles ?? []).length;
+  await browser.$('[data-testid="make-ready"]').click();
+  await browser.waitUntil(async () => (await browser.$$('[data-testid="chat-undo-all"]')).length === 1, { timeout: 60000, timeoutMsg: "Make it ready did not finish" });
+  const ready = await browser.$$('.chat-turn:last-child [data-testid="chat-step"]');
+  assert.equal(ready.length, 8);
+  for (const s of ready) assert.notEqual(await s.getAttribute("data-status"), "fail", `${await s.getAttribute("data-tool")} failed`);
+  const made = (await project()).timeline;
+  assert.equal(made.titles.length, titles + 1, "a hook title");
+  assert.ok(made.tracks.some((t) => t.name === "Music" && t.clips.length > 0), "music");
+  await shot("make-ready");
+  await browser.$('[data-testid="chat-undo-all"]').click();
+  await browser.waitUntil(async () => JSON.stringify((await project()).timeline) === before, { timeoutMsg: "Undo all did not take Make it ready back" });
   await browser.$('[data-testid="ask-sard"]').click();
   await browser.$('[data-testid="chat-panel"]').waitForDisplayed({ reverse: true });
 });
