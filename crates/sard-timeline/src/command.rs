@@ -115,6 +115,7 @@ impl Command {
             Command::CutSource { reason: CutReason::Pauses, .. } => "Remove pauses",
             Command::CutSource { reason: CutReason::Fillers, .. } => "Remove filler words",
             Command::CutSource { reason: CutReason::Words, .. } => "Cut words",
+            Command::CutSource { reason: CutReason::Takes, .. } => "Remove bad takes",
             Command::Reframe { .. } => "Reframe",
             Command::CleanVoice { .. } => "Clean voice",
             Command::SetBackdrop { backdrop: None, .. } => "Restore background",

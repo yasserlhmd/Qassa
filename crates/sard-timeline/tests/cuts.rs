@@ -219,3 +219,23 @@ fn cuts_show_where_they_land_on_the_timeline() {
     assert_eq!(tl.cuts_on_timeline(&cuts), vec![(s(2.0), s(3.0)), (s(9.0), s(11.0))]);
     assert!(tl.cuts_on_timeline(&[]).is_empty());
 }
+
+#[test]
+fn removing_bad_takes_keeps_the_last_try() {
+    let mut ed = project();
+    // Replace the words: "so today we" (false start), a pause, then the full line.
+    let said = vec![
+        w("So", 0.2, 0.4), w("today", 0.5, 0.8), w("we", 0.9, 1.0),
+        w("So", 2.0, 2.2), w("today", 2.3, 2.6), w("we", 2.7, 2.8), w("cook.", 2.9, 3.3),
+    ];
+    ed.execute(&Command::AddCaptions { transcripts: vec![("talk".into(), Transcript { language: "en".into(), words: said })] }).unwrap();
+    let cuts = ed.timeline().take_cuts();
+    assert_eq!(cuts.len(), 1);
+    assert_eq!(cuts[0].ranges, vec![(s(0.2), s(2.0))]);
+    let before = total(ed.timeline());
+    ed.execute(&Command::CutSource { cuts, reason: CutReason::Takes }).unwrap();
+    assert_eq!(ed.undo_label(), Some("Remove bad takes"));
+    assert!(close(total(ed.timeline()), before - s(1.8)));
+    let ws = words(ed.timeline());
+    assert_eq!(ws.iter().map(|(t, _)| t.as_str()).collect::<Vec<_>>(), ["So", "today", "we", "cook."]);
+}

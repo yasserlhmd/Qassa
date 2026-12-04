@@ -14,6 +14,7 @@ pub enum CutReason {
     Pauses,
     Fillers,
     Words,
+    Takes,
 }
 
 /// Source ranges to take out of one asset.
@@ -92,7 +93,7 @@ pub fn find_pauses(words: &[Word], duration: Option<Time>, min_gap: Time, pad: T
 
 /// Normalises a word for comparison: lower case, no punctuation, no Arabic
 /// diacritics or tatweel, and repeated letters squeezed ("ummm" → "um").
-fn squeeze(text: &str) -> String {
+pub(crate) fn squeeze(text: &str) -> String {
     let mut out = String::new();
     for c in text.chars().flat_map(char::to_lowercase) {
         let skip = c.is_ascii_punctuation()
@@ -181,6 +182,15 @@ impl crate::model::Timeline {
         self.transcripts
             .iter()
             .map(|(asset, t)| AssetCuts { asset: asset.clone(), ranges: find_fillers(t) })
+            .filter(|c| !c.ranges.is_empty())
+            .collect()
+    }
+
+    /// Earlier tries of repeated lines in every transcribed file, as cuts.
+    pub fn take_cuts(&self) -> Vec<AssetCuts> {
+        self.transcripts
+            .iter()
+            .map(|(asset, t)| AssetCuts { asset: asset.clone(), ranges: crate::takes::find_takes(&t.words).into_iter().map(|k| k.cut).collect() })
             .filter(|c| !c.ranges.is_empty())
             .collect()
     }

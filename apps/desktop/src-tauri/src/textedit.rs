@@ -41,9 +41,11 @@ pub fn transcript_words(engine: Shared) -> Vec<TextWord> {
 pub struct Cleanup {
     pauses: CutEffect,
     fillers: CutEffect,
+    takes: CutEffect,
     /// Where each clean-up would cut, in timeline time, to show before clicking.
     pauses_at: Vec<(i64, i64)>,
     fillers_at: Vec<(i64, i64)>,
+    takes_at: Vec<(i64, i64)>,
 }
 
 /// What the clean-up buttons would do, so they can say it before anyone clicks.
@@ -51,13 +53,15 @@ pub struct Cleanup {
 pub fn cleanup_summary(engine: Shared) -> Cleanup {
     let engine = engine.lock().unwrap();
     let tl = engine.timeline();
-    let (pauses, fillers) = (tl.pause_cuts(), tl.filler_cuts());
+    let (pauses, fillers, takes) = (tl.pause_cuts(), tl.filler_cuts(), tl.take_cuts());
     let at = |cuts: &[AssetCuts]| tl.cuts_on_timeline(cuts).into_iter().map(|(a, b)| (a.0, b.0)).collect();
     Cleanup {
         pauses: tl.cut_effect(&pauses),
         fillers: tl.cut_effect(&fillers),
         pauses_at: at(&pauses),
         fillers_at: at(&fillers),
+        takes: tl.cut_effect(&takes),
+        takes_at: at(&takes),
     }
 }
 
@@ -79,6 +83,12 @@ pub fn remove_pauses(engine: Shared) -> Result<Snapshot, String> {
 #[tauri::command]
 pub fn remove_fillers(engine: Shared) -> Result<Snapshot, String> {
     cut(engine, |tl| tl.filler_cuts(), CutReason::Fillers)
+}
+
+/// Cuts the earlier tries of lines said more than once.
+#[tauri::command]
+pub fn remove_takes(engine: Shared) -> Result<Snapshot, String> {
+    cut(engine, |tl| tl.take_cuts(), CutReason::Takes)
 }
 
 /// Cuts the given words (file and word number) out of the video.

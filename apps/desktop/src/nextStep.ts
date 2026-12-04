@@ -4,13 +4,13 @@
 // action obvious. It never blocks: every tool stays where it is.
 import { TICKS_PER_SECOND, type Snapshot, type Time } from "./types";
 
-export type StepKind = "listen" | "pauses" | "fillers" | "vertical" | "shorts" | "export";
+export type StepKind = "listen" | "takes" | "pauses" | "fillers" | "vertical" | "shorts" | "export";
 export interface Step { kind: StepKind; count?: number; saved?: Time }
 
 export interface StepInput {
   snap: Snapshot;
   /** What the clean-ups would do, once Sard has the words (null before). */
-  cleanup: { pauses: { count: number; saved: Time }; fillers: { count: number; saved: Time } } | null;
+  cleanup: { pauses: { count: number; saved: Time }; fillers: { count: number; saved: Time }; takes?: { count: number; saved: Time } } | null;
   /** Steps the person closed for this video. */
   dismissed: ReadonlySet<StepKind>;
   /** True once this video was exported in this session. */
@@ -39,6 +39,8 @@ export function nextStep({ snap, cleanup, dismissed, exported }: StepInput): Ste
 
   const steps: (Step | null)[] = [
     speaks && !hasWords ? { kind: "listen" } : null,
+    // Repeated lines first: they save the most time and change the cut the most.
+    cleanup?.takes && cleanup.takes.count > 0 ? { kind: "takes", count: cleanup.takes.count, saved: cleanup.takes.saved } : null,
     cleanup && cleanup.pauses.count > 0 ? { kind: "pauses", count: cleanup.pauses.count, saved: cleanup.pauses.saved } : null,
     cleanup && cleanup.fillers.count > 0 ? { kind: "fillers", count: cleanup.fillers.count, saved: cleanup.fillers.saved } : null,
     tall && wideUnframed ? { kind: "vertical" } : null,

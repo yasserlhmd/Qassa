@@ -266,6 +266,9 @@ test("text editing cuts words, pauses and fillers", async () => {
   // The fake listener says "um" every fourth word: one is on the timeline.
   assert.equal((await browser.$$('[data-testid="text-doc"] .tw.filler')).length, 1);
   await browser.waitUntil(async () => (await browser.$('[data-testid="remove-fillers"]').getText()).includes("1 found"));
+  // No line is said twice here, so bad takes finds nothing and says so.
+  assert.ok((await browser.$('[data-testid="remove-takes"]').getText()).startsWith("Remove bad takes"));
+  assert.equal((await invoke("cleanup_summary")).takes.count, 0);
   await shot("text-panel");
 
   // See it before you cut: focusing the button marks the filler on the timeline.

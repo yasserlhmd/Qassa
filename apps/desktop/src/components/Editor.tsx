@@ -336,6 +336,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
     setMarks(null);
     try {
       if (s.kind === "listen") setPanel("text");
+      else if (s.kind === "takes") cleaned("takes", s.count ?? 0, await api.removeTakes());
       else if (s.kind === "pauses") cleaned("pauses", s.count ?? 0, await api.removePauses());
       else if (s.kind === "fillers") cleaned("fillers", s.count ?? 0, await api.removeFillers());
       else if (s.kind === "vertical") await api.makeVertical();
@@ -345,7 +346,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
       onError(e);
     }
   }
-  const stepMarks = step?.kind === "pauses" ? cleanup?.pausesAt : step?.kind === "fillers" ? cleanup?.fillersAt : undefined;
+  const stepMarks = step?.kind === "takes" ? cleanup?.takesAt : step?.kind === "pauses" ? cleanup?.pausesAt : step?.kind === "fillers" ? cleanup?.fillersAt : undefined;
 
   const empty = tl.tracks.every((tr) => tr.clips.length === 0);
   const canCut = splitTargets(tl, playhead, selected).length > 0;
@@ -731,7 +732,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
 
 function receiptKey(kind: CleanKind, n: number) {
   if (kind === "moved") return "receiptMoved" as const;
-  const base = kind === "pauses" ? "receiptPauses" : kind === "fillers" ? "receiptFillers" : "receiptWords";
+  const base = kind === "takes" ? "receiptTakes" : kind === "pauses" ? "receiptPauses" : kind === "fillers" ? "receiptFillers" : "receiptWords";
   return n === 1 ? (`${base}One` as const) : base;
 }
 
@@ -740,6 +741,8 @@ function stepText(t: ReturnType<typeof useT>, s: Step): string {
   switch (s.kind) {
     case "listen":
       return t("stepListen");
+    case "takes":
+      return t(vars.n === 1 ? "stepTakesOne" : "stepTakes", vars);
     case "pauses":
       return t(vars.n === 1 ? "stepPausesOne" : "stepPauses", vars);
     case "fillers":

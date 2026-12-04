@@ -21,9 +21,11 @@ export type Span = [Time, Time];
 export interface Cleanup {
   pauses: CutEffect;
   fillers: CutEffect;
+  takes: CutEffect;
   /** Where each clean-up would cut, in timeline time. */
   pausesAt: Span[];
   fillersAt: Span[];
+  takesAt: Span[];
 }
 export interface CaptionsDone { error: string | null; cancelled: boolean; words: number }
 
@@ -126,6 +128,7 @@ export const api = {
   cleanupSummary: () => invoke<Cleanup>("cleanup_summary"),
   removePauses: () => invoke<Snapshot>("remove_pauses"),
   removeFillers: () => invoke<Snapshot>("remove_fillers"),
+  removeTakes: () => invoke<Snapshot>("remove_takes"),
   /** Cuts words, named by file and word number, out of the video. */
   cutWords: (words: [string, number][]) => invoke<Snapshot>("cut_words", { words }),
   /** Starts in the background; see "reframe-progress" / "reframe-done" events. */

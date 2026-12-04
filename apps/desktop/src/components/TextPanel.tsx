@@ -31,7 +31,7 @@ interface Props {
   onMarks?: (marks: Span[] | null) => void;
 }
 
-export type CleanKind = "pauses" | "fillers" | "words" | "moved";
+export type CleanKind = "takes" | "pauses" | "fillers" | "words" | "moved";
 
 /** Side panel: the video as text. Click a word to go there, select words and
  * delete them to cut them out, or clean up pauses and filler words at once. */
@@ -169,6 +169,15 @@ export function TextPanel(p: Props) {
             <>
               <div className="field-label">{t("cleanUp")}</div>
               <div className="cleanup">
+                <CleanupButton
+                  label={t("removeTakes")}
+                  effect={cleanup?.takes}
+                  disabled={busy}
+                  testId="remove-takes"
+                  marks={cleanup?.takesAt}
+                  onMarks={p.onMarks}
+                  onClick={() => act(api.removeTakes, "takes", cleanup?.takes.count ?? 0)}
+                />
                 <CleanupButton
                   label={t("removePauses")}
                   effect={cleanup?.pauses}

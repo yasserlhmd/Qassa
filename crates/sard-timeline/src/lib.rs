@@ -17,6 +17,7 @@ mod graphics;
 mod model;
 mod ops;
 mod story;
+mod takes;
 mod time;
 
 pub use captions::{
@@ -28,6 +29,7 @@ pub use cuts::{
     find_fillers, find_pauses, is_filler, keep_after_cuts, merge_ranges, word_cut, words_cut, AssetCuts, CutEffect, CutReason, MIN_PIECE, PAUSE_MIN, PAUSE_PAD,
 };
 pub use editor::{Editor, Transaction};
+pub use takes::{find_takes, Take};
 mod motion;
 pub use motion::{Motion, MotionKey, MAX_SCALE, MIN_SCALE};
 pub use graphics::{Backdrop, Brand, Look, Sticker, Transition, TransitionKind, MAX_TRANSITION, Corner, Title, TitleLook, DEFAULT_ACCENT};
