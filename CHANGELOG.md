@@ -1,0 +1,69 @@
+# Changelog
+
+All notable changes to Sard are listed here, newest first. Sard follows [Semantic Versioning](https://semver.org/) once it reaches 1.0; until then, test builds are numbered 0.x.
+
+The milestone names (v0.1 to v1.x) below are the steps on the [roadmap](https://claude.ai/artifact/BynqrRUytxSitrYLsvGoAt). The app itself is still version **0.1.0** in all test builds.
+
+## [Unreleased]
+
+### Added
+- Animated captions: word by word (karaoke), pop-in, numbers and strong words in your brand colour, and a fitting emoji above the caption. In the Captions panel and in Ask Sard ("make the captions animated").
+- Captions as a file: save SRT or VTT next to your exports, for YouTube or players that show captions on their own.
+- Auto zoom on key words is also a button in the Motion menu.
+- **Make it ready** in Ask Sard: one click removes bad takes, pauses and filler words, makes the video vertical, adds zooms on key words, captions, a hook title and music. **Undo all** takes it all back.
+- Auto zooms: short push-ins on numbers, questions and strong words (rules, not AI).
+- Ask Sard: a chat panel that turns requests in English or Arabic into undoable steps.
+- Remove bad takes: keeps your last try of a repeated line.
+- Basics: crop, turn and mirror; freeze frame; voice-over recording; markers; slideshows from pictures; full screen preview; keyboard shortcuts list.
+- Motion: zoom, pan and fade with presets and moments (keyframes).
+- Music: original music per mood (calm, chill, upbeat, inspiring, Arabic, drums), written to fit the video's length.
+- Stickers with suggestions that match what is said.
+- AI models screen: lighter models for computers with less memory, delete downloads, and your own AI service (OpenAI-compatible) for Shorts and Ask Sard.
+- Transitions (fade, dip to black) and clip speed that keeps voices' pitch.
+- Look: eight colour presets shown on your own picture, Auto fix and sliders.
+- Background: blur, colour or picture behind the person (Robust Video Matting, on your computer).
+- Titles (hook, banner, note), brand kit (logo, handle, corner, colour) and four templates.
+- Story outline: reorder a talk by parts.
+- Honest labels: features that use simple rules say so; Shorts suggestions show how sure Sard is and why.
+- Captions and Shorts run on the graphics card (Vulkan) in Linux builds; `SARD_NO_GPU=1` turns it off.
+- First-click test (Ctrl+Shift+T) for usability testing.
+- Next step suggestion, red marks that show what will be cut, and plain-words notes with Undo after each change.
+
+### Changed
+- Arabic: the Crop button is now «اقتصاص», so it no longer shares the name «قص» with Cut.
+
+### Not yet verified
+- Testing on real home computers (Kubuntu with AMD, CachyOS with NVIDIA) is still to come.
+- Real-world accuracy of Arabic captions, quality and speed of AI Shorts, background removal speed, voice clean-up on real noise.
+- Windows and macOS builds.
+
+## Milestone v0.5: AI director (2026-12-03)
+### Added
+- **Shorts**: finds 20 to 60 second moments in a long video with a title and hook. **Make this short** makes a new vertical video from one.
+- Quick picks with simple rules, no download needed.
+
+## Milestone v0.4: Ready for Reels (2026-12-03)
+### Added
+- **Vertical**: one click to 9:16, following the speaker's face.
+- **Clean up voice**: less noise, even loudness.
+- **Quieter while someone talks**: music dips under speech.
+
+## Milestone v0.3: Auto cut (2026-12-03)
+### Added
+- **Text** panel: edit the video by deleting words.
+- **Remove pauses** and **Remove filler words**.
+
+## Milestone v0.2: Captions (2026-12-03)
+### Added
+- Captions in Arabic and English, made on your computer with Whisper.
+- Three caption looks, place and size; fix words by clicking a line.
+- Cairo font bundled so Arabic looks the same everywhere.
+
+## Milestone v0.1: It plays and cuts (2026-12-03)
+### Added
+- Home screen with your videos; projects save automatically, no save dialogs.
+- Start by choosing what you're making (Reels/TikTok/Shorts, YouTube, Square).
+- Timeline with picture thumbnails and sound waveforms; cut, delete, move and trim; undo that says what it undoes.
+- Preview with sound, per-clip volume, MP4 export.
+- Arabic and English interface with right-to-left layout.
+- Linux test builds: AppImage, .deb and Flatpak.

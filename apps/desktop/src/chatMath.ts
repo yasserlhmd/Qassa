@@ -35,6 +35,8 @@ export function stepName(t: T, step: ChatStep): string {
       return v === "auto" || !v ? t("tool:lookAuto") : t("tool:look", { name: t(`look_${v}` as Key) });
     case "background":
       return t(v && v !== "blur" ? "tool:backgroundColour" : "tool:background");
+    case "captionStyle":
+      return t(v === "animated" ? "tool:captionsAnimated" : "tool:captionStyle");
     case "transitions":
       return t(v === "none" ? "tool:transitionsOff" : "tool:transitions");
     default: {

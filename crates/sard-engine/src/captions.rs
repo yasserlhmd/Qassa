@@ -6,7 +6,7 @@
 
 use cosmic_text::{fontdb, Align, Attrs, Buffer, Color, Family, FontSystem, Metrics, Shaping, SwashCache, Wrap};
 use sard_media::RgbaFrame;
-use sard_timeline::{CaptionLook, CaptionPage, CaptionPlace, CaptionStyle, Corner, Time, Title, TitleLook};
+use sard_timeline::{is_key_word, CaptionAnimation, CaptionLook, CaptionPage, CaptionPlace, CaptionStyle, Corner, Time, Title, TitleLook, TICKS_PER_SECOND};
 
 /// Cairo ExtraBold, SIL Open Font License 1.1 (see assets/fonts/Cairo-OFL.txt).
 static FONT: &[u8] = include_bytes!("../assets/fonts/Cairo-ExtraBold.ttf");
@@ -16,6 +16,8 @@ const WHITE: [u8; 3] = [255, 255, 255];
 const YELLOW: [u8; 3] = [255, 222, 46];
 const ORANGE: [u8; 3] = [255, 122, 69];
 const INK: [u8; 3] = [12, 12, 14];
+/// The colour of words that take up room but are not drawn yet.
+const HIDDEN: [u8; 3] = [1, 2, 3];
 
 pub struct CaptionPainter {
     fonts: FontSystem,
@@ -56,25 +58,44 @@ impl CaptionPainter {
     /// Draws `page` onto `frame` as it should look at time `t`. `accent`
     /// (from the brand kit) lights up the spoken word instead of the look's own colour.
     pub fn paint(&mut self, frame: &mut RgbaFrame, page: &CaptionPage, t: Time, style: &CaptionStyle) {
-        self.paint_with_accent(frame, page, t, style, None)
+        self.paint_with_accent(frame, page, t, style, None);
     }
 
-    pub fn paint_with_accent(&mut self, frame: &mut RgbaFrame, page: &CaptionPage, t: Time, style: &CaptionStyle, accent: Option<[u8; 3]>) {
+    /// Returns the top of the drawn text (for an emoji above it), if any was drawn.
+    pub fn paint_with_accent(&mut self, frame: &mut RgbaFrame, page: &CaptionPage, t: Time, style: &CaptionStyle, accent: Option<[u8; 3]>) -> Option<f32> {
         let (fw, fh) = (frame.width as f32, frame.height as f32);
         if page.words.is_empty() || fw < 8.0 || fh < 8.0 {
-            return;
+            return None;
         }
         let mut lk = look(style.look);
         if let (Some(a), CaptionLook::Pop | CaptionLook::Boxed) = (accent, style.look) {
             lk.active = a;
         }
+        // Key words keep a colour of their own: the brand accent, else one
+        // that stands out from both the text and the spoken word.
+        let key = accent.filter(|a| *a != lk.active).unwrap_or(match style.look {
+            CaptionLook::Yellow => WHITE,
+            CaptionLook::Pop => ORANGE,
+            CaptionLook::Boxed => YELLOW,
+        });
         let active = page.active_word(t);
-        let mut spans: Vec<(&str, [u8; 3])> = Vec::new();
+        let mut spans: Vec<Span> = Vec::new();
         for (i, w) in page.words.iter().enumerate() {
+            // Karaoke: words not said yet keep their place but are not drawn,
+            // so the line never jumps (in either reading direction).
+            let shown = style.animation != CaptionAnimation::Words || w.start <= t || i == 0;
+            let a = if shown { 255 } else { 0 };
             if i > 0 {
-                spans.push((" ", lk.text));
+                spans.push((" ", lk.text, a));
             }
-            spans.push((w.text.as_str(), if Some(i) == active { lk.active } else { lk.text }));
+            let colour = if Some(i) == active {
+                lk.active
+            } else if style.keywords && is_key_word(&w.text) {
+                key
+            } else {
+                lk.text
+            };
+            spans.push((w.text.as_str(), colour, a));
         }
         // Bottom captions sit above the buttons social apps draw over the
         // lower part of a vertical video.
@@ -84,19 +105,23 @@ impl CaptionPainter {
             CaptionPlace::Bottom if fh > fw => fh * 0.7,
             CaptionPlace::Bottom => fh * 0.84,
         };
+        let (scale, alpha) = match style.animation {
+            CaptionAnimation::Pop => pop_in(seconds(t - page.start)),
+            _ => (1.0, 1.0),
+        };
         self.block(
             frame,
             &Block {
                 spans,
-                font_px: (fw.min(fh) * 0.075 * style.size).max(6.0),
+                font_px: (fw.min(fh) * 0.075 * style.size * scale).max(6.0),
                 wrap_w: fw * 0.86,
                 x: XPos::Center,
                 center_y,
                 outline: lk.outline,
                 boxed: lk.boxed.map(|a| (INK, a)),
-                alpha: 1.0,
+                alpha,
             },
-        );
+        )
     }
 
     /// Draws a title as it should look at time `t` (it fades in and out).
@@ -116,15 +141,15 @@ impl CaptionPainter {
         let (spans, font_px, center_y, outline, boxed) = match title.look {
             TitleLook::Hook => {
                 let y = if captions_at == Some(CaptionPlace::Top) { 0.42 } else { 0.22 };
-                (vec![(title.text.as_str(), WHITE)], m * 0.085, fh * y, 0.12, None)
+                (vec![(title.text.as_str(), WHITE, 255)], m * 0.085, fh * y, 0.12, None)
             }
             TitleLook::Banner => {
                 let y = if captions_at == Some(CaptionPlace::Middle) { 0.3 } else { 0.5 };
-                (vec![(title.text.as_str(), readable_on(accent))], m * 0.07, fh * y, 0.0, Some((accent, 235)))
+                (vec![(title.text.as_str(), readable_on(accent), 255)], m * 0.07, fh * y, 0.0, Some((accent, 235)))
             }
             TitleLook::Note => {
                 let y = if captions_at == Some(CaptionPlace::Top) { 0.36 } else { 0.12 };
-                (vec![(title.text.as_str(), WHITE)], m * 0.05, fh * y, 0.0, Some((INK, 170)))
+                (vec![(title.text.as_str(), WHITE, 255)], m * 0.05, fh * y, 0.0, Some((INK, 170)))
             }
         };
         self.block(frame, &Block { spans, font_px, wrap_w: fw * 0.84, x: XPos::Center, center_y, outline, boxed, alpha });
@@ -148,13 +173,13 @@ impl CaptionPainter {
             (false, false) => XPos::Left(lx),
         };
         let center_y = if lh > 0.0 { ly + lh / 2.0 } else { ly + m * 0.03 };
-        let spans = vec![(handle, WHITE)];
+        let spans = vec![(handle, WHITE, 255)];
         self.block(frame, &Block { spans, font_px: m * 0.036, wrap_w: fw * 0.5, x, center_y, outline: 0.14, boxed: None, alpha: 0.95 });
     }
 
     /// Lays out and draws one block of text. The ink is centred on
     /// `center_y`; horizontally it is centred or pinned by its left or right edge.
-    fn block(&mut self, frame: &mut RgbaFrame, b: &Block) {
+    fn block(&mut self, frame: &mut RgbaFrame, b: &Block) -> Option<f32> {
         let (fw, fh) = (frame.width as f32, frame.height as f32);
         let font_px = b.font_px.max(6.0);
         let line_h = font_px * 1.3;
@@ -163,7 +188,9 @@ impl CaptionPainter {
         buffer.set_size(Some(b.wrap_w), None);
         let base = Attrs::new().family(Family::Name(FAMILY));
         let rgb = |c: [u8; 3]| Color::rgb(c[0], c[1], c[2]);
-        let spans: Vec<(&str, Attrs)> = b.spans.iter().map(|(t, c)| (*t, base.clone().color(rgb(*c)))).collect();
+        // Hidden words (alpha 0) are shaped but not drawn: they get a colour the
+        // drawing below recognises and skips, so the line keeps its layout.
+        let spans: Vec<(&str, Attrs)> = b.spans.iter().map(|(t, c, a)| (*t, base.clone().color(rgb(if *a == 0 { HIDDEN } else { *c })))).collect();
         let align = match b.x {
             XPos::Center => Align::Center,
             XPos::Left(_) => Align::Left,
@@ -183,7 +210,7 @@ impl CaptionPainter {
             }
         }
         if lines.is_empty() {
-            return;
+            return None;
         }
         let text_h = lines.iter().map(|l| l.2 + l.3).fold(0.0, f32::max);
         let ink_x0 = lines.iter().map(|l| l.0).fold(f32::MAX, f32::min);
@@ -199,6 +226,9 @@ impl CaptionPainter {
                 for xx in x..x + w as i32 {
                     let (px, py) = (xx + pad as i32, yy + pad as i32);
                     if px < 0 || py < 0 || px as usize >= lw || py as usize >= lh {
+                        continue;
+                    }
+                    if [c.r(), c.g(), c.b()] == HIDDEN {
                         continue;
                     }
                     over(&mut fill[py as usize * lw + px as usize], [c.r(), c.g(), c.b()], c.a());
@@ -244,7 +274,27 @@ impl CaptionPainter {
                 put(frame, ox + (i % lw) as i64, oy + (i / lw) as i64, [p[0], p[1], p[2]], fade(p[3]));
             }
         }
+        Some(oy as f32 + pad + lines[0].2)
     }
+}
+
+/// Text, its colour and its opacity.
+type Span<'a> = (&'a str, [u8; 3], u8);
+
+fn seconds(t: Time) -> f32 {
+    t.0 as f32 / TICKS_PER_SECOND as f32
+}
+
+/// A caption popping in: a quick grow with a small overshoot, and a fade.
+pub fn pop_in(since: f32) -> (f32, f32) {
+    const POP: f32 = 0.22;
+    if since >= POP {
+        return (1.0, 1.0);
+    }
+    let p = (since / POP).max(0.0) - 1.0;
+    let c = 1.7f32;
+    let grow = 1.0 + (c + 1.0) * p * p * p + c * p * p;
+    (0.6 + 0.4 * grow, (since / 0.08).clamp(0.0, 1.0))
 }
 
 /// Where a block of text goes across the frame.
@@ -257,7 +307,7 @@ enum XPos {
 }
 
 struct Block<'a> {
-    spans: Vec<(&'a str, [u8; 3])>,
+    spans: Vec<Span<'a>>,
     font_px: f32,
     wrap_w: f32,
     x: XPos,

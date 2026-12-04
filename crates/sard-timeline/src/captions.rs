@@ -83,11 +83,29 @@ pub struct CaptionStyle {
     pub size: f32,
     /// Most words shown at once.
     pub max_words: u32,
+    /// How each caption comes on screen.
+    pub animation: CaptionAnimation,
+    /// Numbers and strong words stay in the accent colour.
+    pub keywords: bool,
+    /// A fitting emoji pops up above a caption when its words call for one.
+    pub emoji: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CaptionAnimation {
+    /// The whole caption is there at once.
+    #[default]
+    None,
+    /// Each caption pops in with a small bounce.
+    Pop,
+    /// Words appear one by one as they are said (karaoke).
+    Words,
 }
 
 impl Default for CaptionStyle {
     fn default() -> CaptionStyle {
-        CaptionStyle { enabled: true, look: CaptionLook::Pop, place: CaptionPlace::Bottom, size: 1.0, max_words: 4 }
+        CaptionStyle { enabled: true, look: CaptionLook::Pop, place: CaptionPlace::Bottom, size: 1.0, max_words: 4, animation: CaptionAnimation::None, keywords: false, emoji: false }
     }
 }
 
@@ -174,6 +192,42 @@ impl Timeline {
     pub fn caption_pages(&self) -> Vec<CaptionPage> {
         group_pages(self.timed_words(), self.captions.max_words as usize)
     }
+
+    /// The captions as a subtitle file (SRT or WebVTT), for posting them as
+    /// a separate track instead of burning them into the picture. Cues are a
+    /// little longer than on-screen pages, which suits players better.
+    pub fn subtitles(&self, format: SubtitleFormat) -> String {
+        let pages = group_pages(self.timed_words(), (self.captions.max_words as usize).max(8));
+        let mut out = String::new();
+        if format == SubtitleFormat::Vtt {
+            out.push_str("WEBVTT\n\n");
+        }
+        let sep = if format == SubtitleFormat::Srt { ',' } else { '.' };
+        for (i, p) in pages.iter().enumerate() {
+            let end = pages.get(i + 1).map_or(p.end, |n| n.start.min(p.end));
+            if end <= p.start {
+                continue;
+            }
+            let text = p.words.iter().map(|w| w.text.trim()).collect::<Vec<_>>().join(" ");
+            if format == SubtitleFormat::Srt {
+                out.push_str(&format!("{}\n", i + 1));
+            }
+            out.push_str(&format!("{} --> {}\n{}\n\n", stamp(p.start, sep), stamp(end, sep), text));
+        }
+        out
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SubtitleFormat {
+    Srt,
+    Vtt,
+}
+
+/// "00:01:02,345": hours, minutes, seconds and milliseconds.
+fn stamp(t: Time, sep: char) -> String {
+    let ms = (t.as_seconds() * 1000.0).round().max(0.0) as u64;
+    format!("{:02}:{:02}:{:02}{}{:03}", ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, sep, ms % 1000)
 }
 
 fn ends_sentence(text: &str) -> bool {

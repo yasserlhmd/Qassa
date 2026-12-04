@@ -82,6 +82,9 @@ pub enum Command {
     },
     /// Set a clip's keyframes (None takes the motion off).
     SetMotion { clip: Id, motion: Option<crate::motion::Motion> },
+    /// A short push-in on numbers, questions and strong words, found from
+    /// the words, on every clip that doesn't move yet.
+    AutoZoom,
     /// Turn, mirror or crop the clips' picture (None: as filmed).
     SetPicture { clips: Vec<Id>, picture: Option<crate::graphics::Picture> },
     /// Put an emoji on the picture.
@@ -133,6 +136,7 @@ impl Command {
             Command::SetPicture { .. } => "Crop and turn",
             Command::SetMotion { motion: None, .. } => "Remove motion",
             Command::SetMotion { .. } => "Motion",
+            Command::AutoZoom => "Auto zoom",
             Command::EditSticker { .. } => "Move sticker",
             Command::RemoveSticker { .. } => "Remove sticker",
             Command::AddMarker { .. } => "Add marker",
@@ -239,6 +243,7 @@ impl Command {
                 .map(|c| get_clip(tl, c).map(|_| Op::SetClipPicture { clip: c.clone(), picture: picture.clone() }))
                 .collect(),
             Command::SetMotion { clip, motion } => get_clip(tl, clip).map(|_| vec![Op::SetClipMotion { clip: clip.clone(), motion: motion.clone() }]),
+            Command::AutoZoom => Ok(tl.auto_zooms().into_iter().map(|(clip, motion)| Op::SetClipMotion { clip, motion: Some(motion) }).collect()),
             Command::AddSticker { sticker } => {
                 let mut stickers = tl.stickers.clone();
                 stickers.push(sticker.clone());

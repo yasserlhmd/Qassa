@@ -176,6 +176,21 @@ fn export_path(app: AppHandle, engine: Shared) -> Result<String, String> {
     Ok(path.display().to_string())
 }
 
+/// Saves the captions as a subtitle file ("srt" or "vtt") in the Exports
+/// folder, next to exported videos, and returns where.
+#[tauri::command]
+fn save_captions(app: AppHandle, engine: Shared, format: String) -> Result<String, String> {
+    let fmt = if format == "vtt" { sard_timeline::SubtitleFormat::Vtt } else { sard_timeline::SubtitleFormat::Srt };
+    let video = std::path::PathBuf::from(export_path(app, engine.clone())?);
+    let text = engine.lock().unwrap().timeline().subtitles(fmt);
+    if text.trim().is_empty() || text.trim() == "WEBVTT" {
+        return Err("There are no captions to save yet.".into());
+    }
+    let path = video.with_extension(if fmt == sard_timeline::SubtitleFormat::Vtt { "vtt" } else { "srt" });
+    std::fs::write(&path, text).map_err(|e| e.to_string())?;
+    Ok(path.display().to_string())
+}
+
 /// A small picture of a saved project for the home screen, same byte
 /// layout as `render_frame`.
 #[tauri::command]
@@ -451,7 +466,7 @@ pub fn run() {
             basics::voice_stop,
             basics::voice_cancel,
             basics::make_slideshow,
-            chat::chat_plan, textedit::cut_words, reframe::make_vertical, reframe::cancel_vertical, voice::prepare_voice, voice::voice_pending, shorts::shorts_model, shorts::find_shorts, shorts::cancel_shorts, shorts::make_short, shorts::story_outline, projects::save_click_test, brand::get_brand, brand::save_brand, matte::matte_state, matte::prepare_background, matte::cancel_background, models::ai_models, models::ai_use, models::ai_delete, models::ai_service_test, models::ai_service_save, models::ai_service_forget, music::music_preview, music::add_music, play, pause, playback_clock, sync_audio, export_video, cancel_export, new_project, list_projects, create_project, rename_project, close_project, project_thumbnail, media_thumbnails, media_waveform, export_path, open_project, save_project, autosave, has_recovery, restore_recovery, discard_recovery])
+            chat::chat_plan, textedit::cut_words, reframe::make_vertical, reframe::cancel_vertical, voice::prepare_voice, voice::voice_pending, shorts::shorts_model, shorts::find_shorts, shorts::cancel_shorts, shorts::make_short, shorts::story_outline, projects::save_click_test, brand::get_brand, brand::save_brand, matte::matte_state, matte::prepare_background, matte::cancel_background, models::ai_models, models::ai_use, models::ai_delete, models::ai_service_test, models::ai_service_save, models::ai_service_forget, music::music_preview, music::add_music, play, pause, playback_clock, sync_audio, export_video, cancel_export, new_project, list_projects, create_project, rename_project, close_project, project_thumbnail, media_thumbnails, media_waveform, export_path, save_captions, open_project, save_project, autosave, has_recovery, restore_recovery, discard_recovery])
         .run(tauri::generate_context!())
         .expect("error while running Sard");
 }

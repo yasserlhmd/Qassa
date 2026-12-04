@@ -25,6 +25,19 @@ impl From<sard_media::MediaError> for ExportError {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ExportOptions {
     pub quality: VideoQuality,
+    /// Width and height to render at instead of the project's own (even numbers).
+    pub size: Option<(u32, u32)>,
+}
+
+/// The timeline at another size: the picture is laid out for the new frame
+/// the same way (framing, captions and titles scale with it).
+pub fn resized(timeline: &Timeline, size: Option<(u32, u32)>) -> Timeline {
+    let mut tl = timeline.clone();
+    if let Some((w, h)) = size {
+        tl.settings.width = (w.max(2) / 2) * 2;
+        tl.settings.height = (h.max(2) / 2) * 2;
+    }
+    tl
 }
 
 /// Renders `timeline` to `path` at the project's size, frame rate and
@@ -37,6 +50,7 @@ pub fn export(
     mut progress: impl FnMut(f32) -> bool,
 ) -> Result<(), ExportError> {
     let path = path.as_ref();
+    let timeline = &resized(timeline, options.size);
     let duration = timeline.duration();
     if duration <= Time::ZERO {
         return Err(ExportError::Empty);

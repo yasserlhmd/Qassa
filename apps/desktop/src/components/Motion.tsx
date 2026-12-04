@@ -15,7 +15,7 @@ const FIELDS: { f: Field; name: Key; min: number; max: number; step: number }[] 
 /** "Motion" for one clip: a preset in one click (each one undo step), or
  * change zoom, position and fade at the playhead to add a moment there.
  * The picture moves smoothly from one moment to the next. */
-export function MotionControl(p: { clip: Clip | null; playhead: Time; onRun: (c: Command) => void; onSeek: (t: Time) => void }) {
+export function MotionControl(p: { clip: Clip | null; hasWords: boolean; playhead: Time; onRun: (c: Command) => void; onSeek: (t: Time) => void }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -69,6 +69,9 @@ export function MotionControl(p: { clip: Clip | null; playhead: Time; onRun: (c:
       </button>
       {open && c && (
         <div className="volume-pop motion-pop" role="dialog" aria-label={t("motion")} data-testid="motion-pop">
+          <button className="soft auto-zoom" onClick={() => p.onRun({ command: "autoZoom" })} disabled={!p.hasWords} title={p.hasWords ? t("autoZoomHint") : t("autoZoomNeedsWords")} data-testid="auto-zoom">
+            {t("autoZoom")}
+          </button>
           <div className="chips">
             {PRESETS.map((x: Preset) => (
               <button key={x} className="chip" onClick={() => set(preset(x, c, p.playhead, m))} data-preset={x}>

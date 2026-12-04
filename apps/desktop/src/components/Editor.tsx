@@ -700,7 +700,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
         </div>
         <div className="controls-side controls-end">
           <CropControl clips={pickedPictures.length ? pickedPictures : motionClip ? [motionClip] : []} assets={tl.assets} onRun={run} />
-          <MotionControl clip={motionClip} playhead={playhead} onRun={run} onSeek={seek} />
+          <MotionControl clip={motionClip} hasWords={Object.keys(tl.transcripts ?? {}).length > 0} playhead={playhead} onRun={run} onSeek={seek} />
           <SpeedControl clips={speedClips} onSet={(speed) => run({ command: "setSpeed", clips: speedClips.map((c) => c.id), speed })} />
           <VolumeControl
             clips={selectedClips}

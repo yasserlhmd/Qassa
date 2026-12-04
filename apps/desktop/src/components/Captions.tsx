@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { api, type CaptionLine } from "../api";
 import { useT, type Key } from "../i18n";
-import type { CaptionLook, CaptionPlace, CaptionStyle, Command, Snapshot, Time } from "../types";
+import type { CaptionAnimation, CaptionLook, CaptionPlace, CaptionStyle, Command, Snapshot, Time } from "../types";
 import { formatClock } from "../types";
 import { CaptionsIcon } from "./Icons";
 import { ListenBox } from "./Listen";
@@ -15,6 +16,12 @@ interface Props {
   onError: (e: unknown) => void;
   onClose: () => void;
 }
+
+const ANIMATIONS: { animation: CaptionAnimation; label: Key; hint: Key }[] = [
+  { animation: "none", label: "animNone", hint: "animNoneHint" },
+  { animation: "pop", label: "animPop", hint: "animPopHint" },
+  { animation: "words", label: "animWords", hint: "animWordsHint" },
+];
 
 const LOOKS: { look: CaptionLook; label: Key }[] = [
   { look: "pop", label: "lookPop" },
@@ -68,6 +75,14 @@ export function CaptionsPanel(p: Props) {
   const has = Object.keys(tl.transcripts ?? {}).length > 0;
   const [lines, setLines] = useState<CaptionLine[]>([]);
   const { onSnap, onError } = p;
+  const [savedFile, setSavedFile] = useState<string | null>(null);
+  async function saveFile(format: "srt" | "vtt") {
+    try {
+      setSavedFile(await api.saveCaptions(format));
+    } catch (e) {
+      onError(e);
+    }
+  }
 
   useEffect(() => {
     if (!has) return setLines([]);
@@ -141,6 +156,41 @@ export function CaptionsPanel(p: Props) {
               </div>
             </div>
           </div>
+          <div className="field-label">{t("captionMotion")}</div>
+          <div className="chips">
+            {ANIMATIONS.map((x) => (
+              <button
+                key={x.animation}
+                className={(style.animation ?? "none") === x.animation ? "chip on" : "chip"}
+                onClick={() => setStyle({ animation: x.animation })}
+                title={t(x.hint)}
+                data-animation={x.animation}
+              >
+                {t(x.label)}
+              </button>
+            ))}
+          </div>
+          <label className="switch">
+            <input type="checkbox" checked={Boolean(style.keywords)} onChange={(e) => setStyle({ keywords: e.target.checked })} data-testid="caption-keywords" />
+            <span>{t("captionKeywords")}</span>
+          </label>
+          <label className="switch">
+            <input type="checkbox" checked={Boolean(style.emoji)} onChange={(e) => setStyle({ emoji: e.target.checked })} data-testid="caption-emoji" />
+            <span>{t("captionEmoji")}</span>
+          </label>
+          <div className="field-label">{t("captionFile")}</div>
+          <div className="chips">
+            <button className="chip" onClick={() => saveFile("srt")} data-testid="save-srt">SRT</button>
+            <button className="chip" onClick={() => saveFile("vtt")} data-testid="save-vtt">VTT</button>
+          </div>
+          {savedFile ? (
+            <p className="panel-note" data-testid="caption-file-saved">
+              {t("captionFileSaved", { name: savedFile.split(/[\\/]/).pop() ?? savedFile })}{" "}
+              <button className="link" onClick={() => revealItemInDir(savedFile).catch(onError)}>{t("showInFolder")}</button>
+            </p>
+          ) : (
+            <p className="panel-note">{t("captionFileHint")}</p>
+          )}
           <div className="field-label">{t("fixWords")}</div>
           <ol className="caption-lines" data-testid="caption-lines">
             {lines.map((line) => {

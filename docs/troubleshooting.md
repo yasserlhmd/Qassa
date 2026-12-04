@@ -1,0 +1,122 @@
+# Troubleshooting
+
+Find your problem below. If it's not here, see [Reporting a problem](#reporting-a-problem).
+
+- [Sard won't start or the window is blank](#sard-wont-start-or-the-window-is-blank)
+- [Captions or Shorts are very slow](#captions-or-shorts-are-very-slow)
+- [Graphics card problems (SARD_NO_GPU)](#graphics-card-problems-sard_no_gpu)
+- [A model download fails or gets stuck](#a-model-download-fails-or-gets-stuck)
+- [Your own AI service doesn't work](#your-own-ai-service-doesnt-work)
+- [No sound, or the microphone doesn't record](#no-sound-or-the-microphone-doesnt-record)
+- [Background removal is slow](#background-removal-is-slow)
+- [Export fails](#export-fails)
+- [A file can't be found](#a-file-cant-be-found)
+- [Running out of disk space](#running-out-of-disk-space)
+- [Reporting a problem](#reporting-a-problem)
+
+---
+
+## Sard won't start or the window is blank
+
+**AppImage does nothing / "FUSE" error:** install FUSE 2 (see [Install](INSTALL.md#appimage-easiest-works-everywhere)).
+
+**The window opens but stays white or black** (common with NVIDIA on Wayland). Sard already sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` for you. If it's still blank, start it from a terminal like this:
+
+```sh
+GDK_BACKEND=x11 ./Sard_0.1.0_amd64.AppImage
+```
+
+For Flatpak: `flatpak run --env=GDK_BACKEND=x11 org.sard.editor`.
+
+If that fixes it, please [report it](#reporting-a-problem) with your graphics card and desktop (KDE/GNOME, Wayland/X11).
+
+**The .deb won't install:** it's only for Ubuntu / Kubuntu 24.04. On other systems, use the AppImage.
+
+## Captions or Shorts are very slow
+
+Writing down the words and finding shorts are the heaviest jobs. Try these, in order:
+
+1. **Use your graphics card.** Check that Vulkan drivers are installed (see [Graphics card on Linux](INSTALL.md#graphics-card-on-linux-optional-recommended)). When Shorts runs, Sard says whether it's on your graphics card or the processor.
+2. **Pick the lighter models** in **AI models** on the home screen: Whisper small for captions, Qwen3-1.7B for Shorts.
+3. **For Shorts, use Quick picks** (instant), or [your own AI service](faq.md#can-i-use-chatgpt-or-another-ai-service-instead).
+4. Close other heavy apps (browsers with many tabs, games) to free memory.
+
+Rough guide on the processor only: captions take about as long as the video itself, or less; Shorts with AI can take several minutes. *(Not yet measured on real home computers.)*
+
+## Graphics card problems (SARD_NO_GPU)
+
+If Sard crashes or shows errors while adding captions or finding shorts, your graphics card driver may be the cause. Tell Sard to use the processor only:
+
+```sh
+SARD_NO_GPU=1 ./Sard_0.1.0_amd64.AppImage
+```
+
+For Flatpak: `flatpak run --env=SARD_NO_GPU=1 org.sard.editor`.
+
+If that fixes it, please [report it](#reporting-a-problem) with your graphics card model and driver version (`vulkaninfo --summary` shows both).
+
+## A model download fails or gets stuck
+
+- Check your internet connection and try again. Downloads continue where they stopped (the AI models screen shows "…% downloaded").
+- Make sure there's enough free disk space (up to about 3 GB for the Shorts model).
+- Some networks (work, school, some countries) block **huggingface.co** or **github.com**. Try another network.
+- If a download is refused after finishing, the file didn't match its fingerprint (it was damaged). Delete it in **AI models** and try again.
+
+**Advanced: put a model in place yourself.** Models live in `~/.local/share/org.sard.editor/models/` (Flatpak: `~/.var/app/org.sard.editor/data/org.sard.editor/models/`). You can point Sard at another folder with `SARD_MODELS_DIR=/path/to/folder`. *(The exact file names Sard expects aren't documented yet.)*
+
+## Your own AI service doesn't work
+
+Press **Test** in **AI models → Your own AI service** and read the message.
+
+- **The address** must start with `https://` (or `http://` only for a service on your own computer) and usually ends in `/v1`.
+- **The model name** must be written exactly as your service names it.
+- **The key**: paste it again; make sure your account has credit if the service is paid.
+- **Ollama / LM Studio**: make sure it's running and the model is downloaded in it.
+
+If it still fails, Shorts falls back to the built-in model or Quick picks.
+
+## No sound, or the microphone doesn't record
+
+- Sard plays through your system's **default** output. Check it in your system's sound settings, then restart Sard.
+- Check the clip isn't muted: select it and open **Volume**.
+- **Voice-over:** Sard uses the default microphone. Check it's selected and not muted in system settings. With Flatpak, the microphone needs permission (check with Flatseal).
+
+## Background removal is slow
+
+Finding the person runs at a few frames per second, once per video file, in the background. You can keep working meanwhile. Long videos take a while. Export waits until it's done. Click **Stop** in the Background popover to cancel.
+
+## Export fails
+
+- Check there's free disk space in your Videos folder.
+- If an original file was moved or deleted, put it back (see below).
+- Try again after closing other heavy apps.
+- Still failing? [Report it](#reporting-a-problem) with the error message Sard shows.
+
+## A file can't be found
+
+"Can't find … Was it moved or deleted?" means a video, sound or picture you used is no longer where it was. Sard doesn't copy your files; it uses them in place. Move the file back to its old folder (or restore it from the bin), then reopen the video.
+
+## Running out of disk space
+
+- AI models are the biggest: delete ones you don't use in **AI models** (they come back when needed).
+- Clean voice copies and background masks are in `~/.cache/org.sard.editor/`. It's safe to delete that folder while Sard is closed; Sard remakes what it needs.
+- Old exports are in `~/Videos/Sard/Exports/`.
+
+---
+
+## Reporting a problem
+
+Thank you, every report helps. Please include:
+
+1. **What you did**, step by step.
+2. **What you expected** and **what happened** instead.
+3. Your **system** (e.g. Kubuntu 24.04, CachyOS), **desktop** (KDE/GNOME, Wayland/X11) and **graphics card**.
+4. **The text Sard prints in a terminal.** Start it from a terminal, repeat the problem, and copy everything it printed:
+   ```sh
+   ./Sard_0.1.0_amd64.AppImage
+   # or
+   flatpak run org.sard.editor
+   ```
+5. A screenshot, if it helps.
+
+Send it as a GitHub issue once the project is public. <!-- TODO: link to https://github.com/<owner>/sard/issues -->

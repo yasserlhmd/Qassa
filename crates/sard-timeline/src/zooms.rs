@@ -36,7 +36,7 @@ const STRONG_WORDS: &[&str] = &[
 ];
 
 /// Lower case, no punctuation, Arabic letters folded the same way captions are searched.
-fn plain(text: &str) -> String {
+pub(crate) fn plain(text: &str) -> String {
     text.chars()
         .flat_map(char::to_lowercase)
         .filter(|c| c.is_alphanumeric())
@@ -48,6 +48,49 @@ fn plain(text: &str) -> String {
             c => c,
         })
         .collect()
+}
+
+/// A number or a strong word: worth a colour in captions.
+pub fn is_key_word(text: &str) -> bool {
+    let p = plain(text);
+    let bare = p.strip_prefix('و').unwrap_or(&p);
+    text.chars().any(|c| c.is_numeric()) || [NUMBER_WORDS, STRONG_WORDS].iter().any(|l| l.contains(&p.as_str()) || l.contains(&bare))
+}
+
+/// Words that call for an emoji, and the built-in emoji (Twemoji file name).
+const EMOJI_WORDS: &[(&str, &[&str])] = &[
+    ("1f4b0", &["money", "riyal", "riyals", "dollar", "dollars", "price", "cost", "rich", "salary", "ريال", "فلوس", "سعر", "مال", "دولار", "راتب"]),
+    ("1f525", &["fire", "hot", "crazy", "insane", "نار", "رهيب", "خطير", "حار"]),
+    ("2764", &["love", "heart", "حب", "احب", "قلب", "احبكم"]),
+    ("2615", &["coffee", "قهوه", "كوفي"]),
+    ("1f602", &["funny", "laugh", "lol", "joke", "ضحك", "نكته", "يضحك"]),
+    ("1f4a1", &["idea", "tip", "tips", "trick", "secret", "فكره", "نصيحه", "سر", "حيله"]),
+    ("1f680", &["grow", "growth", "launch", "rocket", "نمو", "اطلاق", "انطلاق"]),
+    ("1f4c8", &["sales", "percent", "profit", "data", "مبيعات", "نسبه", "ارباح", "بالمئه"]),
+    ("26a0", &["careful", "warning", "mistake", "avoid", "danger", "انتبه", "تحذير", "خطا", "غلط", "احذر"]),
+    ("2705", &["done", "correct", "solved", "تم", "صح", "انحلت"]),
+    ("1f389", &["celebrate", "party", "congrats", "congratulations", "birthday", "مبروك", "احتفال", "عيد"]),
+    ("1f440", &["look", "watch", "شوف", "شوفوا", "انظر", "لاحظ"]),
+    ("2b50", &["best", "star", "favourite", "favorite", "افضل", "نجم", "المفضل"]),
+    ("1f3b5", &["music", "song", "موسيقى", "اغنيه"]),
+    ("1f4f8", &["photo", "camera", "picture", "صوره", "كاميرا", "تصوير"]),
+    ("1f92f", &["wow", "shocking", "unbelievable", "mind", "صدمه", "مستحيل", "ياااه"]),
+    ("1f4af", &["perfect", "100", "١٠٠", "مثالي", "ميه"]),
+    ("1f44f", &["bravo", "great", "well", "برافو", "كفو", "ابداع"]),
+    ("1f914", &["why", "think", "wonder", "ليش", "لماذا", "افكر"]),
+];
+
+/// The emoji that fits a caption's words, if one does: the first match wins.
+pub fn emoji_for<'a>(words: impl IntoIterator<Item = &'a str>) -> Option<&'static str> {
+    for w in words {
+        let p = plain(w);
+        let bare = p.strip_prefix('و').unwrap_or(&p);
+        let bare = bare.strip_prefix("ال").filter(|r| r.chars().count() > 1).unwrap_or(bare);
+        if let Some((e, _)) = EMOJI_WORDS.iter().find(|(_, list)| list.contains(&p.as_str()) || list.contains(&bare)) {
+            return Some(e);
+        }
+    }
+    None
 }
 
 fn ends_sentence(text: &str) -> bool {
@@ -73,10 +116,16 @@ pub fn emphasis(words: &[Word]) -> Vec<(Time, Emphasis)> {
         } else if is(STRONG_WORDS) || w.text.trim_end().ends_with('!') {
             marks.push((i, Emphasis::Strong));
         }
-        if is_question(&w.text) || (i == start && is(QUESTION_WORDS) && words[i..].iter().take(12).any(|x| is_question(&x.text))) {
-            if !marks.iter().any(|(j, k)| *j == start && *k == Emphasis::Question) {
-                marks.push((start, Emphasis::Question));
-            }
+        if is_question(&w.text) {
+            // The question starts at its question word ("why", "ليش"), else a
+            // few words back: a long run-on line doesn't zoom at its far start.
+            let from = start.max(i.saturating_sub(8));
+            let asked = (from..=i).rev().find(|&j| {
+                let q = plain(&words[j].text);
+                let bare = q.strip_prefix('و').unwrap_or(&q);
+                QUESTION_WORDS.contains(&q.as_str()) || QUESTION_WORDS.contains(&bare)
+            });
+            marks.push((asked.unwrap_or(from), Emphasis::Question));
         }
         if ends_sentence(&w.text) {
             start = i + 1;
@@ -168,6 +217,14 @@ mod tests {
         let w = words("السلام عليكم. اليوم جربت خمس مقاهي في الرياض كلها حلوة. ليش اخترت هذا بالذات؟ لأنه افضل مكان للقهوة");
         let kinds: Vec<Emphasis> = emphasis(&w).iter().map(|(_, k)| *k).collect();
         assert_eq!(kinds, [Emphasis::Number, Emphasis::Question, Emphasis::Strong]);
+    }
+
+    #[test]
+    fn key_words_and_emoji() {
+        assert!(is_key_word("300") && is_key_word("Never!") && is_key_word("وخمس") && !is_key_word("coffee"));
+        assert_eq!(emoji_for(["I", "love", "this"]), Some("2764"));
+        assert_eq!(emoji_for(["القهوة", "هنا", "حلوة"]), Some("2615"));
+        assert_eq!(emoji_for(["so", "we", "went"]), None);
     }
 
     #[test]

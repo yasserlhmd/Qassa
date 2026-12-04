@@ -252,6 +252,28 @@ test("captions are made, shown, fixed and restyled", async () => {
   await browser.waitUntil(async () => (await project()).timeline.captions.look === "boxed");
   await browser.keys(["Control", "z"]);
   await browser.waitUntil(async () => (await project()).timeline.captions.look === "pop");
+  // Animated: word by word, numbers in colour, an emoji. One undo step each.
+  await browser.$('[data-animation="words"]').click();
+  await browser.waitUntil(async () => (await project()).timeline.captions.animation === "words", { timeoutMsg: "not word by word" });
+  await browser.$('[data-testid="caption-keywords"]').click();
+  await browser.$('[data-testid="caption-emoji"]').click();
+  await browser.waitUntil(async () => {
+    const c = (await project()).timeline.captions;
+    return c.keywords === true && c.emoji === true;
+  }, { timeoutMsg: "key words and emoji not on" });
+  await browser.pause(300);
+  await shot("captions-animated");
+  for (let i = 0; i < 3; i++) {
+    await browser.$('[data-testid="undo"]').click();
+    await browser.pause(150);
+  }
+  await browser.waitUntil(async () => !(await project()).timeline.captions.animation || (await project()).timeline.captions.animation === "none", { timeoutMsg: "animation not undone" });
+  // The captions as a subtitle file, saved in Exports.
+  await browser.$('[data-testid="save-srt"]').click();
+  await browser.$('[data-testid="caption-file-saved"]').waitForExist({ timeoutMsg: "no captions file" });
+  const srt = readdirSync(join(library, "Exports")).find((f) => f.endsWith(".srt"));
+  assert.ok(srt, "an .srt in Exports");
+  assert.match(readFileSync(join(library, "Exports", srt), "utf8"), /^1\n00:00:0\d,\d{3} --> 00:00:0\d,\d{3}\n\S/);
   await browser.$('[data-testid="captions"]').click();
 });
 
@@ -837,6 +859,17 @@ test("motion zooms a clip in one click and adds a moment at the playhead", async
   const first = async () => (await project()).timeline.tracks.find((t) => t.kind === "video").clips[0];
   await browser.$('[data-testid="motion"]').click();
   await browser.$('[data-testid="motion-pop"]').waitForExist({ timeoutMsg: "the motion choices did not open" });
+  // Auto zoom finds the stand-in words ("word1"... count as numbers).
+  const hasWords = Object.keys((await project()).timeline.transcripts ?? {}).length > 0;
+  assert.equal(await browser.$('[data-testid="auto-zoom"]').isEnabled(), hasWords, "auto zoom is offered only once there are words");
+  if (hasWords) await browser.$('[data-testid="auto-zoom"]').click();
+  await browser.pause(400);
+  if ((await browser.$('[data-testid="undo"]').getText()) === "Undo auto zoom") {
+    assert.ok((await project()).timeline.tracks.some((t) => t.clips.some((c) => c.motion?.keys.some((k) => k.scale > 1.1))), "a zoom was added");
+    await browser.keys(["Control", "z"]);
+    await browser.keys(["Control"]);
+    await browser.waitUntil(async () => !(await first()).motion, { timeoutMsg: "auto zoom not undone" });
+  }
   await browser.$('[data-preset="zoomIn"]').click();
   await browser.waitUntil(async () => (await first()).motion?.keys.length === 2, { timeoutMsg: "no zoom" });
   const keys = (await first()).motion.keys;

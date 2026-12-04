@@ -449,3 +449,28 @@ fn markers_are_added_moved_and_removed_in_time_order() {
     assert!(ed.undo());
     assert_eq!(ed.timeline().markers.len(), 2);
 }
+
+#[test]
+fn auto_zoom_pushes_in_on_numbers_and_questions_in_one_undo_step() {
+    let mut ed = project();
+    // c1 shows 0-10 s of the file, c2 shows 20-30 s.
+    let said = ["We", "spent", "300", "riyals", "on", "coffee.", "Okay", "so", "anyway", "let", "me", "show", "you", "around", "here", "now", "and",
+        "then", "we", "go", "inside", "Why", "is", "it", "so", "good?"];
+    let words: Vec<Word> = said.iter().enumerate().map(|(i, w)| Word::new(*w, s(i as f64), s(i as f64 + 0.6))).collect();
+    ed.execute(&Command::AddCaptions { transcripts: vec![("talk".into(), Transcript { language: "en".into(), words })] }).unwrap();
+    let depth = ed.undo_depth();
+    ed.execute(&Command::AutoZoom).unwrap();
+    assert_eq!(ed.undo_depth(), depth + 1);
+    assert_eq!(ed.undo_label(), Some("Auto zoom"));
+    let c1 = ed.timeline().clip(&"c1".into()).unwrap().motion.clone().expect("a zoom on 300");
+    assert_eq!(c1.keys.len(), 4, "{:?}", c1.keys.iter().map(|k| k.at.as_seconds()).collect::<Vec<_>>());
+    assert_eq!(c1.keys[1].at, s(2.0));
+    assert_eq!(c1.keys[1].scale, ZOOM_SCALE);
+    let c2 = ed.timeline().clip(&"c2".into()).unwrap().motion.clone().expect("a zoom where the question starts");
+    assert_eq!(c2.keys[1].at, s(21.0));
+    // Clips that already move are left alone, so a second run changes nothing.
+    ed.execute(&Command::AutoZoom).unwrap();
+    assert_eq!(ed.undo_depth(), depth + 1);
+    assert!(ed.undo());
+    assert!(ed.timeline().clip(&"c1".into()).unwrap().motion.is_none());
+}

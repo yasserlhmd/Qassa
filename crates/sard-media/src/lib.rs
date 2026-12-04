@@ -7,9 +7,11 @@
 
 mod audio;
 mod encode;
+mod audio_out;
 
 pub use audio::AudioDecoder;
 pub use encode::{Mp4Writer, VideoQuality};
+pub use audio_out::AudioWriter;
 use ffmpeg_next as ff;
 use sard_timeline::{Asset, AssetKind, Id, Rational, Time, TICKS_PER_SECOND};
 use std::path::Path;

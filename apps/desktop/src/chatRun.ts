@@ -4,7 +4,7 @@ import { PRESETS as LOOKS } from "./lookMath";
 import { preset } from "./motionMath";
 import { newTitle } from "./titlesMath";
 import { allJoinClips } from "./transitionMath";
-import { TICKS_PER_SECOND, timelineEnd, type Clip, type Command, type Snapshot, type Time } from "./types";
+import { TICKS_PER_SECOND, timelineEnd, type CaptionLook, type Clip, type Command, type Snapshot, type Time } from "./types";
 
 /** Chat with Sard: running the steps a request became, one at a time, with
  * the same edits the buttons make. Every step that changes the video is one
@@ -103,8 +103,10 @@ export async function runStep(step: ChatStep, ctx: RunContext): Promise<StepResu
         return (await writeWords(ctx, v === "ar" || v === "en" ? v : null)) ?? done();
       }
       case "captionStyle": {
-        const look = v === "boxed" || v === "yellow" ? v : "pop";
-        await exec(ctx, { command: "setCaptionStyle", style: { ...s.timeline.captions!, enabled: true, look } } as Command);
+        const style = { ...s.timeline.captions, enabled: true };
+        const changed =
+          v === "animated" ? { ...style, animation: "words" as const, keywords: true, emoji: true } : { ...style, look: (v === "boxed" || v === "yellow" ? v : "pop") as CaptionLook };
+        await exec(ctx, { command: "setCaptionStyle", style: changed });
         return done();
       }
       case "vertical": {
@@ -176,6 +178,15 @@ export async function runStep(step: ChatStep, ctx: RunContext): Promise<StepResu
         if (!c) return { ok: false, error: "noPicture" };
         await exec(ctx, { command: "setMotion", clip: c.id, motion: preset(step.tool, c, ctx.playhead(), c.motion) });
         return done();
+      }
+      case "autoZoom": {
+        if (!hasWords(s)) {
+          const r = await writeWords(ctx, null);
+          if (r) return r;
+        }
+        const depth = ctx.snap().undoDepth;
+        await exec(ctx, { command: "autoZoom" });
+        return ctx.snap().undoDepth > depth ? done() : done(false, "nothingFound");
       }
       case "background": {
         const clips = pictureClips(s).filter((c) => s.timeline.assets[c.asset]?.kind === "video").map((c) => c.id);

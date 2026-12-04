@@ -34,7 +34,10 @@ export type CaptionLook = "pop" | "boxed" | "yellow";
 export type CaptionPlace = "top" | "middle" | "bottom";
 export interface CaptionStyle {
   enabled: boolean; look: CaptionLook; place: CaptionPlace; size: number; maxWords: number;
+  /** How each caption comes on: all at once, popping in, or word by word. */
+  animation?: CaptionAnimation; keywords?: boolean; emoji?: boolean;
 }
+export type CaptionAnimation = "none" | "pop" | "words";
 export type TitleLook = "hook" | "banner" | "note";
 export interface Title { id: Id; text: string; start: Time; duration: Time; look: TitleLook }
 export interface Marker { id: Id; at: Time; label: string }
@@ -83,6 +86,7 @@ export type Command =
   | { command: "setTransition"; clips: Id[]; transition: Transition | null }
   | { command: "setSpeed"; clips: Id[]; speed: number }
   | { command: "setMotion"; clip: Id; motion: Motion | null }
+  | { command: "autoZoom" }
   | { command: "setPicture"; clips: Id[]; picture: Picture | null }
   | { command: "addMarker"; marker: Marker }
   | { command: "editMarker"; marker: Marker }

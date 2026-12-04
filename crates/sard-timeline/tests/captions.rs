@@ -127,3 +127,12 @@ fn each_caption_knows_its_source_words() {
     let w = &pages[1].words[0];
     assert_eq!((w.text.as_str(), w.asset.0.as_str(), w.index), ("this", "talk", 4));
 }
+
+#[test]
+fn captions_save_as_srt_and_vtt_files() {
+    let ed = project();
+    let srt = ed.timeline().subtitles(SubtitleFormat::Srt);
+    assert_eq!(srt, "1\n00:00:01,000 --> 00:00:05,000\nمرحبا بكم في سرد.\n\n2\n00:00:05,000 --> 00:00:08,800\nthis is a test\n\n");
+    let vtt = ed.timeline().subtitles(SubtitleFormat::Vtt);
+    assert!(vtt.starts_with("WEBVTT\n\n00:00:01.000 --> 00:00:05.000\nمرحبا بكم في سرد.\n\n"), "{vtt}");
+}

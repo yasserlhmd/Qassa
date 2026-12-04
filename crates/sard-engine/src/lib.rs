@@ -10,13 +10,15 @@ mod backdrop;
 pub mod colour;
 mod captions;
 mod export;
+mod outputs;
 pub mod faces;
 pub mod voice;
 pub mod stickers;
 
 pub use audio::{to_samples, AudioMixer, DUCK_GAIN};
 pub use captions::CaptionPainter;
-pub use export::{export, ExportError, ExportOptions};
+pub use export::{export, resized, ExportError, ExportOptions};
+pub use outputs::{export_audio, export_gif, export_still};
 use sard_media::{fit, MediaError, RgbaFrame, VideoDecoder};
 use sard_timeline::{cover_crop,
     AssetKind, Brand, Clip, Command, EditError, Editor, Id, Op, Time, Timeline, Track, TrackKind,
@@ -516,7 +518,27 @@ impl Renderer {
             let pages = timeline.caption_pages();
             if let Some(page) = sard_timeline::page_at(&pages, t) {
                 captions_at = Some(timeline.captions.place);
-                self.captions.get_or_insert_with(CaptionPainter::new).paint_with_accent(&mut canvas, page, t, &timeline.captions, accent);
+                let top = self.captions.get_or_insert_with(CaptionPainter::new).paint_with_accent(&mut canvas, page, t, &timeline.captions, accent);
+                if let (true, Some(top)) = (timeline.captions.emoji, top) {
+                    if let Some(emoji) = sard_timeline::emoji_for(page.words.iter().map(|w| w.text.as_str())) {
+                        // Above the caption, popping in as the caption starts.
+                        let (w, h) = (canvas.width as f32, canvas.height as f32);
+                        let size = 0.12;
+                        let y = (top - size * w.min(h) * 0.62) / h;
+                        let sticker = sard_timeline::Sticker {
+                            id: "caption-emoji".into(),
+                            emoji: emoji.into(),
+                            x: 0.5,
+                            y: y.max(size * w.min(h) / h / 2.0),
+                            size,
+                            start: page.start + Time::from_seconds(stickers::POP as f64),
+                            duration: page.end - page.start - Time::from_seconds(stickers::POP as f64),
+                        };
+                        if sticker.duration.0 > 0 && stickers::shows_at(&sticker, t) {
+                            self.stickers.paint(&mut canvas, &sticker, t);
+                        }
+                    }
+                }
             }
         }
         for title in timeline.titles.iter().filter(|x| x.shows_at(t)) {

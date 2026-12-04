@@ -40,7 +40,7 @@ pub const TOOLS: &[(&str, &str, &str)] = &[
     ("pauses", "", "remove long pauses"),
     ("fillers", "", "remove filler words like um, uh"),
     ("captions", "ar|en|auto", "add captions (subtitles) in this language"),
-    ("captionStyle", "pop|boxed|yellow", "change how captions look"),
+    ("captionStyle", "pop|boxed|yellow|animated", "change how captions look; animated = word by word with key words in colour and emoji"),
     ("vertical", "", "make it vertical 9:16 for Reels/TikTok/Shorts, following the face"),
     ("cleanVoice", "", "clean up the voice (less noise, even loudness)"),
     ("music", "calm|chill|upbeat|inspiring|arabic|drums", "add original background music in this mood"),
@@ -52,6 +52,7 @@ pub const TOOLS: &[(&str, &str, &str)] = &[
     ("fadeOut", "", "fade out to black at the end"),
     ("zoomIn", "", "slow zoom in on the clip at the playhead"),
     ("punchIn", "", "a quick punch-in zoom at the playhead"),
+    ("autoZoom", "", "short zooms on numbers, questions and strong words all through the video"),
     ("background", "blur|black|white|green", "remove or blur what is behind the person"),
     ("shorts", "", "find short clips worth posting in a long video"),
     ("freeze", "", "hold the picture at the playhead for 2 seconds"),
@@ -131,7 +132,7 @@ fn has(c: &str, words: &[&str]) -> bool {
 /// "Make it ready": what a talking video usually needs before posting, in
 /// the order it runs (captions first, since cutting needs the words).
 pub fn ready_steps() -> Vec<Step> {
-    [("captions", Some("auto")), ("takes", None), ("pauses", None), ("fillers", None), ("vertical", None), ("punchIn", None), ("music", Some("calm")), ("title", None)]
+    [("captions", Some("auto")), ("takes", None), ("pauses", None), ("fillers", None), ("vertical", None), ("autoZoom", None), ("music", Some("calm")), ("title", None)]
         .into_iter()
         .map(|(tool, value)| Step::new(tool, value))
         .collect()
@@ -158,7 +159,9 @@ fn rule(c: &str, original: &str) -> Vec<Step> {
         push("fillers", None);
     }
     if has(c, &["caption", "subtitle", "ترجم", "كابشن", "سبتايتل", "نص على"]) {
-        if has(c, &["style", "look", "yellow", "box", "pop", "شكل", "اصفر", "صندوق"]) {
+        if has(c, &["animat", "word by word", "karaoke", "moving", "متحرك", "كلمه كلمه", "كلمه بكلمه", "كاريوكي"]) {
+            push("captionStyle", Some("animated"));
+        } else if has(c, &["style", "look", "yellow", "box", "pop", "شكل", "اصفر", "صندوق"]) {
             let v = if has(c, &["yellow", "اصفر"]) { "yellow" } else if has(c, &["box", "صندوق"]) { "boxed" } else { "pop" };
             push("captionStyle", Some(v));
         } else {
@@ -225,7 +228,9 @@ fn rule(c: &str, original: &str) -> Vec<Step> {
     if has(c, &["fade out", "اختفاء تدريجي", "يختفي تدريجي", "تلاشي في النهايه", "تلاشي بالنهايه", "تلاشي في الاخير"]) {
         push("fadeOut", None);
     }
-    if has(c, &["punch", "zoom in quick", "quick zoom", "تقريب سريع"]) {
+    if has(c, &["auto zoom", "zooms", "zoom on", "key words", "زوم تلقائي", "تقريب تلقائي", "تقريبات"]) {
+        push("autoZoom", None);
+    } else if has(c, &["punch", "zoom in quick", "quick zoom", "تقريب سريع"]) {
         push("punchIn", None);
     } else if has(c, &["zoom", "ken burns", "قرب", "تقريب", "زووم"]) {
         push("zoomIn", None);
@@ -331,7 +336,7 @@ pub fn order(steps: &mut [Step]) {
         "background" => 6,
         "look" => 7,
         "transitions" => 8,
-        "zoomIn" | "punchIn" | "fadeIn" | "fadeOut" | "freeze" | "marker" => 9,
+        "zoomIn" | "punchIn" | "autoZoom" | "fadeIn" | "fadeOut" | "freeze" | "marker" => 9,
         "captions" => 10,
         "captionStyle" => 11,
         "title" => 12,
@@ -458,8 +463,12 @@ mod tests {
         assert_eq!(tools("اجعله طولي مع ترجمة"), vec![t("vertical", None), t("captions", Some("auto"))]);
         assert_eq!(tools("أضف موسيقى هادئة وتلاشي في النهاية"), vec![t("fadeOut", None), t("music", Some("calm"))]);
         assert_eq!(tools("نظف صوتي"), vec![t("cleanVoice", None)]);
+        assert_eq!(tools("add zooms on the key words"), vec![t("autoZoom", None)]);
+        assert_eq!(tools("quick zoom here"), vec![t("punchIn", None)]);
+        assert_eq!(tools("make the captions animated"), vec![t("captionStyle", Some("animated"))]);
+        assert_eq!(tools("خل الترجمة كلمة كلمة"), vec![t("captionStyle", Some("animated"))]);
         let ready: Vec<String> = rules_plan("make it ready to post").steps.into_iter().map(|s| s.tool).collect();
-        assert_eq!(ready, ["takes", "pauses", "fillers", "vertical", "punchIn", "captions", "title", "music"]);
+        assert_eq!(ready, ["takes", "pauses", "fillers", "vertical", "autoZoom", "captions", "title", "music"]);
         assert_eq!(rules_plan("جهزه للنشر").steps.len(), 8);
         let p = rules_plan("Add upbeat music and warm colours, then fade in at the start. Also dub it in French");
         assert_eq!(p.steps, vec![t("look", Some("warm")), t("fadeIn", None), t("music", Some("upbeat"))].into_iter().map(|(tool, value)| Step { tool: tool.into(), value: value.map(Into::into) }).collect::<Vec<_>>());

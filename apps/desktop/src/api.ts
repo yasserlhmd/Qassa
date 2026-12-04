@@ -96,6 +96,7 @@ export const api = {
   renameProject: (name: string) => invoke<Snapshot>("rename_project", { name }),
   closeProject: () => invoke<Snapshot>("close_project"),
   exportPath: () => invoke<string>("export_path"),
+  saveCaptions: (format: "srt" | "vtt") => invoke<string>("save_captions", { format }),
   async projectThumbnail(path: string, maxWidth: number, maxHeight: number): Promise<ImageData> {
     return toImage(await invoke<ArrayBuffer>("project_thumbnail", { path, maxWidth, maxHeight }));
   },

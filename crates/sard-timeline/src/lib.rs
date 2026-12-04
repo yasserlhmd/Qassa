@@ -20,10 +20,10 @@ mod story;
 mod takes;
 mod time;
 mod zooms;
-pub use zooms::{emphasis, Emphasis, ZOOM_GAP, ZOOM_SCALE};
+pub use zooms::{emoji_for, emphasis, is_key_word, Emphasis, ZOOM_GAP, ZOOM_SCALE};
 
 pub use captions::{
-    group_pages, page_at, retime_line, CaptionLook, CaptionPage, CaptionPlace, CaptionStyle, TimedWord, Transcript, Word,
+    group_pages, page_at, retime_line, CaptionAnimation, CaptionLook, CaptionPage, CaptionPlace, CaptionStyle, SubtitleFormat, TimedWord, Transcript, Word,
 };
 pub use command::{Command, Edge};
 pub use crossing::{crossing_at, crossings, Crossing};

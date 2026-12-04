@@ -49,8 +49,8 @@ export interface Template { id: string; format: Format; title: Key; hint: Key; c
 const base: CaptionStyle = { enabled: true, look: "pop", place: "bottom", size: 1, maxWords: 4 };
 
 export const TEMPLATES: Template[] = [
-  { id: "talk", format: "vertical", title: "tplTalk", hint: "tplTalkHint", captions: { ...base, maxWords: 3 } },
+  { id: "talk", format: "vertical", title: "tplTalk", hint: "tplTalkHint", captions: { ...base, maxWords: 3, animation: "words", keywords: true, emoji: true } },
   { id: "tutorial", format: "landscape", title: "tplTutorial", hint: "tplTutorialHint", captions: { ...base, look: "boxed", size: 0.8, maxWords: 7 } },
-  { id: "vlog", format: "vertical", title: "tplVlog", hint: "tplVlogHint", captions: { ...base, look: "yellow", maxWords: 5 } },
+  { id: "vlog", format: "vertical", title: "tplVlog", hint: "tplVlogHint", captions: { ...base, look: "yellow", maxWords: 5, animation: "pop" } },
   { id: "quote", format: "square", title: "tplQuote", hint: "tplQuoteHint", captions: { ...base, place: "middle", size: 1.3, maxWords: 4 } },
 ];
