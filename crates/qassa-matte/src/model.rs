@@ -74,7 +74,7 @@ pub fn download_model(model: &MatteModel, url: &str, dir: &Path, progress: &mut 
     Ok(target)
 }
 
-type Plan = SimplePlan<TypedFact, Box<dyn TypedOp>, Graph<TypedFact, Box<dyn TypedOp>>>;
+type Plan = std::sync::Arc<TypedRunnableModel>;
 
 /// Size of the picture the model looks at; the long side. Enough for the
 /// outline of a person; the mask is smoothly scaled up to the frame.
@@ -162,7 +162,7 @@ impl Matter {
         }
         inputs.push(tensor1(&[DOWNSAMPLE]).into());
         let out = self.plan.run(inputs).map_err(|e| MatteError::Model(format!("{e:#}")))?;
-        let pha = out[1].to_array_view::<f32>().map_err(|e| MatteError::Model(e.to_string()))?;
+        let pha = out[1].to_plain_array_view::<f32>().map_err(|e| MatteError::Model(e.to_string()))?;
         let shape = pha.shape().to_vec();
         let (mh, mw) = (shape[2], shape[3]);
         let alpha: Vec<u8> = pha.iter().map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8).collect();

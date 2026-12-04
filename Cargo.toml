@@ -20,6 +20,11 @@ lto = true
 opt-level = 3
 strip = true
 
+# Build scripts run optimised: the FFmpeg bindings generator overflows the
+# 1 MB main-thread stack on Windows otherwise.
+[profile.release.build-override]
+opt-level = 3
+
 # Media decoding is far too slow unoptimised; keep dev builds usable.
 [profile.dev.package."*"]
 opt-level = 2

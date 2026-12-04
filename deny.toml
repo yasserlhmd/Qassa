@@ -1,0 +1,29 @@
+# Checked in CI with cargo-deny: licences must fit GPL-3.0, and known security
+# advisories fail the build unless explained below.
+
+[graph]
+all-features = true
+
+[advisories]
+ignore = [
+  # tract-nnef 0.19 NNEF parser overflow. Pulled in only by DeepFilterNet,
+  # which loads its own model built into the app, never a file from outside.
+  # Drop once DeepFilterNet moves to tract 0.23 or newer.
+  { id = "RUSTSEC-2026-0217", reason = "only parses the built-in voice clean-up model" },
+]
+
+[licenses]
+confidence-threshold = 0.9
+allow = [
+  "GPL-3.0-or-later", "GPL-2.0-only", "LGPL-2.1-or-later",
+  "MIT", "MIT-0", "Apache-2.0", "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause", "BSD-3-Clause", "0BSD", "ISC", "Zlib", "Unlicense", "WTFPL",
+  "CC0-1.0", "MPL-2.0", "Unicode-3.0", "BlueOak-1.0.0", "CDLA-Permissive-2.0",
+]
+
+[bans]
+multiple-versions = "allow"
+
+[sources]
+unknown-git = "deny"
+allow-git = ["https://github.com/Rikorose/DeepFilterNet"]

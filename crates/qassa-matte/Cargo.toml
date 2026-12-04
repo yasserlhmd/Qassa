@@ -11,7 +11,7 @@ rust-version.workspace = true
 qassa-timeline = { path = "../qassa-timeline" }
 qassa-media = { path = "../qassa-media" }
 thiserror = { workspace = true }
-tract-onnx = "0.21"
+tract-onnx = "0.23"
 miniz_oxide = "0.8"
 ureq = "3"
 sha2 = "0.10"
