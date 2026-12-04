@@ -15,7 +15,7 @@ export default function App() {
   const setLang = useCallback((l: Lang) => {
     setLangState(l);
     try {
-      localStorage.setItem("sard.lang", l);
+      localStorage.setItem("qassa.lang", l);
     } catch {
       /* storage unavailable */
     }
@@ -51,7 +51,7 @@ export default function App() {
   return (
     <LangContext.Provider value={{ lang, setLang }}>
       {!loaded ? (
-        <div className="loading">Sard</div>
+        <div className="loading">Qassa</div>
       ) : snap ? (
         <Editor snap={snap} onSnap={setSnap} onClose={close} onError={fail} />
       ) : (

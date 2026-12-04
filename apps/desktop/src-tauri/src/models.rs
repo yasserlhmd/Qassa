@@ -18,11 +18,11 @@ pub struct Choice {
 }
 
 pub const CHOICES: &[Choice] = &[
-    Choice { id: "whisper-turbo", job: "captions", file: sard_speech::TURBO.file, bytes: sard_speech::TURBO.bytes, light: false },
-    Choice { id: "whisper-small", job: "captions", file: sard_speech::SMALL.file, bytes: sard_speech::SMALL.bytes, light: true },
-    Choice { id: "qwen3-4b", job: "shorts", file: sard_director::QWEN3_4B.file, bytes: sard_director::QWEN3_4B.bytes, light: false },
-    Choice { id: "qwen3-1.7b", job: "shorts", file: sard_director::QWEN3_1_7B.file, bytes: sard_director::QWEN3_1_7B.bytes, light: true },
-    Choice { id: "rvm", job: "background", file: sard_matte::RVM_MOBILENET.file, bytes: sard_matte::RVM_MOBILENET.bytes, light: false },
+    Choice { id: "whisper-turbo", job: "captions", file: qassa_speech::TURBO.file, bytes: qassa_speech::TURBO.bytes, light: false },
+    Choice { id: "whisper-small", job: "captions", file: qassa_speech::SMALL.file, bytes: qassa_speech::SMALL.bytes, light: true },
+    Choice { id: "qwen3-4b", job: "shorts", file: qassa_director::QWEN3_4B.file, bytes: qassa_director::QWEN3_4B.bytes, light: false },
+    Choice { id: "qwen3-1.7b", job: "shorts", file: qassa_director::QWEN3_1_7B.file, bytes: qassa_director::QWEN3_1_7B.bytes, light: true },
+    Choice { id: "rvm", job: "background", file: qassa_matte::RVM_MOBILENET.file, bytes: qassa_matte::RVM_MOBILENET.bytes, light: false },
 ];
 
 /// Which model each job uses, saved for every video.
@@ -33,12 +33,12 @@ pub struct AiSettings {
     /// A model id, or "own" for the person's own AI service.
     pub shorts: Option<String>,
     /// The own service's address and model (the key is in the keychain).
-    pub service: Option<sard_director::Remote>,
+    pub service: Option<qassa_director::Remote>,
 }
 
-/// `SARD_PROJECTS_DIR` (tests) keeps the settings beside the test library.
+/// `QASSA_PROJECTS_DIR` (tests) keeps the settings beside the test library.
 fn settings_path(app: &AppHandle) -> Option<PathBuf> {
-    match std::env::var_os("SARD_PROJECTS_DIR") {
+    match std::env::var_os("QASSA_PROJECTS_DIR") {
         Some(d) => Some(PathBuf::from(d).join(".ai.json")),
         None => Some(app.path().app_config_dir().ok()?.join("ai.json")),
     }
@@ -85,19 +85,19 @@ fn chosen_id(app: &AppHandle, job: &str) -> &'static str {
     CHOICES.iter().filter(fits).find(|c| c.light == light).or_else(|| CHOICES.iter().find(|c| c.job == job)).map(|c| c.id).unwrap_or("")
 }
 
-pub fn speech_model(app: &AppHandle) -> sard_speech::SpeechModel {
+pub fn speech_model(app: &AppHandle) -> qassa_speech::SpeechModel {
     if chosen_id(app, "captions") == "whisper-small" {
-        sard_speech::SMALL
+        qassa_speech::SMALL
     } else {
-        sard_speech::TURBO
+        qassa_speech::TURBO
     }
 }
 
-pub fn language_model(app: &AppHandle) -> sard_director::LanguageModel {
+pub fn language_model(app: &AppHandle) -> qassa_director::LanguageModel {
     if chosen_id(app, "shorts") == "qwen3-1.7b" {
-        sard_director::QWEN3_1_7B
+        qassa_director::QWEN3_1_7B
     } else {
-        sard_director::QWEN3_4B
+        qassa_director::QWEN3_4B
     }
 }
 
@@ -213,13 +213,13 @@ pub fn ai_delete(app: AppHandle, id: String) -> Result<ModelsState, String> {
 /// The choice id for "use my own AI service" (Shorts picks and hooks).
 pub const OWN: &str = "own";
 
-const KEYCHAIN_SERVICE: &str = "Sard";
+const KEYCHAIN_SERVICE: &str = "Qassa";
 const KEYCHAIN_USER: &str = "ai-service-key";
 
-/// In tests (`SARD_PROJECTS_DIR`) the key is kept in a file beside the
+/// In tests (`QASSA_PROJECTS_DIR`) the key is kept in a file beside the
 /// library, since there is no keychain there.
 fn test_key_file() -> Option<PathBuf> {
-    std::env::var_os("SARD_PROJECTS_DIR").map(|d| PathBuf::from(d).join(".ai-key"))
+    std::env::var_os("QASSA_PROJECTS_DIR").map(|d| PathBuf::from(d).join(".ai-key"))
 }
 
 fn load_key(_app: &AppHandle) -> Option<String> {
@@ -252,7 +252,7 @@ fn store_key(key: Option<&str>) -> Result<(), String> {
 }
 
 /// The own AI service with its key, when Shorts are set to use it.
-pub fn own_service(app: &AppHandle) -> Option<sard_director::Remote> {
+pub fn own_service(app: &AppHandle) -> Option<qassa_director::Remote> {
     let s = settings(app);
     if s.shorts.as_deref() != Some(OWN) {
         return None;
@@ -271,12 +271,12 @@ pub struct ServiceForm {
     key: Option<String>,
 }
 
-fn form_remote(app: &AppHandle, f: &ServiceForm) -> sard_director::Remote {
+fn form_remote(app: &AppHandle, f: &ServiceForm) -> qassa_director::Remote {
     let key = match &f.key {
         Some(k) => k.trim().to_owned(),
         None => load_key(app).unwrap_or_default(),
     };
-    sard_director::Remote { base_url: f.base_url.trim().to_owned(), key, model: f.model.trim().to_owned() }
+    qassa_director::Remote { base_url: f.base_url.trim().to_owned(), key, model: f.model.trim().to_owned() }
 }
 
 /// Sends one tiny question to check the address, key and model. Runs off
@@ -298,7 +298,7 @@ pub fn ai_service_save(app: AppHandle, form: ServiceForm) -> Result<ModelsState,
         store_key(if k.trim().is_empty() { None } else { Some(k.trim()) })?;
     }
     let mut s = settings(&app);
-    s.service = Some(sard_director::Remote { key: String::new(), ..remote });
+    s.service = Some(qassa_director::Remote { key: String::new(), ..remote });
     s.shorts = Some(OWN.into());
     save(&app, &s)?;
     Ok(ai_models(app))

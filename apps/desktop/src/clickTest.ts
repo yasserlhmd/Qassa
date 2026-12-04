@@ -1,7 +1,7 @@
 // The first-click test. Research on first clicks (Bob Bailey; MeasuringU,
 // more than 1,000 people) found that about 87% of tasks succeed after a right
 // first click and about 46% after a wrong one. So before each release, five
-// people get these tasks, with no button names given, and Sard records where
+// people get these tasks, with no button names given, and Qassa records where
 // they would click first. Any task under 80% right points at a screen to fix.
 import type { Key } from "./i18n";
 

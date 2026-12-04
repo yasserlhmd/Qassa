@@ -1,0 +1,26 @@
+[package]
+name = "qassa-engine"
+description = "Qassa's engine: owns the project, applies edits, renders preview frames"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+qassa-timeline = { path = "../qassa-timeline" }
+qassa-media = { path = "../qassa-media" }
+qassa-matte = { path = "../qassa-matte" }
+thiserror.workspace = true
+cosmic-text = { version = "0.19", default-features = false, features = ["std", "swash"] }
+rustface = "0.1.7"
+nnnoiseless = { version = "0.5.2", default-features = false }
+# DeepFilterNet 3 (MIT/Apache-2.0), model built in, run by tract (pure Rust).
+deep_filter = { git = "https://github.com/Rikorose/DeepFilterNet", tag = "v0.5.6", default-features = false, features = ["tract", "default-model"] }
+ndarray = "0.15"
+ebur128 = "0.1.11"
+resvg = { version = "0.45", default-features = false }
+gif = "0.13"
+
+[dev-dependencies]
+qassa-music = { path = "../qassa-music" }

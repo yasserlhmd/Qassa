@@ -12,9 +12,9 @@ That's it: no settings to choose.
 
 ## Where is my video?
 
-In your **Videos** folder → **Sard** → **Exports**, named after your video. If a file with that name exists, Sard adds a number instead of overwriting it.
+In your **Videos** folder → **Qassa** → **Exports**, named after your video. If a file with that name exists, Qassa adds a number instead of overwriting it.
 
-On Linux that's `~/Videos/Sard/Exports/`.
+On Linux that's `~/Videos/Qassa/Exports/`.
 
 ## What you get
 

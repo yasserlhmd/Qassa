@@ -1,6 +1,6 @@
 # More tools
 
-Short guides for the rest of Sard's tools. Every one of them is a single undo step.
+Short guides for the rest of Qassa's tools. Every one of them is a single undo step.
 
 - [Titles](#titles) · [Stickers](#stickers) · [Look (colours)](#look-colours) · [Motion (zoom and pan)](#motion-zoom-and-pan)
 - [Speed](#speed) · [Transitions](#transitions) · [Crop, turn and mirror](#crop-turn-and-mirror)
@@ -103,7 +103,7 @@ Use headphones so the video's own sound isn't recorded too.
 
 ## Slideshow from pictures
 
-Add two or more pictures at once and Sard offers **Make a slideshow**: they're put in a row with a slow zoom and a fade between them.
+Add two or more pictures at once and Qassa offers **Make a slideshow**: they're put in a row with a slow zoom and a fade between them.
 
 ## Templates
 

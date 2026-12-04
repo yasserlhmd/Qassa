@@ -20,7 +20,7 @@ interface Props {
   onClose: () => void;
 }
 
-/** Side panel: Sard watches the video and suggests the moments that work as
+/** Side panel: Qassa watches the video and suggests the moments that work as
  * shorts on their own, each with a title and an opening line. One click
  * turns a moment into its own vertical video. */
 export function ShortsPanel(p: Props) {
@@ -181,7 +181,7 @@ export function ShortsPanel(p: Props) {
   );
 }
 
-/** How sure Sard is and why, in checks anyone can verify by watching. */
+/** How sure Qassa is and why, in checks anyone can verify by watching. */
 function Honest({ m }: { m: Moment }) {
   const t = useT();
   const { good, bad } = sortSignals(m.signals ?? []);

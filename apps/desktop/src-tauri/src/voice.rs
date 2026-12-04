@@ -1,7 +1,7 @@
 //! Makes cleaned copies of voices in the background, after clean-up is
 //! turned on for some clips. Playback and export pick them up by themselves.
 
-use sard_engine::{voice, Engine};
+use qassa_engine::{voice, Engine};
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};

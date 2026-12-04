@@ -13,7 +13,7 @@
    - **Colour**: a plain colour behind you.
    - **Picture…**: choose an image file.
    - **Original**: back to the real background.
-4. The first time, Sard downloads a small helper (15 MB) that finds people in video. Then "Finding you in the video… %" runs in the background while you keep working.
+4. The first time, Qassa downloads a small helper (15 MB) that finds people in video. Then "Finding you in the video… %" runs in the background while you keep working.
 
 When it says **Done**, the new background shows in the preview and in the export.
 

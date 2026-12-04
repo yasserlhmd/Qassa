@@ -1,0 +1,41 @@
+//! # qassa-timeline
+//!
+//! The project document of the Qassa video editor, with no dependency on any
+//! media engine. A [`Timeline`] holds assets and tracks of clips; it only
+//! ever changes through typed [`Op`]s, usually produced by a [`Command`] and
+//! applied by an [`Editor`], which makes every change validated, atomic and
+//! undoable. The UI and the AI assistant use exactly the same commands.
+
+mod captions;
+mod command;
+mod crossing;
+mod cuts;
+mod editor;
+mod excerpt;
+mod framing;
+mod graphics;
+mod model;
+mod ops;
+mod story;
+mod takes;
+mod time;
+mod zooms;
+pub use zooms::{emoji_for, emphasis, is_key_word, Emphasis, ZOOM_GAP, ZOOM_SCALE};
+
+pub use captions::{
+    group_pages, page_at, retime_line, CaptionAnimation, CaptionLook, CaptionPage, CaptionPlace, CaptionStyle, SubtitleFormat, TimedWord, Transcript, Word,
+};
+pub use command::{Command, Edge};
+pub use crossing::{crossing_at, crossings, Crossing};
+pub use cuts::{
+    find_fillers, find_pauses, is_filler, keep_after_cuts, merge_ranges, word_cut, words_cut, AssetCuts, CutEffect, CutReason, MIN_PIECE, PAUSE_MIN, PAUSE_PAD,
+};
+pub use editor::{Editor, Transaction};
+pub use takes::{find_takes, Take};
+mod motion;
+pub use motion::{Motion, MotionKey, MAX_SCALE, MIN_SCALE};
+pub use graphics::{Marker, Picture, Backdrop, Brand, Look, Sticker, Transition, TransitionKind, MAX_TRANSITION, Corner, Title, TitleLook, DEFAULT_ACCENT};
+pub use framing::{cover_crop, steady_framing, FocusKey, Framing, DEAD_ZONE};
+pub use model::{Asset, AssetKind, Clip, Id, Settings, Timeline, Track, TrackKind, VoicePreset, FORMAT_VERSION, MAX_SPEED, MIN_SPEED};
+pub use ops::{EditError, EditResult, Op};
+pub use time::{Rational, Time, TICKS_PER_SECOND};

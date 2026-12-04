@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Qassa
+GenericName=Video Editor
+GenericName[ar]=محرر فيديو
+Comment=Free AI video editor for content creators
+Comment[ar]=محرر فيديو مجاني بالذكاء الاصطناعي لصناع المحتوى
+Exec=qassa-desktop %F
+Icon=org.qassa.editor
+Terminal=false
+Categories=AudioVideo;Video;AudioVideoEditing;
+MimeType=application/x-qassa-project;video/mp4;video/quicktime;video/x-matroska;video/webm;
+Keywords=video;editor;reels;shorts;captions;فيديو;مونتاج;

@@ -3,12 +3,12 @@
 
 fn main() {
     // WebKitGTK's DMA-BUF renderer shows a blank window on some NVIDIA and
-    // Wayland setups. Sard draws its preview itself, so the slower path
+    // Wayland setups. Qassa draws its preview itself, so the slower path
     // costs nothing noticeable. Respect a value the user set.
     #[cfg(target_os = "linux")]
     if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
         // SAFETY: no other threads exist yet.
         unsafe { std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1") };
     }
-    sard_desktop_lib::run()
+    qassa_desktop_lib::run()
 }

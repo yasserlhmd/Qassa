@@ -1,6 +1,6 @@
 <div dir="rtl">
 
-# تثبيت سرد
+# تثبيت قصّة
 
 توجد الآن **نسخ تجريبية للينكس**. نسخ ويندوز وماك قيد التحضير. للتفاصيل الكاملة راجع [دليل التثبيت بالإنجليزية](../INSTALL.md).
 
@@ -13,13 +13,13 @@
 > ⚠️ لم يُتحقق منه بعد: هذه تقديرات وستُحدّث بعد التجربة.
 
 ## لينكس: AppImage (الأسهل)
-1. نزّل الملف `Sard_0.1.0_amd64.AppImage`.
+1. نزّل الملف `Qassa_0.1.0_amd64.AppImage`.
 2. في مدير الملفات: انقر بالزر الأيمن ← **خصائص** ← **الأذونات** ← فعّل **السماح بتنفيذ الملف كبرنامج**.
    أو في الطرفية:
    <div dir="ltr">
 
    ```sh
-   chmod +x Sard_0.1.0_amd64.AppImage
+   chmod +x Qassa_0.1.0_amd64.AppImage
    ```
    </div>
 3. انقر عليه مرتين.
@@ -32,7 +32,7 @@
 <div dir="ltr">
 
 ```sh
-flatpak install --user ./sard-0.1.0.flatpak
+flatpak install --user ./qassa-0.1.0.flatpak
 ```
 </div>
 
@@ -42,12 +42,12 @@ flatpak install --user ./sard-0.1.0.flatpak
 <div dir="ltr">
 
 ```sh
-sudo apt install ./Sard_0.1.0_amd64.deb
+sudo apt install ./Qassa_0.1.0_amd64.deb
 ```
 </div>
 
 ## كرت الشاشة (اختياري)
-يحتاج سرد إلى تعريفات **Vulkan**:
+يحتاج تطبيق قصّة إلى تعريفات **Vulkan**:
 - **NVIDIA:** التعريف الرسمي من NVIDIA (يتضمن Vulkan).
 - **AMD / Intel على أوبونتو:** `sudo apt install mesa-vulkan-drivers`
 - **AMD على آرتش:** `sudo pacman -S vulkan-radeon`
@@ -55,9 +55,9 @@ sudo apt install ./Sard_0.1.0_amd64.deb
 ## ويندوز وماك
 🚧 قريباً.
 
-## أين يحفظ سرد الملفات؟
-- مشاريعك: `~/Videos/Sard/` (تُحفظ تلقائياً)
-- الفيديوهات المصدّرة: `~/Videos/Sard/Exports/`
-- نماذج الذكاء الاصطناعي: `~/.local/share/org.sard.editor/`
+## أين يحفظ تطبيق قصّة الملفات؟
+- مشاريعك: `~/Videos/Qassa/` (تُحفظ تلقائياً)
+- الفيديوهات المصدّرة: `~/Videos/Qassa/Exports/`
+- نماذج الذكاء الاصطناعي: `~/.local/share/org.qassa.editor/`
 
 </div>

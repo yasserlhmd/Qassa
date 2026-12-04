@@ -36,7 +36,7 @@ describe("next step", () => {
     empty.timeline.tracks[0].clips = [];
     expect(step({ snap: empty })).toBeNull();
   });
-  it("asks Sard to listen first when people talk", () => {
+  it("asks Qassa to listen first when people talk", () => {
     expect(step({ snap: snap() })?.kind).toBe("listen");
   });
   it("offers clean-ups with what they would do, pauses before fillers", () => {

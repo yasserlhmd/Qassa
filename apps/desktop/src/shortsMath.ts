@@ -18,7 +18,7 @@ export interface Moment {
   score: number;
   /** Who picked it: the language model or the simple rules. */
   by: "ai" | "rules";
-  /** How sure Sard is, from checks anyone can see. */
+  /** How sure Qassa is, from checks anyone can see. */
   sure: Sure;
   signals: Signal[];
 }

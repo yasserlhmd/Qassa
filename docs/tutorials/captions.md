@@ -1,6 +1,6 @@
 # Add captions
 
-Most people watch videos with the sound off. Captions put the spoken words on screen so they can follow anyway. Sard writes them for you, in Arabic or English, on your own computer.
+Most people watch videos with the sound off. Captions put the spoken words on screen so they can follow anyway. Qassa writes them for you, in Arabic or English, on your own computer.
 
 ![The Captions panel](../images/captions-panel.png)
 
@@ -9,7 +9,7 @@ Most people watch videos with the sound off. Captions put the spoken words on sc
 1. Open your video and click **Captions** in the bottom bar.
 2. Under **Spoken language**, pick **العربية**, **English** or **Detect**.
 3. Click **Add captions**.
-   - The first time, Sard downloads its listening model (about 550 MB, or 190 MB for the lighter one). You'll see "Getting the listening model… %". After that it works offline.
+   - The first time, Qassa downloads its listening model (about 550 MB, or 190 MB for the lighter one). You'll see "Getting the listening model… %". After that it works offline.
    - Then you'll see "Listening… %". This takes from a few seconds to a few minutes, depending on the video's length and your computer.
 4. The captions appear on the preview. Choose how they look:
    - **Look:** **Pop** (big words, the spoken word lights up in your colour), **Box** (calm, on a box) or **Classic** (yellow).

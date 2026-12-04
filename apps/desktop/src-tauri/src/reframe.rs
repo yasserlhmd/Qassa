@@ -1,9 +1,9 @@
 //! One-click vertical: make the frame 9:16 and have every video clip fill
 //! it, following the speaker's face. Runs in the background.
 
-use sard_engine::faces::{FaceFinder, FACE_STEP};
-use sard_engine::Engine;
-use sard_timeline::{AssetKind, Command, Framing, Id, Settings, Time, TrackKind};
+use qassa_engine::faces::{FaceFinder, FACE_STEP};
+use qassa_engine::Engine;
+use qassa_timeline::{AssetKind, Command, Framing, Id, Settings, Time, TrackKind};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -34,7 +34,7 @@ struct Plan {
     settings: Settings,
 }
 
-fn plan(tl: &sard_timeline::Timeline) -> Plan {
+fn plan(tl: &qassa_timeline::Timeline) -> Plan {
     let mut files: BTreeMap<Id, (String, Time, Time)> = BTreeMap::new();
     let mut clips = Vec::new();
     for track in tl.tracks.iter().filter(|t| t.kind == TrackKind::Video && !t.locked) {
@@ -59,7 +59,7 @@ fn clip_framing(whole: &Framing, from: Time, to: Time) -> Framing {
     let keys: Vec<_> = whole.keys.iter().copied().filter(|k| k.at + FACE_STEP >= from && k.at <= to + FACE_STEP).collect();
     if keys.is_empty() && !whole.keys.is_empty() {
         let (x, y) = whole.focus_at(from);
-        return Framing { keys: vec![sard_timeline::FocusKey { at: from, x, y }] };
+        return Framing { keys: vec![qassa_timeline::FocusKey { at: from, x, y }] };
     }
     Framing { keys }
 }
@@ -105,7 +105,7 @@ fn reframe(app: &AppHandle, running: &AtomicBool) -> Result<(), String> {
 /// Where the speaker is in every picture clip, following their face: what
 /// fills a frame of another shape. Pictures and clips with no face found
 /// stay centred. `progress` returns false to stop.
-pub(crate) fn face_framings(timeline: &sard_timeline::Timeline, progress: &mut dyn FnMut(f32) -> bool) -> Result<Vec<(Id, Option<Framing>)>, String> {
+pub(crate) fn face_framings(timeline: &qassa_timeline::Timeline, progress: &mut dyn FnMut(f32) -> bool) -> Result<Vec<(Id, Option<Framing>)>, String> {
     let plan = plan(timeline);
     if plan.clips.is_empty() {
         return Err("There is no video to make vertical.".into());

@@ -1,9 +1,10 @@
-//! Sard desktop: a thin Tauri shell around [`sard_engine::Engine`].
+//! Qassa desktop: a thin Tauri shell around [`qassa_engine::Engine`].
 //!
 //! The React UI calls these commands. Edits travel as the same JSON
 //! [`Command`]s the AI assistant will use; preview frames travel back as raw
 //! bytes (8-byte header: width and height as little-endian u32, then RGBA).
 
+mod legacy;
 mod outputs;
 mod captions;
 mod textedit;
@@ -20,8 +21,8 @@ mod basics;
 mod chat;
 
 use player::AudioPlayer;
-use sard_engine::Engine;
-use sard_timeline::{Command, Time, Timeline};
+use qassa_engine::Engine;
+use qassa_timeline::{Command, Time, Timeline};
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -104,7 +105,7 @@ fn redo(engine: Shared) -> Snapshot {
 fn recovery_file(app: &AppHandle) -> Option<PathBuf> {
     let dir = app.path().app_data_dir().ok()?;
     std::fs::create_dir_all(&dir).ok()?;
-    Some(dir.join("unsaved-project.sard"))
+    Some(dir.join("unsaved-project.qassa"))
 }
 
 fn forget_recovery(app: &AppHandle) {
@@ -126,7 +127,7 @@ fn create_project(
     player: State<AudioPlayer>,
     format: String,
     name: String,
-    captions: Option<sard_timeline::CaptionStyle>,
+    captions: Option<qassa_timeline::CaptionStyle>,
 ) -> Result<Snapshot, String> {
     let created = projects::create(&app, &format, &name, captions)?;
     player.stop();
@@ -156,7 +157,7 @@ fn close_project(engine: Shared, player: State<AudioPlayer>) -> Result<Snapshot,
     Ok(snapshot(&engine))
 }
 
-/// Where "Export" writes, without asking: My videos/Sard/Exports/<name>.mp4.
+/// Where "Export" writes, without asking: My videos/Qassa/Exports/<name>.mp4.
 #[tauri::command]
 fn export_path(app: AppHandle, engine: Shared) -> Result<String, String> {
     let dir = projects::projects_dir(&app)?.join("Exports");
@@ -181,13 +182,13 @@ fn export_path(app: AppHandle, engine: Shared) -> Result<String, String> {
 /// folder, next to exported videos, and returns where.
 #[tauri::command]
 fn save_captions(app: AppHandle, engine: Shared, format: String) -> Result<String, String> {
-    let fmt = if format == "vtt" { sard_timeline::SubtitleFormat::Vtt } else { sard_timeline::SubtitleFormat::Srt };
+    let fmt = if format == "vtt" { qassa_timeline::SubtitleFormat::Vtt } else { qassa_timeline::SubtitleFormat::Srt };
     let video = std::path::PathBuf::from(export_path(app, engine.clone())?);
     let text = engine.lock().unwrap().timeline().subtitles(fmt);
     if text.trim().is_empty() || text.trim() == "WEBVTT" {
         return Err("There are no captions to save yet.".into());
     }
-    let path = video.with_extension(if fmt == sard_timeline::SubtitleFormat::Vtt { "vtt" } else { "srt" });
+    let path = video.with_extension(if fmt == qassa_timeline::SubtitleFormat::Vtt { "vtt" } else { "srt" });
     std::fs::write(&path, text).map_err(|e| e.to_string())?;
     Ok(path.display().to_string())
 }
@@ -211,11 +212,11 @@ async fn project_thumbnail(path: String, max_width: u32, max_height: u32) -> Res
 /// interval in ticks (i64), width, height (u32 LE), then the RGBA frames.
 #[tauri::command]
 async fn media_thumbnails(path: String, duration: i64, height: u32) -> Result<Response, String> {
-    let secs = duration as f64 / sard_timeline::TICKS_PER_SECOND as f64;
+    let secs = duration as f64 / qassa_timeline::TICKS_PER_SECOND as f64;
     let interval = Time::from_seconds((secs / 60.0).max(1.0));
     let count = if duration <= 0 { 1 } else { ((duration + interval.0 - 1) / interval.0).max(1) };
     let times: Vec<Time> = (0..count).map(|i| Time(i * interval.0)).collect();
-    let frames = sard_media::thumbnails(&path, &times, height).map_err(|e| e.to_string())?;
+    let frames = qassa_media::thumbnails(&path, &times, height).map_err(|e| e.to_string())?;
     let (w, h) = frames.first().map(|f| (f.width, f.height)).unwrap_or((0, 0));
     let mut bytes = Vec::with_capacity(20 + frames.iter().map(|f| f.data.len()).sum::<usize>());
     bytes.extend_from_slice(&(frames.len() as u32).to_le_bytes());
@@ -231,7 +232,7 @@ async fn media_thumbnails(path: String, duration: i64, height: u32) -> Result<Re
 /// Loudness peaks of a media file, 50 per second, 0 to 255.
 #[tauri::command]
 async fn media_waveform(path: String) -> Result<Response, String> {
-    sard_media::waveform(&path, WAVEFORM_PER_SECOND).map(Response::new).map_err(|e| e.to_string())
+    qassa_media::waveform(&path, WAVEFORM_PER_SECOND).map(Response::new).map_err(|e| e.to_string())
 }
 const WAVEFORM_PER_SECOND: u32 = 50;
 
@@ -345,7 +346,7 @@ struct ExportDone {
 #[tauri::command]
 fn export_video(app: AppHandle, engine: Shared, exporting: State<Exporting>, path: String) -> Result<(), String> {
     if matte::pending(&engine.lock().unwrap()) {
-        return Err("Sard is still finding you in the video for the new background. Export when it is done.".into());
+        return Err("Qassa is still finding you in the video for the new background. Export when it is done.".into());
     }
     if exporting.0.swap(true, Ordering::SeqCst) {
         return Err("An export is already running.".into());
@@ -354,7 +355,7 @@ fn export_video(app: AppHandle, engine: Shared, exporting: State<Exporting>, pat
     let running = exporting.0.clone();
     std::thread::spawn(move || {
         let mut last = -1.0f32;
-        let result = sard_engine::export(&timeline, &path, Default::default(), |p| {
+        let result = qassa_engine::export(&timeline, &path, Default::default(), |p| {
             if p - last >= 0.005 || p >= 1.0 {
                 last = p;
                 let _ = app.emit("export-progress", p);
@@ -364,7 +365,7 @@ fn export_video(app: AppHandle, engine: Shared, exporting: State<Exporting>, pat
         running.store(false, Ordering::SeqCst);
         let done = match result {
             Ok(()) => ExportDone { path, error: None, cancelled: false },
-            Err(sard_engine::ExportError::Cancelled) => ExportDone { path, error: None, cancelled: true },
+            Err(qassa_engine::ExportError::Cancelled) => ExportDone { path, error: None, cancelled: true },
             Err(e) => ExportDone { path, error: Some(e.to_string()), cancelled: false },
         };
         let _ = app.emit("export-done", done);
@@ -394,7 +395,7 @@ fn render_frame(engine: Shared, time: i64, max_width: u32, max_height: u32) -> R
 /// Small pictures of the frame at `time` in each look, packed as
 /// count, width, height (u32 each) then the RGBA pictures one after another.
 #[tauri::command]
-fn look_previews(engine: Shared, time: i64, size: u32, clips: Vec<sard_timeline::Id>, looks: Vec<Option<sard_timeline::Look>>) -> Result<Response, String> {
+fn look_previews(engine: Shared, time: i64, size: u32, clips: Vec<qassa_timeline::Id>, looks: Vec<Option<qassa_timeline::Look>>) -> Result<Response, String> {
     let pics = engine.lock().unwrap().look_previews(Time(time), size, size, &clips, &looks).map_err(|e| e.to_string())?;
     let (w, h) = pics.first().map(|p| (p.width, p.height)).unwrap_or((0, 0));
     let mut bytes = Vec::with_capacity(12 + pics.iter().map(|p| p.data.len()).sum::<usize>());
@@ -409,17 +410,17 @@ fn look_previews(engine: Shared, time: i64, size: u32, clips: Vec<sard_timeline:
 
 /// The gentle correction for a clip ("Auto fix").
 #[tauri::command]
-fn auto_look(engine: Shared, clip: sard_timeline::Id) -> Result<sard_timeline::Look, String> {
+fn auto_look(engine: Shared, clip: qassa_timeline::Id) -> Result<qassa_timeline::Look, String> {
     engine.lock().unwrap().auto_look(&clip).map_err(|e| e.to_string())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // A .sard file on the command line ("Open with Sard") is opened; media
+    // A .qassa file on the command line ("Open with Qassa") is opened; media
     // files are imported into a new project.
     let mut engine = Engine::default();
     let files: Vec<String> = std::env::args().skip(1).filter(|a| std::path::Path::new(a).is_file()).collect();
-    let (projects, media): (Vec<_>, Vec<_>) = files.into_iter().partition(|f| f.to_lowercase().ends_with(".sard"));
+    let (projects, media): (Vec<_>, Vec<_>) = files.into_iter().partition(|f| legacy::is_project(std::path::Path::new(f)));
     if let Some(p) = projects.first() {
         match Engine::open(p) {
             Ok(e) => engine = e,
@@ -428,10 +429,11 @@ pub fn run() {
     }
     tauri::Builder::default()
         .setup(move |app| {
+            legacy::migrate(app.handle());
             // Cleaned voices are a cache: keep them with the app's other caches.
             if let Ok(dir) = app.path().app_cache_dir() {
-                sard_engine::voice::set_cache_dir(dir.join("voice"));
-                sard_matte::set_cache_dir(dir.join("masks"));
+                qassa_engine::voice::set_cache_dir(dir.join("voice"));
+                qassa_matte::set_cache_dir(dir.join("masks"));
             }
             // Media files start a new video named after the first one.
             if let Some(first) = media.first() {
@@ -469,5 +471,5 @@ pub fn run() {
             basics::make_slideshow,
             chat::chat_plan, textedit::cut_words, reframe::make_vertical, reframe::cancel_vertical, voice::prepare_voice, voice::voice_pending, shorts::shorts_model, shorts::find_shorts, shorts::cancel_shorts, shorts::make_short, shorts::story_outline, projects::save_click_test, brand::get_brand, brand::save_brand, matte::matte_state, matte::prepare_background, matte::cancel_background, models::ai_models, models::ai_use, models::ai_delete, models::ai_service_test, models::ai_service_save, models::ai_service_forget, music::music_preview, music::add_music, music::sfx_preview, music::add_sound_effects, play, pause, playback_clock, sync_audio, export_video, cancel_export, new_project, list_projects, create_project, rename_project, close_project, project_thumbnail, media_thumbnails, media_waveform, export_path, save_captions, outputs::export_many, open_project, save_project, autosave, has_recovery, restore_recovery, discard_recovery])
         .run(tauri::generate_context!())
-        .expect("error while running Sard");
+        .expect("error while running Qassa");
 }

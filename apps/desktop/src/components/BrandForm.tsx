@@ -25,7 +25,7 @@ export function BrandForm({ brand, onChange, showToggle }: Props) {
 
   async function chooseLogo() {
     // End-to-end tests answer the system file picker through this hook.
-    const hook = (window as { __sardPickFile?: () => string }).__sardPickFile;
+    const hook = (window as { __qassaPickFile?: () => string }).__qassaPickFile;
     const picked = hook ? hook() : await open({ multiple: false, filters: [{ name: "Pictures", extensions: ["png", "jpg", "jpeg", "webp"] }] });
     if (typeof picked === "string") set({ logo: picked });
   }

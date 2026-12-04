@@ -1,23 +1,23 @@
-//! The "My videos" library: every project is a .sard file in one folder,
+//! The "My videos" library: every project is a .qassa file in one folder,
 //! created and saved automatically, so people never see a save dialog.
 
-use sard_engine::Engine;
-use sard_timeline::{CaptionStyle, Rational, Settings, Time, Timeline};
+use qassa_engine::Engine;
+use qassa_timeline::{CaptionStyle, Rational, Settings, Time, Timeline};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 use tauri::{AppHandle, Manager};
 
-/// `SARD_PROJECTS_DIR` overrides the folder (used by tests).
+/// `QASSA_PROJECTS_DIR` overrides the folder (used by tests).
 pub fn projects_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = match std::env::var_os("SARD_PROJECTS_DIR") {
+    let dir = match std::env::var_os("QASSA_PROJECTS_DIR") {
         Some(d) => PathBuf::from(d),
         None => app
             .path()
             .video_dir()
             .or_else(|_| app.path().home_dir().map(|h| h.join("Videos")))
             .map_err(|e| e.to_string())?
-            .join("Sard"),
+            .join("Qassa"),
     };
     std::fs::create_dir_all(&dir).map_err(|e| format!("could not create {}: {e}", dir.display()))?;
     Ok(dir)
@@ -34,7 +34,7 @@ pub fn settings_for(format: &str) -> Result<Settings, String> {
     Ok(Settings { width, height, fps: Rational::new(30, 1), sample_rate: 48_000 })
 }
 
-/// A free file name like "My video 3.sard".
+/// A free file name like "My video 3.qassa".
 pub fn unused_path(dir: &Path, base: &str) -> PathBuf {
     let clean: String = base
         .chars()
@@ -43,12 +43,12 @@ pub fn unused_path(dir: &Path, base: &str) -> PathBuf {
         .trim()
         .to_owned();
     let base = if clean.is_empty() { "My video".to_owned() } else { clean };
-    let first = dir.join(format!("{base}.sard"));
+    let first = dir.join(format!("{base}.qassa"));
     if !first.exists() {
         return first;
     }
     (2..)
-        .map(|n| dir.join(format!("{base} {n}.sard")))
+        .map(|n| dir.join(format!("{base} {n}.qassa")))
         .find(|p| !p.exists())
         .unwrap()
 }
@@ -90,7 +90,7 @@ pub fn list(app: &AppHandle) -> Result<Vec<ProjectSummary>, String> {
     let mut out = Vec::new();
     for entry in std::fs::read_dir(&dir).map_err(|e| e.to_string())?.flatten() {
         let path = entry.path();
-        if path.extension().and_then(|e| e.to_str()) != Some("sard") {
+        if !crate::legacy::is_project(&path) {
             continue;
         }
         let Ok(text) = std::fs::read_to_string(&path) else { continue };
@@ -139,13 +139,13 @@ mod tests {
 
     #[test]
     fn names_never_collide_and_are_safe() {
-        let dir = std::env::temp_dir().join(format!("sard-names-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("qassa-names-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        assert_eq!(unused_path(&dir, "Trip").file_name().unwrap(), "Trip.sard");
-        std::fs::write(dir.join("Trip.sard"), "").unwrap();
-        assert_eq!(unused_path(&dir, "Trip").file_name().unwrap(), "Trip 2.sard");
-        assert_eq!(unused_path(&dir, "a/b:c").file_name().unwrap(), "a b c.sard");
-        assert_eq!(unused_path(&dir, "  ").file_name().unwrap(), "My video.sard");
+        assert_eq!(unused_path(&dir, "Trip").file_name().unwrap(), "Trip.qassa");
+        std::fs::write(dir.join("Trip.qassa"), "").unwrap();
+        assert_eq!(unused_path(&dir, "Trip").file_name().unwrap(), "Trip 2.qassa");
+        assert_eq!(unused_path(&dir, "a/b:c").file_name().unwrap(), "a b c.qassa");
+        assert_eq!(unused_path(&dir, "  ").file_name().unwrap(), "My video.qassa");
         std::fs::remove_dir_all(dir).unwrap();
     }
 

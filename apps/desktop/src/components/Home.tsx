@@ -68,7 +68,7 @@ export function Home({ onOpen, onError }: Props) {
     <div className="home">
       <header className="home-top">
         <div>
-          <div className="brand-big">Sard</div>
+          <div className="brand-big">Qassa</div>
           <div className="tagline">{t("appTagline")}</div>
         </div>
         <span className="home-actions">

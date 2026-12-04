@@ -7,7 +7,7 @@ const STEPS: { text: Key; target: string }[] = [
   { text: "tip2", target: "cut" },
   { text: "tip3", target: "delete" },
 ];
-const STORAGE_KEY = "sard.tips.done";
+const STORAGE_KEY = "qassa.tips.done";
 
 function alreadySeen(): boolean {
   try {

@@ -3,9 +3,9 @@
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SizedSample};
-use sard_engine::{to_samples, AudioMixer};
-use sard_timeline::{Time, Timeline};
-use sard_timeline::TICKS_PER_SECOND;
+use qassa_engine::{to_samples, AudioMixer};
+use qassa_timeline::{Time, Timeline};
+use qassa_timeline::TICKS_PER_SECOND;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::Arc;
@@ -71,7 +71,7 @@ impl AudioPlayer {
         let clock = Arc::new(AudioClock::default());
         let thread_clock = clock.clone();
         std::thread::Builder::new()
-            .name("sard-audio".into())
+            .name("qassa-audio".into())
             .spawn(move || {
                 let mut active: Option<Active> = None;
                 loop {

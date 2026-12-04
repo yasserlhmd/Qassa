@@ -1,0 +1,74 @@
+# Flatpak build of Qassa. Built by .github/workflows/build.yml; locally:
+#   flatpak-builder --user --install --force-clean build-dir org.qassa.editor.yml
+# FFmpeg (with x264 for H.264 export) is built in, so Qassa does not depend
+# on the codecs of the host system or the runtime.
+app-id: org.qassa.editor
+runtime: org.gnome.Platform
+runtime-version: "51"
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+  - org.freedesktop.Sdk.Extension.node22
+command: qassa-desktop
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=dri
+  # Videos and projects live all over the home folder; an editor needs them.
+  - --filesystem=home
+  - --filesystem=xdg-videos
+  - --filesystem=/media
+  - --filesystem=/run/media
+
+modules:
+  - name: x264
+    config-opts: [--enable-shared, --disable-cli, --enable-pic]
+    sources:
+      - type: git
+        url: https://code.videolan.org/videolan/x264.git
+        branch: stable
+
+  - name: ffmpeg
+    config-opts:
+      - --enable-gpl
+      - --enable-shared
+      - --disable-static
+      - --enable-libx264
+      - --disable-programs
+      - --disable-doc
+      - --enable-pic
+    cleanup: [/share/ffmpeg]
+    sources:
+      - type: git
+        url: https://github.com/FFmpeg/FFmpeg.git
+        tag: n7.1.1
+
+  - name: qassa
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node22/bin
+      env:
+        CARGO_HOME: /run/build/qassa/cargo
+        PKG_CONFIG_PATH: /app/lib/pkgconfig
+        npm_config_cache: /run/build/qassa/npm-cache
+        # whisper-rs: use its bundled bindings rather than needing libclang.
+        WHISPER_DONT_GENERATE_BINDINGS: "1"
+      # Downloads crates and npm packages while building. Fine for our own
+      # builds; Flathub would need vendored sources instead.
+      build-args: [--share=network]
+    build-commands:
+      - npm install -g --prefix /run/build/qassa/npm pnpm@10
+      - cd apps/desktop && /run/build/qassa/npm/bin/pnpm install --frozen-lockfile
+      - cd apps/desktop && /run/build/qassa/npm/bin/pnpm tauri build --no-bundle
+      - install -Dm755 target/release/qassa-desktop /app/bin/qassa-desktop
+      - install -Dm644 apps/desktop/flatpak/org.qassa.editor.desktop /app/share/applications/org.qassa.editor.desktop
+      - install -Dm644 apps/desktop/flatpak/org.qassa.editor.metainfo.xml /app/share/metainfo/org.qassa.editor.metainfo.xml
+      - install -Dm644 apps/desktop/flatpak/org.qassa.editor.mime.xml /app/share/mime/packages/org.qassa.editor.xml
+      - install -Dm644 apps/desktop/src-tauri/icons/128x128.png /app/share/icons/hicolor/128x128/apps/org.qassa.editor.png
+      - install -Dm644 apps/desktop/src-tauri/icons/icon.png /app/share/icons/hicolor/512x512/apps/org.qassa.editor.png
+    sources:
+      - type: dir
+        path: ../../..
+        skip: [target, apps/desktop/node_modules, apps/desktop/dist, .flatpak-builder, build-dir]

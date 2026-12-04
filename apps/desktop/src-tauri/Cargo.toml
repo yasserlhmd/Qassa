@@ -1,6 +1,6 @@
 [package]
-name = "sard-desktop"
-description = "Sard desktop app"
+name = "qassa-desktop"
+description = "Qassa desktop app"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -9,7 +9,7 @@ rust-version.workspace = true
 
 [lib]
 # The `_lib` suffix keeps the lib name distinct from the bin name (needed on Windows).
-name = "sard_desktop_lib"
+name = "qassa_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
@@ -20,24 +20,24 @@ tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 serde.workspace = true
 serde_json.workspace = true
-sard-timeline = { path = "../../../crates/sard-timeline" }
-sard-media = { path = "../../../crates/sard-media" }
-sard-engine = { path = "../../../crates/sard-engine" }
-sard-matte = { path = "../../../crates/sard-matte" }
+qassa-timeline = { path = "../../../crates/qassa-timeline" }
+qassa-media = { path = "../../../crates/qassa-media" }
+qassa-engine = { path = "../../../crates/qassa-engine" }
+qassa-matte = { path = "../../../crates/qassa-matte" }
 cpal = "0.18"
 rtrb = "0.4"
 tauri-plugin-opener = "2"
-sard-speech = { path = "../../../crates/sard-speech", default-features = false }
-sard-director = { path = "../../../crates/sard-director" }
-sard-music = { path = "../../../crates/sard-music" }
+qassa-speech = { path = "../../../crates/qassa-speech", default-features = false }
+qassa-director = { path = "../../../crates/qassa-director" }
+qassa-music = { path = "../../../crates/qassa-music" }
 sysinfo = { version = "0.35", default-features = false, features = ["system"] }
 
 [features]
 default = ["whisper"]
-whisper = ["sard-speech/whisper"]
+whisper = ["qassa-speech/whisper"]
 # AI on the graphics card (Vulkan): captions in the app, and a second
 # Shorts helper built by scripts/helper.mjs. Needs Vulkan headers and glslc.
-gpu = ["whisper", "sard-speech/vulkan"]
+gpu = ["whisper", "qassa-speech/vulkan"]
 
 # The own-key setting keeps the key in the system keychain.
 [target.'cfg(target_os = "linux")'.dependencies]

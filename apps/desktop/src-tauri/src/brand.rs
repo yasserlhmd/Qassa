@@ -3,13 +3,13 @@
 //! so moving or deleting the original picture does not break old videos.
 
 use crate::{snapshot, Shared, Snapshot};
-use sard_timeline::{Brand, Command};
+use qassa_timeline::{Brand, Command};
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 
-/// `SARD_PROJECTS_DIR` (tests) keeps the kit beside the test library.
+/// `QASSA_PROJECTS_DIR` (tests) keeps the kit beside the test library.
 fn kit_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = match std::env::var_os("SARD_PROJECTS_DIR") {
+    let dir = match std::env::var_os("QASSA_PROJECTS_DIR") {
         Some(d) => PathBuf::from(d).join(".brand"),
         None => app.path().app_config_dir().map_err(|e| e.to_string())?.join("brand"),
     };

@@ -109,9 +109,9 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
     return () => window.clearTimeout(id);
   }, [snap.revision, snap.dirty, update, onError]);
 
-  const projectName = snap.projectPath ? fileName(snap.projectPath).replace(/\.sard$/i, "") : t("untitled");
+  const projectName = snap.projectPath ? fileName(snap.projectPath).replace(/\.qassa$/i, "") : t("untitled");
   useEffect(() => {
-    getCurrentWindow().setTitle(`${projectName} - Sard`).catch(() => {});
+    getCurrentWindow().setTitle(`${projectName} - Qassa`).catch(() => {});
   }, [projectName]);
 
   const importPaths = useCallback(
@@ -139,7 +139,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
 
   async function chooseFiles() {
     // End-to-end tests answer the file picker themselves.
-    const hook = (window as { __sardPickFiles?: () => string[] }).__sardPickFiles;
+    const hook = (window as { __qassaPickFiles?: () => string[] }).__qassaPickFiles;
     if (hook) return importPaths(hook());
     const picked = await open({ multiple: true, filters: [{ name: "Video, audio, photos", extensions: MEDIA_EXTENSIONS }] });
     if (picked) importPaths(Array.isArray(picked) ? picked : [picked]);
@@ -480,12 +480,12 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
         )}
         <span className="grow" />
         <button
-          className={panel === "chat" ? "soft icon-text ask-sard active" : "soft icon-text ask-sard"}
+          className={panel === "chat" ? "soft icon-text ask-qassa active" : "soft icon-text ask-qassa"}
           onClick={() => togglePanel("chat")}
           disabled={empty}
           title={t("chatHint")}
           aria-pressed={panel === "chat"}
-          data-testid="ask-sard"
+          data-testid="ask-qassa"
         >
           <ChatIcon />
           <span>{t("chat")}</span>

@@ -7,7 +7,7 @@ In the **Text** panel your video becomes a document. Delete words and the video 
 ## First: write down the words
 
 1. Click **Text** in the bottom bar.
-2. Click **Write down the words**. Sard listens to the video (the first time it downloads the listening model, about 550 MB). Captions come with it; you can hide them in Captions.
+2. Click **Write down the words**. Qassa listens to the video (the first time it downloads the listening model, about 550 MB). Captions come with it; you can hide them in Captions.
 
 ## Clean up in one click
 
@@ -17,7 +17,7 @@ Three buttons at the top of the panel:
 |---|---|
 | **Remove pauses** | Silences longer than 0.6 s are shortened to 0.3 s, so it still sounds natural |
 | **Remove filler words** | "um", "uh", "آآ", "امم" and similar. Words that often carry meaning, like "يعني" or "like", are left alone |
-| **Remove bad takes** | When you said a line more than once, Sard keeps your last try. It catches false starts ("So today… So today we will…"), repeated sentences and stumbles ("the the") |
+| **Remove bad takes** | When you said a line more than once, Qassa keeps your last try. It catches false starts ("So today… So today we will…"), repeated sentences and stumbles ("the the") |
 
 Each button shows how many it found and how much shorter the video will be. **Point at a button before you click: red marks on the timeline show what will be cut.**
 

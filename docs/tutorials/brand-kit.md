@@ -1,6 +1,6 @@
 # Your brand (brand kit)
 
-Set your logo, name and colour once. Sard puts them on every new video.
+Set your logo, name and colour once. Qassa puts them on every new video.
 
 ![Your brand](../images/brand-kit.png)
 
@@ -26,5 +26,5 @@ In the editor, open **Titles** and untick **Show logo and name on this video**.
 
 ## Good to know
 
-- Sard keeps its own copy of your logo, so moving or deleting the original file won't break your videos.
+- Qassa keeps its own copy of your logo, so moving or deleting the original file won't break your videos.
 - Videos you made before setting up the brand don't change automatically.

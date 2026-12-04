@@ -45,7 +45,7 @@ interface Choice {
   captions: boolean;
 }
 
-const KEY = "sard.export";
+const KEY = "qassa.export";
 function remembered(): Partial<Choice> {
   try {
     return JSON.parse(localStorage.getItem(KEY) ?? "{}");

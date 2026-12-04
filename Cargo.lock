@@ -4087,6 +4087,119 @@ dependencies = [
 ]
 
 [[package]]
+name = "qassa-desktop"
+version = "0.1.0-dev"
+dependencies = [
+ "cpal",
+ "keyring",
+ "qassa-director",
+ "qassa-engine",
+ "qassa-matte",
+ "qassa-media",
+ "qassa-music",
+ "qassa-speech",
+ "qassa-timeline",
+ "rtrb",
+ "serde",
+ "serde_json",
+ "sysinfo",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-opener",
+]
+
+[[package]]
+name = "qassa-director"
+version = "0.1.0-dev"
+dependencies = [
+ "qassa-timeline",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+ "ureq",
+]
+
+[[package]]
+name = "qassa-engine"
+version = "0.1.0-dev"
+dependencies = [
+ "cosmic-text",
+ "deep_filter",
+ "ebur128",
+ "gif",
+ "ndarray 0.15.6",
+ "nnnoiseless",
+ "qassa-matte",
+ "qassa-media",
+ "qassa-music",
+ "qassa-timeline",
+ "resvg",
+ "rustface",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "qassa-matte"
+version = "0.1.0-dev"
+dependencies = [
+ "miniz_oxide 0.8.9",
+ "qassa-media",
+ "qassa-timeline",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+ "tract-onnx 0.21.12",
+ "ureq",
+]
+
+[[package]]
+name = "qassa-media"
+version = "0.1.0-dev"
+dependencies = [
+ "ffmpeg-next",
+ "qassa-timeline",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "qassa-music"
+version = "0.1.0-dev"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "qassa-speech"
+version = "0.1.0-dev"
+dependencies = [
+ "qassa-media",
+ "qassa-timeline",
+ "sha1",
+ "thiserror 2.0.21",
+ "ureq",
+ "whisper-rs",
+]
+
+[[package]]
+name = "qassa-think"
+version = "0.1.0-dev"
+dependencies = [
+ "llama-cpp-2",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "qassa-timeline"
+version = "0.1.0-dev"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "quick-xml"
 version = "0.42.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4526,119 +4639,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502"
 dependencies = [
  "winapi-util",
-]
-
-[[package]]
-name = "sard-desktop"
-version = "0.1.0-dev"
-dependencies = [
- "cpal",
- "keyring",
- "rtrb",
- "sard-director",
- "sard-engine",
- "sard-matte",
- "sard-media",
- "sard-music",
- "sard-speech",
- "sard-timeline",
- "serde",
- "serde_json",
- "sysinfo",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-opener",
-]
-
-[[package]]
-name = "sard-director"
-version = "0.1.0-dev"
-dependencies = [
- "sard-timeline",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "thiserror 2.0.21",
- "ureq",
-]
-
-[[package]]
-name = "sard-engine"
-version = "0.1.0-dev"
-dependencies = [
- "cosmic-text",
- "deep_filter",
- "ebur128",
- "gif",
- "ndarray 0.15.6",
- "nnnoiseless",
- "resvg",
- "rustface",
- "sard-matte",
- "sard-media",
- "sard-music",
- "sard-timeline",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "sard-matte"
-version = "0.1.0-dev"
-dependencies = [
- "miniz_oxide 0.8.9",
- "sard-media",
- "sard-timeline",
- "sha2 0.10.9",
- "thiserror 2.0.21",
- "tract-onnx 0.21.12",
- "ureq",
-]
-
-[[package]]
-name = "sard-media"
-version = "0.1.0-dev"
-dependencies = [
- "ffmpeg-next",
- "sard-timeline",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "sard-music"
-version = "0.1.0-dev"
-dependencies = [
- "serde",
-]
-
-[[package]]
-name = "sard-speech"
-version = "0.1.0-dev"
-dependencies = [
- "sard-media",
- "sard-timeline",
- "sha1",
- "thiserror 2.0.21",
- "ureq",
- "whisper-rs",
-]
-
-[[package]]
-name = "sard-think"
-version = "0.1.0-dev"
-dependencies = [
- "llama-cpp-2",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "sard-timeline"
-version = "0.1.0-dev"
-dependencies = [
- "serde",
- "serde_json",
- "thiserror 2.0.21",
 ]
 
 [[package]]

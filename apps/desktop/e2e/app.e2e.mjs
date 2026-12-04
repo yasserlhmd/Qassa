@@ -1,4 +1,4 @@
-// End-to-end test: launches the real Sard app through tauri-driver
+// End-to-end test: launches the real Qassa app through tauri-driver
 // (WebKitWebDriver) and edits a project the way a person would.
 //
 // Needs a debug build with the UI embedded:
@@ -14,8 +14,8 @@ import assert from "node:assert/strict";
 import { remote } from "webdriverio";
 
 const root = resolve(import.meta.dirname, "../../..");
-const app = process.env.SARD_APP ?? join(root, "target/debug/sard-desktop");
-const work = mkdtempSync(join(tmpdir(), "sard-e2e-"));
+const app = process.env.QASSA_APP ?? join(root, "target/debug/qassa-desktop");
+const work = mkdtempSync(join(tmpdir(), "qassa-e2e-"));
 const library = join(work, "library");
 const TICKS = 705_600_000;
 
@@ -35,7 +35,7 @@ let browser;
 let talk;
 let logo;
 let player = null;
-let matteModel = process.env.SARD_MATTE_MODEL ?? null;
+let matteModel = process.env.QASSA_MATTE_MODEL ?? null;
 
 before(async () => {
   // The red clip "talks" with a silence from 0.45 s to 1.55 s, for pause removal.
@@ -47,7 +47,7 @@ before(async () => {
   // Background removal runs the real model on a real photo (OpenCV's football
   // sample), both fetched once; without a network that scenario is skipped.
   try {
-    const cache = join(tmpdir(), "sard-e2e-cache");
+    const cache = join(tmpdir(), "qassa-e2e-cache");
     execFileSync("mkdir", ["-p", cache]);
     if (!matteModel) {
       matteModel = join(cache, "rvm_mobilenetv3_fp32.onnx");
@@ -76,14 +76,14 @@ before(async () => {
     XDG_DATA_HOME: join(work, "data"),
     XDG_CONFIG_HOME: join(work, "config"),
     XDG_CACHE_HOME: join(work, "cache"),
-    SARD_PROJECTS_DIR: library,
+    QASSA_PROJECTS_DIR: library,
     // Captions use the stand-in transcriber: the cloud can't fetch the model.
-    SARD_FAKE_SPEECH: "1",
+    QASSA_FAKE_SPEECH: "1",
     // The AI director answers with its simple rules: no 2.5 GB model here.
-    SARD_FAKE_THINK: "1",
+    QASSA_FAKE_THINK: "1",
     // Voice-overs record a hum: there is no microphone here.
-    SARD_FAKE_MIC: "1",
-    ...(matteModel ? { SARD_MATTE_MODEL: matteModel } : {}),
+    QASSA_FAKE_MIC: "1",
+    ...(matteModel ? { QASSA_MATTE_MODEL: matteModel } : {}),
   };
   driver = spawn("tauri-driver", [], { env, stdio: ["ignore", "ignore", "inherit"] });
   await new Promise((r) => setTimeout(r, 1500));
@@ -123,7 +123,7 @@ const durations = async () =>
 test("opening files starts a saved project with them on the timeline", async () => {
   await browser.waitUntil(async () => (await clips()).length === 2, { timeout: 15000 });
   // The project lives in the library under the first file's name, saved already.
-  assert.ok(readdirSync(library).includes("red.sard"));
+  assert.ok(readdirSync(library).includes("red.qassa"));
   assert.equal(await text(".project-title"), "red");
   assert.deepEqual(await durations(), [4, 2]);
   // The preview canvas shows red at the start.
@@ -427,7 +427,7 @@ test("export writes an MP4 without asking where, plus the extras picked", async 
 test("the home screen lists the video and opens it again", async () => {
   // Wait for autosave, then go back to the library.
   await browser.waitUntil(async () => (await browser.$(".save-state").getText()).includes("saved"));
-  const json = JSON.parse(readFileSync(join(library, "red.sard"), "utf8"));
+  const json = JSON.parse(readFileSync(join(library, "red.qassa"), "utf8"));
   assert.equal(json.tracks[0].clips.length, 2, "the last edit should be saved");
   await browser.$('[data-testid="back"]').click();
   const card = await browser.$(".project-card*=red");
@@ -466,7 +466,7 @@ test("a new video asks what you are making and sets the size", async () => {
   await browser.$(".empty").waitForExist();
   const s = (await project()).timeline.settings;
   assert.deepEqual([s.width, s.height], [1920, 1080]);
-  assert.ok(readdirSync(library).includes("My video.sard"));
+  assert.ok(readdirSync(library).includes("My video.qassa"));
 });
 
 test("rename changes the file name", async () => {
@@ -476,8 +476,8 @@ test("rename changes the file name", async () => {
   await browser.keys(["Control", "a"]);
   await browser.keys("Trip to Muscat");
   await browser.keys("Enter");
-  await browser.waitUntil(async () => readdirSync(library).includes("Trip to Muscat.sard"));
-  assert.ok(!readdirSync(library).includes("My video.sard"));
+  await browser.waitUntil(async () => readdirSync(library).includes("Trip to Muscat.qassa"));
+  assert.ok(!readdirSync(library).includes("My video.qassa"));
 });
 
 test("the AI director finds shorts and makes one into its own vertical video", async () => {
@@ -501,7 +501,7 @@ test("the AI director finds shorts and makes one into its own vertical video", a
   const meta = await text(".short-meta");
   const secs = Number(/· (\d+) s/.exec(meta)[1]);
   assert.ok(secs >= 20 && secs <= 60, meta);
-  // Each pick says honestly how sure Sard is, who picked it, and why.
+  // Each pick says honestly how sure Qassa is, who picked it, and why.
   const honest = await browser.$$('[data-testid="short-honest"]');
   assert.equal(honest.length, found.length);
   for (const h of honest) {
@@ -539,12 +539,12 @@ test("the AI director finds shorts and makes one into its own vertical video", a
     timeoutMsg: "the short was never made vertical",
   });
   const snap = await project();
-  assert.ok(!snap.projectPath.endsWith("Trip to Muscat.sard"), snap.projectPath);
+  assert.ok(!snap.projectPath.endsWith("Trip to Muscat.qassa"), snap.projectPath);
   const length = snap.timeline.tracks[0].clips.reduce((n, c) => n + c.duration, 0) / TICKS;
   assert.ok(length > 10 && length <= 60, `short is ${length} s`);
   assert.ok(snap.timeline.tracks[0].clips.every((c) => c.framing), "fills the tall frame");
   assert.ok(Object.keys(snap.timeline.transcripts).length === 1, "keeps its words for captions");
-  assert.ok(readdirSync(library).includes("Trip to Muscat.sard"), "the long video is kept");
+  assert.ok(readdirSync(library).includes("Trip to Muscat.qassa"), "the long video is kept");
   // Its hook is on screen for the first seconds, where viewers decide.
   const hook = snap.timeline.titles?.[0];
   assert.ok(hook && hook.id === "hook" && hook.start === 0 && hook.text.length > 3, JSON.stringify(snap.timeline.titles));
@@ -621,11 +621,11 @@ test("titles and the brand kit go on the video, and templates start new ones", a
   // The brand kit: handle, colour, corner and a logo, saved for every new video.
   await browser.execute((path) => {
     // The file picker is the system's; answer it with the test logo.
-    window.__sardPickFile = () => path;
+    window.__qassaPickFile = () => path;
   }, logo);
-  await browser.$('[data-testid="brand-handle"]').setValue("sard");
+  await browser.$('[data-testid="brand-handle"]').setValue("qassa");
   await browser.keys("Enter");
-  await browser.waitUntil(async () => (await project()).timeline.brand?.handle === "@sard", { timeout: 5000, timeoutMsg: "handle not saved" });
+  await browser.waitUntil(async () => (await project()).timeline.brand?.handle === "@qassa", { timeout: 5000, timeoutMsg: "handle not saved" });
   assert.equal((await project()).timeline.brand.show, true, "shown once set up");
   await browser.$('[data-swatch="#7c5cff"]').click();
   await browser.waitUntil(async () => (await project()).timeline.brand?.accent === "#7c5cff");
@@ -636,7 +636,7 @@ test("titles and the brand kit go on the video, and templates start new ones", a
   const kept = (await project()).timeline.brand.logo;
   assert.ok(kept.startsWith(join(library, ".brand")), `logo copied into the kit: ${kept}`);
   const kit = JSON.parse(readFileSync(join(library, ".brand", "brand.json"), "utf8"));
-  assert.deepEqual([kit.handle, kit.accent, kit.corner], ["@sard", "#7c5cff", "bottomLeft"]);
+  assert.deepEqual([kit.handle, kit.accent, kit.corner], ["@qassa", "#7c5cff", "bottomLeft"]);
   // The preview shows the logo in its corner (green), raised above the app buttons.
   await browser.waitUntil(
     async () =>
@@ -673,7 +673,7 @@ test("titles and the brand kit go on the video, and templates start new ones", a
   await browser.$('[data-testid="back"]').click();
   await browser.$('[data-testid="home-brand"]').click();
   await browser.$('[data-testid="brand-modal"]').waitForExist();
-  assert.equal(await browser.$('[data-testid="brand-handle"]').getValue(), "@sard");
+  assert.equal(await browser.$('[data-testid="brand-handle"]').getValue(), "@qassa");
   await shot("home-brand");
   await browser.$('[data-testid="brand-done"]').click();
   await browser.$('[data-testid="new-video"]').click();
@@ -684,9 +684,9 @@ test("titles and the brand kit go on the video, and templates start new ones", a
   const fresh = (await project()).timeline;
   assert.deepEqual([fresh.settings.width, fresh.settings.height], [1080, 1920]);
   assert.equal(fresh.captions.maxWords, 3);
-  assert.equal(fresh.brand?.handle, "@sard");
+  assert.equal(fresh.brand?.handle, "@qassa");
   assert.equal(fresh.brand?.logo, kept);
-  assert.ok(readdirSync(library).includes("Talking short.sard"));
+  assert.ok(readdirSync(library).includes("Talking short.qassa"));
 });
 
 test("background removal keeps the person and changes what is behind", async (t) => {
@@ -979,13 +979,13 @@ test("the basics: crop, freeze frame, markers, shortcuts, voice-over and a slide
   await shot("voice-over");
   await browser.$('[data-testid="voice-button"]').click();
   await browser.waitUntil(async () => (await project()).timeline.tracks.some((t) => t.name === "Voice-over" && t.clips.length === 1), { timeout: 8000, timeoutMsg: "no voice-over track" });
-  // Two pictures at once: Sard offers a slideshow.
+  // Two pictures at once: Qassa offers a slideshow.
   const pics = ["orange", "purple"].map((c) => {
     const p = join(work, `${c}.png`);
     execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "lavfi", "-i", `color=c=${c}:size=640x360`, "-frames:v", "1", p]);
     return p;
   });
-  await browser.execute((paths) => { window.__sardPickFiles = () => paths; }, pics);
+  await browser.execute((paths) => { window.__qassaPickFiles = () => paths; }, pics);
   await browser.$(".controls .add-clips").click();
   await browser.$('[data-testid="make-slideshow"]').waitForExist({ timeout: 8000, timeoutMsg: "no slideshow offer" });
   await browser.$('[data-testid="make-slideshow"]').click();
@@ -995,13 +995,13 @@ test("the basics: crop, freeze frame, markers, shortcuts, voice-over and a slide
     return shown.length === 2 && shown.every((c) => c.motion) && Boolean(shown[1].transition);
   }, { timeoutMsg: "the pictures did not become a slideshow" });
   assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo slideshow");
-  await browser.execute(() => { window.__sardPickFiles = undefined; });
+  await browser.execute(() => { window.__qassaPickFiles = undefined; });
 });
 
-test("Ask Sard: a request becomes steps that run, and undo together", async () => {
+test("Ask Qassa: a request becomes steps that run, and undo together", async () => {
   await browser.keys("Escape");
   const before = JSON.stringify((await project()).timeline);
-  await browser.$('[data-testid="ask-sard"]').click();
+  await browser.$('[data-testid="ask-qassa"]').click();
   await browser.$('[data-testid="chat-panel"]').waitForDisplayed({ timeoutMsg: "no chat panel" });
   assert.equal((await browser.$$('[data-testid="chat-suggestion"]')).length, 4);
   await shot("chat-start");
@@ -1015,7 +1015,7 @@ test("Ask Sard: a request becomes steps that run, and undo together", async () =
     assert.equal(await s.getAttribute("data-status"), "done", `${await s.getAttribute("data-tool")} did not finish`);
   }
   assert.deepEqual([...tools].sort(), ["fadeIn", "look", "music"]);
-  assert.ok(await browser.$('[data-testid="chat-unknown"]').isExisting(), "the part Sard can't do is said");
+  assert.ok(await browser.$('[data-testid="chat-unknown"]').isExisting(), "the part Qassa can't do is said");
   const tl = (await project()).timeline;
   assert.ok(tl.tracks.some((t) => t.name === "Music" && t.clips.length > 0), "music added");
   assert.ok(tl.tracks.find((t) => t.kind === "video").clips.every((c) => c.look?.preset === "warm"), "warm look on every clip");
@@ -1036,7 +1036,7 @@ test("Ask Sard: a request becomes steps that run, and undo together", async () =
   await shot("make-ready");
   await browser.$('[data-testid="chat-undo-all"]').click();
   await browser.waitUntil(async () => JSON.stringify((await project()).timeline) === before, { timeoutMsg: "Undo all did not take Make it ready back" });
-  await browser.$('[data-testid="ask-sard"]').click();
+  await browser.$('[data-testid="ask-qassa"]').click();
   await browser.$('[data-testid="chat-panel"]').waitForDisplayed({ reverse: true });
 });
 

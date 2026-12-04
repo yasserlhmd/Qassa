@@ -1,34 +1,37 @@
 # Changelog
 
-All notable changes to Sard are listed here, newest first. Sard follows [Semantic Versioning](https://semver.org/) once it reaches 1.0; until then, test builds are numbered 0.x.
+All notable changes to Qassa are listed here, newest first. Qassa follows [Semantic Versioning](https://semver.org/) once it reaches 1.0; until then, test builds are numbered 0.x.
 
 The milestone names (v0.1 to v1.x) below are the steps on the [roadmap](https://claude.ai/artifact/BynqrRUytxSitrYLsvGoAt). The app itself is still version **0.1.0** in all test builds.
 
 ## [Unreleased]
 
+### Changed
+- The app is now called **Qassa** (قصّة, "story"). Your videos, music and settings move over by themselves on first start, and old .sard project files still open.
+
 ### Added
-- Studio voice: clean-up now uses DeepFilterNet 3 (built in, nothing to download), which takes noise out far better than before, with three presets: Studio (clear and close), Natural (keeps the room) and Podcast (warm and even). Also in Ask Sard ("make my voice sound like a podcast").
-- Sound effects made by Sard (whoosh, pop, ding, click, rise, boom), free to post anywhere: add one at the playhead, or a whoosh on every cut to another recording and a pop on every title in one step. Also in Ask Sard ("add sound effects").
+- Studio voice: clean-up now uses DeepFilterNet 3 (built in, nothing to download), which takes noise out far better than before, with three presets: Studio (clear and close), Natural (keeps the room) and Podcast (warm and even). Also in Ask Qassa ("make my voice sound like a podcast").
+- Sound effects made by Qassa (whoosh, pop, ding, click, rise, boom), free to post anywhere: add one at the playhead, or a whoosh on every cut to another recording and a pop on every title in one step. Also in Ask Qassa ("add sound effects").
 - Export choices: pick where it goes (TikTok, Reels, Shorts, YouTube), 720p, 1080p or 4K, extra shapes (9:16, 1:1, 16:9, each following your face), and also the sound alone, a GIF, a cover picture and a captions file, all in one click.
-- Animated captions: word by word (karaoke), pop-in, numbers and strong words in your brand colour, and a fitting emoji above the caption. In the Captions panel and in Ask Sard ("make the captions animated").
+- Animated captions: word by word (karaoke), pop-in, numbers and strong words in your brand colour, and a fitting emoji above the caption. In the Captions panel and in Ask Qassa ("make the captions animated").
 - Captions as a file: save SRT or VTT next to your exports, for YouTube or players that show captions on their own.
 - Auto zoom on key words is also a button in the Motion menu.
-- **Make it ready** in Ask Sard: one click removes bad takes, pauses and filler words, makes the video vertical, adds zooms on key words, captions, a hook title and music. **Undo all** takes it all back.
+- **Make it ready** in Ask Qassa: one click removes bad takes, pauses and filler words, makes the video vertical, adds zooms on key words, captions, a hook title and music. **Undo all** takes it all back.
 - Auto zooms: short push-ins on numbers, questions and strong words (rules, not AI).
-- Ask Sard: a chat panel that turns requests in English or Arabic into undoable steps.
+- Ask Qassa: a chat panel that turns requests in English or Arabic into undoable steps.
 - Remove bad takes: keeps your last try of a repeated line.
 - Basics: crop, turn and mirror; freeze frame; voice-over recording; markers; slideshows from pictures; full screen preview; keyboard shortcuts list.
 - Motion: zoom, pan and fade with presets and moments (keyframes).
 - Music: original music per mood (calm, chill, upbeat, inspiring, Arabic, drums), written to fit the video's length.
 - Stickers with suggestions that match what is said.
-- AI models screen: lighter models for computers with less memory, delete downloads, and your own AI service (OpenAI-compatible) for Shorts and Ask Sard.
+- AI models screen: lighter models for computers with less memory, delete downloads, and your own AI service (OpenAI-compatible) for Shorts and Ask Qassa.
 - Transitions (fade, dip to black) and clip speed that keeps voices' pitch.
 - Look: eight colour presets shown on your own picture, Auto fix and sliders.
 - Background: blur, colour or picture behind the person (Robust Video Matting, on your computer).
 - Titles (hook, banner, note), brand kit (logo, handle, corner, colour) and four templates.
 - Story outline: reorder a talk by parts.
-- Honest labels: features that use simple rules say so; Shorts suggestions show how sure Sard is and why.
-- Captions and Shorts run on the graphics card (Vulkan) in Linux builds; `SARD_NO_GPU=1` turns it off.
+- Honest labels: features that use simple rules say so; Shorts suggestions show how sure Qassa is and why.
+- Captions and Shorts run on the graphics card (Vulkan) in Linux builds; `QASSA_NO_GPU=1` turns it off.
 - First-click test (Ctrl+Shift+T) for usability testing.
 - Next step suggestion, red marks that show what will be cut, and plain-words notes with Undo after each change.
 

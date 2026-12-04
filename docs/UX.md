@@ -1,6 +1,6 @@
-# Sard UX principles
+# Qassa UX principles
 
-Sard is for creators who have never used a video editor. These principles come from
+Qassa is for creators who have never used a video editor. These principles come from
 published critiques and usability studies of CapCut, Shotcut and pro editors, from
 Nielsen Norman Group's research on "training wheels" interfaces, and from how phone
 editors (CapCut, InShot) became the default for beginners. Sources are at the end.
@@ -31,12 +31,12 @@ editors (CapCut, InShot) became the default for beginners. Sources are at the en
   for example audio can't go on a video track.
 - **Showing effects on the clip itself**, rather than in a separate panel.
 
-## Sard's rules
+## Qassa's rules
 
 1. **Ask what they're making, not technical settings.** A new video starts with
-   "Reels / TikTok / Shorts", "YouTube" or "Square". Sard picks the size, frame rate
+   "Reels / TikTok / Shorts", "YouTube" or "Square". Qassa picks the size, frame rate
    and export settings from that answer.
-2. **Never ask where to save.** Projects live in a Sard folder and save
+2. **Never ask where to save.** Projects live in a Qassa folder and save
    continuously. The home screen lists recent videos with thumbnails, the way phone
    apps do. "Save" and "Open" are not words a beginner needs.
 3. **One obvious next step on every screen.** The empty editor is one big drop area.

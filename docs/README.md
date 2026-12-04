@@ -1,18 +1,18 @@
-# Sard documentation
+# Qassa documentation
 
-New to Sard? Start with **[Getting started](getting-started.md)**.
+New to Qassa? Start with **[Getting started](getting-started.md)**.
 
 **بالعربية:** [الأدلة العربية](ar/README.md)
 
 ## Set up
-- [Install Sard](INSTALL.md): Linux now, Windows and macOS soon
+- [Install Qassa](INSTALL.md): Linux now, Windows and macOS soon
 - [Getting started](getting-started.md): your first video in five minutes
 - [Keyboard shortcuts](shortcuts.md)
 
 ## Tutorials
 | Task | Guide |
 |---|---|
-| One click to ready-to-post, or type what you want | [Ask Sard and Make it ready](tutorials/ask-sard.md) |
+| One click to ready-to-post, or type what you want | [Ask Qassa and Make it ready](tutorials/ask-qassa.md) |
 | Put the spoken words on screen | [Captions](tutorials/captions.md) |
 | Cut pauses, filler words and bad takes; edit by deleting words | [Edit by text](tutorials/edit-by-text.md) |
 | Find short clips in a long video | [Shorts](tutorials/shorts.md) |
@@ -29,7 +29,7 @@ New to Sard? Start with **[Getting started](getting-started.md)**.
 
 ## For developers
 - [Build from source](development.md)
-- [How Sard works inside](how-it-works.md)
+- [How Qassa works inside](how-it-works.md)
 - [UX principles](UX.md)
 - [Contributing](../CONTRIBUTING.md) · [Changelog](../CHANGELOG.md)
 

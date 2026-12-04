@@ -1,0 +1,24 @@
+[package]
+name = "qassa-speech"
+description = "Qassa's speech to text: whisper.cpp on the user's own computer, with model download"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[features]
+default = ["whisper"]
+# Off only for builds that can't compile whisper.cpp; captions then need the stand-in.
+whisper = ["dep:whisper-rs"]
+# whisper.cpp on the graphics card through Vulkan (NVIDIA, AMD, Intel).
+# Without a usable card it runs on the processor as before.
+vulkan = ["whisper", "whisper-rs/vulkan"]
+
+[dependencies]
+qassa-timeline = { path = "../qassa-timeline" }
+qassa-media = { path = "../qassa-media" }
+thiserror.workspace = true
+whisper-rs = { version = "0.16", optional = true }
+ureq = "3"
+sha1 = "0.10"

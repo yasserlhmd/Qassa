@@ -1,0 +1,13 @@
+[package]
+name = "qassa-media"
+description = "Qassa's media layer: probing and decoding video and audio with FFmpeg"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+ffmpeg-next = "9"
+thiserror.workspace = true
+qassa-timeline = { path = "../qassa-timeline" }

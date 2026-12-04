@@ -1,18 +1,18 @@
-# Build Sard from source
+# Build Qassa from source
 
-For people who want to build or change Sard. To just use it, see [Install](INSTALL.md).
+For people who want to build or change Qassa. To just use it, see [Install](INSTALL.md).
 
 ## Repository layout
 
 ```
-crates/sard-timeline   project document, edit operations, undo (no media dependencies)
-crates/sard-media      FFmpeg: probe files, decode video and audio, write MP4
-crates/sard-engine     an open project: edits, preview compositor, captions, audio mixer, export
-crates/sard-speech     speech to timed words with whisper.cpp; model download
-crates/sard-director   the AI director: best moments for shorts, titles and hooks; model download
-crates/sard-matte      background removal: finds the person in each frame (RVM, tract), mask cache
-crates/sard-music      original music per mood, written by code to fit the video length
-crates/sard-think      helper program that runs the language model (llama.cpp) in its own process
+crates/qassa-timeline   project document, edit operations, undo (no media dependencies)
+crates/qassa-media      FFmpeg: probe files, decode video and audio, write MP4
+crates/qassa-engine     an open project: edits, preview compositor, captions, audio mixer, export
+crates/qassa-speech     speech to timed words with whisper.cpp; model download
+crates/qassa-director   the AI director: best moments for shorts, titles and hooks; model download
+crates/qassa-matte      background removal: finds the person in each frame (RVM, tract), mask cache
+crates/qassa-music      original music per mood, written by code to fit the video length
+crates/qassa-think      helper program that runs the language model (llama.cpp) in its own process
 apps/desktop           Tauri 2 desktop app (React + TypeScript UI in src/, Rust shell in src-tauri/)
 ```
 
@@ -37,7 +37,7 @@ sudo pacman -S --needed webkit2gtk-4.1 gtk3 librsvg patchelf clang cmake pkgconf
 Then:
 
 ```sh
-cargo test --workspace --exclude sard-desktop   # engine tests (they call the ffmpeg command to make test clips)
+cargo test --workspace --exclude qassa-desktop   # engine tests (they call the ffmpeg command to make test clips)
 cd apps/desktop && pnpm install && pnpm tauri dev
 ```
 
@@ -45,7 +45,7 @@ cd apps/desktop && pnpm install && pnpm tauri dev
 ### Tests
 
 ```sh
-cargo test --workspace --exclude sard-desktop   # engine tests
+cargo test --workspace --exclude qassa-desktop   # engine tests
 cd apps/desktop
 pnpm test                                       # interface unit tests (Vitest)
 pnpm e2e                                        # end-to-end tests of the real app
@@ -56,14 +56,14 @@ microphone, so they need no downloads:
 
 | Variable | What it does |
 |---|---|
-| `SARD_FAKE_SPEECH=1` | Stand-in transcriber instead of Whisper |
-| `SARD_FAKE_THINK=1` | Simple rules instead of the Qwen model (Shorts, Ask Sard) |
-| `SARD_FAKE_MIC=1` | Records a hum instead of the microphone |
-| `SARD_PROJECTS_DIR` | Use another folder for projects and settings |
-| `SARD_MODELS_DIR` | Use another folder for AI models |
-| `SARD_MATTE_MODEL` | Path to a background-removal model file |
-| `SARD_THINK_HELPER` | Path to another `sard-think` helper |
-| `SARD_NO_GPU=1` | Keep all AI on the processor |
+| `QASSA_FAKE_SPEECH=1` | Stand-in transcriber instead of Whisper |
+| `QASSA_FAKE_THINK=1` | Simple rules instead of the Qwen model (Shorts, Ask Qassa) |
+| `QASSA_FAKE_MIC=1` | Records a hum instead of the microphone |
+| `QASSA_PROJECTS_DIR` | Use another folder for projects and settings |
+| `QASSA_MODELS_DIR` | Use another folder for AI models |
+| `QASSA_MATTE_MODEL` | Path to a background-removal model file |
+| `QASSA_THINK_HELPER` | Path to another `qassa-think` helper |
+| `QASSA_NO_GPU=1` | Keep all AI on the processor |
 
 ### Builds with graphics-card AI
 
@@ -75,11 +75,11 @@ and `glslc`: `sudo apt install libvulkan-dev glslc` or
 
 ```sh
 cd apps/desktop
-pnpm tauri build            # builds the sard-think helper first, then AppImage, .deb
+pnpm tauri build            # builds the qassa-think helper first, then AppImage, .deb
 ```
 
 GitHub Actions (`.github/workflows/build.yml`) runs the tests and makes test
 builds for Linux, Windows and macOS on every push to `main`. The Flatpak
-manifest is `apps/desktop/flatpak/org.sard.editor.yml`.
+manifest is `apps/desktop/flatpak/org.qassa.editor.yml`.
 
 > ⚠️ The GitHub workflow has not run yet (the repository is not on GitHub yet), and the Windows and macOS jobs are untested.

@@ -1,8 +1,8 @@
 # Getting started
 
-This guide takes you from opening Sard to a finished video ready to post. It takes about five minutes, plus the time Sard needs to listen to your video.
+This guide takes you from opening Qassa to a finished video ready to post. It takes about five minutes, plus the time Qassa needs to listen to your video.
 
-You don't need to know anything about video editing. Sard saves your work all the time, and **Undo** (top bar, or Ctrl+Z) brings back anything.
+You don't need to know anything about video editing. Qassa saves your work all the time, and **Undo** (top bar, or Ctrl+Z) brings back anything.
 
 ---
 
@@ -10,16 +10,16 @@ You don't need to know anything about video editing. Sard saves your work all th
 
 ![The home screen](images/home.png)
 
-When Sard opens you see **My videos**: every video you've made, newest first. There are no files to save or open. Each video is kept for you automatically.
+When Qassa opens you see **My videos**: every video you've made, newest first. There are no files to save or open. Each video is kept for you automatically.
 
 At the top right:
-- **AI models**: see and manage the AI that Sard uses ([more](faq.md#ai)).
+- **AI models**: see and manage the AI that Qassa uses ([more](faq.md#ai)).
 - **Your brand**: your logo, name and colour for every new video ([Brand kit](tutorials/brand-kit.md)).
 - **العربية / English**: switch the language of the app. In Arabic the whole app goes right to left.
 
 ## 2. Start a new video
 
-Click **New video**. Sard asks **"What are you making?"**
+Click **New video**. Qassa asks **"What are you making?"**
 
 ![What are you making?](images/new-video.png)
 
@@ -43,7 +43,7 @@ Not sure? Pick **Talking short**. You can change the shape later with **Vertical
 
 The editor opens with one big area: **"Drop your videos, music or photos here"**. Drag files from your file manager into it, or click it to choose them.
 
-Sard accepts videos (MP4, MOV, MKV, WebM, AVI), sound (MP3, WAV, M4A, AAC, OGG, Opus, FLAC) and pictures (PNG, JPG, WebP, GIF). Add two or more pictures and Sard offers to **Make a slideshow**.
+Qassa accepts videos (MP4, MOV, MKV, WebM, AVI), sound (MP3, WAV, M4A, AAC, OGG, Opus, FLAC) and pictures (PNG, JPG, WebP, GIF). Add two or more pictures and Qassa offers to **Make a slideshow**.
 
 To add more later, use **+** (Add clips) at the bottom left.
 
@@ -54,8 +54,8 @@ The first time, three short tips point at the main controls. Here is the whole s
 | Area | What it's for |
 |---|---|
 | **Top left** | **My videos** (go back home), the video's name (click to rename), "All changes saved" |
-| **Next:** | Sard's suggestion for the most useful next step. Click it to do it, or ✕ to hide it |
-| **Top right** | **Ask Sard**, **Undo**, **Redo**, **Export** |
+| **Next:** | Qassa's suggestion for the most useful next step. Click it to do it, or ✕ to hide it |
+| **Top right** | **Ask Qassa**, **Undo**, **Redo**, **Export** |
 | **Middle** | The preview of your video |
 | **Bottom bar, left** | **+** Add clips, **Captions**, **Text**, **Titles**, **Music**, **Shorts**, **Vertical**, **Look**, **Background** |
 | **Bottom bar, middle** | Play/pause and the time |
@@ -68,19 +68,19 @@ On smaller screens some buttons show only their icon. Point at any button to see
 
 For a video of you talking to the camera, this is the fastest path:
 
-1. Click **Ask Sard** (top right).
+1. Click **Ask Qassa** (top right).
 2. Click **Make it ready**.
-3. Sard shows the steps and does them one by one: removes pauses, repeats and filler words, adds captions, makes it vertical, adds a zoom, music and a hook title.
+3. Qassa shows the steps and does them one by one: removes pauses, repeats and filler words, adds captions, makes it vertical, adds a zoom, music and a hook title.
 4. Watch the result with **Space**.
 5. Don't like it? **Undo all** takes everything back in one click.
 
-The first time, Sard downloads its listening model (about 550 MB). After that it works offline. See [Ask Sard](tutorials/ask-sard.md).
+The first time, Qassa downloads its listening model (about 550 MB). After that it works offline. See [Ask Qassa](tutorials/ask-qassa.md).
 
 ## 6. Or do it step by step
 
 Follow the **Next:** suggestion at the top, or use the buttons yourself:
 
-1. **Text → Write down the words.** Sard listens and writes what is said. Captions come with it.
+1. **Text → Write down the words.** Qassa listens and writes what is said. Captions come with it.
 2. **Remove pauses** and **Remove filler words** in the Text panel. Point at a button first: red marks on the timeline show what will be cut. ([Edit by text](tutorials/edit-by-text.md))
 3. **Captions**: pick a look, place and size. ([Captions](tutorials/captions.md))
 4. **Vertical**: fill a phone screen and follow your face. ([Vertical](tutorials/vertical.md))
@@ -103,9 +103,9 @@ The Undo button always says what it will undo, like "Undo cut".
 
 ## 8. Export
 
-Click **Export** (top right). There are no settings to choose: Sard uses the shape you picked and makes an MP4 ready for Reels, TikTok, Shorts or YouTube.
+Click **Export** (top right). There are no settings to choose: Qassa uses the shape you picked and makes an MP4 ready for Reels, TikTok, Shorts or YouTube.
 
-When it's done you'll see **"Your video is ready"** and where it was saved: **Videos → Sard → Exports**. See [Export](tutorials/export.md).
+When it's done you'll see **"Your video is ready"** and where it was saved: **Videos → Qassa → Exports**. See [Export](tutorials/export.md).
 
 ---
 

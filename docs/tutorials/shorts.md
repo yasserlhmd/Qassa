@@ -7,13 +7,13 @@ Have a long video, like a podcast, a lesson or a live stream? **Shorts** finds t
 ## Steps
 
 1. Open your long video and click **Shorts** in the bottom bar.
-2. If the words aren't written down yet, Sard listens first (see [Edit by text](edit-by-text.md)).
+2. If the words aren't written down yet, Qassa listens first (see [Edit by text](edit-by-text.md)).
 3. Choose how to find them:
-   - **Find shorts with AI**: the best results. The first time, Sard downloads its AI model (about 2.5 GB, or 1.1 GB for the lighter one). It then takes a few minutes on the processor, much less on a graphics card.
+   - **Find shorts with AI**: the best results. The first time, Qassa downloads its AI model (about 2.5 GB, or 1.1 GB for the lighter one). It then takes a few minutes on the processor, much less on a graphics card.
    - **Quick picks**: instant, no download. Good moments found by simple rules (questions, numbers, strong openings, pace, length).
 4. Each suggestion shows:
    - A **title** and a **hook** (an opening line to show on screen).
-   - How sure Sard is: **Strong pick**, **Worth a look** or **Check before using**.
+   - How sure Qassa is: **Strong pick**, **Worth a look** or **Check before using**.
    - Whether it was **picked by AI** or **picked by simple rules**, and why ("Opens with a question", "Ends on a full sentence", "May end mid-thought"…).
 5. Click **Go to this moment** to watch it. **Copy text** copies the title and hook.
 6. Click **Make this short**.

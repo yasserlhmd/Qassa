@@ -29,7 +29,7 @@ describe("new titles", () => {
 describe("brand kit", () => {
   it("adds @ to a bare handle and leaves names with spaces alone", () => {
     expect(cleanHandle(" yaser ")).toBe("@yaser");
-    expect(cleanHandle("@sard")).toBe("@sard");
+    expect(cleanHandle("@qassa")).toBe("@qassa");
     expect(cleanHandle("Yaser Ahmed")).toBe("Yaser Ahmed");
     expect(cleanHandle("")).toBe("");
   });

@@ -1,11 +1,11 @@
-# Contributing to Sard
+# Contributing to Qassa
 
-Thank you for wanting to help! Sard is a small hobby project in early testing, so every kind of help counts, and you don't need to write code to contribute.
+Thank you for wanting to help! Qassa is a small hobby project in early testing, so every kind of help counts, and you don't need to write code to contribute.
 
 ## Ways to help
 
 - **Test it and report problems.** This is the most useful thing right now. See [Reporting a problem](docs/troubleshooting.md#reporting-a-problem).
-- **Tell us what confuses you.** Sard is made for people who have never edited video. If a button name or a screen is unclear, that's a bug. Running the first-click test (Ctrl+Shift+T in the editor) and sharing the result file helps a lot.
+- **Tell us what confuses you.** Qassa is made for people who have never edited video. If a button name or a screen is unclear, that's a bug. Running the first-click test (Ctrl+Shift+T in the editor) and sharing the result file helps a lot.
 - **Check Arabic.** Report caption mistakes for your dialect, or interface text that sounds unnatural.
 - **Improve the docs and translations.** Fix a typo, make a guide clearer, or translate a guide.
 - **Write code.** See below.
@@ -20,7 +20,7 @@ See [docs/development.md](docs/development.md) for the full setup. In short:
 
 ```sh
 # engine tests
-cargo test --workspace --exclude sard-desktop
+cargo test --workspace --exclude qassa-desktop
 
 # interface
 cd apps/desktop
@@ -32,9 +32,9 @@ pnpm tauri dev   # run the app
 
 ## How the code is organised
 
-- `crates/sard-timeline`: the project document. **Every change to a video is a typed, validated, undoable command.** The buttons and Ask Sard use the same commands. New editing features start here.
-- `crates/sard-engine`: preview, captions drawing, audio mixing, export. Preview and export share the same drawing code, so what you see is what you get.
-- `crates/sard-speech`, `sard-director`, `sard-think`, `sard-matte`, `sard-music`: AI and generators.
+- `crates/qassa-timeline`: the project document. **Every change to a video is a typed, validated, undoable command.** The buttons and Ask Qassa use the same commands. New editing features start here.
+- `crates/qassa-engine`: preview, captions drawing, audio mixing, export. Preview and export share the same drawing code, so what you see is what you get.
+- `crates/qassa-speech`, `qassa-director`, `qassa-think`, `qassa-matte`, `qassa-music`: AI and generators.
 - `apps/desktop`: the Tauri app. UI text lives in `apps/desktop/src/i18n.ts` (English and Arabic).
 
 More in [docs/how-it-works.md](docs/how-it-works.md).
@@ -51,6 +51,6 @@ More in [docs/how-it-works.md](docs/how-it-works.md).
 
 ## Licence
 
-Sard is licensed under GPL-3.0-or-later. By contributing, you agree that your contribution is licensed the same way.
+Qassa is licensed under GPL-3.0-or-later. By contributing, you agree that your contribution is licensed the same way.
 
 <!-- TODO: add a code of conduct (e.g. Contributor Covenant) and issue/PR templates when the repository is public. -->

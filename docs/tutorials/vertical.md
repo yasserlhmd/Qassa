@@ -7,7 +7,7 @@ Filmed wide but want to post on a phone app? **Vertical** turns the video into a
 ## Steps
 
 1. Click **Vertical** in the bottom bar.
-2. Sard looks for faces in every clip ("Faces… %"). Click the button again to stop.
+2. Qassa looks for faces in every clip ("Faces… %"). Click the button again to stop.
 3. Done. The video is now tall, and each clip fills the frame around the face.
 
 The frame holds still while the face stays near the middle and moves smoothly when the person moves away. Undo takes it back to wide.

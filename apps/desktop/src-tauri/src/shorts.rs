@@ -2,12 +2,12 @@
 //! shorts, and turn one into its own vertical project.
 
 use crate::{snapshot, Shared, Snapshot};
-use sard_director::{outline, quick_moments, sentences, Moment, Part, ShortLength, ThinkError, Thinker};
-use sard_engine::Engine;
-use sard_timeline::{Command, CutReason, Id, Time, Title, TitleLook, TrackKind};
+use qassa_director::{outline, quick_moments, sentences, Moment, Part, ShortLength, ThinkError, Thinker};
+use qassa_engine::Engine;
+use qassa_timeline::{Command, CutReason, Id, Time, Title, TitleLook, TrackKind};
 
 /// How long the hook of a new short stays on screen.
-const HOOK_TIME: Time = Time(3 * sard_timeline::TICKS_PER_SECOND);
+const HOOK_TIME: Time = Time(3 * qassa_timeline::TICKS_PER_SECOND);
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -18,31 +18,31 @@ use tauri::{AppHandle, Emitter, Manager, State};
 #[derive(Default)]
 pub struct Directing(Arc<AtomicBool>);
 
-/// `SARD_FAKE_THINK=1` answers with the simple rules instead of the model,
+/// `QASSA_FAKE_THINK=1` answers with the simple rules instead of the model,
 /// as if the model were there. For tests and for trying the flow offline.
 fn fake() -> bool {
-    std::env::var_os("SARD_FAKE_THINK").is_some_and(|v| v == "1")
+    std::env::var_os("QASSA_FAKE_THINK").is_some_and(|v| v == "1")
 }
 
-/// The helper program sits next to the app (`SARD_THINK_HELPER` overrides).
+/// The helper program sits next to the app (`QASSA_THINK_HELPER` overrides).
 pub(crate) fn helper() -> Option<PathBuf> {
-    if let Some(p) = std::env::var_os("SARD_THINK_HELPER") {
+    if let Some(p) = std::env::var_os("QASSA_THINK_HELPER") {
         return Some(p.into());
     }
-    beside_app("sard-think")
+    beside_app("qassa-think")
 }
 
 /// The graphics-card build of the helper, if this build has one
-/// (`SARD_THINK_GPU` overrides; `SARD_THINK_GPU=0` turns it off).
+/// (`QASSA_THINK_GPU` overrides; `QASSA_THINK_GPU=0` turns it off).
 pub(crate) fn gpu_helper() -> Option<PathBuf> {
-    if std::env::var_os("SARD_NO_GPU").is_some_and(|v| v == "1") {
+    if std::env::var_os("QASSA_NO_GPU").is_some_and(|v| v == "1") {
         return None;
     }
-    match std::env::var_os("SARD_THINK_GPU") {
+    match std::env::var_os("QASSA_THINK_GPU") {
         Some(v) if v == "0" => None,
         Some(p) => Some(p.into()),
-        None if std::env::var_os("SARD_THINK_HELPER").is_some() => None,
-        None => beside_app("sard-think-gpu"),
+        None if std::env::var_os("QASSA_THINK_HELPER").is_some() => None,
+        None => beside_app("qassa-think-gpu"),
     }
 }
 
@@ -141,7 +141,7 @@ fn find(app: &AppHandle, running: &AtomicBool, smart: bool) -> Result<Vec<Moment
     };
     let all = sentences(&words);
     if all.is_empty() {
-        return Err(ThinkError::Model("Sard needs to hear the video first.".into()));
+        return Err(ThinkError::Model("Qassa needs to hear the video first.".into()));
     }
     let len = ShortLength::default();
     if !smart {
@@ -169,12 +169,12 @@ fn find(app: &AppHandle, running: &AtomicBool, smart: bool) -> Result<Vec<Moment
         }
         return Ok(quick_moments(&all, len, COUNT));
     }
-    let helper = helper().ok_or_else(|| ThinkError::Model("This build of Sard has no AI helper.".into()))?;
+    let helper = helper().ok_or_else(|| ThinkError::Model("This build of Qassa has no AI helper.".into()))?;
     let dir = crate::captions::models_dir(app).ok_or_else(|| ThinkError::Model("No folder to keep the AI model in.".into()))?;
     let model = crate::models::language_model(app);
     if !model.is_ready_in(&dir) {
         let mut last = 0u64;
-        sard_director::download_model(&model, model.url, &dir, &mut |done, total| {
+        qassa_director::download_model(&model, model.url, &dir, &mut |done, total| {
             if done - last > total / 200 || done == total {
                 last = done;
                 emit("download", done as f32 / total as f32);

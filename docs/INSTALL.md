@@ -1,6 +1,6 @@
-# Install Sard
+# Install Qassa
 
-Sard is in early testing. Right now there are **test builds for Linux**. Windows and macOS builds are being prepared.
+Qassa is in early testing. Right now there are **test builds for Linux**. Windows and macOS builds are being prepared.
 
 - [What your computer needs](#what-your-computer-needs)
 - [Linux](#linux): [AppImage](#appimage-easiest-works-everywhere) · [Flatpak](#flatpak) · [.deb](#deb-ubuntu--kubuntu-2404)
@@ -9,7 +9,7 @@ Sard is in early testing. Right now there are **test builds for Linux**. Windows
 - [After installing](#after-installing)
 - [Update and uninstall](#update-and-uninstall)
 
-> **Where to download:** for now the test files are shared directly. Once Sard is on GitHub they will be on the **Releases** page. <!-- TODO: link to https://github.com/<owner>/sard/releases when the repo is public -->
+> **Where to download:** for now the test files are shared directly. Once Qassa is on GitHub they will be on the **Releases** page. <!-- TODO: link to https://github.com/<owner>/qassa/releases when the repo is public -->
 
 ---
 
@@ -28,10 +28,10 @@ The AI models download **once**, the first time you use each feature:
 | Feature | Model | Size |
 |---|---|---|
 | Captions, Text, Remove pauses/fillers | Whisper large-v3-turbo (or the lighter Whisper small) | about 550 MB (lighter: 190 MB) |
-| Shorts with AI, harder Ask Sard requests | Qwen3-4B (or the lighter Qwen3-1.7B) | about 2.5 GB (lighter: 1.1 GB) |
+| Shorts with AI, harder Ask Qassa requests | Qwen3-4B (or the lighter Qwen3-1.7B) | about 2.5 GB (lighter: 1.1 GB) |
 | Background | Robust Video Matting | 15 MB |
 
-On computers with less than about 12 GB of memory, Sard picks the lighter models for you. You can change this in **AI models** on the home screen.
+On computers with less than about 12 GB of memory, Qassa picks the lighter models for you. You can change this in **AI models** on the home screen.
 
 > ⚠️ **Not yet verified:** these requirements are estimates from the cloud test machine. They will be updated after testing on real computers.
 
@@ -49,14 +49,14 @@ Three ways to install. If you're not sure, use the **AppImage**.
 
 ### AppImage (easiest, works everywhere)
 
-1. Download `Sard_0.1.0_amd64.AppImage`.
+1. Download `Qassa_0.1.0_amd64.AppImage`.
 2. Make it runnable:
    - **In the file manager (Dolphin, Files, Nautilus):** right-click the file → **Properties** → **Permissions** → tick **"Allow executing file as program"** (Dolphin: "Is executable").
    - **Or in a terminal:**
      ```sh
-     chmod +x Sard_0.1.0_amd64.AppImage
+     chmod +x Qassa_0.1.0_amd64.AppImage
      ```
-3. Double-click it, or run `./Sard_0.1.0_amd64.AppImage`.
+3. Double-click it, or run `./Qassa_0.1.0_amd64.AppImage`.
 
 If nothing happens or it says **FUSE is missing**, install FUSE 2:
 
@@ -67,7 +67,7 @@ If nothing happens or it says **FUSE is missing**, install FUSE 2:
 | Arch / CachyOS / Manjaro | `sudo pacman -S fuse2` |
 | Fedora | `sudo dnf install fuse fuse-libs` |
 
-Tip: to get Sard in your app menu, tools like **Gear Lever** or **AppImageLauncher** can add it for you.
+Tip: to get Qassa in your app menu, tools like **Gear Lever** or **AppImageLauncher** can add it for you.
 
 ### Flatpak
 
@@ -80,23 +80,23 @@ Tip: to get Sard in your app menu, tools like **Gear Lever** or **AppImageLaunch
      Then log out and back in.
    - **CachyOS / Arch:** `sudo pacman -S --needed flatpak` (Flathub is added for you).
    - **Fedora:** Flatpak is already set up.
-2. Download `sard-0.1.0.flatpak`.
+2. Download `qassa-0.1.0.flatpak`.
 3. Double-click it (Discover or GNOME Software opens), or run:
    ```sh
-   flatpak install --user ./sard-0.1.0.flatpak
+   flatpak install --user ./qassa-0.1.0.flatpak
    ```
-   The first time, Flatpak downloads the GNOME runtime Sard needs (about 1 GB, once).
-4. Start Sard from the app menu, or run `flatpak run org.sard.editor`.
+   The first time, Flatpak downloads the GNOME runtime Qassa needs (about 1 GB, once).
+4. Start Qassa from the app menu, or run `flatpak run org.qassa.editor`.
 
 > ⚠️ The current test Flatpak was built before captions were added. Use the AppImage for now to try everything. A new Flatpak will come from the GitHub build.
 
 ### .deb (Ubuntu / Kubuntu 24.04)
 
 ```sh
-sudo apt install ./Sard_0.1.0_amd64.deb
+sudo apt install ./Qassa_0.1.0_amd64.deb
 ```
 
-Then start **Sard** from the app menu. This package only works on Ubuntu-family 24.04 because it uses that system's FFmpeg.
+Then start **Qassa** from the app menu. This package only works on Ubuntu-family 24.04 because it uses that system's FFmpeg.
 
 ### Graphics card on Linux (optional, recommended)
 
@@ -108,7 +108,7 @@ The Linux test builds can run captions and Shorts on your graphics card through 
 | **AMD** | Ubuntu/Kubuntu: `sudo apt install mesa-vulkan-drivers` · Arch/CachyOS: `sudo pacman -S vulkan-radeon` |
 | **Intel** | Ubuntu/Kubuntu: `sudo apt install mesa-vulkan-drivers` · Arch/CachyOS: `sudo pacman -S vulkan-intel` |
 
-To check: run `vulkaninfo --summary` (package `vulkan-tools`). If it lists your card, Sard can use it. When Shorts runs, Sard tells you whether it is "Running on your graphics card" or "on the processor". If the card can't be used, Sard quietly uses the processor instead.
+To check: run `vulkaninfo --summary` (package `vulkan-tools`). If it lists your card, Qassa can use it. When Shorts runs, Qassa tells you whether it is "Running on your graphics card" or "on the processor". If the card can't be used, Qassa quietly uses the processor instead.
 
 ---
 
@@ -118,9 +118,9 @@ To check: run `vulkaninfo --summary` (package `vulkan-tools`). If it lists your 
 
 When it is ready:
 
-1. Download `Sard_0.1.0_x64-setup.exe` from the Releases page.
+1. Download `Qassa_0.1.0_x64-setup.exe` from the Releases page.
 2. Run it. Windows may say **"Windows protected your PC"** because test builds are not signed. Click **More info** → **Run anyway**.
-3. Start Sard from the Start menu.
+3. Start Qassa from the Start menu.
 
 <!-- TODO: confirm installer name, WebView2 requirement, GPU support on Windows, and SmartScreen wording after the first tested build. -->
 
@@ -132,9 +132,9 @@ When it is ready:
 
 When it is ready:
 
-1. Download `Sard-macos-arm64.dmg` and open it.
-2. Drag **Sard** into **Applications**.
-3. The test build is not signed by Apple, so the first time: right-click Sard → **Open** → **Open**. If macOS still refuses, go to **System Settings → Privacy & Security** and click **Open Anyway**.
+1. Download `Qassa-macos-arm64.dmg` and open it.
+2. Drag **Qassa** into **Applications**.
+3. The test build is not signed by Apple, so the first time: right-click Qassa → **Open** → **Open**. If macOS still refuses, go to **System Settings → Privacy & Security** and click **Open Anyway**.
 
 <!-- TODO: confirm file name, Intel Mac support and GPU (Metal) support after the first tested build. -->
 
@@ -142,21 +142,21 @@ When it is ready:
 
 ## After installing
 
-1. Open Sard. You'll see **My videos**.
+1. Open Qassa. You'll see **My videos**.
 2. Click **العربية** (or **English**) at the top right to switch the language any time.
 3. Follow [Getting started](getting-started.md) to make your first video.
 
-Where Sard keeps things (Linux):
+Where Qassa keeps things (Linux):
 
 | What | Where |
 |---|---|
-| Your projects | `~/Videos/Sard/` (one `.sard` file per video, saved automatically) |
-| Exported videos | `~/Videos/Sard/Exports/` |
-| AI models, music, recordings | `~/.local/share/org.sard.editor/` |
-| Brand kit and AI settings | `~/.config/org.sard.editor/` |
-| Cache (cleaned voice, background masks) | `~/.cache/org.sard.editor/` |
+| Your projects | `~/Videos/Qassa/` (one `.qassa` file per video, saved automatically) |
+| Exported videos | `~/Videos/Qassa/Exports/` |
+| AI models, music, recordings | `~/.local/share/org.qassa.editor/` |
+| Brand kit and AI settings | `~/.config/org.qassa.editor/` |
+| Cache (cleaned voice, background masks) | `~/.cache/org.qassa.editor/` |
 
-With Flatpak, the last three are inside `~/.var/app/org.sard.editor/`.
+With Flatpak, the last three are inside `~/.var/app/org.qassa.editor/`.
 
 > ⚠️ Folder paths come from the code (Tauri's standard folders) and have not been checked on every distro yet.
 
@@ -165,9 +165,9 @@ With Flatpak, the last three are inside `~/.var/app/org.sard.editor/`.
 | | Update | Uninstall |
 |---|---|---|
 | AppImage | Download the new file and delete the old one | Delete the file |
-| Flatpak | Install the new `.flatpak` the same way | `flatpak uninstall org.sard.editor` |
-| .deb | `sudo apt install ./` the new `.deb` | `sudo apt remove sard` |
+| Flatpak | Install the new `.flatpak` the same way | `flatpak uninstall org.qassa.editor` |
+| .deb | `sudo apt install ./` the new `.deb` | `sudo apt remove qassa` |
 
-Uninstalling keeps your videos in `~/Videos/Sard/`. To also free the space used by AI models, delete them first in **AI models** on the home screen, or remove `~/.local/share/org.sard.editor/`.
+Uninstalling keeps your videos in `~/Videos/Qassa/`. To also free the space used by AI models, delete them first in **AI models** on the home screen, or remove `~/.local/share/org.qassa.editor/`.
 
 Something not working? See [Troubleshooting](troubleshooting.md).

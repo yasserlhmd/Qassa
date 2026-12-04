@@ -3,8 +3,8 @@
 //! alone, a short GIF, a cover picture and a captions file.
 
 use crate::{Exporting, Shared};
-use sard_engine::{export, export_audio, export_gif, export_still, ExportOptions};
-use sard_timeline::{SubtitleFormat, Time, Timeline};
+use qassa_engine::{export, export_audio, export_gif, export_still, ExportOptions};
+use qassa_timeline::{SubtitleFormat, Time, Timeline};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
@@ -88,7 +88,7 @@ fn beside(main: &Path, tag: &str, ext: &str) -> PathBuf {
 #[tauri::command]
 pub fn export_many(app: AppHandle, engine: Shared, exporting: State<Exporting>, path: String, plan: ExportPlan) -> Result<(), String> {
     if crate::matte::pending(&engine.lock().unwrap()) {
-        return Err("Sard is still finding you in the video for the new background. Export when it is done.".into());
+        return Err("Qassa is still finding you in the video for the new background. Export when it is done.".into());
     }
     if !(plan.video || plan.audio || plan.gif || plan.cover || plan.captions || !plan.shapes.is_empty()) {
         return Err("Pick at least one thing to export.".into());
@@ -147,7 +147,7 @@ pub fn make_all(timeline: &Timeline, main: &Path, plan: &ExportPlan, files: &mut
         }
         !stopped
     };
-    let cancelled = |e: sard_engine::ExportError| if matches!(e, sard_engine::ExportError::Cancelled) { "cancelled".to_owned() } else { e.to_string() };
+    let cancelled = |e: qassa_engine::ExportError| if matches!(e, qassa_engine::ExportError::Cancelled) { "cancelled".to_owned() } else { e.to_string() };
     let size = plan.size.map(|short| scaled(s.width, s.height, short));
     let options = |size| ExportOptions { size, ..Default::default() };
 
@@ -188,7 +188,7 @@ pub fn make_all(timeline: &Timeline, main: &Path, plan: &ExportPlan, files: &mut
     }
     if plan.cover {
         let path = beside(main, "cover", "png");
-        let tl = sard_engine::resized(timeline, size);
+        let tl = qassa_engine::resized(timeline, size);
         export_still(&tl, &path, plan.at).map_err(cancelled)?;
         files.push(path.display().to_string());
         before += 0.02;

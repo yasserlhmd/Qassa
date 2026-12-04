@@ -2,8 +2,8 @@
 //! then finds the person in each file whose clips have a new backdrop.
 //! Preview and export pick the masks up by themselves.
 
-use sard_engine::Engine;
-use sard_matte::{download_model, mask_path, prepare, MatteError, RVM_MOBILENET};
+use qassa_engine::Engine;
+use qassa_matte::{download_model, mask_path, prepare, MatteError, RVM_MOBILENET};
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -31,9 +31,9 @@ struct Done {
     cancelled: bool,
 }
 
-/// `SARD_MATTE_MODEL` points at a model file to use as it is (tests).
+/// `QASSA_MATTE_MODEL` points at a model file to use as it is (tests).
 fn model_path(app: &AppHandle) -> Option<PathBuf> {
-    if let Some(p) = std::env::var_os("SARD_MATTE_MODEL") {
+    if let Some(p) = std::env::var_os("QASSA_MATTE_MODEL") {
         return Some(p.into());
     }
     Some(RVM_MOBILENET.path_in(&crate::captions::models_dir(app)?))
@@ -56,9 +56,9 @@ pub fn matte_state(app: AppHandle, engine: crate::Shared) -> MatteState {
 }
 
 /// Files that have clips with a backdrop and no mask track yet.
-fn waiting(engine: &Engine) -> Vec<sard_timeline::Asset> {
+fn waiting(engine: &Engine) -> Vec<qassa_timeline::Asset> {
     let tl = engine.timeline();
-    let mut out: Vec<sard_timeline::Asset> = Vec::new();
+    let mut out: Vec<qassa_timeline::Asset> = Vec::new();
     for c in tl.tracks.iter().flat_map(|t| t.clips.iter()).filter(|c| c.backdrop.is_some()) {
         if let Some(a) = tl.assets.get(&c.asset) {
             if !mask_path(a).exists() && !out.iter().any(|o| o.id == a.id) {

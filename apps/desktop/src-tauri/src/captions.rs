@@ -2,9 +2,9 @@
 //! on the timeline, and store the words in the project.
 
 use crate::snapshot;
-use sard_engine::Engine;
-use sard_speech::{DownloadError, SpeechError, Transcriber};
-use sard_timeline::{retime_line, AssetKind, Command, Id, Transcript, TrackKind};
+use qassa_engine::Engine;
+use qassa_speech::{DownloadError, SpeechError, Transcriber};
+use qassa_timeline::{retime_line, AssetKind, Command, Id, Transcript, TrackKind};
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -15,14 +15,14 @@ use tauri::{AppHandle, Emitter, Manager, State};
 #[derive(Default)]
 pub struct Captioning(Arc<AtomicBool>);
 
-/// `SARD_FAKE_SPEECH=1` uses the stand-in transcriber: no model, numbered
+/// `QASSA_FAKE_SPEECH=1` uses the stand-in transcriber: no model, numbered
 /// words. For tests and for trying the flow offline.
 fn fake() -> bool {
-    std::env::var_os("SARD_FAKE_SPEECH").is_some_and(|v| v == "1")
+    std::env::var_os("QASSA_FAKE_SPEECH").is_some_and(|v| v == "1")
 }
 
 pub(crate) fn models_dir(app: &AppHandle) -> Option<PathBuf> {
-    if let Some(dir) = std::env::var_os("SARD_MODELS_DIR") {
+    if let Some(dir) = std::env::var_os("QASSA_MODELS_DIR") {
         return Some(dir.into());
     }
     Some(app.path().app_data_dir().ok()?.join("models"))
@@ -126,7 +126,7 @@ fn make_captions(app: &AppHandle, running: &AtomicBool, language: Option<&str>) 
     };
 
     let mut transcriber: Box<dyn Transcriber> = if fake() {
-        Box::new(sard_speech::FakeTranscriber)
+        Box::new(qassa_speech::FakeTranscriber)
     } else {
         load_model(app, running, &emit)?
     };
@@ -143,7 +143,7 @@ fn make_captions(app: &AppHandle, running: &AtomicBool, language: Option<&str>) 
             }
             running.load(Ordering::SeqCst)
         };
-        let transcript = sard_speech::transcribe_file(path, transcriber.as_mut(), language, &mut report)?;
+        let transcript = qassa_speech::transcribe_file(path, transcriber.as_mut(), language, &mut report)?;
         found.push((asset.clone(), transcript));
     }
     let words = found.iter().map(|(_, t): &(Id, Transcript)| t.words.len()).sum();
@@ -164,7 +164,7 @@ fn load_model(app: &AppHandle, running: &AtomicBool, emit: &dyn Fn(&'static str,
     let model = crate::models::speech_model(app);
     if !model.is_ready_in(&dir) {
         let mut last = 0u64;
-        sard_speech::download_model(&model, model.url, &dir, &mut |done, total| {
+        qassa_speech::download_model(&model, model.url, &dir, &mut |done, total| {
             if done - last > total / 200 || done == total {
                 last = done;
                 emit("download", done as f32 / total as f32);
@@ -177,13 +177,13 @@ fn load_model(app: &AppHandle, running: &AtomicBool, emit: &dyn Fn(&'static str,
         })?;
     }
     emit("listen", 0.0);
-    Ok(Box::new(sard_speech::WhisperTranscriber::load(model.path_in(&dir))?))
+    Ok(Box::new(qassa_speech::WhisperTranscriber::load(model.path_in(&dir))?))
 }
 
 #[cfg(not(feature = "whisper"))]
 fn load_model(_: &AppHandle, _: &AtomicBool, _: &dyn Fn(&'static str, f32)) -> Result<Box<dyn Transcriber>, Failure> {
     let _ = DownloadError::Cancelled;
-    Err(Failure::Message("This build of Sard has no speech recognition.".into()))
+    Err(Failure::Message("This build of Qassa has no speech recognition.".into()))
 }
 
 /// One caption as the panel shows it.

@@ -1,6 +1,6 @@
 # Keyboard shortcuts
 
-Press **?** in the editor (or **More → Keyboard shortcuts**) to see this list inside Sard.
+Press **?** in the editor (or **More → Keyboard shortcuts**) to see this list inside Qassa.
 
 | Key | What it does |
 |---|---|
@@ -26,4 +26,4 @@ On macOS, use **Cmd** instead of **Ctrl**. *(Not yet verified on a Mac.)*
 
 ### What is the first-click test?
 
-It's a two-minute test that helps make Sard easier. Sard shows eight small tasks ("Make the video shorter by taking out the silent moments") and you click where you would start. Nothing changes in your video. At the end you get a score and a result file in `Videos/Sard/click-tests/`. Sharing that file with the developers shows which screens confuse people.
+It's a two-minute test that helps make Qassa easier. Qassa shows eight small tasks ("Make the video shorter by taking out the silent moments") and you click where you would start. Nothing changes in your video. At the end you get a score and a result file in `Videos/Qassa/click-tests/`. Sharing that file with the developers shows which screens confuse people.

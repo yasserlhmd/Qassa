@@ -28,7 +28,7 @@ interface Turn {
 
 type Ctx = Omit<RunContext, "snap" | "update">;
 
-/** Side panel: say what you want, Sard shows the steps it understood and then
+/** Side panel: say what you want, Qassa shows the steps it understood and then
  * does them with the same edits the buttons make. Nothing is hidden: each
  * step says what happened, and one button undoes the lot. */
 export function ChatPanel(p: { hidden: boolean; snap: Snapshot; onSnap: (s: Snapshot) => void; ctx: Ctx; onClose: () => void }) {
@@ -144,7 +144,7 @@ export function ChatPanel(p: { hidden: boolean; snap: Snapshot; onSnap: (s: Snap
           {turns.map((turn) => (
             <li key={turn.id} className="chat-turn">
               <div className="chat-me" dir="auto">{turn.request}</div>
-              <div className="chat-sard" data-testid="chat-answer">
+              <div className="chat-qassa" data-testid="chat-answer">
                 {!turn.plan && <span className="chat-thinking">{t("chatThinking")}</span>}
                 {turn.plan && turn.plan.steps.length > 0 && (
                   <>

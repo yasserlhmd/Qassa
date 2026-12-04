@@ -87,7 +87,7 @@ export function BackgroundButton(p: {
   }
 
   async function picture() {
-    const hook = (window as { __sardPickFile?: () => string }).__sardPickFile;
+    const hook = (window as { __qassaPickFile?: () => string }).__qassaPickFile;
     const picked = hook ? hook() : await open({ multiple: false, filters: [{ name: "Pictures", extensions: ["png", "jpg", "jpeg", "webp"] }] });
     if (typeof picked === "string") choose({ kind: "image", path: picked });
   }

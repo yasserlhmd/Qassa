@@ -1,11 +1,11 @@
-//! Chat with Sard: a typed request becomes steps the editor runs. The word
+//! Chat with Qassa: a typed request becomes steps the editor runs. The word
 //! rules answer at once; when they cannot place part of a request, the
 //! person's own AI service or the built-in model (if downloaded) tries,
 //! with the same list of steps to choose from. Only the request's words
 //! are sent, never the video.
 
-use sard_director::chat::{rules_plan, Plan};
-use sard_director::Thinker;
+use qassa_director::chat::{rules_plan, Plan};
+use qassa_director::Thinker;
 use tauri::AppHandle;
 
 #[tauri::command]
@@ -16,7 +16,7 @@ pub async fn chat_plan(app: AppHandle, request: String) -> Result<Plan, String> 
 
 fn plan(app: &AppHandle, request: &str) -> Plan {
     let rules = rules_plan(request);
-    if rules.unknown.is_empty() || std::env::var_os("SARD_FAKE_THINK").is_some() {
+    if rules.unknown.is_empty() || std::env::var_os("QASSA_FAKE_THINK").is_some() {
         return rules;
     }
     let thinker = if let Some(remote) = crate::models::own_service(app) {

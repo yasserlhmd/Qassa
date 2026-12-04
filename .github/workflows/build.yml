@@ -29,7 +29,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y $LINUX_DEPS
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test --workspace --exclude sard-desktop
+      - run: cargo test --workspace --exclude qassa-desktop
       - uses: pnpm/action-setup@v4
         with: { version: 10 }
       - uses: actions/setup-node@v4
@@ -60,7 +60,7 @@ jobs:
         working-directory: apps/desktop
       - uses: actions/upload-artifact@v4
         with:
-          name: sard-linux
+          name: qassa-linux
           path: |
             target/release/bundle/appimage/*.AppImage
             target/release/bundle/deb/*.deb
@@ -75,8 +75,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
-          bundle: sard.flatpak
-          manifest-path: apps/desktop/flatpak/org.sard.editor.yml
+          bundle: qassa.flatpak
+          manifest-path: apps/desktop/flatpak/org.qassa.editor.yml
           cache-key: flatpak-builder-${{ github.sha }}
 
   windows:
@@ -107,11 +107,11 @@ jobs:
         shell: pwsh
         run: |
           pnpm install --frozen-lockfile
-          # tauri.windows.conf.json puts the FFmpeg DLLs next to Sard.exe.
+          # tauri.windows.conf.json puts the FFmpeg DLLs next to Qassa.exe.
           pnpm tauri build --bundles nsis
       - uses: actions/upload-artifact@v4
         with:
-          name: sard-windows
+          name: qassa-windows
           path: target/release/bundle/nsis/*.exe
 
   macos:
@@ -132,12 +132,12 @@ jobs:
         working-directory: apps/desktop
       - name: Put FFmpeg inside the app and make a disk image
         run: |
-          APP=target/release/bundle/macos/Sard.app
-          dylibbundler -od -b -x "$APP/Contents/MacOS/sard-desktop" \
+          APP=target/release/bundle/macos/Qassa.app
+          dylibbundler -od -b -x "$APP/Contents/MacOS/qassa-desktop" \
             -d "$APP/Contents/Frameworks/" -p @executable_path/../Frameworks/
           codesign --force --deep --sign - "$APP"
-          hdiutil create -volname Sard -srcfolder "$APP" -ov -format UDZO Sard-macos-arm64.dmg
+          hdiutil create -volname Qassa -srcfolder "$APP" -ov -format UDZO Qassa-macos-arm64.dmg
       - uses: actions/upload-artifact@v4
         with:
-          name: sard-macos
-          path: Sard-macos-arm64.dmg
+          name: qassa-macos
+          path: Qassa-macos-arm64.dmg

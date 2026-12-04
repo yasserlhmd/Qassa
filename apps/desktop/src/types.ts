@@ -1,4 +1,4 @@
-// Mirrors the JSON of crates/sard-timeline. Times are integers in flicks.
+// Mirrors the JSON of crates/qassa-timeline. Times are integers in flicks.
 export const TICKS_PER_SECOND = 705_600_000;
 
 export type Id = string;

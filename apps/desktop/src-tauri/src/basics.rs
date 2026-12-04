@@ -2,13 +2,13 @@
 //! held picture) and voice-overs (a WAV recorded from the microphone).
 
 use crate::{snapshot, Shared, Snapshot};
-use sard_timeline::Time;
+use qassa_timeline::Time;
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 
-/// Where made files live: `SARD_PROJECTS_DIR/.<name>` in tests, else the app's data folder.
+/// Where made files live: `QASSA_PROJECTS_DIR/.<name>` in tests, else the app's data folder.
 pub fn made_dir(app: &AppHandle, name: &str) -> Result<PathBuf, String> {
-    let dir = match std::env::var_os("SARD_PROJECTS_DIR") {
+    let dir = match std::env::var_os("QASSA_PROJECTS_DIR") {
         Some(d) => PathBuf::from(d).join(format!(".{name}")),
         None => app.path().app_data_dir().map_err(|e| e.to_string())?.join(name),
     };
@@ -50,9 +50,9 @@ struct Recording {
     error: Arc<Mutex<Option<String>>>,
 }
 
-/// `SARD_FAKE_MIC=1` (tests) records a soft hum instead of a microphone.
+/// `QASSA_FAKE_MIC=1` (tests) records a soft hum instead of a microphone.
 fn fake_mic() -> bool {
-    std::env::var_os("SARD_FAKE_MIC").is_some_and(|v| v == "1")
+    std::env::var_os("QASSA_FAKE_MIC").is_some_and(|v| v == "1")
 }
 
 fn listen(stop: Arc<AtomicBool>, samples: Arc<Mutex<Vec<f32>>>, rate: Arc<AtomicU32>, peak: Arc<AtomicU32>) -> Result<(), String> {
@@ -215,7 +215,7 @@ pub fn voice_cancel(recorder: tauri::State<Recorder>) {
 
 /// Turns the given pictures into a slideshow, `seconds` each.
 #[tauri::command]
-pub fn make_slideshow(engine: Shared, clips: Vec<sard_timeline::Id>, seconds: f64) -> Result<Snapshot, String> {
+pub fn make_slideshow(engine: Shared, clips: Vec<qassa_timeline::Id>, seconds: f64) -> Result<Snapshot, String> {
     let mut engine = engine.lock().unwrap();
     engine.make_slideshow(&clips, Time::from_seconds(seconds.clamp(1.0, 20.0))).map_err(|e| e.to_string())?;
     Ok(snapshot(&engine))

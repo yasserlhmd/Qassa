@@ -6,20 +6,20 @@
 
 ## General
 
-### Is Sard really free?
-Yes. Sard is free and open source under the GPL-3.0 licence. No subscription, no watermark, no account, no ads, no features behind a paywall.
+### Is Qassa really free?
+Yes. Qassa is free and open source under the GPL-3.0 licence. No subscription, no watermark, no account, no ads, no features behind a paywall.
 
-### Who is Sard for?
-Content creators who want good-looking videos for Reels, TikTok, Shorts and YouTube without learning a professional editor. If you've used CapCut or InShot on your phone, Sard will feel familiar.
+### Who is Qassa for?
+Content creators who want good-looking videos for Reels, TikTok, Shorts and YouTube without learning a professional editor. If you've used CapCut or InShot on your phone, Qassa will feel familiar.
 
 ### Do I need an internet connection?
-Only the first time you use each AI feature, to download its model. After that, Sard works fully offline.
+Only the first time you use each AI feature, to download its model. After that, Qassa works fully offline.
 
 ### Which computers does it run on?
 Linux now (test builds). Windows and macOS are coming. See [Install](INSTALL.md).
 
 ### Is it finished?
-No. Sard is an early test version (0.1). It has many features, but it hasn't been tested much on real computers yet. Please report problems: see [Troubleshooting](troubleshooting.md#reporting-a-problem).
+No. Qassa is an early test version (0.1). It has many features, but it hasn't been tested much on real computers yet. Please report problems: see [Troubleshooting](troubleshooting.md#reporting-a-problem).
 
 ---
 
@@ -28,19 +28,19 @@ No. Sard is an early test version (0.1). It has many features, but it hasn't bee
 ### Are my videos uploaded anywhere?
 **No.** Your videos, sound and pictures never leave your computer. Captions, Shorts, background removal, voice clean-up and everything else run on your machine.
 
-### What does Sard connect to the internet for?
+### What does Qassa connect to the internet for?
 Only to **download AI models**, once each, the first time you use a feature:
 - Listening model (captions): from Hugging Face
 - Shorts model: from Hugging Face
 - Background helper: from GitHub
 
-Each download is checked against a known fingerprint so a damaged or changed file is refused. Sard has no servers, no account, no analytics and no tracking.
+Each download is checked against a known fingerprint so a damaged or changed file is refused. Qassa has no servers, no account, no analytics and no tracking.
 
 ### What about "your own AI service"?
-That's optional and off unless you set it up. If you add one (like OpenAI or OpenRouter) for Shorts and Ask Sard, Sard sends **only the text**: the words of the video for Shorts, or what you typed for Ask Sard. Never sound or picture. Your key is kept in your system's keychain, not in a plain file. If you use Ollama or LM Studio on your own computer, nothing leaves it at all.
+That's optional and off unless you set it up. If you add one (like OpenAI or OpenRouter) for Shorts and Ask Qassa, Qassa sends **only the text**: the words of the video for Shorts, or what you typed for Ask Qassa. Never sound or picture. Your key is kept in your system's keychain, not in a plain file. If you use Ollama or LM Studio on your own computer, nothing leaves it at all.
 
 ### Where are my projects stored?
-In your **Videos** folder → **Sard** (on Linux `~/Videos/Sard/`), one `.sard` file per video. Exports go in `Videos/Sard/Exports/`. See [where Sard keeps things](INSTALL.md#after-installing).
+In your **Videos** folder → **Qassa** (on Linux `~/Videos/Qassa/`), one `.qassa` file per video. Exports go in `Videos/Qassa/Exports/`. See [where Qassa keeps things](INSTALL.md#after-installing).
 
 ---
 
@@ -49,10 +49,10 @@ In your **Videos** folder → **Sard** (on Linux `~/Videos/Sard/`), one `.sard` 
 ### Which features use AI?
 Only these run an AI model:
 - **Captions / writing down the words**: Whisper
-- **Shorts with AI** and harder **Ask Sard** requests: Qwen3
+- **Shorts with AI** and harder **Ask Qassa** requests: Qwen3
 - **Background**: Robust Video Matting
 
-Removing pauses and filler words, Remove bad takes, Quick picks, the Story outline, auto zooms, Auto fix colours and the music are **simple rules**, not AI. Sard labels them honestly.
+Removing pauses and filler words, Remove bad takes, Quick picks, the Story outline, auto zooms, Auto fix colours and the music are **simple rules**, not AI. Qassa labels them honestly.
 
 ### How big are the downloads?
 
@@ -67,15 +67,15 @@ Removing pauses and filler words, Remove bad takes, Quick picks, the Story outli
 
 ![AI models](images/ai-models.png)
 
-### Does Sard use my graphics card?
-The Linux test builds use your graphics card for captions and Shorts if it has working **Vulkan** drivers (NVIDIA, AMD or Intel). That's much faster. If it can't, Sard quietly uses the processor. See [Graphics card on Linux](INSTALL.md#graphics-card-on-linux-optional-recommended).
+### Does Qassa use my graphics card?
+The Linux test builds use your graphics card for captions and Shorts if it has working **Vulkan** drivers (NVIDIA, AMD or Intel). That's much faster. If it can't, Qassa quietly uses the processor. See [Graphics card on Linux](INSTALL.md#graphics-card-on-linux-optional-recommended).
 
 ### Can I use ChatGPT or another AI service instead?
-Yes, for **Shorts** and **Ask Sard**. This helps if your computer is too slow for the built-in model.
+Yes, for **Shorts** and **Ask Qassa**. This helps if your computer is too slow for the built-in model.
 
 1. On the home screen, open **AI models**.
 2. Under **Your own AI service**, click **Set up**.
-3. Pick your service: **OpenRouter**, **OpenAI**, **Gemini**, **Groq**, **DeepSeek**, **Ollama** or **LM Studio**. Sard fills in the **Address** for you and shows where to get a key ("Get a key at…"). For another service, type its OpenAI-compatible address yourself.
+3. Pick your service: **OpenRouter**, **OpenAI**, **Gemini**, **Groq**, **DeepSeek**, **Ollama** or **LM Studio**. Qassa fills in the **Address** for you and shows where to get a key ("Get a key at…"). For another service, type its OpenAI-compatible address yourself.
 4. Fill in:
    - **Model name**: as your service names it (for example `deepseek-chat`, or `qwen3:8b` in Ollama).
    - **Key**: paste your key (not needed for Ollama or LM Studio on this computer).
@@ -91,11 +91,11 @@ Captions and background removal always stay on your computer.
 
 ## Languages
 
-### Which languages can Sard caption?
+### Which languages can Qassa caption?
 The app offers **Arabic**, **English** and **Detect**. Whisper understands many more languages, and Detect may work for them, but only Arabic and English are tested and supported for now.
 
 ### Does Arabic work properly?
-Arabic is a first-class language in Sard: the whole app switches to right-to-left, captions use the Cairo font, and Ask Sard understands Arabic requests. The timeline still runs left to right, as in every video editor, so playback stays intuitive.
+Arabic is a first-class language in Qassa: the whole app switches to right-to-left, captions use the Cairo font, and Ask Qassa understands Arabic requests. The timeline still runs left to right, as in every video editor, so playback stays intuitive.
 
 > ⚠️ **Not yet verified:** caption accuracy for different Arabic dialects. Please tell us how it works for yours.
 
@@ -109,17 +109,17 @@ Click **العربية** / **English** at the top right of the home screen.
 ### Which files can I add?
 Videos (MP4, MOV, MKV, WebM, AVI, M4V), sound (MP3, WAV, M4A, AAC, OGG, Opus, FLAC) and pictures (PNG, JPG, WebP, GIF).
 
-### Does Sard change my original files?
-No. Sard never changes your original files. Your edits are a list of instructions kept in the project.
+### Does Qassa change my original files?
+No. Qassa never changes your original files. Your edits are a list of instructions kept in the project.
 
 ### What happens if I move or delete an original file?
-The project needs the original files to play and export. If one is missing, Sard tells you which ("Can't find … Was it moved or deleted?"). Put it back where it was.
+The project needs the original files to play and export. If one is missing, Qassa tells you which ("Can't find … Was it moved or deleted?"). Put it back where it was.
 
 ### Do I need to save?
-No. Sard saves all the time. "All changes saved" at the top tells you it's done.
+No. Qassa saves all the time. "All changes saved" at the top tells you it's done.
 
 ### What does export make?
 An MP4 at 1080p (tall, wide or square, from your video's shape), 30 frames per second, ready for every social app. See [Export](tutorials/export.md).
 
 ### Can I use music from the Music button on YouTube or Instagram?
-Yes. It's written fresh for your video by Sard on your computer, so there's no copyright owner to claim it.
+Yes. It's written fresh for your video by Qassa on your computer, so there's no copyright owner to claim it.

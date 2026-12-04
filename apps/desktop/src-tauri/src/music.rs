@@ -1,10 +1,10 @@
-//! Music made for the video: original pieces from `sard-music`, written to
+//! Music made for the video: original pieces from `qassa-music`, written to
 //! the video's exact length so the last chord lands on the last frame.
 
 use crate::{snapshot, Shared, Snapshot};
-use sard_music::sfx::{effect, Effect};
-use sard_music::{compose, wav, Mood};
-use sard_timeline::Time;
+use qassa_music::sfx::{effect, Effect};
+use qassa_music::{compose, wav, Mood};
+use qassa_timeline::Time;
 use std::path::PathBuf;
 use tauri::ipc::Response;
 use tauri::{AppHandle, Manager};
@@ -15,9 +15,9 @@ const PREVIEW_RATE: u32 = 32_000;
 const RATE: u32 = 48_000;
 
 /// Where made music is kept: with the person's data, not a cache, since
-/// videos point at these files. `SARD_PROJECTS_DIR` (tests) keeps it there.
+/// videos point at these files. `QASSA_PROJECTS_DIR` (tests) keeps it there.
 fn music_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = match std::env::var_os("SARD_PROJECTS_DIR") {
+    let dir = match std::env::var_os("QASSA_PROJECTS_DIR") {
         Some(d) => PathBuf::from(d).join(".music"),
         None => app.path().app_data_dir().map_err(|e| e.to_string())?.join("music"),
     };
@@ -42,7 +42,7 @@ pub async fn music_preview(mood: Mood, seed: u64) -> Result<Response, String> {
 #[tauri::command]
 pub async fn add_music(app: AppHandle, mood: Mood, seed: u64) -> Result<Snapshot, String> {
     let seconds = {
-        let engine = app.state::<std::sync::Mutex<sard_engine::Engine>>();
+        let engine = app.state::<std::sync::Mutex<qassa_engine::Engine>>();
         let length = engine.lock().unwrap().length();
         length.as_seconds() as f32
     };
@@ -50,7 +50,7 @@ pub async fn add_music(app: AppHandle, mood: Mood, seed: u64) -> Result<Snapshot
         return Err("Add a video first, so the music knows how long to be.".into());
     }
     let dir = music_dir(&app)?;
-    let path = dir.join(format!("sard-music-{}-{seed}-{}.wav", mood_name(mood), (seconds * 1000.0).round() as u64));
+    let path = dir.join(format!("qassa-music-{}-{seed}-{}.wav", mood_name(mood), (seconds * 1000.0).round() as u64));
     if !path.exists() {
         let p = path.clone();
         tauri::async_runtime::spawn_blocking(move || {
@@ -70,7 +70,7 @@ pub async fn add_music(app: AppHandle, mood: Mood, seed: u64) -> Result<Snapshot
 
 /// Sound effects are tiny, so each is written once and reused.
 fn effect_file(app: &AppHandle, e: Effect) -> Result<PathBuf, String> {
-    let path = music_dir(app)?.join(format!("sard-sfx-{}.wav", e.name()));
+    let path = music_dir(app)?.join(format!("qassa-sfx-{}.wav", e.name()));
     if !path.exists() {
         let tmp = path.with_extension("wav.part");
         std::fs::write(&tmp, wav(&effect(e, RATE), RATE)).and_then(|_| std::fs::rename(&tmp, &path)).map_err(|e| format!("could not save the sound: {e}"))?;
@@ -81,7 +81,7 @@ fn effect_file(app: &AppHandle, e: Effect) -> Result<PathBuf, String> {
 /// One effect as a WAV, to hear it.
 #[tauri::command]
 pub fn sfx_preview(effect: Effect) -> Response {
-    Response::new(wav(&sard_music::sfx::effect(effect, PREVIEW_RATE), PREVIEW_RATE))
+    Response::new(wav(&qassa_music::sfx::effect(effect, PREVIEW_RATE), PREVIEW_RATE))
 }
 
 #[derive(serde::Serialize)]

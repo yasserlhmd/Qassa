@@ -1,4 +1,4 @@
-# How Sard works inside
+# How Qassa works inside
 
 Technical notes for developers and curious users: which models and rules each feature uses, and where the code lives. For using the features, see the [tutorials](README.md#tutorials).
 
@@ -7,7 +7,7 @@ Technical notes for developers and curious users: which models and rules each fe
 - **Engine:** Rust. One engine for desktop, web (WebAssembly), mobile and servers.
 - **Interface:** React + TypeScript in a Tauri 2 desktop app.
 - **AI:** 100% open models running locally (whisper.cpp, Silero VAD, llama.cpp + Qwen, and more). No account, no cloud.
-- **Project format:** a JSON timeline changed only through typed, validated, undoable operations. The UI and the AI assistant use the same operations. See [`crates/sard-timeline`](../crates/sard-timeline).
+- **Project format:** a JSON timeline changed only through typed, validated, undoable operations. The UI and the AI assistant use the same operations. See [`crates/qassa-timeline`](../crates/qassa-timeline).
 
 
 ## Features
@@ -18,7 +18,7 @@ Captions are made on the user's computer by whisper.cpp with the
 large-v3-turbo model (5-bit, 547 MiB, MIT licence). The model downloads from
 Hugging Face the first time someone adds captions and is checked against its
 published SHA-1. It is kept in the app data folder under `models/`
-(`SARD_MODELS_DIR` overrides). Set `SARD_FAKE_SPEECH=1` to use a stand-in that
+(`QASSA_MODELS_DIR` overrides). Set `QASSA_FAKE_SPEECH=1` to use a stand-in that
 needs no model; the end-to-end tests do.
 
 whisper.cpp is built for AVX2-class x86 CPUs, not the build machine's own CPU
@@ -31,14 +31,14 @@ there; click and Shift+click to select words, then press Delete to cut them out
 of the video. **Remove pauses** shortens silences over 0.6 s to 0.3 s of
 breathing room, and **Remove filler words** cuts hesitations ("um", "uh", "آآ",
 "امم"…), each as one undo step. Words that often carry meaning, like "يعني" or
-"like", are left alone. The logic lives in `crates/sard-timeline/src/cuts.rs`.
+"like", are left alone. The logic lives in `crates/qassa-timeline/src/cuts.rs`.
 Pointing at either button marks on the timeline what it would cut, and after
 the cut a short note says what changed ("Removed 12 pauses. The video is 8 s
 shorter.") with an Undo button.
 
 ### Next step
 
-Beside the project name, Sard suggests the one most useful next action (write
+Beside the project name, Qassa suggests the one most useful next action (write
 down the words, remove pauses, remove filler words, fill the phone screen, find
 shorts, export) and does it in one click. It never hides any tool, and ✕ puts
 a suggestion away for that video. The order lives in `apps/desktop/src/nextStep.ts`.
@@ -51,16 +51,16 @@ seconds each, ending at sentence ends and long pauses), each named by its first
 words. Click a part to go there; the arrows move it earlier or later. The
 picture and the speech move together, music stays put, and the video keeps its
 length. Each move is one undo step (`Command::MoveSpan` in
-`crates/sard-timeline/src/story.rs`; the parts come from
-`crates/sard-director/src/outline.rs`).
+`crates/qassa-timeline/src/story.rs`; the parts come from
+`crates/qassa-director/src/outline.rs`).
 
 ### Honest AI labels
 
-Every Shorts suggestion says how sure Sard is (strong pick, worth a look, check
+Every Shorts suggestion says how sure Qassa is (strong pick, worth a look, check
 before using), whether the AI or the simple rules picked it, and the checks
 behind that: opens with a question or a number, ends on a full sentence, a long
 pause inside, may end mid-thought, and so on. The same checks apply whoever
-picked it (`assess` in `crates/sard-director/src/moments.rs`).
+picked it (`assess` in `crates/qassa-director/src/moments.rs`).
 
 Only features that run a model are called AI: captions (Whisper), Shorts
 picks and hooks (Qwen, or your own service), and background removal (Robust
@@ -80,15 +80,15 @@ chat format (OpenRouter, OpenAI, Gemini, Groq, DeepSeek, or Ollama and LM
 Studio on the same computer). Only the transcript text is sent, the answer gets
 the same checks as the built-in model's, and the key is kept in the system
 keychain (Secret Service on Linux, Keychain on macOS, Credential Manager on
-Windows). Sound and picture never leave the computer, and Sard runs no servers.
+Windows). Sound and picture never leave the computer, and Qassa runs no servers.
 
 ### Graphics card
 
 Builds made with `--features gpu` (the Linux test builds) run captions and
 Shorts on the graphics card through Vulkan: NVIDIA, AMD and Intel. Captions
 use whisper.cpp's Vulkan backend inside the app; Shorts use a second helper,
-`sard-think-gpu`. If the card can't be used (no driver, too little memory), Sard
-quietly does the work on the processor. `SARD_NO_GPU=1` keeps everything on the
+`qassa-think-gpu`. If the card can't be used (no driver, too little memory), Qassa
+quietly does the work on the processor. `QASSA_NO_GPU=1` keeps everything on the
 processor. Building it needs the Vulkan headers and `glslc`
 (`sudo apt install libvulkan-dev glslc` or `sudo pacman -S vulkan-headers shaderc`).
 
@@ -97,14 +97,14 @@ processor. Building it needs the Vulkan headers and `glslc`
 Press **Ctrl+Shift+T** in the editor to run the first-click test: eight short
 tasks with no button names, a clear layer that notes where each first click
 lands without changing the video, a score at the end, and a result file in
-`Videos/Sard/click-tests/`. Any task under 80% right points at a screen to fix.
+`Videos/Qassa/click-tests/`. Any task under 80% right points at a screen to fix.
 
 ### Ready for Reels
 
 - **Vertical** makes the frame 9:16 and has every clip fill it, following the
   speaker's face (SeetaFace frontal detector through the pure-Rust `rustface`;
   the 1.2 MB model is built in, BSD licence in
-  `crates/sard-engine/assets/models/`). The frame holds still while the face
+  `crates/qassa-engine/assets/models/`). The frame holds still while the face
   stays near the middle and pans when it moves away.
 - **Clean up voice** (in the Volume popover) plays a cleaned copy of the sound:
   RNNoise noise removal (`nnnoiseless`, model built in) and loudness levelled to
@@ -131,13 +131,13 @@ first three seconds. The long video is kept as it was.
   hook words, pace, length). Instant and offline; it also fills in when the
   model suggests fewer moments than asked.
 
-The model runs in a separate program, `sard-think`, so llama.cpp's copy of
+The model runs in a separate program, `qassa-think`, so llama.cpp's copy of
 ggml never meets whisper.cpp's inside the app and its memory is freed when it
 finishes. `apps/desktop/scripts/helper.mjs` builds it for AVX2-class CPUs and
 puts it where Tauri bundles it; `pnpm tauri build` runs it first. For a plain
 `cargo build` of the app, run `node apps/desktop/scripts/helper.mjs` once.
-Set `SARD_FAKE_THINK=1` to answer with the simple rules as if the model were
-there (the end-to-end tests do), and `SARD_THINK_HELPER` to point at another
+Set `QASSA_FAKE_THINK=1` to answer with the simple rules as if the model were
+there (the end-to-end tests do), and `QASSA_THINK_HELPER` to point at another
 helper.
 
 ### Titles
@@ -193,7 +193,7 @@ tempo is nudged so whole bars fit, and it ends on the last frame instead of
 being cut off. It goes on its own "Music" track at a low volume that dips
 under speech. A new take replaces the old one in one undo step.
 
-Every note is made by code in `crates/sard-music` (simple synthesisers and
+Every note is made by code in `crates/qassa-music` (simple synthesisers and
 drum sounds, no samples), so there is nothing to license and no copyright
 claim can match it.
 
@@ -243,7 +243,7 @@ model (15 MB) downloads from the project's GitHub release the first time and
 is checked by SHA-256; after that it works offline. Finding the person runs in
 the background once per file, about a few frames a second, and is kept as a
 mask track in the cache folder (`masks/`), so the preview and export only read
-it. Export waits until every mask is made. `SARD_MATTE_MODEL` points at a
+it. Export waits until every mask is made. `QASSA_MATTE_MODEL` points at a
 model file to use instead (tests).
 
 ### Bad takes
@@ -263,39 +263,39 @@ exactly, so two different sentences that start alike are kept. One undo step.
 - **Pictures:** adding two or more pictures offers a **slideshow**: they are put
   in a row with a slow zoom and a fade between them.
 - **Voice-over** (R) counts 3-2-1, shows the microphone level, and puts the
-  recording on a "Voice-over" track at the playhead. `SARD_FAKE_MIC=1` records
+  recording on a "Voice-over" track at the playhead. `QASSA_FAKE_MIC=1` records
   a hum instead (tests).
 - **Markers** (M) mark a moment on the ruler; click one to add a note.
   `[` and `]` jump between markers and cuts.
 - **Full screen** (F) and the **shortcuts list** (?) are in the More menu.
 
-### Ask Sard
+### Ask Qassa
 
-**Ask Sard** (top bar) is a chat panel: type what you want in English or
-Arabic ("remove the pauses, make it vertical and add Arabic captions"). Sard
+**Ask Qassa** (top bar) is a chat panel: type what you want in English or
+Arabic ("remove the pauses, make it vertical and add Arabic captions"). Qassa
 shows the steps it understood, then does them one by one with the same edits
 the buttons make, so every step is a normal undo step and **Undo all** undoes
 the request in one click (only while nothing else changed). Each step says what
-happened ("4 found and removed", "Sard needs to listen first"), and the parts
-Sard can't do are shown, not guessed.
+happened ("4 found and removed", "Qassa needs to listen first"), and the parts
+Qassa can't do are shown, not guessed.
 
 Requests are read first by simple rules (keywords in both languages, in
-`crates/sard-director/src/chat.rs`); the answer is labelled "Understood with
-simple rules". Only when part of a request is not understood does Sard ask a
+`crates/qassa-director/src/chat.rs`); the answer is labelled "Understood with
+simple rules". Only when part of a request is not understood does Qassa ask a
 language model: your own AI service if you added one, else the downloaded Qwen
 model on the computer, held to a grammar so it can only answer with known
-steps. Only the request text is sent. With `SARD_FAKE_THINK=1` only the rules
+steps. Only the request text is sent. With `QASSA_FAKE_THINK=1` only the rules
 are used (tests).
 
 
 ### Make it ready and auto zooms
 
-**Make it ready** in Ask Sard runs the usual routine for a talking video as one
+**Make it ready** in Ask Qassa runs the usual routine for a talking video as one
 request: remove bad takes, pauses and filler words, make it vertical, add
 punch-in zooms, captions, a hook title and music (`ready_steps` in
-`crates/sard-director/src/chat.rs`). Each step is a normal undo step, and
+`crates/qassa-director/src/chat.rs`). Each step is a normal undo step, and
 **Undo all** takes back the whole request.
 
 The punch-in zooms are found from the words alone (numbers, questions and
-strong words), at least 3.5 s apart, pushing in 15% (`crates/sard-timeline/src/zooms.rs`).
+strong words), at least 3.5 s apart, pushing in 15% (`crates/qassa-timeline/src/zooms.rs`).
 They are simple rules, not AI.

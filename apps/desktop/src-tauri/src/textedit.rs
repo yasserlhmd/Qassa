@@ -2,7 +2,7 @@
 //! someone deletes, and one-click clean-up of pauses and filler words.
 
 use crate::{snapshot, Shared, Snapshot};
-use sard_timeline::{is_filler, AssetCuts, Command, CutEffect, CutReason, Id};
+use qassa_timeline::{is_filler, AssetCuts, Command, CutEffect, CutReason, Id};
 use serde::Serialize;
 
 /// One word as the text panel shows it, in timeline order.
@@ -65,7 +65,7 @@ pub fn cleanup_summary(engine: Shared) -> Cleanup {
     }
 }
 
-fn cut(engine: Shared, cuts: impl FnOnce(&sard_timeline::Timeline) -> Vec<AssetCuts>, reason: CutReason) -> Result<Snapshot, String> {
+fn cut(engine: Shared, cuts: impl FnOnce(&qassa_timeline::Timeline) -> Vec<AssetCuts>, reason: CutReason) -> Result<Snapshot, String> {
     let mut engine = engine.lock().unwrap();
     let cuts = cuts(engine.timeline());
     if engine.timeline().cut_effect(&cuts).count == 0 {

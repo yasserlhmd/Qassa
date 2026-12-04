@@ -9,7 +9,7 @@ export interface Step { kind: StepKind; count?: number; saved?: Time }
 
 export interface StepInput {
   snap: Snapshot;
-  /** What the clean-ups would do, once Sard has the words (null before). */
+  /** What the clean-ups would do, once Qassa has the words (null before). */
   cleanup: { pauses: { count: number; saved: Time }; fillers: { count: number; saved: Time }; takes?: { count: number; saved: Time } } | null;
   /** Steps the person closed for this video. */
   dismissed: ReadonlySet<StepKind>;

@@ -6,7 +6,7 @@ import { newTitle } from "./titlesMath";
 import { allJoinClips } from "./transitionMath";
 import { TICKS_PER_SECOND, timelineEnd, type CaptionLook, type Clip, type Command, type Snapshot, type Time } from "./types";
 
-/** Chat with Sard: running the steps a request became, one at a time, with
+/** Chat with Qassa: running the steps a request became, one at a time, with
  * the same edits the buttons make. Every step that changes the video is one
  * undo step, so "Undo all" is just that many undos. */
 
