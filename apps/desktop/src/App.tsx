@@ -4,6 +4,7 @@ import { Editor } from "./components/Editor";
 import { Home } from "./components/Home";
 import { LangContext, initialLang, type Lang } from "./i18n";
 import type { Snapshot } from "./types";
+import { Mark } from "./components/Logo";
 
 /** Home screen when no project is open, the editor otherwise. */
 export default function App() {
@@ -52,7 +53,7 @@ export default function App() {
   return (
     <LangContext.Provider value={{ lang, setLang }}>
       {!loaded ? (
-        <div className="loading">Qassa</div>
+        <div className="loading" aria-label="Qassa"><Mark size={72} /></div>
       ) : snap ? (
         <Editor snap={snap} startAt={startAt} onSnap={setSnap} onClose={close} onError={fail} />
       ) : (

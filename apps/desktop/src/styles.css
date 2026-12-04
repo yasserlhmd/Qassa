@@ -1,4 +1,7 @@
 /* Qassa: calm, soft and friendly. Few lines, generous spacing, labelled icons. */
+/* The logo's own letters only (a few hundred bytes each); both fonts are OFL. */
+@font-face { font-family: "Qassa Logo"; font-weight: 800; src: url("./assets/fonts/inter-logo.woff2") format("woff2"); }
+@font-face { font-family: "Qassa Logo Arabic"; font-weight: 800; src: url("./assets/fonts/cairo-logo.woff2") format("woff2"); }
 :root {
   --bg: #15161a;
   --surface: #1d1f25;
@@ -7,6 +10,10 @@
   --line: #2c3038;
   --text: #eef0f3;
   --muted: #9ba1ab;
+  /* Brand: warm gradient from --brand-a to --brand-b, cream on top (docs/brand.md). */
+  --brand-a: #ff9a5c;
+  --brand-b: #f0502e;
+  --cream: #fff8f2;
   --accent: #ff7a45;
   --accent-soft: rgb(255 122 69 / 0.14);
   --video: #4f7cf0;
@@ -45,13 +52,23 @@ button.soft { background: var(--surface-2); }
 .icon-only { display: inline-flex; align-items: center; padding: 8px; }
 .grow { flex: 1; }
 
-.loading { display: grid; place-items: center; height: 100%; color: var(--accent); font-size: 28px; font-weight: 700; }
+.loading { display: grid; place-items: center; height: 100%; }
+.loading .mark { animation: mark-breathe 1.4s ease-in-out infinite; }
+@keyframes mark-breathe { 50% { transform: scale(0.94); opacity: 0.8; } }
+@media (prefers-reduced-motion: reduce) { .loading .mark { animation: none; } }
+
+.logo { display: inline-flex; align-items: center; gap: 0.5em; font-weight: 800; line-height: 1; }
+.logo .mark { flex: none; filter: drop-shadow(0 4px 14px rgb(240 80 46 / 0.28)); }
+.logo-latin { font-family: "Qassa Logo", "Inter", "Segoe UI", system-ui, sans-serif; letter-spacing: -0.025em; color: var(--text); }
+.logo-arabic { font-family: "Qassa Logo Arabic", "Cairo", "Noto Kufi Arabic", "Noto Sans Arabic", sans-serif; color: var(--brand-b); font-size: 0.82em; }
+/* In Arabic the Arabic name comes first, right after the mark. */
+:root[lang="ar"] .logo-arabic { order: 1; }
+:root[lang="ar"] .logo-latin { order: 2; }
 
 /* ---------- Home ---------- */
 .home { height: 100%; overflow: auto; padding: 32px 48px; }
 .home-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 32px; }
-.brand-big { font-size: 32px; font-weight: 800; color: var(--accent); letter-spacing: 0.02em; }
-.tagline { color: var(--muted); margin-top: 4px; }
+.tagline { color: var(--muted); margin-top: 10px; }
 .home-title { font-size: 18px; font-weight: 600; margin: 0 0 16px; }
 .home-search { width: min(560px, 100%); font: inherit; font-size: 15px; padding: 10px 14px; margin: 0 0 20px; border-radius: 12px; border: 1px solid var(--line, rgba(255,255,255,0.12)); background: var(--surface-2, #1c1c22); color: inherit; }
 .search-results { display: grid; gap: 14px; margin: -6px 0 28px; max-width: 760px; }

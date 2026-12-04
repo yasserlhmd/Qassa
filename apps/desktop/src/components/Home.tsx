@@ -9,6 +9,7 @@ import { BrandForm } from "./BrandForm";
 import { AiModels } from "./AiModels";
 import { TEMPLATES, type Template } from "../titlesMath";
 import { DEFAULT_BRAND, type Brand } from "../types";
+import { Logo } from "./Logo";
 
 interface Props {
   /** `at`: where to put the playhead, when opened from a search. */
@@ -96,7 +97,7 @@ export function Home({ onOpen, onError }: Props) {
     <div className="home">
       <header className="home-top">
         <div>
-          <div className="brand-big">Qassa</div>
+          <Logo size={44} />
           <div className="tagline">{t("appTagline")}</div>
         </div>
         <span className="home-actions">

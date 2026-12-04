@@ -15,4 +15,8 @@
   <releases>
     <release version="0.1.0" date="2026-12-03"/>
   </releases>
+  <branding>
+    <color type="primary" scheme_preference="light">#ffd9c4</color>
+    <color type="primary" scheme_preference="dark">#7a2a14</color>
+  </branding>
 </component>

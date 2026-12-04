@@ -1,0 +1,1 @@
+Logo letters only, cut from Inter Display ExtraBold ("Qas") and Cairo ExtraBold ("قصّة") with pyftsubset. Both are under the SIL Open Font License 1.1 (Cairo-OFL.txt; Inter: https://github.com/rsms/inter/blob/master/LICENSE.txt).

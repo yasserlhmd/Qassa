@@ -1,4 +1,9 @@
-# Qassa · قصّة
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/brand/logo-on-dark.png">
+    <img src="docs/images/brand/logo-on-light.png" alt="Qassa · قصّة" width="420">
+  </picture>
+</h1>
 
 **Make videos people want to watch.**
 

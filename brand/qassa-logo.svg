@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 320" width="1160" height="320">
+  <title>Qassa قصّة</title>
+  <defs>
+    <linearGradient id="warm" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FF9A5C"/>
+      <stop offset="1" stop-color="#F0502E"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(16 16) scale(0.28125)">
+    <rect width="1024" height="1024" rx="232" fill="url(#warm)"/>
+    <circle cx="436" cy="196" r="58" fill="#FFF8F2"/>
+    <circle cx="588" cy="196" r="58" fill="#FFF8F2"/>
+    <path d="M512 314a278 278 0 1 1-158 507l-104 52 34-116A278 278 0 0 1 512 314z" fill="#FFF8F2"/>
+    <path d="M452 474q0-34 30-18l168 92q28 16 0 32l-168 92q-30 16-30-18z" fill="url(#warm)"/>
+  </g>
+  <text x="352" y="196" font-family="Inter, 'Segoe UI', system-ui, sans-serif" font-weight="800" font-size="148" letter-spacing="-4" fill="currentColor">Qassa</text>
+  <text x="1140" y="196" text-anchor="end" font-family="Cairo, 'Noto Kufi Arabic', 'Noto Sans Arabic', sans-serif" font-weight="800" font-size="120" fill="#F0502E">قصّة</text>
+</svg>

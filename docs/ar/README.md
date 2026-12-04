@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/brand/logo-on-dark.png">
+    <img src="../images/brand/logo-on-light.png" alt="قصّة · Qassa" width="360">
+  </picture>
+</p>
+
 <div dir="rtl">
 
 # أدلة قصّة بالعربية
