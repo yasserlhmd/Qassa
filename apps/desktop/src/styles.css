@@ -451,11 +451,23 @@ button.danger { color: #e5484d; }
   border-radius: var(--radius); background: var(--surface-2); text-align: center;
 }
 .template-card:hover { outline: 2px solid var(--accent); }
+/* A tiny talking video: a person on a soft backdrop, with the template's captions. */
 .template-frame {
-  position: relative; display: block; height: 80px; border-radius: 8px; margin-bottom: 6px;
-  background: linear-gradient(160deg, #3a4150, #232731); overflow: hidden;
+  position: relative; display: block; height: 104px; width: 58px; border-radius: 8px; margin-bottom: 6px; overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 40%, #e2b99c 0 13%, transparent 14%),
+    radial-gradient(ellipse 46% 30% at 50% 88%, #59647d 0 99%, transparent 100%),
+    linear-gradient(160deg, #4a3f52, #232731);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.35);
 }
-.template-frame.shape-landscape { height: 54px; width: 96px; margin: 13px 0 19px; }
+.template-frame.shape-landscape { height: 64px; width: 114px; margin: 20px 0 26px; }
+.template-frame.shape-square { height: 84px; width: 84px; margin: 10px 0 16px; }
+.template-frame.shape-landscape, .template-frame.shape-square {
+  background:
+    radial-gradient(circle at 50% 42%, #e2b99c 0 9%, transparent 10%),
+    radial-gradient(ellipse 26% 30% at 50% 92%, #59647d 0 99%, transparent 100%),
+    linear-gradient(160deg, #4a3f52, #232731);
+}
 .template-cap { position: absolute; left: 0; right: 0; text-align: center; font-size: 11px; font-weight: 800; color: #fff; }
 .template-cap.cap-bottom { bottom: 16%; }
 .template-cap.cap-middle { top: 50%; transform: translateY(-50%); font-size: 14px; }
