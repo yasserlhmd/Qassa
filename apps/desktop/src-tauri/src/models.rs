@@ -226,7 +226,16 @@ fn load_key(_app: &AppHandle) -> Option<String> {
     if let Some(f) = test_key_file() {
         return std::fs::read_to_string(f).ok().filter(|k| !k.is_empty());
     }
-    keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_USER).ok()?.get_password().ok().filter(|k| !k.is_empty())
+    if let Some(k) = keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_USER).ok()?.get_password().ok().filter(|k| !k.is_empty()) {
+        return Some(k);
+    }
+    // Kept before the app was renamed: move it under the new name.
+    let old = keyring::Entry::new(crate::legacy::OLD_KEYCHAIN_SERVICE, KEYCHAIN_USER).ok()?;
+    let k = old.get_password().ok().filter(|k| !k.is_empty())?;
+    if store_key(Some(&k)).is_ok() {
+        let _ = old.delete_credential();
+    }
+    Some(k)
 }
 
 fn store_key(key: Option<&str>) -> Result<(), String> {

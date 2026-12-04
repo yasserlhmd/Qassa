@@ -2,6 +2,7 @@
 //! put on every new video. Kept as `brand.json` next to a copy of the logo,
 //! so moving or deleting the original picture does not break old videos.
 
+use std::sync::PoisonError;
 use crate::{snapshot, Shared, Snapshot};
 use qassa_timeline::{Brand, Command};
 use std::path::{Path, PathBuf};
@@ -60,7 +61,7 @@ pub fn save_brand(app: AppHandle, engine: Shared, brand: Brand, apply: bool) -> 
     let kit = Brand { show: true, ..brand.clone() };
     let json = serde_json::to_string_pretty(&kit).map_err(|e| e.to_string())?;
     std::fs::write(dir.join("brand.json"), json).map_err(|e| format!("could not save the brand kit: {e}"))?;
-    let mut engine = engine.lock().unwrap();
+    let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
     if apply && engine.timeline().brand.as_ref() != Some(&brand) {
         engine.execute(&Command::SetBrand { brand: Some(brand) }).map_err(|e| e.to_string())?;
     }

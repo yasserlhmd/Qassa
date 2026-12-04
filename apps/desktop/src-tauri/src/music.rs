@@ -1,6 +1,7 @@
 //! Music made for the video: original pieces from `qassa-music`, written to
 //! the video's exact length so the last chord lands on the last frame.
 
+use std::sync::PoisonError;
 use crate::{snapshot, Shared, Snapshot};
 use qassa_music::sfx::{effect, Effect};
 use qassa_music::{compose, wav, Mood};
@@ -43,7 +44,7 @@ pub async fn music_preview(mood: Mood, seed: u64) -> Result<Response, String> {
 pub async fn add_music(app: AppHandle, mood: Mood, seed: u64) -> Result<Snapshot, String> {
     let seconds = {
         let engine = app.state::<std::sync::Mutex<qassa_engine::Engine>>();
-        let length = engine.lock().unwrap().length();
+        let length = engine.lock().unwrap_or_else(PoisonError::into_inner).length();
         length.as_seconds() as f32
     };
     if seconds < 1.0 {
@@ -63,7 +64,7 @@ pub async fn add_music(app: AppHandle, mood: Mood, seed: u64) -> Result<Snapshot
         .map_err(|e| format!("could not save the music: {e}"))?;
     }
     let engine: Shared = app.state();
-    let mut engine = engine.lock().unwrap();
+    let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
     engine.add_music(&path).map_err(|e| e.to_string())?;
     Ok(snapshot(&engine))
 }
@@ -79,7 +80,7 @@ fn effect_file(app: &AppHandle, e: Effect) -> Result<PathBuf, String> {
 }
 
 /// One effect as a WAV, to hear it.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn sfx_preview(effect: Effect) -> Response {
     Response::new(wav(&qassa_music::sfx::effect(effect, PREVIEW_RATE), PREVIEW_RATE))
 }
@@ -93,13 +94,13 @@ pub struct SfxAdded {
 
 /// With an effect: puts it at `at` (its hit on that moment). Without one:
 /// a whoosh on every cut and a pop on every title and sticker. One undo step.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn add_sound_effects(app: AppHandle, effect: Option<Effect>, at: Option<Time>) -> Result<SfxAdded, String> {
     let spots: Vec<(Effect, Time)> = match effect {
         Some(e) => vec![(e, at.unwrap_or(Time::ZERO))],
         None => {
             let engine: Shared = app.state();
-            let tl = engine.lock().unwrap().timeline().clone();
+            let tl = engine.lock().unwrap_or_else(PoisonError::into_inner).timeline().clone();
             tl.sound_effect_spots().into_iter().map(|(name, t)| (if name == "pop" { Effect::Pop } else { Effect::Whoosh }, t)).collect()
         }
     };
@@ -109,7 +110,7 @@ pub fn add_sound_effects(app: AppHandle, effect: Option<Effect>, at: Option<Time
         placed.push((effect_file(&app, e)?, start));
     }
     let engine: Shared = app.state();
-    let mut engine = engine.lock().unwrap();
+    let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
     let n = engine.add_sound_effects(&placed).map_err(|e| e.to_string())?;
     Ok(SfxAdded { snap: snapshot(&engine), placed: n })
 }

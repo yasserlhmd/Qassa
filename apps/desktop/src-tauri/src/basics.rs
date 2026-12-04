@@ -1,6 +1,7 @@
 //! Everyday tools that make files of their own: freeze frames (a PNG of the
 //! held picture) and voice-overs (a WAV recorded from the microphone).
 
+use std::sync::PoisonError;
 use crate::{snapshot, Shared, Snapshot};
 use qassa_timeline::Time;
 use std::path::PathBuf;
@@ -21,10 +22,10 @@ fn stamp() -> u128 {
 }
 
 /// Holds the picture at `at` for `seconds` (2 by default).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn freeze_frame(app: AppHandle, engine: Shared, at: i64, seconds: Option<f64>) -> Result<Snapshot, String> {
     let path = made_dir(&app, "stills")?.join(format!("freeze-{}.png", stamp()));
-    let mut engine = engine.lock().unwrap();
+    let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
     let length = Time::from_seconds(seconds.unwrap_or(2.0).clamp(0.5, 10.0));
     engine.freeze_frame(Time(at), length, &path).map_err(|e| e.to_string())?;
     Ok(snapshot(&engine))
@@ -62,7 +63,7 @@ fn listen(stop: Arc<AtomicBool>, samples: Arc<Mutex<Vec<f32>>>, rate: Arc<Atomic
             let loud = mono.iter().fold(0f32, |m, s| m.max(s.abs()));
             let old = f32::from_bits(peak.load(Ordering::Relaxed));
             peak.store(old.max(loud).to_bits(), Ordering::Relaxed);
-            samples.lock().unwrap().extend_from_slice(mono);
+            samples.lock().unwrap_or_else(PoisonError::into_inner).extend_from_slice(mono);
         }
     };
     if fake_mic() {
@@ -116,7 +117,7 @@ fn listen(stop: Arc<AtomicBool>, samples: Arc<Mutex<Vec<f32>>>, rate: Arc<Atomic
 
 #[tauri::command]
 pub fn voice_start(recorder: tauri::State<Recorder>) -> Result<(), String> {
-    let mut inner = recorder.inner.lock().unwrap();
+    let mut inner = recorder.inner.lock().unwrap_or_else(PoisonError::into_inner);
     if inner.is_some() {
         return Ok(());
     }
@@ -131,7 +132,7 @@ pub fn voice_start(recorder: tauri::State<Recorder>) -> Result<(), String> {
     let (stop, samples, rate, peak, error) = (r.stop.clone(), r.samples.clone(), r.rate.clone(), r.peak.clone(), r.error.clone());
     let thread = std::thread::spawn(move || {
         if let Err(e) = listen(stop, samples, rate, peak) {
-            *error.lock().unwrap() = Some(e);
+            *error.lock().unwrap_or_else(PoisonError::into_inner) = Some(e);
         }
     });
     *inner = Some(Recording { thread: Some(thread), ..r });
@@ -149,23 +150,23 @@ pub struct Level {
 
 #[tauri::command]
 pub fn voice_level(recorder: tauri::State<Recorder>) -> Level {
-    let inner = recorder.inner.lock().unwrap();
+    let inner = recorder.inner.lock().unwrap_or_else(PoisonError::into_inner);
     let Some(r) = inner.as_ref() else { return Level { peak: 0.0, seconds: 0.0, error: None } };
     let peak = f32::from_bits(r.peak.swap(0, Ordering::Relaxed));
     let rate = r.rate.load(Ordering::Relaxed).max(1);
-    let len = r.samples.lock().unwrap().len();
-    let error = r.error.lock().unwrap().clone();
+    let len = r.samples.lock().unwrap_or_else(PoisonError::into_inner).len();
+    let error = r.error.lock().unwrap_or_else(PoisonError::into_inner).clone();
     Level { peak: peak.min(1.0), seconds: len as f64 / rate as f64, error }
 }
 
 fn finish(recorder: &Recorder) -> Option<(Vec<f32>, u32, Option<String>)> {
-    let mut r = recorder.inner.lock().unwrap().take()?;
+    let mut r = recorder.inner.lock().unwrap_or_else(PoisonError::into_inner).take()?;
     r.stop.store(true, Ordering::Release);
     if let Some(t) = r.thread.take() {
         let _ = t.join();
     }
-    let samples = std::mem::take(&mut *r.samples.lock().unwrap());
-    let error = r.error.lock().unwrap().clone();
+    let samples = std::mem::take(&mut *r.samples.lock().unwrap_or_else(PoisonError::into_inner));
+    let error = r.error.lock().unwrap_or_else(PoisonError::into_inner).clone();
     Some((samples, r.rate.load(Ordering::Relaxed), error))
 }
 
@@ -203,7 +204,7 @@ pub fn voice_stop(app: AppHandle, engine: Shared, recorder: tauri::State<Recorde
     }
     let path = made_dir(&app, "voice-overs")?.join(format!("voice-over-{}.wav", stamp()));
     std::fs::write(&path, mono_wav(&samples, rate)).map_err(|e| format!("could not save the recording: {e}"))?;
-    let mut engine = engine.lock().unwrap();
+    let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
     engine.add_voice_over(&path, Time(at)).map_err(|e| e.to_string())?;
     Ok(snapshot(&engine))
 }
@@ -214,9 +215,9 @@ pub fn voice_cancel(recorder: tauri::State<Recorder>) {
 }
 
 /// Turns the given pictures into a slideshow, `seconds` each.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn make_slideshow(engine: Shared, clips: Vec<qassa_timeline::Id>, seconds: f64) -> Result<Snapshot, String> {
-    let mut engine = engine.lock().unwrap();
+    let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
     engine.make_slideshow(&clips, Time::from_seconds(seconds.clamp(1.0, 20.0))).map_err(|e| e.to_string())?;
     Ok(snapshot(&engine))
 }

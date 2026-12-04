@@ -67,6 +67,8 @@ jobs:
 
   flatpak:
     runs-on: ubuntu-24.04
+    # Depends on Flathub being reachable; a failure here doesn't block the others.
+    continue-on-error: true
     container:
       image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
       options: --privileged
@@ -80,14 +82,19 @@ jobs:
 
   windows:
     runs-on: windows-latest
-    env:
-      FFMPEG_URL: https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n7.1-latest-win64-gpl-shared-7.1.zip
     steps:
       - uses: actions/checkout@v4
       - name: Get FFmpeg (shared, GPL)
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          Invoke-WebRequest $env:FFMPEG_URL -OutFile ffmpeg.zip
+          # Asset names change as FFmpeg moves on: pick 7.1 if offered, else the newest release build.
+          $rel = Invoke-RestMethod https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/tags/latest -Headers @{ Authorization = "Bearer $env:GH_TOKEN" }
+          $pick = $rel.assets | Where-Object name -match '^ffmpeg-n7\.1.*win64-gpl-shared.*\.zip$' | Select-Object -First 1
+          if (-not $pick) { $pick = $rel.assets | Where-Object name -match '^ffmpeg-n\d.*win64-gpl-shared.*\.zip$' | Sort-Object name | Select-Object -Last 1 }
+          Write-Host "Using $($pick.name)"
+          Invoke-WebRequest $pick.browser_download_url -OutFile ffmpeg.zip
           Expand-Archive ffmpeg.zip -DestinationPath C:\ffmpeg-dl
           $dir = (Get-ChildItem C:\ffmpeg-dl -Directory)[0].FullName
           "FFMPEG_DIR=$dir" >> $env:GITHUB_ENV
@@ -113,7 +120,7 @@ jobs:
           path: target/release/bundle/nsis/*.exe
 
   macos:
-    runs-on: macos-14
+    runs-on: macos-latest
     # Experimental until it has been tried on a real Mac.
     continue-on-error: true
     steps:

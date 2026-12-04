@@ -9,6 +9,9 @@ use tauri::{AppHandle, Manager};
 
 const OLD_ID: &str = "org.sard.editor";
 
+/// Where the AI service key was kept in the system keychain before the rename.
+pub const OLD_KEYCHAIN_SERVICE: &str = "Sard";
+
 /// Project files from before the rename.
 pub const OLD_EXTENSION: &str = "sard";
 

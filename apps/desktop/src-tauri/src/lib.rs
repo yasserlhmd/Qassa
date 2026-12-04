@@ -20,6 +20,7 @@ mod music;
 mod basics;
 mod chat;
 
+use std::sync::PoisonError;
 use player::AudioPlayer;
 use qassa_engine::Engine;
 use qassa_timeline::{Command, Time, Timeline};
@@ -65,38 +66,38 @@ pub(crate) type Shared<'a> = State<'a, Mutex<Engine>>;
 
 #[tauri::command]
 fn get_project(engine: Shared) -> Snapshot {
-    snapshot(&engine.lock().unwrap())
+    snapshot(&engine.lock().unwrap_or_else(PoisonError::into_inner))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn import_media(engine: Shared, paths: Vec<String>) -> Result<Snapshot, String> {
-    let mut engine = engine.lock().unwrap();
+    let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
     engine.import(&paths).map_err(|e| e.to_string())?;
     Ok(snapshot(&engine))
 }
 
 #[tauri::command]
 fn execute(engine: Shared, command: Command) -> Result<Snapshot, String> {
-    let mut engine = engine.lock().unwrap();
+    let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
     engine.execute(&command).map_err(|e| e.to_string())?;
     Ok(snapshot(&engine))
 }
 
 #[tauri::command]
 fn new_id(engine: Shared, prefix: String) -> String {
-    engine.lock().unwrap().new_id(&prefix).0
+    engine.lock().unwrap_or_else(PoisonError::into_inner).new_id(&prefix).0
 }
 
 #[tauri::command]
 fn undo(engine: Shared) -> Snapshot {
-    let mut engine = engine.lock().unwrap();
+    let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
     engine.undo();
     snapshot(&engine)
 }
 
 #[tauri::command]
 fn redo(engine: Shared) -> Snapshot {
-    let mut engine = engine.lock().unwrap();
+    let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
     engine.redo();
     snapshot(&engine)
 }
@@ -131,14 +132,14 @@ fn create_project(
 ) -> Result<Snapshot, String> {
     let created = projects::create(&app, &format, &name, captions)?;
     player.stop();
-    let mut engine = engine.lock().unwrap();
+    let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
     *engine = created;
     Ok(snapshot(&engine))
 }
 
 #[tauri::command]
 fn rename_project(app: AppHandle, engine: Shared, name: String) -> Result<Snapshot, String> {
-    let mut engine = engine.lock().unwrap();
+    let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
     projects::rename(&app, &mut engine, &name)?;
     Ok(snapshot(&engine))
 }
@@ -147,7 +148,7 @@ fn rename_project(app: AppHandle, engine: Shared, name: String) -> Result<Snapsh
 #[tauri::command]
 fn close_project(engine: Shared, player: State<AudioPlayer>) -> Result<Snapshot, String> {
     player.stop();
-    let mut engine = engine.lock().unwrap();
+    let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
     if engine.is_dirty() {
         if let Some(path) = engine.path().map(|p| p.to_owned()) {
             engine.save_as(path).map_err(|e| e.to_string())?;
@@ -184,7 +185,7 @@ fn export_path(app: AppHandle, engine: Shared) -> Result<String, String> {
 fn save_captions(app: AppHandle, engine: Shared, format: String) -> Result<String, String> {
     let fmt = if format == "vtt" { qassa_timeline::SubtitleFormat::Vtt } else { qassa_timeline::SubtitleFormat::Srt };
     let video = std::path::PathBuf::from(export_path(app, engine.clone())?);
-    let text = engine.lock().unwrap().timeline().subtitles(fmt);
+    let text = engine.lock().unwrap_or_else(PoisonError::into_inner).timeline().subtitles(fmt);
     if text.trim().is_empty() || text.trim() == "WEBVTT" {
         return Err("There are no captions to save yet.".into());
     }
@@ -240,25 +241,25 @@ const WAVEFORM_PER_SECOND: u32 = 50;
 fn new_project(app: AppHandle, engine: Shared, player: State<AudioPlayer>) -> Snapshot {
     player.stop();
     forget_recovery(&app);
-    let mut engine = engine.lock().unwrap();
+    let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
     *engine = Engine::default();
     snapshot(&engine)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn open_project(app: AppHandle, engine: Shared, player: State<AudioPlayer>, path: String) -> Result<Snapshot, String> {
     let opened = Engine::open(&path).map_err(|e| e.to_string())?;
     player.stop();
     forget_recovery(&app);
-    let mut engine = engine.lock().unwrap();
+    let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
     *engine = opened;
     Ok(snapshot(&engine))
 }
 
 /// Saves to `path`, which becomes the project file.
-#[tauri::command]
+#[tauri::command(async)]
 fn save_project(app: AppHandle, engine: Shared, path: String) -> Result<Snapshot, String> {
-    let mut engine = engine.lock().unwrap();
+    let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
     engine.save_as(&path).map_err(|e| e.to_string())?;
     forget_recovery(&app);
     Ok(snapshot(&engine))
@@ -266,9 +267,9 @@ fn save_project(app: AppHandle, engine: Shared, path: String) -> Result<Snapshot
 
 /// Keeps work safe without asking: a project with a file is saved to it,
 /// an unsaved one to the recovery file.
-#[tauri::command]
+#[tauri::command(async)]
 fn autosave(app: AppHandle, engine: Shared) -> Result<Snapshot, String> {
-    let mut engine = engine.lock().unwrap();
+    let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
     if !engine.is_dirty() {
         return Ok(snapshot(&engine));
     }
@@ -294,7 +295,7 @@ fn restore_recovery(app: AppHandle, engine: Shared) -> Result<Snapshot, String> 
     let file = recovery_file(&app).ok_or("no recovery file")?;
     let restored = Engine::open(&file).map_err(|e| e.to_string())?;
     // It is still an unsaved project: keep the timeline, drop the path.
-    let mut engine = engine.lock().unwrap();
+    let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
     *engine = Engine::new(restored.timeline().clone());
     Ok(snapshot(&engine))
 }
@@ -307,7 +308,7 @@ fn discard_recovery(app: AppHandle) {
 /// Starts sound from `time`. The UI runs its own clock for the picture.
 #[tauri::command]
 fn play(engine: Shared, player: State<AudioPlayer>, time: i64) {
-    let timeline = engine.lock().unwrap().timeline().clone();
+    let timeline = engine.lock().unwrap_or_else(PoisonError::into_inner).timeline().clone();
     player.play(timeline, Time(time.max(0)));
 }
 
@@ -326,7 +327,7 @@ fn pause(player: State<AudioPlayer>) {
 /// Lets audio that is already playing follow an edit.
 #[tauri::command]
 fn sync_audio(engine: Shared, player: State<AudioPlayer>) {
-    player.update(engine.lock().unwrap().timeline().clone());
+    player.update(engine.lock().unwrap_or_else(PoisonError::into_inner).timeline().clone());
 }
 
 /// Set while an export runs; clearing it cancels the export.
@@ -345,13 +346,13 @@ struct ExportDone {
 /// as "export-progress" events (0 to 1), the end as one "export-done".
 #[tauri::command]
 fn export_video(app: AppHandle, engine: Shared, exporting: State<Exporting>, path: String) -> Result<(), String> {
-    if matte::pending(&engine.lock().unwrap()) {
+    if matte::pending(&engine.lock().unwrap_or_else(PoisonError::into_inner)) {
         return Err("Qassa is still finding you in the video for the new background. Export when it is done.".into());
     }
     if exporting.0.swap(true, Ordering::SeqCst) {
         return Err("An export is already running.".into());
     }
-    let timeline = engine.lock().unwrap().timeline().clone();
+    let timeline = engine.lock().unwrap_or_else(PoisonError::into_inner).timeline().clone();
     let running = exporting.0.clone();
     std::thread::spawn(move || {
         let mut last = -1.0f32;
@@ -378,7 +379,7 @@ fn cancel_export(exporting: State<Exporting>) {
     exporting.0.store(false, Ordering::SeqCst);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn render_frame(engine: Shared, time: i64, max_width: u32, max_height: u32) -> Result<Response, String> {
     let frame = engine
         .lock()
@@ -394,9 +395,9 @@ fn render_frame(engine: Shared, time: i64, max_width: u32, max_height: u32) -> R
 
 /// Small pictures of the frame at `time` in each look, packed as
 /// count, width, height (u32 each) then the RGBA pictures one after another.
-#[tauri::command]
+#[tauri::command(async)]
 fn look_previews(engine: Shared, time: i64, size: u32, clips: Vec<qassa_timeline::Id>, looks: Vec<Option<qassa_timeline::Look>>) -> Result<Response, String> {
-    let pics = engine.lock().unwrap().look_previews(Time(time), size, size, &clips, &looks).map_err(|e| e.to_string())?;
+    let pics = engine.lock().unwrap_or_else(PoisonError::into_inner).look_previews(Time(time), size, size, &clips, &looks).map_err(|e| e.to_string())?;
     let (w, h) = pics.first().map(|p| (p.width, p.height)).unwrap_or((0, 0));
     let mut bytes = Vec::with_capacity(12 + pics.iter().map(|p| p.data.len()).sum::<usize>());
     for v in [pics.len() as u32, w, h] {
@@ -409,9 +410,9 @@ fn look_previews(engine: Shared, time: i64, size: u32, clips: Vec<qassa_timeline
 }
 
 /// The gentle correction for a clip ("Auto fix").
-#[tauri::command]
+#[tauri::command(async)]
 fn auto_look(engine: Shared, clip: qassa_timeline::Id) -> Result<qassa_timeline::Look, String> {
-    engine.lock().unwrap().auto_look(&clip).map_err(|e| e.to_string())
+    engine.lock().unwrap_or_else(PoisonError::into_inner).auto_look(&clip).map_err(|e| e.to_string())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -439,7 +440,7 @@ pub fn run() {
             if let Some(first) = media.first() {
                 let name = std::path::Path::new(first).file_stem().unwrap_or_default().to_string_lossy().into_owned();
                 let state = app.state::<Mutex<Engine>>();
-                let mut engine = state.lock().unwrap();
+                let mut engine = state.lock().unwrap_or_else(PoisonError::into_inner);
                 match projects::create(app.handle(), "vertical", &name, None) {
                     Ok(e) => *engine = e,
                     Err(e) => eprintln!("could not create a project: {e}"),

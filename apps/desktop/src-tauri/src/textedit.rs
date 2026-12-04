@@ -1,6 +1,7 @@
 //! Editing by text: the words on the timeline as a document, cutting the words
 //! someone deletes, and one-click clean-up of pauses and filler words.
 
+use std::sync::PoisonError;
 use crate::{snapshot, Shared, Snapshot};
 use qassa_timeline::{is_filler, AssetCuts, Command, CutEffect, CutReason, Id};
 use serde::Serialize;
@@ -20,7 +21,7 @@ pub struct TextWord {
 
 #[tauri::command]
 pub fn transcript_words(engine: Shared) -> Vec<TextWord> {
-    let engine = engine.lock().unwrap();
+    let engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
     engine
         .timeline()
         .timed_words()
@@ -51,7 +52,7 @@ pub struct Cleanup {
 /// What the clean-up buttons would do, so they can say it before anyone clicks.
 #[tauri::command]
 pub fn cleanup_summary(engine: Shared) -> Cleanup {
-    let engine = engine.lock().unwrap();
+    let engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
     let tl = engine.timeline();
     let (pauses, fillers, takes) = (tl.pause_cuts(), tl.filler_cuts(), tl.take_cuts());
     let at = |cuts: &[AssetCuts]| tl.cuts_on_timeline(cuts).into_iter().map(|(a, b)| (a.0, b.0)).collect();
@@ -66,7 +67,7 @@ pub fn cleanup_summary(engine: Shared) -> Cleanup {
 }
 
 fn cut(engine: Shared, cuts: impl FnOnce(&qassa_timeline::Timeline) -> Vec<AssetCuts>, reason: CutReason) -> Result<Snapshot, String> {
-    let mut engine = engine.lock().unwrap();
+    let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
     let cuts = cuts(engine.timeline());
     if engine.timeline().cut_effect(&cuts).count == 0 {
         return Err("There is nothing to cut.".into());

@@ -1,6 +1,7 @@
 //! Auto captions: download the speech model once, listen to each media file
 //! on the timeline, and store the words in the project.
 
+use std::sync::PoisonError;
 use crate::snapshot;
 use qassa_engine::Engine;
 use qassa_speech::{DownloadError, SpeechError, Transcriber};
@@ -117,7 +118,7 @@ impl From<SpeechError> for Failure {
 
 fn make_captions(app: &AppHandle, running: &AtomicBool, language: Option<&str>) -> Result<usize, Failure> {
     let engine = app.state::<Mutex<Engine>>();
-    let files = to_transcribe(&engine.lock().unwrap());
+    let files = to_transcribe(&engine.lock().unwrap_or_else(PoisonError::into_inner));
     if files.is_empty() {
         return Err(Failure::Message("There is no speech on the timeline to caption.".into()));
     }
@@ -201,7 +202,7 @@ pub struct CaptionLine {
 
 #[tauri::command]
 pub fn caption_lines(engine: crate::Shared) -> Vec<CaptionLine> {
-    let engine = engine.lock().unwrap();
+    let engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
     engine
         .timeline()
         .caption_pages()
@@ -227,7 +228,7 @@ pub fn edit_caption_line(
     count: usize,
     text: String,
 ) -> Result<crate::Snapshot, String> {
-    let mut engine = engine.lock().unwrap();
+    let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
     let old = engine.timeline().transcripts.get(&asset).ok_or("These captions are gone.")?.clone();
     if first + count > old.words.len() || count == 0 {
         return Err("These captions changed; please try again.".into());

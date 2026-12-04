@@ -1,6 +1,7 @@
 //! The AI director: find the moments of a long video that make good
 //! shorts, and turn one into its own vertical project.
 
+use std::sync::PoisonError;
 use crate::{snapshot, Shared, Snapshot};
 use qassa_director::{outline, quick_moments, sentences, Moment, Part, ShortLength, ThinkError, Thinker};
 use qassa_engine::Engine;
@@ -130,7 +131,7 @@ pub fn cancel_shorts(running: State<Directing>) {
 fn find(app: &AppHandle, running: &AtomicBool, smart: bool) -> Result<Vec<Moment>, ThinkError> {
     let (words, language) = {
         let engine = app.state::<Mutex<Engine>>();
-        let engine = engine.lock().unwrap();
+        let engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
         let tl = engine.timeline();
         let mut langs: BTreeMap<&str, usize> = BTreeMap::new();
         for t in tl.transcripts.values() {
@@ -197,9 +198,9 @@ fn find(app: &AppHandle, running: &AtomicBool, smart: bool) -> Result<Vec<Moment
 /// Turns a moment into a new project in the library: that part of the
 /// video, its captions, pauses taken out, named after the title. The
 /// project being edited is saved first. The UI then makes it vertical.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn make_short(app: AppHandle, engine: Shared, player: State<crate::player::AudioPlayer>, moment: Moment) -> Result<Snapshot, String> {
-    let mut engine = engine.lock().unwrap();
+    let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
     if moment.end <= moment.start || moment.start < Time::ZERO {
         return Err("That moment is empty.".into());
     }
@@ -245,7 +246,7 @@ pub struct Outline {
 /// The story outline: the video's parts, named by their opening words.
 #[tauri::command]
 pub fn story_outline(engine: Shared) -> Outline {
-    let engine = engine.lock().unwrap();
+    let engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
     let tl = engine.timeline();
     let parts = outline(&sentences(&tl.timed_words()), tl.duration());
     let tracks = tl

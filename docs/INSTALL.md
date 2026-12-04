@@ -9,7 +9,7 @@ Qassa is in early testing. Right now there are **test builds for Linux**. Window
 - [After installing](#after-installing)
 - [Update and uninstall](#update-and-uninstall)
 
-> **Where to download:** for now the test files are shared directly. Once Qassa is on GitHub they will be on the **Releases** page. <!-- TODO: link to https://github.com/<owner>/qassa/releases when the repo is public -->
+> **Where to download:** test builds for Linux, Windows and macOS are made automatically on every change at [github.com/yasserlhmd/Qassa](https://github.com/yasserlhmd/Qassa/actions) (open the latest green run, then **Artifacts**). Finished versions will be on the [Releases](https://github.com/yasserlhmd/Qassa/releases) page.
 
 ---
 

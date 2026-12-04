@@ -1,6 +1,7 @@
 //! Makes cleaned copies of voices in the background, after clean-up is
 //! turned on for some clips. Playback and export pick them up by themselves.
 
+use std::sync::PoisonError;
 use qassa_engine::{voice, Engine};
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -30,7 +31,7 @@ pub fn prepare_voice(app: AppHandle, running: State<Cleaning>) {
         loop {
             let next = {
                 let engine = app.state::<Mutex<Engine>>();
-                let engine = engine.lock().unwrap();
+                let engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
                 let tl = engine.timeline();
                 tl.tracks
                     .iter()
@@ -54,7 +55,7 @@ pub fn prepare_voice(app: AppHandle, running: State<Cleaning>) {
 /// Whether any voice set to be cleaned is still waiting for its copy.
 #[tauri::command]
 pub fn voice_pending(engine: crate::Shared) -> bool {
-    let engine = engine.lock().unwrap();
+    let engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
     let tl = engine.timeline();
     tl.tracks
         .iter()

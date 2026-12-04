@@ -119,4 +119,4 @@ Thank you, every report helps. Please include:
    ```
 5. A screenshot, if it helps.
 
-Send it as a GitHub issue once the project is public. <!-- TODO: link to https://github.com/<owner>/qassa/issues -->
+Send it as an issue at [github.com/yasserlhmd/Qassa/issues](https://github.com/yasserlhmd/Qassa/issues), or to whoever shared Qassa with you.

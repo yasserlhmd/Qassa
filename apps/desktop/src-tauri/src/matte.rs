@@ -2,6 +2,7 @@
 //! then finds the person in each file whose clips have a new backdrop.
 //! Preview and export pick the masks up by themselves.
 
+use std::sync::PoisonError;
 use qassa_engine::Engine;
 use qassa_matte::{download_model, mask_path, prepare, MatteError, RVM_MOBILENET};
 use serde::Serialize;
@@ -52,7 +53,7 @@ pub struct MatteState {
 #[tauri::command]
 pub fn matte_state(app: AppHandle, engine: crate::Shared) -> MatteState {
     let ready = model_path(&app).is_some_and(|p| p.is_file());
-    MatteState { ready, bytes: RVM_MOBILENET.bytes, pending: pending(&engine.lock().unwrap()) }
+    MatteState { ready, bytes: RVM_MOBILENET.bytes, pending: pending(&engine.lock().unwrap_or_else(PoisonError::into_inner)) }
 }
 
 /// Files that have clips with a backdrop and no mask track yet.
@@ -115,7 +116,7 @@ fn run(app: &AppHandle, stop: &AtomicBool) -> Result<(), MatteError> {
     loop {
         let next = {
             let engine = app.state::<Mutex<Engine>>();
-            let engine = engine.lock().unwrap();
+            let engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
             waiting(&engine).into_iter().next()
         };
         let Some(asset) = next else { break };

@@ -1,6 +1,7 @@
 //! One-click vertical: make the frame 9:16 and have every video clip fill
 //! it, following the speaker's face. Runs in the background.
 
+use std::sync::PoisonError;
 use qassa_engine::faces::{FaceFinder, FACE_STEP};
 use qassa_engine::Engine;
 use qassa_timeline::{AssetKind, Command, Framing, Id, Settings, Time, TrackKind};
@@ -90,13 +91,13 @@ pub fn cancel_vertical(running: State<Reframing>) {
 
 fn reframe(app: &AppHandle, running: &AtomicBool) -> Result<(), String> {
     let engine = app.state::<Mutex<Engine>>();
-    let timeline = engine.lock().unwrap().timeline().clone();
+    let timeline = engine.lock().unwrap_or_else(PoisonError::into_inner).timeline().clone();
     let settings = plan(&timeline).settings;
     let framing = face_framings(&timeline, &mut |p| {
         let _ = app.emit("reframe-progress", Progress { progress: p });
         running.load(Ordering::SeqCst)
     })?;
-    let mut engine = engine.lock().unwrap();
+    let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
     // Clips removed while faces were being found are skipped.
     let framing = framing.into_iter().filter(|(c, _)| engine.timeline().clip(c).is_some()).collect();
     engine.execute(&Command::Reframe { settings, framing }).map_err(|e| e.to_string())

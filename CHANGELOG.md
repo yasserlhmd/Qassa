@@ -9,6 +9,13 @@ The milestone names (v0.1 to v1.x) below are the steps on the [roadmap](https://
 ### Changed
 - The app is now called **Qassa** (قصّة, "story"). Your videos, music and settings move over by themselves on first start, and old .sard project files still open.
 
+### Fixed
+- Voice clean-up works through long recordings piece by piece, so an hour-long podcast no longer needs gigabytes of memory.
+- Previews, imports, saving and other heavy steps no longer make the window stop responding while they run.
+- One failed step can no longer leave the whole app stuck.
+- Your AI service key, language and export choices carry over from Sard.
+- Tighter security rules for the app window (content security policy).
+
 ### Added
 - Hook titles move: pop, slide up or type out (new titles pop in), with numbers and strong words in your brand colour. A progress bar in your accent colour can fill along the top or bottom (right to left for Arabic videos). Make it ready now adds both.
 - Studio voice: clean-up now uses DeepFilterNet 3 (built in, nothing to download), which takes noise out far better than before, with three presets: Studio (clear and close), Natural (keeps the room) and Podcast (warm and even). Also in Ask Qassa ("make my voice sound like a podcast").

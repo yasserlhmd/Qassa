@@ -2,6 +2,7 @@
 //! shapes if wanted (each following the speaker's face), plus the sound
 //! alone, a short GIF, a cover picture and a captions file.
 
+use std::sync::PoisonError;
 use crate::{Exporting, Shared};
 use qassa_engine::{export, export_audio, export_gif, export_still, ExportOptions};
 use qassa_timeline::{SubtitleFormat, Time, Timeline};
@@ -87,7 +88,7 @@ fn beside(main: &Path, tag: &str, ext: &str) -> PathBuf {
 
 #[tauri::command]
 pub fn export_many(app: AppHandle, engine: Shared, exporting: State<Exporting>, path: String, plan: ExportPlan) -> Result<(), String> {
-    if crate::matte::pending(&engine.lock().unwrap()) {
+    if crate::matte::pending(&engine.lock().unwrap_or_else(PoisonError::into_inner)) {
         return Err("Qassa is still finding you in the video for the new background. Export when it is done.".into());
     }
     if !(plan.video || plan.audio || plan.gif || plan.cover || plan.captions || !plan.shapes.is_empty()) {
@@ -96,7 +97,7 @@ pub fn export_many(app: AppHandle, engine: Shared, exporting: State<Exporting>, 
     if exporting.0.swap(true, Ordering::SeqCst) {
         return Err("An export is already running.".into());
     }
-    let timeline = engine.lock().unwrap().timeline().clone();
+    let timeline = engine.lock().unwrap_or_else(PoisonError::into_inner).timeline().clone();
     let running = exporting.0.clone();
     std::thread::spawn(move || {
         let mut files = Vec::new();
