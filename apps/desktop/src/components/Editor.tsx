@@ -714,8 +714,8 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
           <VolumeControl
             clips={selectedClips}
             onSet={(volume) => run({ command: "setVolume", clips: selectedClips.map((c) => c.id), volume })}
-            onClean={async (clean) => {
-              await run({ command: "cleanVoice", clips: selectedClips.map((c) => c.id), clean });
+            onClean={async (clean, voice) => {
+              await run({ command: "cleanVoice", clips: selectedClips.map((c) => c.id), clean, voice });
               if (clean) {
                 setCleaning(true);
                 api.prepareVoice().catch(onError);

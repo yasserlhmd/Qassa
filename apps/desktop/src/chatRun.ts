@@ -119,7 +119,8 @@ export async function runStep(step: ChatStep, ctx: RunContext): Promise<StepResu
       case "cleanVoice": {
         const clips = allClips(s).filter((c) => s.timeline.assets[c.asset]?.hasAudio).map((c) => c.id);
         if (clips.length === 0) return { ok: false, error: "noSound" };
-        await exec(ctx, { command: "cleanVoice", clips, clean: true });
+        const voice = v === "studio" || v === "natural" || v === "podcast" ? v : undefined;
+        await exec(ctx, { command: "cleanVoice", clips, clean: true, voice });
         api.prepareVoice().catch(() => {});
         return done();
       }

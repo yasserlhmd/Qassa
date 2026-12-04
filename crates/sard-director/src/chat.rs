@@ -42,7 +42,7 @@ pub const TOOLS: &[(&str, &str, &str)] = &[
     ("captions", "ar|en|auto", "add captions (subtitles) in this language"),
     ("captionStyle", "pop|boxed|yellow|animated", "change how captions look; animated = word by word with key words in colour and emoji"),
     ("vertical", "", "make it vertical 9:16 for Reels/TikTok/Shorts, following the face"),
-    ("cleanVoice", "", "clean up the voice (less noise, even loudness)"),
+    ("cleanVoice", "studio|natural|podcast", "clean up the voice: noise out, even loudness; studio = clear and close, natural = keeps the room, podcast = warm radio voice"),
     ("music", "calm|chill|upbeat|inspiring|arabic|drums", "add original background music in this mood"),
     ("title", "the words", "put a hook title on screen at the start"),
     ("sfx", "", "add sound effects: a whoosh on each cut and a pop on each title"),
@@ -179,7 +179,18 @@ fn rule(c: &str, original: &str) -> Vec<Step> {
     if has(c, &["vertical", "9:16", "reel", "tiktok", "tik tok", "portrait", "طولي", "عمودي", "ريلز", "ريل", "تيك توك", "شورتس"]) && !has(c, &["find", "ابحث", "دور", "طلع"]) {
         push("vertical", None);
     }
-    if has(c, &["clean", "noise", "denoise", "sound better", "نظف", "ضوضاء", "تشويش", "وضح الصوت"]) && !has(c, &["music", "موسيق", "voice-over", "voiceover", "تعليق"]) {
+    let voice_style = if has(c, &["podcast", "radio", "بودكاست", "اذاع", "اذاعي"]) {
+        Some("podcast")
+    } else if has(c, &["studio", "ستوديو", "استوديو"]) {
+        Some("studio")
+    } else if has(c, &["natural voice", "keep the room", "صوت طبيعي"]) {
+        Some("natural")
+    } else {
+        None
+    };
+    if voice_style.is_some() && has(c, &["voice", "sound", "صوت"]) {
+        push("cleanVoice", voice_style);
+    } else if has(c, &["clean", "noise", "denoise", "sound better", "نظف", "ضوضاء", "تشويش", "وضح الصوت"]) && !has(c, &["music", "موسيق", "voice-over", "voiceover", "تعليق"]) {
         push("cleanVoice", None);
     }
     if has(c, &["music", "song", "soundtrack", "موسيق", "اغنيه", "لحن"]) {
@@ -469,6 +480,9 @@ mod tests {
         assert_eq!(tools("اجعله طولي مع ترجمة"), vec![t("vertical", None), t("captions", Some("auto"))]);
         assert_eq!(tools("أضف موسيقى هادئة وتلاشي في النهاية"), vec![t("fadeOut", None), t("music", Some("calm"))]);
         assert_eq!(tools("نظف صوتي"), vec![t("cleanVoice", None)]);
+        assert_eq!(tools("make my voice sound like a podcast"), vec![t("cleanVoice", Some("podcast"))]);
+        assert_eq!(tools("studio voice please"), vec![t("cleanVoice", Some("studio"))]);
+        assert_eq!(tools("خلي صوتي مثل الاستوديو"), vec![t("cleanVoice", Some("studio"))]);
         assert_eq!(tools("add zooms on the key words"), vec![t("autoZoom", None)]);
         assert_eq!(tools("quick zoom here"), vec![t("punchIn", None)]);
         assert_eq!(tools("make the captions animated"), vec![t("captionStyle", Some("animated"))]);

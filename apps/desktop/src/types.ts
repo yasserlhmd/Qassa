@@ -18,7 +18,7 @@ export interface Look { preset?: string; light: number; contrast: number; colour
 export type Backdrop = { kind: "blur" } | { kind: "color"; color: string } | { kind: "image"; path: string };
 export interface Clip {
   id: Id; asset: Id; start: Time; sourceIn: Time; duration: Time; volume: number;
-  framing?: { keys: FocusKey[] } | null; cleanVoice?: boolean; backdrop?: Backdrop | null; look?: Look | null;
+  framing?: { keys: FocusKey[] } | null; cleanVoice?: boolean; voice?: VoicePreset; backdrop?: Backdrop | null; look?: Look | null;
   transition?: Transition | null; speed?: number; motion?: Motion | null; picture?: Picture | null;
 }
 export interface Picture { rotate: number; flipX: boolean; flipY: boolean; crop: [number, number, number, number] }
@@ -70,7 +70,7 @@ export type Command =
   | { command: "move"; clip: Id; track: Id; start: Time }
   | { command: "delete"; clips: Id[]; ripple: boolean }
   | { command: "setVolume"; clips: Id[]; volume: number }
-  | { command: "cleanVoice"; clips: Id[]; clean: boolean }
+  | { command: "cleanVoice"; clips: Id[]; clean: boolean; voice?: VoicePreset }
   | { command: "duckTracks"; tracks: Id[]; duck: boolean }
   | { command: "setCaptionStyle"; style: CaptionStyle }
   | { command: "removeCaptions" }
@@ -121,3 +121,6 @@ export function formatClock(t: Time): string {
   const sec = String(total % 60).padStart(2, "0");
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
 }
+
+/** How a cleaned voice sounds. */
+export type VoicePreset = "studio" | "natural" | "podcast";

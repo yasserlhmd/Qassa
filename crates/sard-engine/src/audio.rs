@@ -134,7 +134,7 @@ impl AudioMixer {
                 if lo >= hi {
                     continue;
                 }
-                let path = crate::voice::playback_path(asset, clip.clean_voice);
+                let path = crate::voice::playback_path(asset, clip.clean_voice, clip.voice);
                 let decoder = self.decoders.entry(path.clone()).or_insert_with(|| AudioDecoder::open(&path, rate).ok());
                 let Some(decoder) = decoder else { continue };
                 let n = ((hi - lo) * 2) as usize;

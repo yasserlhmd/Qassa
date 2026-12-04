@@ -68,8 +68,8 @@ pub fn export(
     for track in timeline.tracks.iter().filter(|t| !t.muted) {
         for clip in track.clips.iter().filter(|c| c.clean_voice) {
             if let Some(asset) = timeline.assets.get(&clip.asset) {
-                if asset.has_audio && !crate::voice::is_ready(asset) {
-                    crate::voice::prepare(asset, &mut |_| progress(0.0)).map_err(|e| match e {
+                if asset.has_audio && !crate::voice::is_ready(asset, clip.voice) {
+                    crate::voice::prepare(asset, clip.voice, &mut |_| progress(0.0)).map_err(|e| match e {
                         EngineError::Cancelled => ExportError::Cancelled,
                         e => e.into(),
                     })?;

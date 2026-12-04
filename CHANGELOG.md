@@ -7,6 +7,7 @@ The milestone names (v0.1 to v1.x) below are the steps on the [roadmap](https://
 ## [Unreleased]
 
 ### Added
+- Studio voice: clean-up now uses DeepFilterNet 3 (built in, nothing to download), which takes noise out far better than before, with three presets: Studio (clear and close), Natural (keeps the room) and Podcast (warm and even). Also in Ask Sard ("make my voice sound like a podcast").
 - Sound effects made by Sard (whoosh, pop, ding, click, rise, boom), free to post anywhere: add one at the playhead, or a whoosh on every cut to another recording and a pop on every title in one step. Also in Ask Sard ("add sound effects").
 - Export choices: pick where it goes (TikTok, Reels, Shorts, YouTube), 720p, 1080p or 4K, extra shapes (9:16, 1:1, 16:9, each following your face), and also the sound alone, a GIF, a cover picture and a captions file, all in one click.
 - Animated captions: word by word (karaoke), pop-in, numbers and strong words in your brand colour, and a fitting emoji above the caption. In the Captions panel and in Ask Sard ("make the captions animated").

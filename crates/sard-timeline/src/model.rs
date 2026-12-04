@@ -145,6 +145,9 @@ pub struct Clip {
     /// Play a cleaned-up copy of the voice: less noise, even loudness.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub clean_voice: bool,
+    /// How the cleaned voice sounds.
+    #[serde(default, skip_serializing_if = "VoicePreset::is_default")]
+    pub voice: VoicePreset,
     /// The person stays and what is behind them is replaced by this.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub backdrop: Option<crate::graphics::Backdrop>,
@@ -183,7 +186,7 @@ fn one() -> f32 {
 
 impl Clip {
     pub fn new(id: impl Into<Id>, asset: impl Into<Id>, start: Time, source_in: Time, duration: Time) -> Clip {
-        Clip { id: id.into(), asset: asset.into(), start, source_in, duration, volume: 1.0, framing: None, clean_voice: false, backdrop: None, look: None, transition: None, motion: None, picture: None, speed: 1.0 }
+        Clip { id: id.into(), asset: asset.into(), start, source_in, duration, volume: 1.0, framing: None, clean_voice: false, voice: VoicePreset::Studio, backdrop: None, look: None, transition: None, motion: None, picture: None, speed: 1.0 }
     }
 
     pub fn end(&self) -> Time {
@@ -304,5 +307,33 @@ impl Timeline {
     pub fn from_json(s: &str) -> Result<Timeline, serde_json::Error> {
         // Version 1 is the first format; future migrations go here.
         serde_json::from_str(s)
+    }
+}
+
+/// How a cleaned voice sounds. Every one takes the noise out and evens the
+/// loudness; they differ in how much room is kept and how it is shaped.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum VoicePreset {
+    /// Clear and close, as if recorded in a quiet room with a good microphone.
+    #[default]
+    Studio,
+    /// Noise turned down rather than out: the room still sounds like itself.
+    Natural,
+    /// Warm, full and even, like a podcast or radio voice.
+    Podcast,
+}
+
+impl VoicePreset {
+    pub const ALL: [VoicePreset; 3] = [VoicePreset::Studio, VoicePreset::Natural, VoicePreset::Podcast];
+    pub fn name(self) -> &'static str {
+        match self {
+            VoicePreset::Studio => "studio",
+            VoicePreset::Natural => "natural",
+            VoicePreset::Podcast => "podcast",
+        }
+    }
+    fn is_default(&self) -> bool {
+        *self == VoicePreset::Studio
     }
 }

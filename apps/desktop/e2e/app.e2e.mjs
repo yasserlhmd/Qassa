@@ -369,7 +369,14 @@ test("vertical and voice clean-up are one click and one undo each", async () => 
   await browser.waitUntil(async () => (await project()).timeline.tracks[0].clips[0].cleanVoice === true);
   assert.equal(await undoText(), "Undo clean voice");
   await browser.waitUntil(async () => (await invoke("voice_pending", {})) === false, { timeout: 20000, timeoutMsg: "voice never cleaned" });
+  // Studio is the default; Podcast is one click and makes its own copy.
+  assert.equal(await browser.$('[data-voice="studio"]').getAttribute("aria-checked"), "true");
+  await browser.$('[data-voice="podcast"]').click();
+  await browser.waitUntil(async () => (await project()).timeline.tracks[0].clips[0].voice === "podcast", { timeoutMsg: "podcast voice not set" });
+  await browser.waitUntil(async () => (await invoke("voice_pending", {})) === false, { timeout: 20000, timeoutMsg: "podcast voice never made" });
   await shot("clean-voice");
+  await browser.$('[data-testid="undo"]').click();
+  await browser.waitUntil(async () => !(await project()).timeline.tracks[0].clips[0].voice, { timeoutMsg: "preset not undone" });
   await browser.keys("Escape");
   await browser.keys(["Control", "z"]);
   await browser.waitUntil(async () => !(await project()).timeline.tracks[0].clips[0].cleanVoice);

@@ -51,7 +51,13 @@ pub enum Command {
     /// Change the frame's shape and how each clip fills it, as one step.
     Reframe { settings: Settings, framing: Vec<(Id, Option<Framing>)> },
     /// Turn voice clean-up on or off for clips.
-    CleanVoice { clips: Vec<Id>, clean: bool },
+    /// Turns voice clean-up on or off; `voice` picks how it sounds (None keeps each clip's).
+    CleanVoice {
+        clips: Vec<Id>,
+        clean: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        voice: Option<crate::model::VoicePreset>,
+    },
     /// Remove the background behind the person in these clips, or put it back (None).
     SetBackdrop { clips: Vec<Id>, backdrop: Option<Backdrop> },
     /// Play the clips faster or slower. They keep the same part of the
@@ -295,9 +301,9 @@ impl Command {
                     })
                     .collect()
             }
-            Command::CleanVoice { clips, clean } => clips
+            Command::CleanVoice { clips, clean, voice } => clips
                 .iter()
-                .map(|c| get_clip(tl, c).map(|_| Op::SetClipVoice { clip: c.clone(), clean: *clean }))
+                .map(|c| get_clip(tl, c).map(|clip| Op::SetClipVoice { clip: c.clone(), clean: *clean, voice: voice.unwrap_or(clip.voice) }))
                 .collect(),
             Command::DuckTracks { tracks, duck } => tracks
                 .iter()

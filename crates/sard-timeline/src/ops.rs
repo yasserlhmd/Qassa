@@ -33,7 +33,12 @@ pub enum Op {
     SetTranscript { asset: Id, transcript: Option<Transcript> },
     SetCaptionStyle { style: CaptionStyle },
     SetClipFraming { clip: Id, framing: Option<Framing> },
-    SetClipVoice { clip: Id, clean: bool },
+    SetClipVoice {
+        clip: Id,
+        clean: bool,
+        #[serde(default)]
+        voice: crate::model::VoicePreset,
+    },
     SetClipBackdrop { clip: Id, backdrop: Option<Backdrop> },
     SetClipLook { clip: Id, look: Option<crate::graphics::Look> },
     SetClipMotion { clip: Id, motion: Option<crate::motion::Motion> },
@@ -197,11 +202,13 @@ impl Op {
                 let old = std::mem::replace(&mut tl.tracks[ti].clips[ci].framing, framing);
                 Ok(Op::SetClipFraming { clip, framing: old })
             }
-            Op::SetClipVoice { clip, clean } => {
+            Op::SetClipVoice { clip, clean, voice } => {
                 let (ti, ci) = tl.find_clip(&clip).ok_or_else(|| EditError::UnknownClip(clip.clone()))?;
                 check_unlocked(&tl.tracks[ti])?;
-                let old = std::mem::replace(&mut tl.tracks[ti].clips[ci].clean_voice, clean);
-                Ok(Op::SetClipVoice { clip, clean: old })
+                let c = &mut tl.tracks[ti].clips[ci];
+                let old = std::mem::replace(&mut c.clean_voice, clean);
+                let old_voice = std::mem::replace(&mut c.voice, voice);
+                Ok(Op::SetClipVoice { clip, clean: old, voice: old_voice })
             }
             Op::SetClipBackdrop { clip, backdrop } => {
                 if let Some(b) = &backdrop {

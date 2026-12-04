@@ -36,12 +36,12 @@ pub fn prepare_voice(app: AppHandle, running: State<Cleaning>) {
                     .iter()
                     .flat_map(|t| t.clips.iter())
                     .filter(|c| c.clean_voice)
-                    .filter_map(|c| tl.assets.get(&c.asset))
-                    .find(|a| a.has_audio && !voice::is_ready(a))
-                    .cloned()
+                    .filter_map(|c| tl.assets.get(&c.asset).map(|a| (a, c.voice)))
+                    .find(|(a, v)| a.has_audio && !voice::is_ready(a, *v))
+                    .map(|(a, v)| (a.clone(), v))
             };
-            let Some(asset) = next else { break };
-            if let Err(e) = voice::prepare(&asset, &mut |_| true) {
+            let Some((asset, preset)) = next else { break };
+            if let Err(e) = voice::prepare(&asset, preset, &mut |_| true) {
                 error = Some(e.to_string());
                 break;
             }
@@ -60,6 +60,6 @@ pub fn voice_pending(engine: crate::Shared) -> bool {
         .iter()
         .flat_map(|t| t.clips.iter())
         .filter(|c| c.clean_voice)
-        .filter_map(|c| tl.assets.get(&c.asset))
-        .any(|a| a.has_audio && !voice::is_ready(a))
+        .filter_map(|c| tl.assets.get(&c.asset).map(|a| (a, c.voice)))
+        .any(|(a, v)| a.has_audio && !voice::is_ready(a, v))
 }

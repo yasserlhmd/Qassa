@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../i18n";
-import type { Clip } from "../types";
+import type { Clip, VoicePreset } from "../types";
+
+const VOICES: { id: VoicePreset; label: "voiceStudio" | "voiceNatural" | "voicePodcast"; hint: "voiceStudioHint" | "voiceNaturalHint" | "voicePodcastHint" }[] = [
+  { id: "studio", label: "voiceStudio", hint: "voiceStudioHint" },
+  { id: "natural", label: "voiceNatural", hint: "voiceNaturalHint" },
+  { id: "podcast", label: "voicePodcast", hint: "voicePodcastHint" },
+];
 import { VolumeIcon } from "./Icons";
 
 /** Highest volume offered: twice as loud as recorded. */
@@ -12,7 +18,7 @@ export function VolumeControl(props: {
   clips: Clip[];
   onSet: (volume: number) => void;
   /** Voice clean-up of the selected clips, and whether copies are still being made. */
-  onClean: (clean: boolean) => void;
+  onClean: (clean: boolean, voice?: VoicePreset) => void;
   cleaning: boolean;
   /** Ducking of the selected clips' tracks, or null when none is a music track. */
   duck: boolean | null;
@@ -112,6 +118,18 @@ export function VolumeControl(props: {
               />
               <span>{props.cleaning ? t("cleaningVoice") : t("cleanVoice")}</span>
             </label>
+            {props.clips.length > 0 && props.clips.every((c) => c.cleanVoice) && (
+              <div className="chips voice-presets" role="radiogroup" aria-label={t("cleanVoice")}>
+                {VOICES.map((v) => {
+                  const on = props.clips.every((c) => (c.voice ?? "studio") === v.id);
+                  return (
+                    <button key={v.id} className={on ? "chip on" : "chip"} role="radio" aria-checked={on} title={t(v.hint)} onClick={() => !on && props.onClean(true, v.id)} data-voice={v.id}>
+                      {t(v.label)}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             {props.duck !== null && (
               <label className="switch" title={t("duckMusicHint")}>
                 <input type="checkbox" checked={props.duck} onChange={(e) => props.onDuck(e.target.checked)} data-testid="duck-music" />

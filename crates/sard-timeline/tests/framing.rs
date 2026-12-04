@@ -99,8 +99,14 @@ fn reframe_is_one_undo_step_and_survives_splits() {
 #[test]
 fn voice_and_ducking_flags_undo_and_round_trip() {
     let mut ed = project();
-    ed.execute(&Command::CleanVoice { clips: vec!["c1".into()], clean: true }).unwrap();
+    ed.execute(&Command::CleanVoice { clips: vec!["c1".into()], clean: true, voice: None }).unwrap();
     assert_eq!(ed.undo_label(), Some("Clean voice"));
+    // A preset changes the sound in its own undo step and keeps clean-up on.
+    ed.execute(&Command::CleanVoice { clips: vec!["c1".into()], clean: true, voice: Some(sard_timeline::VoicePreset::Podcast) }).unwrap();
+    assert_eq!(ed.timeline().clip(&"c1".into()).unwrap().voice, sard_timeline::VoicePreset::Podcast);
+    assert!(ed.timeline().to_json().contains("podcast"));
+    ed.undo();
+    assert_eq!(ed.timeline().clip(&"c1".into()).unwrap().voice, sard_timeline::VoicePreset::Studio);
     ed.execute(&Command::DuckTracks { tracks: vec!["a1".into()], duck: true }).unwrap();
     assert_eq!(ed.undo_label(), Some("Duck music"));
     let tl = ed.timeline().clone();

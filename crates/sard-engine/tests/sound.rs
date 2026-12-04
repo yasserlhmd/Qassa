@@ -62,6 +62,74 @@ fn denoise_takes_out_hiss_keeps_the_voice_and_stays_in_sync() {
     assert!(w(&out, 3.0, 3.05) > 5.0 * w(&out, 2.94, 2.99));
 }
 
+/// Real speech from DeepFilterNet's own samples, when cargo has them
+/// (they are not ours to ship, so they are read in place, never copied).
+fn real_speech() -> Option<(Vec<f32>, Vec<f32>)> {
+    let home = std::env::var_os("CARGO_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cargo")))?;
+    let checkouts = std::fs::read_dir(home.join("git/checkouts")).ok()?;
+    let assets = checkouts
+        .flatten()
+        .filter(|d| d.file_name().to_string_lossy().starts_with("deepfilternet"))
+        .flat_map(|d| std::fs::read_dir(d.path()).into_iter().flatten().flatten())
+        .map(|d| d.path().join("assets"))
+        .find(|p| p.join("noisy_snr0.wav").exists())?;
+    let read = |name: &str| -> Option<Vec<f32>> {
+        let bytes = std::fs::read(assets.join(name)).ok()?;
+        let data = bytes.windows(4).position(|w| w == b"data")? + 8;
+        Some(bytes[data..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect())
+    };
+    Some((read("clean_freesound_33711.wav")?, read("noisy_snr0.wav")?))
+}
+
+#[test]
+fn deep_filter_takes_out_hiss_and_presets_shape_the_voice() {
+    use sard_timeline::VoicePreset;
+    let r = VOICE_RATE as f32;
+    let mut hiss = noise();
+    let input: Vec<f32> = (0..3 * VOICE_RATE as usize).map(|_| 0.02 * hiss()).collect();
+    let started = std::time::Instant::now();
+    let out = voice::denoise_deep(&input, None, &mut |_| true).unwrap().expect("the model starts");
+    let took = started.elapsed().as_secs_f32();
+    assert_eq!(out.len(), input.len());
+    let w = |x: &[f32], a: f32, b: f32| rms(&x[(a * r) as usize..(b * r) as usize]);
+    let (hiss_in, hiss_out) = (w(&input, 1.0, 2.9), w(&out, 1.0, 2.9));
+    // Hiss is all but gone (RNNoise only manages 0.8x on this).
+    assert!(hiss_out < hiss_in * 0.1, "hiss {hiss_in} -> {hiss_out}");
+    assert!(took < 6.0, "about as fast as the sound itself: {took} s for 3 s");
+    // Natural keeps some of the room.
+    let natural = voice::denoise_deep(&input, Some(15.0), &mut |_| true).unwrap().unwrap();
+    assert!(w(&natural, 1.0, 2.9) > hiss_out * 2.0, "natural keeps a little air");
+    // Cancelling stops it.
+    assert!(voice::denoise_deep(&input, None, &mut |_| false).is_err());
+
+    let Some((clean, noisy)) = real_speech() else {
+        eprintln!("no real speech sample here: speech checks skipped");
+        return;
+    };
+    let out = voice::denoise_deep(&noisy, None, &mut |_| true).unwrap().unwrap();
+    let n = clean.len().min(noisy.len());
+    // Pauses (the first 1.2 s is noise alone) go quiet, far quieter than
+    // RNNoise manages, while the speech keeps its strength; and in sync: the
+    // best match with the clean recording is at no shift at all.
+    let span = |x: &[f32], a: f32, b: f32| rms(&x[(a * r) as usize..(b * r) as usize]);
+    let rn = denoise(&noisy);
+    let (pause_in, pause_dfn, pause_rn) = (span(&noisy, 0.0, 1.2), span(&out, 0.0, 1.2), span(&rn, 0.0, 1.2));
+    assert!(pause_dfn < pause_in * 0.05 && pause_dfn < pause_rn * 0.5, "pause {pause_in} -> {pause_dfn} (RNNoise {pause_rn})");
+    let (talk_in, talk_out) = (span(&noisy, 1.4, 1.8), span(&out, 1.4, 1.8));
+    assert!(talk_out > talk_in * 0.8, "speech {talk_in} -> {talk_out}");
+    let lag = |k: i64| -> f32 { (2000..n - 2000).map(|i| out[i] * clean[(i as i64 + k) as usize]).sum() };
+    let best = (-480..=480).step_by(16).max_by(|a, b| lag(*a).total_cmp(&lag(*b))).unwrap();
+    assert!(best.abs() <= 16, "out of sync by {best} samples");
+    // Every preset ends at the same loudness without clipping, and they sound different.
+    let polished: Vec<Vec<f32>> = VoicePreset::ALL.iter().map(|p| voice::polish(&noisy, *p, &mut |_| true).unwrap()).collect();
+    for (p, v) in VoicePreset::ALL.iter().zip(&polished) {
+        let l = loudness(v).unwrap();
+        assert!((l + 16.0).abs() < 1.5, "{p:?} at {l} LUFS");
+        assert!(v.iter().all(|s| s.abs() <= 0.95));
+    }
+    assert_ne!(polished[0], polished[2], "studio and podcast differ");
+}
+
 #[test]
 fn levelling_reaches_the_target_loudness_without_clipping() {
     let r = VOICE_RATE as f32;
@@ -102,21 +170,21 @@ fn cleaned_copy_is_made_once_and_played_instead() {
     let mut engine = Engine::default();
     engine.import(&[&path]).unwrap();
     let asset = engine.timeline().assets.values().next().unwrap().clone();
-    let _ = std::fs::remove_file(voice::cleaned_path(&asset));
-    assert!(!voice::is_ready(&asset));
-    assert_eq!(voice::playback_path(&asset, true), asset.path, "not ready yet: plays the original");
+    let _ = std::fs::remove_file(voice::cleaned_path(&asset, sard_timeline::VoicePreset::Studio));
+    assert!(!voice::is_ready(&asset, sard_timeline::VoicePreset::Studio));
+    assert_eq!(voice::playback_path(&asset, true, sard_timeline::VoicePreset::Studio), asset.path, "not ready yet: plays the original");
 
     let mut calls = 0;
-    let made = voice::prepare(&asset, &mut |_| {
+    let made = voice::prepare(&asset, sard_timeline::VoicePreset::Studio, &mut |_| {
         calls += 1;
         true
     })
     .unwrap();
     assert!(calls > 0 && made.exists());
-    assert_eq!(voice::playback_path(&asset, true), made.to_string_lossy());
-    assert_eq!(voice::playback_path(&asset, false), asset.path);
+    assert_eq!(voice::playback_path(&asset, true, sard_timeline::VoicePreset::Studio), made.to_string_lossy());
+    assert_eq!(voice::playback_path(&asset, false, sard_timeline::VoicePreset::Studio), asset.path);
     // A second time is instant: the copy is reused.
-    voice::prepare(&asset, &mut |_| panic!("should not work again")).unwrap();
+    voice::prepare(&asset, sard_timeline::VoicePreset::Studio, &mut |_| panic!("should not work again")).unwrap();
 
     // The mixer plays the cleaned, louder copy once the clip asks for it.
     let clip = engine.timeline().tracks[0].clips[0].id.clone();
@@ -127,9 +195,10 @@ fn cleaned_copy_is_made_once_and_played_instead() {
         rms(&buf)
     };
     let before = level_of(engine.timeline());
-    engine.execute(&Command::CleanVoice { clips: vec![clip], clean: true }).unwrap();
+    engine.execute(&Command::CleanVoice { clips: vec![clip], clean: true, voice: None }).unwrap();
     let after = level_of(engine.timeline());
-    assert!(after > before * 2.0, "cleaned voice should be levelled up: {before} -> {after}");
+    // The test sound is a hum and hiss, not speech: the cleaned copy takes it out.
+    assert!(after < before * 0.5, "the mixer plays the cleaned copy: {before} -> {after}");
 }
 
 fn window(all: &[f32], a: f64, b: f64) -> &[f32] {

@@ -1,13 +1,15 @@
 //! Voice clean-up: a copy of a file's sound with background noise taken out
-//! (RNNoise, through the pure-Rust nnnoiseless, model built in) and its
+//! (DeepFilterNet 3, MIT/Apache-2.0, model built in and run in pure Rust;
+//! RNNoise through nnnoiseless if it can't start), shaped by a preset
+//! (Studio, Natural, Podcast: filters and a gentle compressor) and its
 //! loudness evened out to what phones expect (EBU R128). The copy is made
-//! once, kept in a cache folder, and played in place of the original by any
-//! clip that has clean-up turned on. Nothing is downloaded.
+//! once per preset, kept in a cache folder, and played in place of the
+//! original by any clip that has clean-up turned on. Nothing is downloaded.
 
 use crate::{EngineError, EngineResult};
 use nnnoiseless::DenoiseState;
 use sard_media::AudioDecoder;
-use sard_timeline::Asset;
+use sard_timeline::{Asset, VoicePreset};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -41,8 +43,9 @@ fn fnv(bytes: &[u8], mut h: u64) -> u64 {
 }
 
 /// The cleaned copy's file. Its name changes when the original changes.
-pub fn cleaned_path(asset: &Asset) -> PathBuf {
+pub fn cleaned_path(asset: &Asset, preset: VoicePreset) -> PathBuf {
     let mut h = fnv(asset.path.as_bytes(), 0xcbf2_9ce4_8422_2325);
+    h = fnv(preset.name().as_bytes(), h);
     if let Ok(meta) = std::fs::metadata(&asset.path) {
         h = fnv(&meta.len().to_le_bytes(), h);
         if let Ok(m) = meta.modified().map(|m| m.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos()) {
@@ -52,14 +55,14 @@ pub fn cleaned_path(asset: &Asset) -> PathBuf {
     cache_dir().join(format!("{h:016x}.wav"))
 }
 
-pub fn is_ready(asset: &Asset) -> bool {
-    cleaned_path(asset).exists()
+pub fn is_ready(asset: &Asset, preset: VoicePreset) -> bool {
+    cleaned_path(asset, preset).exists()
 }
 
 /// The file to play for an asset: the cleaned copy when asked for and made.
-pub fn playback_path(asset: &Asset, clean: bool) -> String {
+pub fn playback_path(asset: &Asset, clean: bool, preset: VoicePreset) -> String {
     if clean {
-        let p = cleaned_path(asset);
+        let p = cleaned_path(asset, preset);
         if p.exists() {
             return p.to_string_lossy().into_owned();
         }
@@ -69,14 +72,13 @@ pub fn playback_path(asset: &Asset, clean: bool) -> String {
 
 /// Makes the cleaned copy if it isn't there yet. `progress` gets 0..1 and
 /// returns false to stop.
-pub fn prepare(asset: &Asset, progress: &mut dyn FnMut(f32) -> bool) -> EngineResult<PathBuf> {
-    let out = cleaned_path(asset);
+pub fn prepare(asset: &Asset, preset: VoicePreset, progress: &mut dyn FnMut(f32) -> bool) -> EngineResult<PathBuf> {
+    let out = cleaned_path(asset, preset);
     if out.exists() {
         return Ok(out);
     }
-    let mono = decode_mono(asset, progress)?;
-    let mut clean = denoise(&mono);
-    level(&mut clean, TARGET_LUFS);
+    let mono = decode_mono(asset, &mut |p| progress(p * 0.25))?;
+    let clean = polish(&mono, preset, &mut |p| progress(0.25 + p * 0.75))?;
     std::fs::create_dir_all(cache_dir()).map_err(|e| io(&out, e))?;
     let tmp = out.with_extension("part");
     write_wav(&tmp, &clean, VOICE_RATE).map_err(|e| io(&tmp, e))?;
@@ -107,6 +109,131 @@ fn decode_mono(asset: &Asset, progress: &mut dyn FnMut(f32) -> bool) -> EngineRe
         mono.truncate(total);
     }
     Ok(mono)
+}
+
+/// The whole chain for a preset: noise out, shape, even out, level.
+pub fn polish(mono: &[f32], preset: VoicePreset, progress: &mut dyn FnMut(f32) -> bool) -> EngineResult<Vec<f32>> {
+    let keep_room_db = if preset == VoicePreset::Natural { Some(15.0) } else { None };
+    let mut out = match denoise_deep(mono, keep_room_db, progress)? {
+        Some(v) => v,
+        None => denoise(mono),
+    };
+    let r = VOICE_RATE as f32;
+    let mut chain: Vec<Biquad> = match preset {
+        VoicePreset::Natural => vec![Biquad::high_pass(60.0, r)],
+        VoicePreset::Studio => vec![Biquad::high_pass(80.0, r), Biquad::peak(300.0, -2.0, 1.0, r), Biquad::peak(4500.0, 3.0, 0.8, r)],
+        VoicePreset::Podcast => vec![Biquad::high_pass(70.0, r), Biquad::low_shelf(160.0, 2.5, r), Biquad::peak(350.0, -1.5, 1.0, r), Biquad::peak(3500.0, 2.0, 0.9, r)],
+    };
+    for f in chain.iter_mut() {
+        out.iter_mut().for_each(|s| *s = f.run(*s));
+    }
+    match preset {
+        VoicePreset::Natural => {}
+        VoicePreset::Studio => compress(&mut out, -24.0, 2.5),
+        VoicePreset::Podcast => compress(&mut out, -28.0, 4.0),
+    }
+    level(&mut out, TARGET_LUFS);
+    Ok(out)
+}
+
+/// DeepFilterNet on mono 48 kHz sound, lined up with the input. With
+/// `limit_db`, noise is turned down by at most that much (keeps the room).
+/// None if the model could not start (the caller falls back to RNNoise).
+pub fn denoise_deep(input: &[f32], limit_db: Option<f32>, progress: &mut dyn FnMut(f32) -> bool) -> EngineResult<Option<Vec<f32>>> {
+    use df::tract::{DfParams, DfTract, RuntimeParams};
+    use ndarray::{ArrayView2, ArrayViewMut2};
+    let rp = RuntimeParams::default_with_ch(1).with_atten_lim(limit_db.unwrap_or(100.0));
+    let Ok(params) = std::panic::catch_unwind(DfParams::default) else { return Ok(None) };
+    let Ok(mut df) = DfTract::new(params, &rp) else { return Ok(None) };
+    if df.sr != VOICE_RATE as usize {
+        return Ok(None);
+    }
+    let hop = df.hop_size;
+    // The model hears a little ahead; run on past the end and drop the delay.
+    let delay = df.fft_size - hop + df.lookahead * hop;
+    let frames = (input.len() + delay).div_ceil(hop);
+    let mut out = Vec::with_capacity(frames * hop);
+    let mut frame = vec![0.0f32; hop];
+    let mut enh = vec![0.0f32; hop];
+    for f in 0..frames {
+        for (i, s) in frame.iter_mut().enumerate() {
+            *s = input.get(f * hop + i).copied().unwrap_or(0.0);
+        }
+        let noisy = ArrayView2::from_shape((1, hop), &frame).expect("one channel");
+        let clean = ArrayViewMut2::from_shape((1, hop), &mut enh).expect("one channel");
+        if df.process(noisy, clean).is_err() {
+            return Ok(None);
+        }
+        out.extend_from_slice(&enh);
+        if f % 100 == 0 && !progress(f as f32 / frames as f32) {
+            return Err(EngineError::Cancelled);
+        }
+    }
+    out.drain(..delay.min(out.len()));
+    out.truncate(input.len());
+    out.resize(input.len(), 0.0);
+    Ok(Some(out))
+}
+
+/// One second-order filter (RBJ cookbook), run sample by sample.
+struct Biquad {
+    b: [f32; 3],
+    a: [f32; 2],
+    z: [f32; 2],
+}
+
+impl Biquad {
+    fn new(b: [f64; 3], a: [f64; 3]) -> Self {
+        let n = |v: f64| (v / a[0]) as f32;
+        Biquad { b: [n(b[0]), n(b[1]), n(b[2])], a: [n(a[1]), n(a[2])], z: [0.0; 2] }
+    }
+    fn parts(f: f32, q: f32, rate: f32) -> (f64, f64) {
+        let w = std::f64::consts::TAU * f as f64 / rate as f64;
+        (w.cos(), w.sin() / (2.0 * q as f64))
+    }
+    fn high_pass(f: f32, rate: f32) -> Self {
+        let (c, al) = Self::parts(f, std::f32::consts::FRAC_1_SQRT_2, rate);
+        Self::new([(1.0 + c) / 2.0, -(1.0 + c), (1.0 + c) / 2.0], [1.0 + al, -2.0 * c, 1.0 - al])
+    }
+    fn peak(f: f32, db: f32, q: f32, rate: f32) -> Self {
+        let g = 10f64.powf(db as f64 / 40.0);
+        let (c, al) = Self::parts(f, q, rate);
+        Self::new([1.0 + al * g, -2.0 * c, 1.0 - al * g], [1.0 + al / g, -2.0 * c, 1.0 - al / g])
+    }
+    fn low_shelf(f: f32, db: f32, rate: f32) -> Self {
+        let g = 10f64.powf(db as f64 / 40.0);
+        let (c, al) = Self::parts(f, std::f32::consts::FRAC_1_SQRT_2, rate);
+        let k = 2.0 * g.sqrt() * al;
+        Self::new(
+            [g * ((g + 1.0) - (g - 1.0) * c + k), 2.0 * g * ((g - 1.0) - (g + 1.0) * c), g * ((g + 1.0) - (g - 1.0) * c - k)],
+            [(g + 1.0) + (g - 1.0) * c + k, -2.0 * ((g - 1.0) + (g + 1.0) * c), (g + 1.0) + (g - 1.0) * c - k],
+        )
+    }
+    fn run(&mut self, x: f32) -> f32 {
+        let y = self.b[0] * x + self.z[0];
+        self.z[0] = self.b[1] * x - self.a[0] * y + self.z[1];
+        self.z[1] = self.b[2] * x - self.a[1] * y;
+        y
+    }
+}
+
+/// A gentle compressor: above `threshold` dB, level rises 1/`ratio` as fast.
+/// Fast to catch, slow to let go, so words stay natural.
+fn compress(samples: &mut [f32], threshold: f32, ratio: f32) {
+    let r = VOICE_RATE as f32;
+    let attack = (-1.0 / (0.005 * r)).exp();
+    let release = (-1.0 / (0.15 * r)).exp();
+    let mut env = 0.0f32;
+    for s in samples.iter_mut() {
+        let x = s.abs();
+        let k = if x > env { attack } else { release };
+        env = k * env + (1.0 - k) * x;
+        let db = 20.0 * env.max(1e-6).log10();
+        if db > threshold {
+            let cut = (db - threshold) * (1.0 - 1.0 / ratio);
+            *s *= 10f32.powf(-cut / 20.0);
+        }
+    }
 }
 
 fn sard_engine_samples(asset: &Asset) -> usize {
