@@ -18,6 +18,8 @@ pub struct AudioMixer {
     /// without seeking across a split.
     decoders: HashMap<String, Option<AudioDecoder>>,
     scratch: Vec<f32>,
+    /// Source sound kept for sped-up or slowed-down clips, by file.
+    grain: HashMap<String, Window>,
     /// Sound of tracks that duck, mixed apart and turned down under voice.
     ducked: Vec<f32>,
     duck: Ducker,
@@ -78,6 +80,7 @@ impl AudioMixer {
             rate,
             decoders: HashMap::new(),
             scratch: Vec::new(),
+            grain: HashMap::new(),
             ducked: Vec::new(),
             duck: Ducker::default(),
             next_start: None,
@@ -108,6 +111,7 @@ impl AudioMixer {
             if track.muted {
                 continue;
             }
+            let crossings = sard_timeline::crossings(track);
             for clip in &track.clips {
                 let Some(asset) = self.timeline.assets.get(&clip.asset) else { continue };
                 let audible = asset.has_audio
@@ -115,10 +119,18 @@ impl AudioMixer {
                 if !audible || clip.volume <= 0.0 {
                     continue;
                 }
+                // A transition plays a little of each clip past the cut.
+                let head = crossings.iter().find(|x| x.into.id == clip.id);
+                let tail = crossings.iter().find(|x| x.out.id == clip.id);
                 let clip_start = to_samples(clip.start, rate);
-                let clip_end = to_samples(clip.end(), rate);
-                let lo = clip_start.max(start);
-                let hi = clip_end.min(start + frames);
+                let from = to_samples(head.map_or(clip.start, |x| x.start), rate);
+                let until = to_samples(tail.map_or(clip.end(), |x| x.end()), rate);
+                // Nothing before the start of the file.
+                let first_src = to_samples(clip.source_in, rate) - clip_start;
+                let speed = clip.speed;
+                let earliest = clip_start - (to_samples(clip.source_in, rate) as f64 / speed).floor() as i64;
+                let lo = from.max(start).max(earliest);
+                let hi = until.min(start + frames);
                 if lo >= hi {
                     continue;
                 }
@@ -127,15 +139,29 @@ impl AudioMixer {
                 let Some(decoder) = decoder else { continue };
                 let n = ((hi - lo) * 2) as usize;
                 self.scratch.resize(n, 0.0);
-                let src = to_samples(clip.source_in, rate) + (lo - clip_start);
-                if decoder.read(src, &mut self.scratch[..n]).is_err() {
+                if speed == 1.0 {
+                    if decoder.read(first_src + lo, &mut self.scratch[..n]).is_err() {
+                        continue;
+                    }
+                } else if stretch(decoder, to_samples(clip.source_in, rate), speed, lo - clip_start, &mut self.scratch[..n], self.grain.entry(path.clone()).or_default()).is_err() {
                     continue;
                 }
                 let offset = ((lo - start) * 2) as usize;
                 let gain = clip.volume;
+                let window = |x: &sard_timeline::Crossing| (to_samples(x.start, rate), to_samples(x.end(), rate));
+                let (h0, h1) = head.map_or((0, 0), window);
+                let (t0, t1) = tail.map_or((0, 0), window);
                 let target = if track.duck { &mut self.ducked } else { &mut *out };
-                for (o, s) in target[offset..offset + n].iter_mut().zip(&self.scratch[..n]) {
-                    *o += s * gain;
+                for (k, (o, s)) in target[offset..offset + n].iter_mut().zip(&self.scratch[..n]).enumerate() {
+                    let at = lo + (k / 2) as i64;
+                    let mut g = gain;
+                    if let Some(x) = head.filter(|_| at >= h0 && at < h1) {
+                        g *= x.weights((at - h0) as f32 / (h1 - h0).max(1) as f32).1;
+                    }
+                    if let Some(x) = tail.filter(|_| at >= t0 && at < t1) {
+                        g *= x.weights((at - t0) as f32 / (t1 - t0).max(1) as f32).0;
+                    }
+                    *o += s * g;
                 }
             }
         }
@@ -149,5 +175,137 @@ impl AudioMixer {
         for s in out.iter_mut() {
             *s = s.clamp(-1.0, 1.0);
         }
+    }
+}
+
+/// Grain length and hop for changing speed without changing pitch (about
+/// 32 ms and 16 ms at 48 kHz), and how far each grain may slide to line up
+/// with the one before (about 7 ms).
+const GRAIN: i64 = 1536;
+const HOP: i64 = GRAIN / 2;
+const SEEK: i64 = 336;
+
+/// Fills `out` (stereo) with the clip's sound at `speed`, starting `at`
+/// samples after the clip starts (negative inside a transition): waveform
+/// similarity overlap-add, so voices keep their pitch. Grains sit at fixed
+/// places counted from the clip start, so any block gives the same sound as
+/// a longer one would.
+fn stretch(decoder: &mut AudioDecoder, src0: i64, speed: f64, at: i64, out: &mut [f32], win: &mut Window) -> sard_media::MediaResult<()> {
+    let n = (out.len() / 2) as i64;
+    out.fill(0.0);
+    let first = (at - GRAIN).div_euclid(HOP) + 1;
+    let last = (at + n - 1).div_euclid(HOP);
+    let centre = |k: i64| src0 + ((k * HOP) as f64 * speed).round() as i64;
+    // One read covers every grain, its search room and the previous grain's continuation.
+    let lo = centre(first - 1) - SEEK;
+    let hi = centre(last) + GRAIN + SEEK + HOP;
+    win.fill(decoder, lo, hi)?;
+    if win.speed != speed || win.src0 != src0 {
+        win.speed = speed;
+        win.src0 = src0;
+        win.placed.clear();
+    }
+    let (wlo, buf) = (win.lo, win.data.clone());
+    let mono = |i: i64| -> f32 {
+        let j = ((i - wlo) as usize) * 2;
+        buf[j] + buf[j + 1]
+    };
+    let window = |i: i64| 0.5 - 0.5 * (2.0 * std::f32::consts::PI * i as f32 / GRAIN as f32).cos();
+    for k in first..=last {
+        let from = match win.placed(k) {
+            Some(f) => f,
+            None => {
+                // Line this grain up with where the previous one carries on.
+                let follow = win.placed(k - 1).unwrap_or_else(|| centre(k - 1)) + HOP;
+                let base = centre(k);
+                let (mut best, mut best_score) = (0i64, f32::MIN);
+                let mut d = -SEEK;
+                while d <= SEEK {
+                    let mut score = 0.0;
+                    let mut i = 0;
+                    while i < HOP {
+                        score += mono(base + d + i) * mono(follow + i);
+                        i += 2;
+                    }
+                    if score > best_score {
+                        best_score = score;
+                        best = d;
+                    }
+                    d += 1;
+                }
+                win.place(k, base + best);
+                base + best
+            }
+        };
+        let o0 = k * HOP - at;
+        for i in 0..GRAIN {
+            let o = o0 + i;
+            if o < 0 || o >= n {
+                continue;
+            }
+            let w = window(i);
+            let j = ((from + i - wlo) as usize) * 2;
+            out[o as usize * 2] += buf[j] * w;
+            out[o as usize * 2 + 1] += buf[j + 1] * w;
+        }
+    }
+    Ok(())
+}
+
+/// A stretch of a file's sound kept between blocks, so playing forward only
+/// decodes what is new (grains overlap, and the decoder hands samples out once).
+#[derive(Default)]
+pub(crate) struct Window {
+    lo: i64,
+    data: Vec<f32>,
+    /// Where recent grains were taken from (grain number, source sample):
+    /// each lines up with the one before, so playing on stays seamless.
+    placed: std::collections::VecDeque<(i64, i64)>,
+    speed: f64,
+    src0: i64,
+}
+
+impl Window {
+    fn placed(&self, k: i64) -> Option<i64> {
+        self.placed.iter().find(|(g, _)| *g == k).map(|(_, f)| *f)
+    }
+
+    fn place(&mut self, k: i64, from: i64) {
+        // A jump back or ahead starts a new run of grains.
+        if self.placed.back().is_some_and(|(g, _)| *g != k - 1) {
+            self.placed.clear();
+        }
+        self.placed.push_back((k, from));
+        while self.placed.len() > 64 {
+            self.placed.pop_front();
+        }
+    }
+
+    fn end(&self) -> i64 {
+        self.lo + (self.data.len() / 2) as i64
+    }
+
+    /// Makes sure samples `lo..hi` are held (silence before the file starts).
+    fn fill(&mut self, decoder: &mut AudioDecoder, lo: i64, hi: i64) -> sard_media::MediaResult<()> {
+        if self.data.is_empty() || lo < self.lo || lo > self.end() {
+            self.lo = lo;
+            self.data.clear();
+        } else {
+            let drop = ((lo - self.lo) as usize * 2).min(self.data.len());
+            self.data.drain(..drop);
+            self.lo = lo;
+        }
+        let have = self.end();
+        if hi > have {
+            let old = self.data.len();
+            self.data.resize(old + ((hi - have) as usize) * 2, 0.0);
+            // The decoder cannot read before the file; those samples stay silent.
+            let from = have.max(0);
+            if hi > from {
+                let skip = ((from - have) as usize) * 2;
+                decoder.read(from, &mut self.data[old + skip..])?;
+            }
+        }
+        Ok(())
     }
 }

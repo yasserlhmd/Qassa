@@ -255,7 +255,7 @@ impl Engine {
             .find(|c| &c.id == clip)
             .ok_or_else(|| EngineError::Edit(EditError::UnknownClip(clip.clone())))?;
         let asset = tl.assets.get(&c.asset).ok_or_else(|| EngineError::Edit(EditError::UnknownAsset(c.asset.clone())))?;
-        let mid = c.source_in + Time(c.duration.0 / 2);
+        let mid = c.source_at(c.start + Time(c.duration.0 / 2));
         let mut decoder = VideoDecoder::open(&asset.path)?;
         let frame = decoder.frame_at(mid, 320, 320)?;
         Ok(colour::auto_look(&frame))
@@ -296,41 +296,29 @@ impl Renderer {
         for px in canvas.data.chunks_exact_mut(4) {
             px[3] = 255;
         }
-        let layers = timeline
-            .tracks
-            .iter()
-            .rev()
-            .filter(|tr| tr.kind == TrackKind::Video && !tr.hidden)
-            .filter_map(|tr| tr.clips.iter().find(|c| c.start <= t && t < c.end()))
-            .filter_map(|c| timeline.assets.get(&c.asset).map(|a| (c, a)));
-        for (clip, asset) in layers {
-            let decoder = match self.decoders.entry(clip.asset.clone()) {
-                std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
-                std::collections::hash_map::Entry::Vacant(e) => e.insert(VideoDecoder::open(&asset.path)?),
-            };
-            let src_t = clip.source_in + (t - clip.start);
-            match &clip.framing {
-                Some(framing) => {
-                    let mut frame = decoder.frame_covering(src_t, w, h)?;
-                    if let Some(l) = &clip.look {
-                        colour::apply(&mut frame, l);
+        let tracks: Vec<&sard_timeline::Track> = timeline.tracks.iter().rev().filter(|tr| tr.kind == TrackKind::Video && !tr.hidden).collect();
+        for track in tracks {
+            if let Some(x) = sard_timeline::crossing_at(track, t) {
+                let (wa, wb) = x.weights(x.progress(t));
+                let mut a = canvas.clone();
+                self.draw_clip(&mut a, timeline, x.out, t)?;
+                let mut b = canvas.clone();
+                self.draw_clip(&mut b, timeline, x.into, t)?;
+                // A fade blends the two pictures; a dip goes through black.
+                let (wa, wb) = match x.kind {
+                    sard_timeline::TransitionKind::Fade => {
+                        let p = x.progress(t);
+                        (1.0 - p, p)
                     }
-                    if let Some(b) = &clip.backdrop {
-                        self.put_backdrop(&mut frame, asset, src_t, b);
+                    sard_timeline::TransitionKind::Dip => (wa, wb),
+                };
+                for ((o, pa), pb) in canvas.data.chunks_exact_mut(4).zip(a.data.chunks_exact(4)).zip(b.data.chunks_exact(4)) {
+                    for c in 0..3 {
+                        o[c] = (pa[c] as f32 * wa + pb[c] as f32 * wb).round().min(255.0) as u8;
                     }
-                    let (_, _, x, y) = cover_crop(frame.width, frame.height, w, h, framing.focus_at(src_t));
-                    blit_crop(&mut canvas, &frame, x, y);
                 }
-                _ => {
-                    let mut frame = decoder.frame_at(src_t, w, h)?;
-                    if let Some(l) = &clip.look {
-                        colour::apply(&mut frame, l);
-                    }
-                    if let Some(b) = &clip.backdrop {
-                        self.put_backdrop(&mut frame, asset, src_t, b);
-                    }
-                    blit_centered(&mut canvas, &frame);
-                }
+            } else if let Some(clip) = track.clips.iter().find(|c| c.start <= t && t < c.end()) {
+                self.draw_clip(&mut canvas, timeline, clip, t)?;
             }
         }
         let accent = timeline.brand.as_ref().and_then(|b| b.accent_rgb());
@@ -349,6 +337,49 @@ impl Renderer {
             self.paint_mark(&mut canvas, brand);
         }
         Ok(canvas)
+    }
+
+    /// Draws one clip's picture at timeline time `t` onto the canvas. Times
+    /// outside the clip (inside a transition) hold its first or last frame
+    /// when the file has nothing more.
+    fn draw_clip(&mut self, canvas: &mut RgbaFrame, timeline: &Timeline, clip: &sard_timeline::Clip, t: Time) -> EngineResult<()> {
+        let Some(asset) = timeline.assets.get(&clip.asset) else { return Ok(()) };
+        let (w, h) = (canvas.width, canvas.height);
+        let decoder = match self.decoders.entry(clip.asset.clone()) {
+            std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
+            std::collections::hash_map::Entry::Vacant(e) => e.insert(VideoDecoder::open(&asset.path)?),
+        };
+        let mut src_t = clip.source_at(t);
+        if src_t < Time::ZERO {
+            src_t = Time::ZERO;
+        }
+        if asset.is_bounded() && src_t >= asset.duration {
+            src_t = Time((asset.duration.0 - sard_timeline::TICKS_PER_SECOND / 50).max(0));
+        }
+        match &clip.framing {
+            Some(framing) => {
+                let mut frame = decoder.frame_covering(src_t, w, h)?;
+                if let Some(l) = &clip.look {
+                    colour::apply(&mut frame, l);
+                }
+                if let Some(b) = &clip.backdrop {
+                    self.put_backdrop(&mut frame, asset, src_t, b);
+                }
+                let (_, _, x, y) = cover_crop(frame.width, frame.height, w, h, framing.focus_at(src_t));
+                blit_crop(canvas, &frame, x, y);
+            }
+            _ => {
+                let mut frame = decoder.frame_at(src_t, w, h)?;
+                if let Some(l) = &clip.look {
+                    colour::apply(&mut frame, l);
+                }
+                if let Some(b) = &clip.backdrop {
+                    self.put_backdrop(&mut frame, asset, src_t, b);
+                }
+                blit_centered(canvas, &frame);
+            }
+        }
+        Ok(())
     }
 
     /// Replaces what is behind the person, if their mask track is made yet;

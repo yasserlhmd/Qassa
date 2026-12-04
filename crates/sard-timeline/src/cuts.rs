@@ -214,7 +214,7 @@ impl crate::model::Timeline {
                 for &(a, b) in &c.ranges {
                     let (a, b) = (a.max(clip.source_in), b.min(clip.source_out()));
                     if b > a {
-                        out.push((clip.start + (a - clip.source_in), clip.start + (b - clip.source_in)));
+                        out.push((clip.timeline_at(a), clip.timeline_at(b)));
                     }
                 }
             }

@@ -471,5 +471,34 @@ button.danger { color: #e5484d; }
 .controls-side .icon-text span { white-space: nowrap; }
 @media (max-width: 1440px) {
   .controls-end .icon-text { padding-inline: 10px; }
-  .controls-end .icon-text > span { display: none; }
+  .controls-side:not(.controls-end) .icon-text { padding-inline: 11px; }
+  .controls-side { gap: 6px; }
+  .controls-end .icon-text:not(.keep-label) > span { display: none; }
 }
+
+/* Where one clip meets the next: a small diamond, the transition shaded */
+.join { position: absolute; top: 0; bottom: 0; width: 0; z-index: 3; }
+.join:has(.join-pop) { z-index: 40; }
+.join-chip {
+  position: absolute; top: 50%; left: -11px; transform: translateY(-50%);
+  width: 22px; height: 22px; padding: 0; border-radius: 50%;
+  display: grid; place-items: center;
+  background: var(--surface-2); color: var(--muted); border: 1px solid var(--bg);
+  opacity: 0.75;
+}
+.lane:hover .join-chip, .join-chip.has, .join-chip[aria-expanded="true"] { opacity: 1; }
+.join-chip.has { color: var(--accent); }
+.join-chip:hover { color: var(--text); }
+.join-span { position: absolute; top: 4px; bottom: 4px; border-radius: 6px; pointer-events: none; }
+.join-fade { background: linear-gradient(90deg, rgb(255 255 255 / 0), rgb(255 255 255 / 0.28), rgb(255 255 255 / 0)); }
+.join-dip { background: linear-gradient(90deg, rgb(0 0 0 / 0), rgb(0 0 0 / 0.6), rgb(0 0 0 / 0)); }
+.join-pop {
+  position: absolute; top: calc(50% + 16px); left: -150px; width: 300px; z-index: 40;
+  display: flex; flex-direction: column; gap: 8px; padding: 12px 14px;
+  background: var(--surface-2); border-radius: 14px; box-shadow: 0 10px 30px rgb(0 0 0 / 0.45);
+}
+.clip-speed {
+  position: absolute; right: 6px; top: 4px; font-size: 11px; font-weight: 600;
+  padding: 1px 5px; border-radius: 6px; background: rgb(0 0 0 / 0.55); color: #fff; pointer-events: none;
+}
+.speed-pop { flex-direction: column; align-items: stretch; width: 300px; }

@@ -26,3 +26,22 @@ describe("looks", () => {
     expect(presetOf(null)).toBe("original");
   });
 });
+
+import { allJoinClips, joins, shownLength, speedLabel } from "../transitionMath";
+import { TICKS_PER_SECOND as S } from "../types";
+import type { Clip, Track } from "../types";
+
+describe("transitions and speed", () => {
+  const clip = (id: string, start: number, duration: number): Clip => ({ id, asset: "a", start: start * S, sourceIn: 0, duration: duration * S, volume: 1 });
+  const track: Track = { id: "v", kind: "video", name: "", muted: false, hidden: false, locked: false, clips: [clip("b", 2, 1), clip("a", 0, 2), clip("c", 4, 1)] } as Track;
+  it("finds where clips touch, not across gaps", () => {
+    const j = joins(track);
+    expect(j.map((x) => [x.out.id, x.into.id])).toEqual([["a", "b"]]);
+    expect(allJoinClips([track, { ...track, kind: "audio" } as Track])).toEqual(["b"]);
+    expect(shownLength(j[0], { kind: "fade", duration: 5 * S })).toBe(1 * S);
+  });
+  it("labels speeds plainly", () => {
+    expect(speedLabel(2)).toBe("2×");
+    expect(speedLabel(0.75)).toBe("0.75×");
+  });
+});

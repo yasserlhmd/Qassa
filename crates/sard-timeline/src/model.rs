@@ -151,7 +151,25 @@ pub struct Clip {
     /// Colour: light, contrast, saturation, warmth.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub look: Option<crate::graphics::Look>,
+    /// How the clip before it on the track gives way to this one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transition: Option<crate::graphics::Transition>,
+    /// Playback speed: 2.0 plays twice as fast (the clip lasts half as long).
+    #[serde(default = "one_f64", skip_serializing_if = "is_one")]
+    pub speed: f64,
 }
+
+fn one_f64() -> f64 {
+    1.0
+}
+
+fn is_one(v: &f64) -> bool {
+    *v == 1.0
+}
+
+/// Slowest and fastest speeds offered.
+pub const MIN_SPEED: f64 = 0.25;
+pub const MAX_SPEED: f64 = 4.0;
 
 fn one() -> f32 {
     1.0
@@ -159,7 +177,7 @@ fn one() -> f32 {
 
 impl Clip {
     pub fn new(id: impl Into<Id>, asset: impl Into<Id>, start: Time, source_in: Time, duration: Time) -> Clip {
-        Clip { id: id.into(), asset: asset.into(), start, source_in, duration, volume: 1.0, framing: None, clean_voice: false, backdrop: None, look: None }
+        Clip { id: id.into(), asset: asset.into(), start, source_in, duration, volume: 1.0, framing: None, clean_voice: false, backdrop: None, look: None, transition: None, speed: 1.0 }
     }
 
     pub fn end(&self) -> Time {
@@ -167,7 +185,35 @@ impl Clip {
     }
 
     pub fn source_out(&self) -> Time {
-        self.source_in + self.duration
+        self.source_in + self.scaled(self.duration)
+    }
+
+    /// A stretch of timeline time as source time (at this clip's speed).
+    pub fn scaled(&self, d: Time) -> Time {
+        if self.speed == 1.0 {
+            d
+        } else {
+            Time((d.0 as f64 * self.speed).round() as i64)
+        }
+    }
+
+    /// A stretch of source time as timeline time.
+    pub fn unscaled(&self, d: Time) -> Time {
+        if self.speed == 1.0 {
+            d
+        } else {
+            Time((d.0 as f64 / self.speed).floor() as i64)
+        }
+    }
+
+    /// The source time shown at timeline time `t`.
+    pub fn source_at(&self, t: Time) -> Time {
+        self.source_in + self.scaled(t - self.start)
+    }
+
+    /// Where source time `src` lands on the timeline.
+    pub fn timeline_at(&self, src: Time) -> Time {
+        self.start + self.unscaled(src - self.source_in)
     }
 }
 

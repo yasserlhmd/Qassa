@@ -88,6 +88,37 @@ impl Backdrop {
     }
 }
 
+/// How one clip gives way to the next on the same track. Stored on the
+/// clip that comes in; centred on the cut, so it needs no extra footage
+/// (each side's edge frame is held if the file runs out).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Transition {
+    pub kind: TransitionKind,
+    pub duration: crate::Time,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TransitionKind {
+    /// The pictures blend into each other and the sounds cross over.
+    Fade,
+    /// Fade out to black, then in from black (picture and sound).
+    Dip,
+}
+
+/// Longest transition offered.
+pub const MAX_TRANSITION: crate::Time = crate::Time(crate::TICKS_PER_SECOND * 2);
+
+impl Transition {
+    pub fn validate(&self) -> Result<(), String> {
+        if self.duration.0 <= 0 || self.duration > MAX_TRANSITION {
+            return Err("a transition lasts between a moment and 2 seconds".into());
+        }
+        Ok(())
+    }
+}
+
 /// How a clip's picture is coloured. Every amount is from -1 to 1 and 0
 /// leaves the picture as it is.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -202,11 +233,11 @@ pub(crate) fn follow_titles(before: &Timeline, after: &Timeline) -> Vec<Title> {
 fn where_now(before: &Timeline, after: &Timeline, t: Time) -> Option<Time> {
     let video = |tl: &Timeline| tl.tracks.iter().filter(|tr| tr.kind == TrackKind::Video).flat_map(|tr| tr.clips.iter()).cloned().collect::<Vec<_>>();
     let clip = video(before).into_iter().find(|c| c.start <= t && t < c.end())?;
-    let src = clip.source_in + (t - clip.start);
+    let src = clip.source_at(t);
     let mut next: Option<(Time, Time)> = None; // (source_in, timeline start) of the next kept piece
     for c in video(after).into_iter().filter(|c| c.asset == clip.asset) {
         if c.source_in <= src && src < c.source_out() {
-            return Some(c.start + (src - c.source_in));
+            return Some(c.timeline_at(src));
         }
         if c.source_in > src && next.map_or(true, |(s, _)| c.source_in < s) {
             next = Some((c.source_in, c.start));

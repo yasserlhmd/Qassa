@@ -8,6 +8,7 @@
 
 mod captions;
 mod command;
+mod crossing;
 mod cuts;
 mod editor;
 mod excerpt;
@@ -22,12 +23,13 @@ pub use captions::{
     group_pages, page_at, retime_line, CaptionLook, CaptionPage, CaptionPlace, CaptionStyle, TimedWord, Transcript, Word,
 };
 pub use command::{Command, Edge};
+pub use crossing::{crossing_at, crossings, Crossing};
 pub use cuts::{
     find_fillers, find_pauses, is_filler, keep_after_cuts, merge_ranges, word_cut, words_cut, AssetCuts, CutEffect, CutReason, MIN_PIECE, PAUSE_MIN, PAUSE_PAD,
 };
 pub use editor::{Editor, Transaction};
-pub use graphics::{Backdrop, Brand, Look, Corner, Title, TitleLook, DEFAULT_ACCENT};
+pub use graphics::{Backdrop, Brand, Look, Transition, TransitionKind, MAX_TRANSITION, Corner, Title, TitleLook, DEFAULT_ACCENT};
 pub use framing::{cover_crop, steady_framing, FocusKey, Framing, DEAD_ZONE};
-pub use model::{Asset, AssetKind, Clip, Id, Settings, Timeline, Track, TrackKind, FORMAT_VERSION};
+pub use model::{Asset, AssetKind, Clip, Id, Settings, Timeline, Track, TrackKind, FORMAT_VERSION, MAX_SPEED, MIN_SPEED};
 pub use ops::{EditError, EditResult, Op};
 pub use time::{Rational, Time, TICKS_PER_SECOND};

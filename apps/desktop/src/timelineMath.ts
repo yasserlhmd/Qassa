@@ -34,7 +34,7 @@ export function dragStart(clip: Clip, dt: Time, tl: Timeline, playhead: Time, px
 /** New start when the left edge is dragged by `dt`: not before the media begins,
  * not past the clip's end. */
 export function trimStartTo(clip: Clip, dt: Time, tl: Timeline, playhead: Time, pxPerSecond: number): Time {
-  const minStart = Math.max(0, clip.start - clip.sourceIn);
+  const minStart = Math.max(0, clip.start - clip.sourceIn / (clip.speed ?? 1));
   const t = snap(clip.start + dt, tl, playhead, clip.id, pxPerSecond);
   return Math.min(Math.max(t, minStart), clipEnd(clip) - MIN_CLIP);
 }
@@ -43,7 +43,7 @@ export function trimStartTo(clip: Clip, dt: Time, tl: Timeline, playhead: Time, 
  * (images can be any length), not before the clip's start. */
 export function trimEndTo(clip: Clip, dt: Time, tl: Timeline, playhead: Time, pxPerSecond: number): Time {
   const asset = tl.assets[clip.asset];
-  const maxEnd = asset && asset.kind !== "image" ? clip.start + (asset.duration - clip.sourceIn) : Number.MAX_SAFE_INTEGER;
+  const maxEnd = asset && asset.kind !== "image" ? clip.start + Math.floor((asset.duration - clip.sourceIn) / (clip.speed ?? 1)) : Number.MAX_SAFE_INTEGER;
   const t = snap(clipEnd(clip) + dt, tl, playhead, clip.id, pxPerSecond);
   return Math.max(Math.min(t, maxEnd), clip.start + MIN_CLIP);
 }

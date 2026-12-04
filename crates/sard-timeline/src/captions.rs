@@ -155,7 +155,7 @@ impl Timeline {
                     if mid < clip.source_in || mid >= clip.source_out() {
                         continue;
                     }
-                    let to_tl = |t: Time| clip.start + (t.max(clip.source_in).min(clip.source_out()) - clip.source_in);
+                    let to_tl = |t: Time| clip.timeline_at(t.max(clip.source_in).min(clip.source_out()));
                     out.push(TimedWord {
                         text: w.text.clone(),
                         start: to_tl(w.start),

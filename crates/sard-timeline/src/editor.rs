@@ -64,7 +64,7 @@ impl Editor {
         let mut ops = command.to_ops(&self.timeline)?;
         let moves_picture = matches!(
             command,
-            Command::CutSource { .. } | Command::Delete { ripple: true, .. } | Command::KeepRanges { .. } | Command::MoveSpan { .. }
+            Command::CutSource { .. } | Command::Delete { ripple: true, .. } | Command::KeepRanges { .. } | Command::MoveSpan { .. } | Command::SetSpeed { .. }
         );
         if moves_picture && !self.timeline.titles.is_empty() {
             // Titles follow the picture they start on.

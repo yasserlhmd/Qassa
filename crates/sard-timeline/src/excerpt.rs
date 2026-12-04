@@ -38,7 +38,7 @@ impl Timeline {
                     continue;
                 }
                 let mut c = clip.clone();
-                c.source_in = clip.source_in + (start - clip.start);
+                c.source_in = clip.source_at(start);
                 c.start = start - from;
                 c.duration = end - start;
                 t.clips.push(c);

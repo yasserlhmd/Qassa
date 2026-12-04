@@ -17,6 +17,8 @@ import { Timeline, type ClipChange } from "./Timeline";
 import { Tips } from "./Tips";
 import { PlayClock } from "../playClock";
 import { VolumeControl } from "./Volume";
+import { SpeedControl } from "./Speed";
+import { allJoinClips } from "../transitionMath";
 import { CaptionsPanel } from "./Captions";
 import { TitlesPanel } from "./TitlesPanel";
 import { TextPanel, type CleanKind } from "./TextPanel";
@@ -346,6 +348,10 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
   const selectedClips = tl.tracks
     .flatMap((tr) => tr.clips)
     .filter((c) => selected.includes(c.id) && tl.assets[c.asset]?.hasAudio);
+  // Speed works on any selected clip that plays (not still pictures).
+  const speedClips = tl.tracks
+    .flatMap((tr) => tr.clips)
+    .filter((c) => selected.includes(c.id) && tl.assets[c.asset] && tl.assets[c.asset].kind !== "image");
   // Background removal acts on the selected video clips, or all of them.
   const videoClips = tl.tracks.filter((tr) => tr.kind === "video").flatMap((tr) => tr.clips);
   const pickedVideo = videoClips.filter((c) => selected.includes(c.id) && tl.assets[c.asset]?.kind === "video");
@@ -571,6 +577,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
           </span>
         </div>
         <div className="controls-side controls-end">
+          <SpeedControl clips={speedClips} onSet={(speed) => run({ command: "setSpeed", clips: speedClips.map((c) => c.id), speed })} />
           <VolumeControl
             clips={selectedClips}
             onSet={(volume) => run({ command: "setVolume", clips: selectedClips.map((c) => c.id), volume })}
@@ -613,6 +620,9 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
           onSelect={setSelected}
           onChange={onClipChange}
           marks={marks}
+          onTransition={(into, transition, everywhere) =>
+            run({ command: "setTransition", clips: everywhere ? allJoinClips(tl.tracks) : [into], transition })
+          }
         />
       </div>
 

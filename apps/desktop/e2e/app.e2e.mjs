@@ -650,6 +650,63 @@ test("a look colours the video, shown on your own frame first", async (t) => {
   await browser.keys("Escape");
 });
 
+test("a transition between two clips, and a faster clip", async (t) => {
+  if (!player) return t.skip("no photo clip");
+  const brightness = () =>
+    browser.execute(() => {
+      const c = document.querySelector(".preview-canvas");
+      const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+      let s = 0;
+      for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2];
+      return s / (d.length / 4) / 3;
+    });
+  // Cut the photo clip in two at 1 s: the playhead stays on the cut.
+  await browser.$(".preview").click();
+  await browser.keys(["Shift", "ArrowRight"]);
+  await browser.keys("s");
+  await browser.waitUntil(async () => (await clips()).length === 2);
+  await browser.pause(300);
+  const plain = await brightness();
+
+  const join = browser.$('[data-testid="join"]');
+  await join.waitForExist();
+  await join.click();
+  await browser.$('[data-testid="join-pop"]').waitForExist();
+  await browser.$('[data-transition="dip"]').click();
+  await browser.waitUntil(async () => (await project()).timeline.tracks[0].clips[1].transition?.kind === "dip");
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo transition");
+  // Right on the cut a dip is black.
+  await browser.waitUntil(async () => (await brightness()) < plain / 3, { timeout: 10000, timeoutMsg: "the picture never dipped to black" });
+  await join.click();
+  await browser.$('[data-length="long"]').click();
+  await browser.waitUntil(async () => (await project()).timeline.tracks[0].clips[1].transition?.duration === TICKS);
+  await join.click();
+  await browser.$('[data-transition="fade"]').click();
+  await browser.waitUntil(async () => (await project()).timeline.tracks[0].clips[1].transition?.kind === "fade");
+  await browser.waitUntil(async () => Math.abs((await brightness()) - plain) < 6, { timeout: 10000 });
+  await join.click();
+  await browser.pause(300);
+  await shot("transition");
+  await browser.keys("Escape");
+
+  // Twice as fast: the first half lasts half a second, the second moves up.
+  await (await clips())[0].click();
+  await browser.waitUntil(async () => (await browser.$$(".clip.selected")).length === 1, { timeoutMsg: "the first clip was not selected" });
+  await shot("speed-before");
+  await browser.$('[data-testid="speed"]').click();
+  await browser.$('[data-testid="speed-pop"]').waitForExist({ timeoutMsg: "the speed choices did not open" });
+  await browser.$('[data-speed="2"]').click();
+  await browser.waitUntil(async () => (await project()).timeline.tracks[0].clips[0].speed === 2);
+  const [a, b] = (await project()).timeline.tracks[0].clips;
+  assert.equal(a.duration / TICKS, 0.5);
+  assert.equal(b.start / TICKS, 0.5);
+  assert.equal(await browser.$('[data-testid="speed"]').getText(), "2×");
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo speed");
+  await browser.pause(300);
+  await shot("speed");
+  await browser.keys("Escape");
+});
+
 test("Arabic switches the whole interface to right-to-left", async () => {
   await browser.$('[data-testid="back"]').click();
   await browser.$("button=العربية").click();

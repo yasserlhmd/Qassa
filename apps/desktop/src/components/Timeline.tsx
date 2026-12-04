@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { Asset, Clip, Id, Timeline as TimelineDoc, Time, Title, Track } from "../types";
+import type { Asset, Clip, Id, Timeline as TimelineDoc, Time, Title, Track, Transition } from "../types";
+import { useT } from "../i18n";
+import { LENGTHS, joins, shownLength, speedLabel, type Join } from "../transitionMath";
 import { TICKS_PER_SECOND, clipEnd, fileName, formatClock, timelineEnd } from "../types";
 import { FilmIcon, MusicIcon } from "./Icons";
 import { dragStart, peakBetween, rulerStep, thumbIndex, trimEndTo, trimStartTo, visibleSpan } from "../timelineMath";
@@ -20,6 +22,8 @@ interface Props {
   onChange: (change: ClipChange) => void;
   /** Parts a button would cut, shown while the pointer is on it. */
   marks?: [Time, Time][] | null;
+  /** Set how a clip comes in from the one before it; everywhere: on every cut. */
+  onTransition?: (into: Id, transition: Transition | null, everywhere: boolean) => void;
 }
 
 const HEADER_W = 44;
@@ -37,6 +41,7 @@ export function Timeline(p: Props) {
   const { timeline, playhead, selected, pxPerSecond } = p;
   const scrollRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
+  const [openJoin, setOpenJoin] = useState<Id | null>(null);
   // Which part of the lanes is on screen, so clips draw only that part.
   const [view, setView] = useState({ left: 0, width: 2000 });
   useEffect(() => {
@@ -178,6 +183,21 @@ export function Timeline(p: Props) {
                   />
                 );
               })}
+              {track.kind === "video" &&
+                !drag &&
+                joins(track).map((j) => (
+                  <JoinChip
+                    key={j.into.id}
+                    join={j}
+                    px={px}
+                    open={openJoin === j.into.id}
+                    onOpen={(o) => setOpenJoin(o ? j.into.id : null)}
+                    onSet={(x, everywhere) => {
+                      setOpenJoin(null);
+                      p.onTransition?.(j.into.id, x, everywhere);
+                    }}
+                  />
+                ))}
               {drag && drag.track === track.id && !track.clips.some((c) => c.id === drag.clip) && (
                 <div className="clip clip-ghost" style={{ left: px(drag.start), width: px(drag.duration) }} />
               )}
@@ -237,6 +257,7 @@ function ClipView(props: {
       <ClipPicture {...props} thumbs={thumbs} wave={wave} isVideo={isVideo} />
       <div className="handle handle-start" onPointerDown={(e) => props.onDown(e, "start")} />
       <span className="clip-name">{props.name}</span>
+      {props.clip.speed && props.clip.speed !== 1 ? <span className="clip-speed">{speedLabel(props.clip.speed)}</span> : null}
       <div className="handle handle-end" onPointerDown={(e) => props.onDown(e, "end")} />
     </div>
   );
@@ -271,7 +292,7 @@ function ClipPicture(props: {
     const g = canvas.getContext("2d")!;
     g.setTransform(dpr, 0, 0, dpr, -from * dpr, 0);
     g.clearRect(from, 0, to - from, cssH);
-    const sourceAt = (x: number) => clip.sourceIn + (x / pxPerSecond) * TICKS_PER_SECOND;
+    const sourceAt = (x: number) => clip.sourceIn + (x / pxPerSecond) * TICKS_PER_SECOND * (clip.speed ?? 1);
 
     if (isVideo && thumbs && thumbs.frames.length) {
       const f0 = thumbs.frames[0];
@@ -300,7 +321,7 @@ function ClipPicture(props: {
         else g.fillRect(x, mid - bar / 2, 2, bar);
       }
     }
-  }, [from, to, thumbs, wave, isVideo, clip.sourceIn, clip.volume, pxPerSecond]);
+  }, [from, to, thumbs, wave, isVideo, clip.sourceIn, clip.speed, clip.volume, pxPerSecond]);
 
   if (!span || (!thumbs && !wave)) return null;
   return <canvas ref={ref} className="clip-picture" style={{ left: from, width: to - from }} />;
@@ -316,4 +337,88 @@ function titleRows(titles: Title[]): { title: Title; row: number; rows: number }
   });
   const rows = placed.some((p) => p.row > 0) ? 2 : 1;
   return placed.map((p) => ({ ...p, rows }));
+}
+
+/** The little diamond where one clip meets the next: shows the transition
+ * (if any) and opens a choice of Cut, Fade or Dip to black. */
+function JoinChip(props: {
+  join: Join;
+  px: (t: Time) => number;
+  open: boolean;
+  onOpen: (open: boolean) => void;
+  onSet: (x: Transition | null, everywhere: boolean) => void;
+}) {
+  const t = useT();
+  const { join, px } = props;
+  const x = join.into.transition ?? null;
+  const [length, setLength] = useState<number>(x ? x.duration / TICKS_PER_SECOND : 0.6);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!props.open) return;
+    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && props.onOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && props.onOpen(false);
+    window.addEventListener("pointerdown", away);
+    window.addEventListener("keydown", esc);
+    return () => {
+      window.removeEventListener("pointerdown", away);
+      window.removeEventListener("keydown", esc);
+    };
+  }, [props.open]);
+  const make = (kind: Transition["kind"] | null, seconds = length): Transition | null =>
+    kind ? { kind, duration: Math.round(seconds * TICKS_PER_SECOND) } : null;
+  const at = px(join.at);
+  const span = x ? px(shownLength(join, x)) : 0;
+  return (
+    <div className="join" ref={box} style={{ left: at }} onPointerDown={(e) => e.stopPropagation()}>
+      {x && <div className={`join-span join-${x.kind}`} style={{ left: -span / 2, width: span }} />}
+      <button
+        className={x ? "join-chip has" : "join-chip"}
+        onClick={() => props.onOpen(!props.open)}
+        title={x ? t(x.kind === "fade" ? "trFade" : "trDip") : t("trHint")}
+        aria-expanded={props.open}
+        data-testid="join"
+        data-join={join.into.id}
+      >
+        <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true">
+          <path d="M6 1 11 6 6 11 1 6Z" fill={x ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.5" />
+        </svg>
+      </button>
+      {props.open && (
+        <div className="join-pop" style={{ left: Math.max(-150, 8 - at) }} role="dialog" aria-label={t("trTitle")} data-testid="join-pop">
+          <div className="field-label">{t("trTitle")}</div>
+          <div className="chips">
+            {([null, "fade", "dip"] as const).map((k) => (
+              <button
+                key={k ?? "cut"}
+                className={(x?.kind ?? null) === k ? "chip on" : "chip"}
+                onClick={() => props.onSet(make(k), false)}
+                data-transition={k ?? "cut"}
+              >
+                {t(k === "fade" ? "trFade" : k === "dip" ? "trDip" : "trCut")}
+              </button>
+            ))}
+          </div>
+          <div className="field-label">{t("trLength")}</div>
+          <div className="chips">
+            {LENGTHS.map((l) => (
+              <button
+                key={l.id}
+                className={Math.abs(length - l.seconds) < 0.01 ? "chip on" : "chip"}
+                onClick={() => {
+                  setLength(l.seconds);
+                  if (x) props.onSet(make(x.kind, l.seconds), false);
+                }}
+                data-length={l.id}
+              >
+                {t(`tr_${l.id}` as Parameters<typeof t>[0])}
+              </button>
+            ))}
+          </div>
+          <button className="ghost" onClick={() => props.onSet(make(x?.kind ?? "fade"), true)} data-testid="join-all">
+            {t(x ? "trAllSame" : "trAllFade")}
+          </button>
+        </div>
+      )}
+    </div>
+  );
 }

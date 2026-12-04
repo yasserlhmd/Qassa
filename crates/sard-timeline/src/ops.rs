@@ -36,6 +36,7 @@ pub enum Op {
     SetClipVoice { clip: Id, clean: bool },
     SetClipBackdrop { clip: Id, backdrop: Option<Backdrop> },
     SetClipLook { clip: Id, look: Option<crate::graphics::Look> },
+    SetClipTransition { clip: Id, transition: Option<crate::graphics::Transition> },
     SetTrackDuck { track: Id, duck: bool },
     /// Replace every title (kept in time order).
     SetTitles { titles: Vec<Title> },
@@ -215,6 +216,15 @@ impl Op {
                 check_unlocked(&tl.tracks[ti])?;
                 let old = std::mem::replace(&mut tl.tracks[ti].clips[ci].look, look);
                 Ok(Op::SetClipLook { clip, look: old })
+            }
+            Op::SetClipTransition { clip, transition } => {
+                if let Some(x) = &transition {
+                    x.validate().map_err(EditError::Invalid)?;
+                }
+                let (ti, ci) = tl.find_clip(&clip).ok_or_else(|| EditError::UnknownClip(clip.clone()))?;
+                check_unlocked(&tl.tracks[ti])?;
+                let old = std::mem::replace(&mut tl.tracks[ti].clips[ci].transition, transition);
+                Ok(Op::SetClipTransition { clip, transition: old })
             }
             Op::SetTrackDuck { track, duck } => {
                 let ti = tl.track_index(&track).ok_or_else(|| EditError::UnknownTrack(track.clone()))?;

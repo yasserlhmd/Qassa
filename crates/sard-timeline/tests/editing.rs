@@ -343,3 +343,41 @@ fn an_excerpt_keeps_the_titles_inside_it() {
     let got: Vec<_> = short.titles.iter().map(|t| (t.id.0.as_str(), t.start.as_seconds(), t.duration.as_seconds())).collect();
     assert_eq!(got, [("edge", 0.0, 1.0), ("in", 2.0, 2.0)]);
 }
+
+#[test]
+fn speed_shortens_or_lengthens_a_clip_and_moves_the_ones_after() {
+    use sard_timeline::{Command, Time};
+    let s = Time::from_seconds;
+    let mut tl = Timeline::default();
+    tl.assets.insert("a".into(), Asset { id: "a".into(), kind: AssetKind::Video, path: "a.mp4".into(), duration: s(10.0), width: 64, height: 64, has_audio: true });
+    let mut v = Track::new("v", TrackKind::Video);
+    v.clips.push(Clip::new("one", "a", s(0.0), s(0.0), s(4.0)));
+    v.clips.push(Clip::new("two", "a", s(5.0), s(4.0), s(2.0)));
+    tl.tracks.push(v);
+    let mut ed = Editor::new(tl);
+    ed.execute(&Command::SetSpeed { clips: vec!["one".into()], speed: 2.0 }).unwrap();
+    let c = |ed: &Editor, id: &str| ed.timeline().clip(&id.into()).unwrap().clone();
+    assert_eq!(c(&ed, "one").duration, s(2.0));
+    assert_eq!(c(&ed, "one").source_out(), s(4.0), "same part of the file");
+    assert_eq!(c(&ed, "two").start, s(3.0), "the gap after stays one second");
+    assert_eq!(c(&ed, "one").source_at(s(1.0)), s(2.0));
+    assert_eq!(c(&ed, "one").timeline_at(s(3.0)), s(1.5));
+    // Slower than recorded: longer, and the next clip moves later.
+    ed.execute(&Command::SetSpeed { clips: vec!["one".into()], speed: 0.5 }).unwrap();
+    assert_eq!(c(&ed, "one").duration, s(8.0));
+    assert_eq!(c(&ed, "two").start, s(9.0));
+    // Splitting a fast clip keeps each half on the right part of the file.
+    ed.execute(&Command::SetSpeed { clips: vec!["one".into()], speed: 2.0 }).unwrap();
+    ed.execute(&Command::Split { clip: "one".into(), at: s(1.0), new_clip: "half".into() }).unwrap();
+    assert_eq!(c(&ed, "half").source_in, s(2.0));
+    assert_eq!(c(&ed, "half").speed, 2.0);
+    assert!(ed.execute(&Command::SetSpeed { clips: vec!["one".into()], speed: 9.0 }).is_err());
+    assert_eq!(ed.undo_label(), Some("Split clip"));
+    ed.undo();
+    ed.undo();
+    ed.undo();
+    assert_eq!(c(&ed, "one").duration, s(2.0));
+    ed.undo();
+    assert_eq!(c(&ed, "one").duration, s(4.0));
+    assert_eq!(c(&ed, "two").start, s(5.0));
+}

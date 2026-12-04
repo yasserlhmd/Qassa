@@ -197,6 +197,22 @@ captions), *Vlog story* (tall, yellow captions) and *Quote post* (square,
 large words in the middle). Each sets the shape and caption look; the brand
 kit comes along as with any new video.
 
+### Transitions and speed
+
+Where one clip runs straight into the next, a small diamond sits on the cut.
+Click it to choose *Cut*, *Fade* or *Dip to black* and a length (short,
+medium, long), or put the same transition on every cut. Transitions are
+centred on the cut, so they need no extra footage: when a file has no more
+picture the edge frame is held, and its sound fades. Picture and sound change
+together (sound crosses over with equal power).
+
+**Speed** plays the selected clips from 0.5x to 3x (the engine allows 0.25x
+to 4x). The clip keeps the same part of the file, so it gets shorter or
+longer, and later clips on the track move to keep the gaps. Voices keep their
+pitch: the sound is re-timed with waveform-similarity overlap-add (WSOLA) in
+small grains placed from the clip start, so playback and export sound the
+same.
+
 ### Look
 
 **Look** changes the colours of the selected clips, or the whole video when

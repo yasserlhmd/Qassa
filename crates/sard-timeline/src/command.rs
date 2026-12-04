@@ -54,6 +54,12 @@ pub enum Command {
     CleanVoice { clips: Vec<Id>, clean: bool },
     /// Remove the background behind the person in these clips, or put it back (None).
     SetBackdrop { clips: Vec<Id>, backdrop: Option<Backdrop> },
+    /// Play the clips faster or slower. They keep the same part of the
+    /// source, so they get shorter or longer; later clips on their tracks move
+    /// to keep the same gaps.
+    SetSpeed { clips: Vec<Id>, speed: f64 },
+    /// Set how each of `clips` comes in from the clip before it (None: a plain cut).
+    SetTransition { clips: Vec<Id>, transition: Option<crate::graphics::Transition> },
     /// Colour the clips' picture; None goes back to the original colours.
     /// With `each` (one per clip), every clip gets its own look instead (Auto fix).
     SetLook {
@@ -106,6 +112,9 @@ impl Command {
             Command::CleanVoice { .. } => "Clean voice",
             Command::SetBackdrop { backdrop: None, .. } => "Restore background",
             Command::SetBackdrop { .. } => "Remove background",
+            Command::SetSpeed { .. } => "Change speed",
+            Command::SetTransition { transition: None, .. } => "Remove transition",
+            Command::SetTransition { .. } => "Add transition",
             Command::SetLook { each, .. } if !each.is_empty() => "Auto fix",
             Command::SetLook { look: None, .. } => "Original colours",
             Command::SetLook { .. } => "Change look",
@@ -131,8 +140,9 @@ impl Command {
                     id: new_clip.clone(),
                     asset: c.asset.clone(),
                     start: *at,
-                    source_in: c.source_in + left,
+                    source_in: c.source_in + c.scaled(left),
                     duration: c.duration - left,
+                    transition: None,
                     ..c.clone()
                 };
                 let (ti, _) = tl.find_clip(clip).expect("clip exists");
@@ -149,7 +159,7 @@ impl Command {
                         Op::SetClipRange {
                             clip: clip.clone(),
                             start: *to,
-                            source_in: c.source_in + delta,
+                            source_in: c.source_in + c.scaled(delta),
                             duration: c.duration - delta,
                         }
                     }
@@ -197,6 +207,11 @@ impl Command {
             Command::SetBackdrop { clips, backdrop } => clips
                 .iter()
                 .map(|c| get_clip(tl, c).map(|_| Op::SetClipBackdrop { clip: c.clone(), backdrop: backdrop.clone() }))
+                .collect(),
+            Command::SetSpeed { clips, speed } => speed_ops(tl, clips, *speed),
+            Command::SetTransition { clips, transition } => clips
+                .iter()
+                .map(|c| get_clip(tl, c).map(|_| Op::SetClipTransition { clip: c.clone(), transition: transition.clone() }))
                 .collect(),
             Command::SetLook { clips, look, each } => {
                 if !each.is_empty() && each.len() != clips.len() {
@@ -285,6 +300,38 @@ pub(crate) fn cut_source_ops(tl: &Timeline, cuts: &[AssetCuts]) -> EditResult<Ve
     Ok(all)
 }
 
+/// New speed for `ids`: each changed track has its clips from the first
+/// changed one onwards taken out and put back, longer or shorter and moved.
+fn speed_ops(tl: &Timeline, ids: &[Id], speed: f64) -> EditResult<Vec<Op>> {
+    if !speed.is_finite() || !(crate::model::MIN_SPEED..=crate::model::MAX_SPEED).contains(&speed) {
+        return Err(EditError::Invalid(format!("speed goes from {} to {} times", crate::model::MIN_SPEED, crate::model::MAX_SPEED)));
+    }
+    for id in ids {
+        get_clip(tl, id)?;
+    }
+    let mut removes = Vec::new();
+    let mut inserts = Vec::new();
+    for track in &tl.tracks {
+        let mut clips: Vec<&Clip> = track.clips.iter().collect();
+        clips.sort_by_key(|c| c.start);
+        let Some(first) = clips.iter().position(|c| ids.contains(&c.id) && c.speed != speed) else { continue };
+        let mut shift = Time::ZERO;
+        for c in &clips[first..] {
+            let mut n = Clip { start: c.start + shift, ..(*c).clone() };
+            if ids.contains(&c.id) && c.speed != speed {
+                let source = c.scaled(c.duration);
+                n.speed = speed;
+                n.duration = n.unscaled(source);
+                shift = shift + (n.duration - c.duration);
+            }
+            removes.push(Op::RemoveClip { clip: c.id.clone() });
+            inserts.push(Op::InsertClip { track: track.id.clone(), clip: n });
+        }
+    }
+    removes.extend(inserts);
+    Ok(removes)
+}
+
 fn get_clip<'a>(tl: &'a Timeline, id: &Id) -> EditResult<&'a Clip> {
     tl.clip(id).ok_or_else(|| EditError::UnknownClip(id.clone()))
 }
@@ -339,7 +386,7 @@ fn keep_ranges_ops(tl: &Timeline, clip: &Id, ranges: &[(Time, Time)], new_ids: &
         }
         prev_end = b;
     }
-    let kept: i64 = ranges.iter().map(|(a, b)| (*b - *a).0).sum();
+    let kept: i64 = ranges.iter().map(|(a, b)| c.unscaled(*b - *a).0).sum();
     let removed = c.duration - Time(kept);
 
     let mut ops = Vec::new();
@@ -348,11 +395,11 @@ fn keep_ranges_ops(tl: &Timeline, clip: &Id, ranges: &[(Time, Time)], new_ids: &
     let later: Vec<&Clip> = track.clips[ci + 1..].iter().collect();
     // First the original clip becomes the first kept range.
     let (a0, b0) = ranges[0];
-    ops.push(Op::SetClipRange { clip: clip.clone(), start: c.start, source_in: a0, duration: b0 - a0 });
+    ops.push(Op::SetClipRange { clip: clip.clone(), start: c.start, source_in: a0, duration: c.unscaled(b0 - a0) });
     for later_clip in &later {
         ops.push(Op::MoveClip { clip: later_clip.id.clone(), track: track.id.clone(), start: later_clip.start - removed });
     }
-    let mut pos = c.start + (b0 - a0);
+    let mut pos = c.start + c.unscaled(b0 - a0);
     for (i, &(a, b)) in ranges.iter().enumerate().skip(1) {
         ops.push(Op::InsertClip {
             track: track.id.clone(),
@@ -361,11 +408,12 @@ fn keep_ranges_ops(tl: &Timeline, clip: &Id, ranges: &[(Time, Time)], new_ids: &
                 asset: c.asset.clone(),
                 start: pos,
                 source_in: a,
-                duration: b - a,
+                duration: c.unscaled(b - a),
+                transition: None,
                 ..c.clone()
             },
         });
-        pos = pos + (b - a);
+        pos = pos + c.unscaled(b - a);
     }
     Ok(ops)
 }
