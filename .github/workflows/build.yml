@@ -33,6 +33,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       # Release: some tests check that work is quick enough, which debug builds are not.
       - run: cargo test --release --workspace --exclude qassa-desktop
+        env:
+          # Also download the real Piper program and read text aloud with it.
+          QASSA_PIPER_TEST: "1"
       - uses: pnpm/action-setup@v4
         with: { version: 10 }
       - uses: actions/setup-node@v4
