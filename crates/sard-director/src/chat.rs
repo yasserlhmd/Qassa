@@ -205,10 +205,10 @@ fn rule(c: &str, original: &str) -> Vec<Step> {
         let v = if neg { "none" } else if has(c, &["dip", "black", "اسود"]) { "dip" } else { "fade" };
         push("transitions", Some(v));
     }
-    if has(c, &["fade in", "ظهور تدريجي", "يظهر تدريجي"]) {
+    if has(c, &["fade in", "ظهور تدريجي", "يظهر تدريجي", "تلاشي في البدايه", "تلاشي بالبدايه"]) {
         push("fadeIn", None);
     }
-    if has(c, &["fade out", "اختفاء تدريجي", "يختفي تدريجي"]) {
+    if has(c, &["fade out", "اختفاء تدريجي", "يختفي تدريجي", "تلاشي في النهايه", "تلاشي بالنهايه", "تلاشي في الاخير"]) {
         push("fadeOut", None);
     }
     if has(c, &["punch", "zoom in quick", "quick zoom", "تقريب سريع"]) {
@@ -432,6 +432,21 @@ mod tests {
         assert_eq!(p.steps.len(), 1);
         assert_eq!(p.unknown.len(), 1);
         assert!(rules_plan("please").unknown.is_empty());
+    }
+
+    #[test]
+    fn the_suggestions_in_the_chat_panel_work() {
+        assert_eq!(tools("Remove pauses and bad takes"), vec![t("takes", None), t("pauses", None)]);
+        assert_eq!(tools("Make it vertical with captions"), vec![t("vertical", None), t("captions", Some("auto"))]);
+        assert_eq!(tools("Add calm music and a fade out"), vec![t("fadeOut", None), t("music", Some("calm"))]);
+        assert_eq!(tools("Clean up my voice"), vec![t("cleanVoice", None)]);
+        assert_eq!(tools("احذف السكتات والمحاولات المكررة"), vec![t("takes", None), t("pauses", None)]);
+        assert_eq!(tools("اجعله طولي مع ترجمة"), vec![t("vertical", None), t("captions", Some("auto"))]);
+        assert_eq!(tools("أضف موسيقى هادئة وتلاشي في النهاية"), vec![t("fadeOut", None), t("music", Some("calm"))]);
+        assert_eq!(tools("نظف صوتي"), vec![t("cleanVoice", None)]);
+        let p = rules_plan("Add upbeat music and warm colours, then fade in at the start. Also dub it in French");
+        assert_eq!(p.steps, vec![t("look", Some("warm")), t("fadeIn", None), t("music", Some("upbeat"))].into_iter().map(|(tool, value)| Step { tool: tool.into(), value: value.map(Into::into) }).collect::<Vec<_>>());
+        assert_eq!(p.unknown.len(), 1);
     }
 
     #[test]

@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { Brand, CaptionStyle, Command, Id, Look, Snapshot, Time } from "./types";
 import type { Moment } from "./shortsMath";
 import type { Outline } from "./outlineMath";
+import type { ChatPlan } from "./chatRun";
 
 /** Engine frames: width and height as u32 little-endian, then RGBA. */
 function toImage(buf: ArrayBuffer): ImageData {
@@ -139,6 +140,7 @@ export const api = {
   cutWords: (words: [string, number][]) => invoke<Snapshot>("cut_words", { words }),
   /** Starts in the background; see "reframe-progress" / "reframe-done" events. */
   makeVertical: () => invoke<void>("make_vertical"),
+  chatPlan: (request: string) => invoke<ChatPlan>("chat_plan", { request }),
   shortsModel: () => invoke<ThinkState>("shorts_model"),
   /** Starts in the background; see ShortsProgress / ShortsDone events. */
   findShorts: (smart: boolean) => invoke<void>("find_shorts", { smart }),

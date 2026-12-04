@@ -11,7 +11,8 @@ import { LangContext, undoText, useT } from "../i18n";
 import { splitTargets } from "../timelineMath";
 import type { Command, Id, Snapshot, Time } from "../types";
 import { TICKS_PER_SECOND, fileName, formatClock, frameTicks, timelineEnd } from "../types";
-import { BackIcon, CaptionsIcon, CheckIcon, ExportIcon, FolderIcon, PauseIcon, PlayIcon, PlusIcon, RedoIcon, ScissorsIcon, SparkIcon, TextIcon, TrashIcon, UndoIcon, TitleIcon, MusicIcon } from "./Icons";
+import { BackIcon, CaptionsIcon, CheckIcon, ExportIcon, FolderIcon, PauseIcon, PlayIcon, PlusIcon, RedoIcon, ScissorsIcon, SparkIcon, TextIcon, TrashIcon, UndoIcon, TitleIcon, MusicIcon, ChatIcon } from "./Icons";
+import { ChatPanel } from "./Chat";
 import { Preview } from "./Preview";
 import { Timeline, type ClipChange } from "./Timeline";
 import { Tips } from "./Tips";
@@ -58,12 +59,12 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
   const [dropping, setDropping] = useState(false);
   /** Export progress from 0 to 1, or null when no export is running. */
   const [exportProgress, setExportProgress] = useState<number | null>(null);
-  const [panel, setPanel] = useState<"captions" | "text" | "shorts" | "titles" | "music" | null>(null);
+  const [panel, setPanel] = useState<"captions" | "text" | "shorts" | "titles" | "music" | "chat" | null>(null);
   const [shortsFound, setShortsFound] = useState<ShortsFound | null>(null);
   // Suggestions belong to the video they were found in.
   useEffect(() => setShortsFound(null), [snap.projectPath]);
   const captionsOpen = panel === "captions";
-  const togglePanel = (which: "captions" | "text" | "shorts" | "titles" | "music") => setPanel((o) => (o === which ? null : which));
+  const togglePanel = (which: "captions" | "text" | "shorts" | "titles" | "music" | "chat") => setPanel((o) => (o === which ? null : which));
   const [exported, setExported] = useState<string | null>(null);
   const [exportedOnce, setExportedOnce] = useState(false);
   const [clickTest, setClickTest] = useState(false);
@@ -474,6 +475,17 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
         )}
         <span className="grow" />
         <button
+          className={panel === "chat" ? "soft icon-text ask-sard active" : "soft icon-text ask-sard"}
+          onClick={() => togglePanel("chat")}
+          disabled={empty}
+          title={t("chatHint")}
+          aria-pressed={panel === "chat"}
+          data-testid="ask-sard"
+        >
+          <ChatIcon />
+          <span>{t("chat")}</span>
+        </button>
+        <button
           className="ghost icon-text"
           onClick={undo}
           disabled={!snap.canUndo}
@@ -563,6 +575,22 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
           />
         )}
         {panel === "music" && !empty && <MusicPanel snap={snap} onSnap={update} onError={onError} onClose={() => setPanel(null)} />}
+        {!empty && (
+          <ChatPanel
+            hidden={panel !== "chat"}
+            snap={snap}
+            onSnap={update}
+            ctx={{
+              playhead: () => state.current.playhead,
+              openPanel: (which) => setPanel(which),
+              exportVideo,
+              freeze: () => more("freeze"),
+              marker: () => more("marker"),
+              onMasks,
+            }}
+            onClose={() => setPanel(null)}
+          />
+        )}
         {panel === "shorts" && !empty && (
           <ShortsPanel
             snap={snap}

@@ -296,6 +296,47 @@ mask track in the cache folder (`masks/`), so the preview and export only read
 it. Export waits until every mask is made. `SARD_MATTE_MODEL` points at a
 model file to use instead (tests).
 
+### Bad takes
+
+**Remove bad takes** (in the Text panel and as a next step) finds lines said
+more than once and keeps the last try: false starts ("So today. So today we
+will..."), sentences said again almost word for word, and short stumbles
+("the the"). A finished sentence only counts when it is repeated nearly
+exactly, so two different sentences that start alike are kept. One undo step.
+
+### Basics
+
+- **Crop** crops to a shape (free, 9:16, 1:1, 4:5, 16:9), turns by 90 degrees
+  and mirrors the selected clips (or all of them). One undo step.
+- **Freeze frame** (Shift+F) holds the frame at the playhead for 2 seconds as a
+  still picture and moves the rest of the video along.
+- **Pictures:** adding two or more pictures offers a **slideshow**: they are put
+  in a row with a slow zoom and a fade between them.
+- **Voice-over** (R) counts 3-2-1, shows the microphone level, and puts the
+  recording on a "Voice-over" track at the playhead. `SARD_FAKE_MIC=1` records
+  a hum instead (tests).
+- **Markers** (M) mark a moment on the ruler; click one to add a note.
+  `[` and `]` jump between markers and cuts.
+- **Full screen** (F) and the **shortcuts list** (?) are in the More menu.
+
+### Ask Sard
+
+**Ask Sard** (top bar) is a chat panel: type what you want in English or
+Arabic ("remove the pauses, make it vertical and add Arabic captions"). Sard
+shows the steps it understood, then does them one by one with the same edits
+the buttons make, so every step is a normal undo step and **Undo all** undoes
+the request in one click (only while nothing else changed). Each step says what
+happened ("4 found and removed", "Sard needs to listen first"), and the parts
+Sard can't do are shown, not guessed.
+
+Requests are read first by simple rules (keywords in both languages, in
+`crates/sard-director/src/chat.rs`); the answer is labelled "Understood with
+simple rules". Only when part of a request is not understood does Sard ask a
+language model: your own AI service if you added one, else the downloaded Qwen
+model on the computer, held to a grammar so it can only answer with known
+steps. Only the request text is sent. With `SARD_FAKE_THINK=1` only the rules
+are used (tests).
+
 ### Keys
 
 | Key | Action |
@@ -308,6 +349,12 @@ model file to use instead (tests).
 | + / - | Zoom the timeline |
 | Ctrl+N / Ctrl+O / Ctrl+S | New / open / save project |
 | Ctrl+Shift+T | First-click test |
+| Shift+F | Freeze frame |
+| R | Record a voice-over |
+| M | Add a marker |
+| [ / ] | Previous / next marker or cut |
+| F | Full screen preview |
+| ? | Shortcuts list |
 
 Builds for Linux, Windows and macOS are made by GitHub Actions on every push (see `.github/workflows/build.yml`).
 

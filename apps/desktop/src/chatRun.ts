@@ -1,0 +1,194 @@
+import { listen } from "@tauri-apps/api/event";
+import { api } from "./api";
+import { PRESETS as LOOKS } from "./lookMath";
+import { preset } from "./motionMath";
+import { newTitle } from "./titlesMath";
+import { allJoinClips } from "./transitionMath";
+import { TICKS_PER_SECOND, timelineEnd, type Clip, type Command, type Snapshot, type Time } from "./types";
+
+/** Chat with Sard: running the steps a request became, one at a time, with
+ * the same edits the buttons make. Every step that changes the video is one
+ * undo step, so "Undo all" is just that many undos. */
+
+export interface ChatStep {
+  tool: string;
+  value?: string;
+}
+export interface ChatPlan {
+  steps: ChatStep[];
+  unknown: string[];
+  by: "rules" | "ai";
+}
+
+export interface RunContext {
+  snap: () => Snapshot;
+  playhead: () => Time;
+  update: (s: Snapshot) => void;
+  openPanel: (p: "shorts") => void;
+  exportVideo: () => Promise<void>;
+  freeze: () => Promise<void>;
+  marker: () => Promise<void>;
+  /** Background masks are being made: tell the background button. */
+  onMasks: () => void;
+}
+
+export type StepResult = { ok: true; undoable: boolean; note?: string } | { ok: false; error: string };
+
+const pictureClips = (s: Snapshot) => s.timeline.tracks.filter((t) => t.kind === "video").flatMap((t) => t.clips);
+const allClips = (s: Snapshot) => s.timeline.tracks.flatMap((t) => t.clips);
+const hasWords = (s: Snapshot) => Object.keys(s.timeline.transcripts ?? {}).length > 0;
+
+/** Waits for one background job's "done" event. */
+function waitFor(event: string, start: () => Promise<void>): Promise<{ error: string | null; cancelled?: boolean }> {
+  return new Promise((resolve, reject) => {
+    let off: (() => void) | null = null;
+    listen<{ error: string | null; cancelled?: boolean }>(event, (e) => {
+      off?.();
+      resolve(e.payload);
+    }).then((f) => {
+      off = f;
+      start().catch((err) => {
+        f();
+        reject(err);
+      });
+    });
+  });
+}
+
+async function exec(ctx: RunContext, command: Command) {
+  ctx.update(await api.execute(command));
+}
+
+/** The clip showing at the playhead on the top picture track, else the first. */
+function clipHere(s: Snapshot, at: Time): Clip | undefined {
+  const pics = pictureClips(s);
+  return pics.find((c) => c.start <= at && at < c.start + c.duration) ?? pics[0];
+}
+
+export async function runStep(step: ChatStep, ctx: RunContext): Promise<StepResult> {
+  const s = ctx.snap();
+  const v = step.value ?? "";
+  const done = (undoable = true, note?: string): StepResult => ({ ok: true, undoable, note });
+  try {
+    switch (step.tool) {
+      case "takes":
+      case "pauses":
+      case "fillers": {
+        if (!hasWords(s)) return { ok: false, error: "needWords" };
+        const sum = await api.cleanupSummary();
+        const n = sum[step.tool].count;
+        if (n === 0) return done(false, "nothingFound");
+        ctx.update(await (step.tool === "takes" ? api.removeTakes() : step.tool === "pauses" ? api.removePauses() : api.removeFillers()));
+        return done(true, `found:${n}`);
+      }
+      case "captions": {
+        const r = await waitFor("captions-done", () => api.addCaptions(v === "ar" || v === "en" ? v : null));
+        if (r.error) return { ok: false, error: r.error };
+        if (r.cancelled) return { ok: false, error: "stopped" };
+        ctx.update(await api.getProject());
+        return done();
+      }
+      case "captionStyle": {
+        const look = v === "boxed" || v === "yellow" ? v : "pop";
+        await exec(ctx, { command: "setCaptionStyle", style: { ...s.timeline.captions!, enabled: true, look } } as Command);
+        return done();
+      }
+      case "vertical": {
+        const r = await waitFor("reframe-done", () => api.makeVertical());
+        if (r.error) return { ok: false, error: r.error };
+        if (r.cancelled) return { ok: false, error: "stopped" };
+        ctx.update(await api.getProject());
+        return done();
+      }
+      case "cleanVoice": {
+        const clips = allClips(s).filter((c) => s.timeline.assets[c.asset]?.hasAudio).map((c) => c.id);
+        if (clips.length === 0) return { ok: false, error: "noSound" };
+        await exec(ctx, { command: "cleanVoice", clips, clean: true });
+        api.prepareVoice().catch(() => {});
+        return done();
+      }
+      case "music": {
+        ctx.update(await api.addMusic(v || "calm", 1));
+        return done();
+      }
+      case "title": {
+        let text = v.trim();
+        if (!text) {
+          // The first words said make a fair first hook; the person can edit it.
+          const words = hasWords(s) ? (await api.transcriptWords()).slice(0, 7).map((w) => w.text.trim()) : [];
+          text = words.join(" ");
+        }
+        if (!text) return { ok: false, error: "needTitleWords" };
+        const id = await api.newId("title");
+        await exec(ctx, { command: "addTitle", title: newTitle(id, text, 0, "hook", 3, timelineEnd(s.timeline)) });
+        return done();
+      }
+      case "look": {
+        const clips = pictureClips(s);
+        if (clips.length === 0) return { ok: false, error: "noPicture" };
+        if (v === "auto") {
+          const each = await Promise.all(clips.map((c) => api.autoLook(c.id)));
+          await exec(ctx, { command: "setLook", clips: clips.map((c) => c.id), look: null, each });
+        } else {
+          const p = LOOKS.find((l) => l.id === v) ?? LOOKS[0];
+          await exec(ctx, { command: "setLook", clips: clips.map((c) => c.id), look: p.look });
+        }
+        return done();
+      }
+      case "speed": {
+        const speed = Math.min(3, Math.max(0.5, Number(v) || 1.5));
+        const clips = allClips(s).filter((c) => s.timeline.assets[c.asset]?.kind !== "image").map((c) => c.id);
+        await exec(ctx, { command: "setSpeed", clips, speed });
+        return done();
+      }
+      case "transitions": {
+        const clips = allJoinClips(s.timeline.tracks);
+        if (clips.length === 0) return done(false, "noCuts");
+        const transition = v === "none" ? null : { kind: v === "dip" ? ("dip" as const) : ("fade" as const), duration: Math.round(0.5 * TICKS_PER_SECOND) };
+        await exec(ctx, { command: "setTransition", clips, transition });
+        return done();
+      }
+      case "fadeIn":
+      case "fadeOut": {
+        const pics = pictureClips(s).sort((a, b) => a.start - b.start);
+        const c = step.tool === "fadeIn" ? pics[0] : pics[pics.length - 1];
+        if (!c) return { ok: false, error: "noPicture" };
+        await exec(ctx, { command: "setMotion", clip: c.id, motion: preset(step.tool, c, ctx.playhead(), c.motion) });
+        return done();
+      }
+      case "zoomIn":
+      case "punchIn": {
+        const c = clipHere(s, ctx.playhead());
+        if (!c) return { ok: false, error: "noPicture" };
+        await exec(ctx, { command: "setMotion", clip: c.id, motion: preset(step.tool, c, ctx.playhead(), c.motion) });
+        return done();
+      }
+      case "background": {
+        const clips = pictureClips(s).filter((c) => s.timeline.assets[c.asset]?.kind === "video").map((c) => c.id);
+        if (clips.length === 0) return { ok: false, error: "noPicture" };
+        const colours: Record<string, string> = { black: "#000000", white: "#ffffff", green: "#00b140" };
+        const backdrop = colours[v] ? { kind: "color" as const, color: colours[v] } : { kind: "blur" as const };
+        await exec(ctx, { command: "setBackdrop", clips, backdrop });
+        api.prepareBackground().catch(() => {});
+        ctx.onMasks();
+        return done(true, "backgroundWorking");
+      }
+      case "shorts":
+        ctx.openPanel("shorts");
+        return done(false, "shortsOpened");
+      case "freeze":
+        await ctx.freeze();
+        return done();
+      case "marker":
+        await ctx.marker();
+        return done();
+      case "export":
+        await ctx.exportVideo();
+        return done(false);
+      default:
+        return { ok: false, error: "unknownTool" };
+    }
+  } catch (e) {
+    return { ok: false, error: String(e) };
+  }
+}

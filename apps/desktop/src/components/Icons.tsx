@@ -174,3 +174,10 @@ export const CropIcon = (p: { size?: number }) => (
     <path d="M18 22V8a2 2 0 0 0-2-2H2" />
   </Svg>
 );
+
+export const ChatIcon = (p: { size?: number }) => (
+  <Svg size={p.size}>
+    <path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.1A8 8 0 1 1 20 12z" />
+    <path d="M9 11h.01M12 11h.01M15 11h.01" />
+  </Svg>
+);

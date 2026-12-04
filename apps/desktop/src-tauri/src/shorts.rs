@@ -25,7 +25,7 @@ fn fake() -> bool {
 }
 
 /// The helper program sits next to the app (`SARD_THINK_HELPER` overrides).
-fn helper() -> Option<PathBuf> {
+pub(crate) fn helper() -> Option<PathBuf> {
     if let Some(p) = std::env::var_os("SARD_THINK_HELPER") {
         return Some(p.into());
     }
@@ -34,7 +34,7 @@ fn helper() -> Option<PathBuf> {
 
 /// The graphics-card build of the helper, if this build has one
 /// (`SARD_THINK_GPU` overrides; `SARD_THINK_GPU=0` turns it off).
-fn gpu_helper() -> Option<PathBuf> {
+pub(crate) fn gpu_helper() -> Option<PathBuf> {
     if std::env::var_os("SARD_NO_GPU").is_some_and(|v| v == "1") {
         return None;
     }

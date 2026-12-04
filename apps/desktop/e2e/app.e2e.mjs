@@ -923,6 +923,35 @@ test("the basics: crop, freeze frame, markers, shortcuts, voice-over and a slide
   await browser.execute(() => { window.__sardPickFiles = undefined; });
 });
 
+test("Ask Sard: a request becomes steps that run, and undo together", async () => {
+  await browser.keys("Escape");
+  const before = JSON.stringify((await project()).timeline);
+  await browser.$('[data-testid="ask-sard"]').click();
+  await browser.$('[data-testid="chat-panel"]').waitForDisplayed({ timeoutMsg: "no chat panel" });
+  assert.equal((await browser.$$('[data-testid="chat-suggestion"]')).length, 4);
+  await shot("chat-start");
+  await browser.$('[data-testid="chat-input"]').setValue("Add upbeat music and warm colours, then fade in at the start. Also dub it in French");
+  await browser.keys("Enter");
+  await browser.$('[data-testid="chat-undo-all"]').waitForExist({ timeout: 20000, timeoutMsg: "the steps did not finish" });
+  const steps = await browser.$$('[data-testid="chat-step"]');
+  const tools = [];
+  for (const s of steps) {
+    tools.push(await s.getAttribute("data-tool"));
+    assert.equal(await s.getAttribute("data-status"), "done", `${await s.getAttribute("data-tool")} did not finish`);
+  }
+  assert.deepEqual([...tools].sort(), ["fadeIn", "look", "music"]);
+  assert.ok(await browser.$('[data-testid="chat-unknown"]').isExisting(), "the part Sard can't do is said");
+  const tl = (await project()).timeline;
+  assert.ok(tl.tracks.some((t) => t.name === "Music" && t.clips.length > 0), "music added");
+  assert.ok(tl.tracks.find((t) => t.kind === "video").clips.every((c) => c.look?.preset === "warm"), "warm look on every clip");
+  assert.equal(await browser.$('[data-testid="chat-undo-all"]').getText(), "Undo all (3)");
+  await shot("chat-done");
+  await browser.$('[data-testid="chat-undo-all"]').click();
+  await browser.waitUntil(async () => JSON.stringify((await project()).timeline) === before, { timeoutMsg: "Undo all did not put everything back" });
+  await browser.$('[data-testid="ask-sard"]').click();
+  await browser.$('[data-testid="chat-panel"]').waitForDisplayed({ reverse: true });
+});
+
 test("Arabic switches the whole interface to right-to-left", async () => {
   await browser.$('[data-testid="back"]').click();
   await browser.$("button=العربية").click();
