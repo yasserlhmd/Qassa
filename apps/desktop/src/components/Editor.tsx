@@ -23,6 +23,7 @@ import { SpeedControl } from "./Speed";
 import { MotionControl } from "./Motion";
 import { CropControl } from "./Crop";
 import { MoreMenu, Shortcuts, VoiceOver, type MoreItem } from "./More";
+import { Speak } from "./Speak";
 import { allJoinClips } from "../transitionMath";
 import { CaptionsPanel } from "./Captions";
 import { TitlesPanel } from "./TitlesPanel";
@@ -71,6 +72,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
   const [exportedFiles, setExportedFiles] = useState<string[]>([]);
   const [clickTest, setClickTest] = useState(false);
   const [voiceAt, setVoiceAt] = useState<Time | null>(null);
+  const [speakAt, setSpeakAt] = useState<Time | null>(null);
   const [slideOffer, setSlideOffer] = useState<Id[] | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [dismissed, setDismissed] = useState<ReadonlySet<StepKind>>(new Set());
@@ -236,6 +238,9 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
         } else if (what === "voice") {
           setPlaying(false);
           setVoiceAt(playhead);
+        } else if (what === "speak") {
+          setPlaying(false);
+          setSpeakAt(playhead);
         } else if (what === "fullscreen") {
           const el = document.querySelector(".preview");
           if (document.fullscreenElement) await document.exitFullscreen();
@@ -349,6 +354,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
       else if (key === "f") more("fullscreen");
       else if (key === "m") more("marker");
       else if (key === "r") more("voice");
+      else if (key === "t") more("speak");
       else if (e.key === "[" || e.key === "]") {
         const at = (snap.timeline.markers ?? []).map((m) => m.at);
         const to = e.key === "[" ? [...at].reverse().find((x) => x < playhead - 1) : at.find((x) => x > playhead + 1);
@@ -767,6 +773,15 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
 
       {!empty && <Tips />}
       {shortcutsOpen && <Shortcuts onClose={() => setShortcutsOpen(false)} />}
+      {speakAt !== null && (
+        <Speak
+          at={speakAt}
+          start={snap.timeline.titles?.find((x) => x.look === "hook")?.text ?? ""}
+          onDone={update}
+          onError={onError}
+          onClose={() => setSpeakAt(null)}
+        />
+      )}
       {voiceAt !== null && (
         <VoiceOver
           at={voiceAt}

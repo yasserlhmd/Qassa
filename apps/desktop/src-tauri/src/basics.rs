@@ -17,7 +17,7 @@ pub fn made_dir(app: &AppHandle, name: &str) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-fn stamp() -> u128 {
+pub(crate) fn stamp() -> u128 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)
 }
 
@@ -171,7 +171,7 @@ fn finish(recorder: &Recorder) -> Option<(Vec<f32>, u32, Option<String>)> {
 }
 
 /// 16-bit mono WAV.
-fn mono_wav(samples: &[f32], rate: u32) -> Vec<u8> {
+pub(crate) fn mono_wav(samples: &[f32], rate: u32) -> Vec<u8> {
     let data = (samples.len() * 2) as u32;
     let mut out = Vec::with_capacity(44 + data as usize);
     out.extend_from_slice(b"RIFF");

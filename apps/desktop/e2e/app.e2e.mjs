@@ -83,6 +83,8 @@ before(async () => {
     QASSA_FAKE_THINK: "1",
     // Voice-overs record a hum: there is no microphone here.
     QASSA_FAKE_MIC: "1",
+    // Read aloud makes a tone: Piper's voices can't be fetched here.
+    QASSA_FAKE_TTS: "1",
     ...(matteModel ? { QASSA_MATTE_MODEL: matteModel } : {}),
   };
   driver = spawn("tauri-driver", [], { env, stdio: ["ignore", "ignore", "inherit"] });
@@ -1014,6 +1016,24 @@ test("the basics: crop, freeze frame, markers, shortcuts, voice-over and a slide
   await shot("voice-over");
   await browser.$('[data-testid="voice-button"]').click();
   await browser.waitUntil(async () => (await project()).timeline.tracks.some((t) => t.name === "Voice-over" && t.clips.length === 1), { timeout: 8000, timeoutMsg: "no voice-over track" });
+  // Read text aloud (T): the Arabic text picks an Arabic voice; hear it, then add it.
+  await browser.keys("t");
+  await browser.$('[data-testid="speak-modal"]').waitForExist({ timeoutMsg: "no read-aloud window" });
+  await browser.execute(() => {
+    const el = document.querySelector('[data-testid="speak-text"]');
+    const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set;
+    set.call(el, "أهلاً بكم في قصّة. هذا صوت من جهازك");
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await browser.waitUntil(async () => (await browser.$$('.speak-voices .chip.on[data-voice-id^="ar-"]')).length === 1, { timeoutMsg: "no Arabic voice picked" });
+  assert.match(await text('[data-testid="speak-licence"]'), /\S/);
+  await browser.$('[data-testid="speak-hear"]').click();
+  await browser.waitUntil(async () => (await browser.$$('[data-testid="speak-progress"]')).length === 0, { timeout: 8000 });
+  await shot("read-aloud");
+  await browser.$('[data-testid="speak-add"]').click();
+  await browser.$('[data-testid="speak-modal"]').waitForExist({ reverse: true, timeout: 8000, timeoutMsg: "read-aloud window stayed open" });
+  await browser.waitUntil(async () => (await project()).timeline.tracks.filter((t) => t.name.startsWith("Voice-over")).flatMap((t) => t.clips).length === 2, { timeout: 8000, timeoutMsg: "spoken text not on the timeline" });
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo reading aloud");
   // Two pictures at once: Qassa offers a slideshow.
   const pics = ["orange", "purple"].map((c) => {
     const p = join(work, `${c}.png`);

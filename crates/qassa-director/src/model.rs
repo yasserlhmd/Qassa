@@ -66,7 +66,7 @@ pub fn download_model(
         have = 0;
     }
     if have < model.bytes {
-        let mut req = ureq::get(url);
+        let mut req = agent().get(url);
         if have > 0 {
             req = req.header("Range", &format!("bytes={have}-"));
         }
@@ -121,4 +121,14 @@ fn sha256_of(path: &Path) -> std::io::Result<String> {
         h.update(&buf[..n]);
     }
     Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// An HTTP client that also trusts the computer's own certificates, so
+/// downloads work behind company networks and antivirus that check HTTPS.
+fn agent() -> ureq::Agent {
+    use ureq::tls::{RootCerts, TlsConfig};
+    ureq::Agent::config_builder()
+        .tls_config(TlsConfig::builder().root_certs(RootCerts::PlatformVerifier).build())
+        .build()
+        .new_agent()
 }

@@ -13,5 +13,5 @@ qassa-media = { path = "../qassa-media" }
 thiserror = { workspace = true }
 tract-onnx = "0.23"
 miniz_oxide = "0.8"
-ureq = "3"
+ureq = { version = "3", features = ["platform-verifier"] }
 sha2 = "0.10"

@@ -44,7 +44,7 @@ pub fn download_model(model: &MatteModel, url: &str, dir: &Path, progress: &mut 
         return Ok(target);
     }
     let part = dir.join(format!("{}.part", model.file));
-    let mut resp = ureq::get(url).call().map_err(|e| MatteError::Network(e.to_string()))?;
+    let mut resp = agent().get(url).call().map_err(|e| MatteError::Network(e.to_string()))?;
     let mut body = resp.body_mut().with_config().limit(model.bytes + 1).reader();
     let mut file = File::create(&part)?;
     let mut hash = Sha256::new();
@@ -173,4 +173,14 @@ impl Matter {
 
 fn inner(h: usize, w: usize) -> (usize, usize) {
     ((h as f32 * DOWNSAMPLE) as usize, (w as f32 * DOWNSAMPLE) as usize)
+}
+
+/// An HTTP client that also trusts the computer's own certificates, so
+/// downloads work behind company networks and antivirus that check HTTPS.
+fn agent() -> ureq::Agent {
+    use ureq::tls::{RootCerts, TlsConfig};
+    ureq::Agent::config_builder()
+        .tls_config(TlsConfig::builder().root_certs(RootCerts::PlatformVerifier).build())
+        .build()
+        .new_agent()
 }

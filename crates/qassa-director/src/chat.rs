@@ -46,6 +46,7 @@ pub const TOOLS: &[(&str, &str, &str)] = &[
     ("cleanVoice", "studio|natural|podcast", "clean up the voice: noise out, even loudness; studio = clear and close, natural = keeps the room, podcast = warm radio voice"),
     ("music", "calm|chill|upbeat|inspiring|arabic|drums", "add original background music in this mood"),
     ("title", "the words", "put a hook title on screen at the start"),
+    ("speak", "the words", "a voice reads these words aloud at the playhead (text to speech, Arabic or English)"),
     ("sfx", "", "add sound effects: a whoosh on each cut and a pop on each title"),
     ("progressBar", "bottom|top", "a bar in the brand colour that fills as the video plays"),
     ("look", "warm|cool|vivid|soft|film|mono|auto|original", "change the colours"),
@@ -247,7 +248,11 @@ fn rule(c: &str, original: &str) -> Vec<Step> {
     if has(c, &["sound effect", "sfx", "whoosh", "swoosh", "مؤثرات صوت", "مؤثر صوت", "مؤثرات"]) {
         push("sfx", None);
     }
-    if has(c, &["title", "hook", "headline", "text on", "عنوان", "هوك", "اكتب"]) {
+    let speak = has(c, &["read aloud", "read out", "read it aloud", "text to speech", "tts", "narrat", "voice say", "a voice that says", "اقرا بصوت", "صوت يقرا", "صوت يقول", "قراءه بصوت", "حول النص لصوت", "تعليق صوتي يقول"]);
+    if speak {
+        let words = quoted(original).or_else(|| after_marker(original));
+        push("speak", words.as_deref());
+    } else if has(c, &["title", "hook", "headline", "text on", "عنوان", "هوك", "اكتب"]) {
         // The words after "saying"/":" or in quotes, else let the app write one.
         let words = quoted(original).or_else(|| after_marker(original));
         push("title", words.as_deref());
@@ -395,7 +400,7 @@ pub fn order(steps: &mut [Step]) {
         "translate" => 11,
         "captionStyle" => 11,
         "title" => 12,
-        "sfx" | "music" => 13,
+        "sfx" | "music" | "speak" => 13,
         "shorts" => 14,
         "export" => 20,
         _ => 15,
@@ -499,6 +504,8 @@ mod tests {
         assert_eq!(tools("ضيف مؤثرات صوتية"), vec![t("sfx", None)]);
         assert_eq!(tools("add a progress bar at the top"), vec![t("progressBar", Some("top"))]);
         assert_eq!(tools("حط شريط التقدم"), vec![t("progressBar", Some("bottom"))]);
+        assert_eq!(tools("read aloud \"Welcome to my kitchen\""), vec![t("speak", Some("Welcome to my kitchen"))]);
+        assert_eq!(tools("خلي صوت يقول «أهلاً بكم»"), vec![t("speak", Some("أهلاً بكم"))]);
         assert_eq!(tools("translate the captions to Arabic"), vec![t("translate", Some("ar"))]);
         assert_eq!(tools("translate it into french"), vec![t("translate", Some("fr"))]);
         assert_eq!(tools("ترجم الكلام للإنجليزي"), vec![t("translate", Some("en"))]);

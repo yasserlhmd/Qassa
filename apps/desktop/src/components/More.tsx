@@ -50,9 +50,10 @@ export function MoreMenu(p: { disabled: boolean; onPick: (what: MoreItem) => voi
   );
 }
 
-export type MoreItem = "freeze" | "marker" | "voice" | "fullscreen" | "shortcuts";
+export type MoreItem = "freeze" | "marker" | "voice" | "speak" | "fullscreen" | "shortcuts";
 const MORE: { what: MoreItem; name: Key; key: string }[] = [
   { what: "voice", name: "voiceOver", key: "R" },
+  { what: "speak", name: "speakTitle", key: "T" },
   { what: "freeze", name: "freezeFrame", key: "Shift F" },
   { what: "marker", name: "addMarker", key: "M" },
   { what: "fullscreen", name: "fullScreen", key: "F" },
@@ -74,6 +75,7 @@ export const SHORTCUTS: { keys: string; name: Key }[] = [
   { keys: "[ ]", name: "keyMarkers" },
   { keys: "Shift F", name: "freezeFrame" },
   { keys: "R", name: "voiceOver" },
+  { keys: "T", name: "speakTitle" },
   { keys: "F", name: "fullScreen" },
   { keys: "+ −", name: "keyZoom" },
   { keys: "?", name: "shortcuts" },

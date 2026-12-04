@@ -36,6 +36,8 @@ export function stepName(t: T, step: ChatStep): string {
       return v === "auto" || !v ? t("tool:lookAuto") : t("tool:look", { name: t(`look_${v}` as Key) });
     case "background":
       return t(v && v !== "blur" ? "tool:backgroundColour" : "tool:background");
+    case "speak":
+      return v ? t("tool:speakText", { text: v }) : t("tool:speak");
     case "translate":
       return t("tool:translate", { lang: languageName(v || "en", typeof document === "undefined" ? "en" : document.documentElement.lang || "en") });
     case "captionStyle":
@@ -49,7 +51,7 @@ export function stepName(t: T, step: ChatStep): string {
   }
 }
 
-const ERRORS = ["needWords", "noSound", "noPicture", "needTitleWords", "stopped", "unknownTool"];
+const ERRORS = ["needSpeakWords", "needWords", "noSound", "noPicture", "needTitleWords", "stopped", "unknownTool"];
 
 /** What a finished step says under its name. Empty when "done" says it all. */
 export function resultText(t: T, r: StepResult): string {

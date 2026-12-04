@@ -61,6 +61,8 @@ impl Remote {
             body["response_format"] = serde_json::json!({ "type": "json_object" });
         }
         let agent: ureq::Agent = ureq::Agent::config_builder()
+            // The computer's own certificates too: company networks, local servers.
+            .tls_config(ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build())
             .timeout_global(Some(Duration::from_secs(180)))
             .http_status_as_error(false)
             .build()

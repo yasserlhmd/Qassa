@@ -15,8 +15,10 @@ The milestone names (v0.1 to v1.x) below are the steps on the [roadmap](https://
 - One failed step can no longer leave the whole app stuck.
 - Your AI service key, language and export choices carry over from Sard.
 - Tighter security rules for the app window (content security policy).
+- Downloads (AI models, voices) also trust the computer's own certificates, so they work behind company networks and antivirus that check HTTPS.
 
 ### Added
+- Read text aloud (More menu or T): type or paste words and an Arabic or English voice reads them at the playhead, on this computer with Piper. Two voices per language, with each voice's licence shown; hear it first, choose the pace. Also in Ask Qassa (read aloud "…").
 - Translate captions into English, Arabic, French, Spanish, German, Turkish, Urdu, Persian, Indonesian or Hindi, on your own computer (or with your own AI service). Each line keeps the timing of what was said; switch between the spoken words and the translation any time, and save it as an SRT/VTT file. Also in Ask Qassa ("translate the captions into French", "ترجم الكلام للإنجليزي").
 - Hook titles move: pop, slide up or type out (new titles pop in), with numbers and strong words in your brand colour. A progress bar in your accent colour can fill along the top or bottom (right to left for Arabic videos). Make it ready now adds both.
 - Studio voice: clean-up now uses DeepFilterNet 3 (built in, nothing to download), which takes noise out far better than before, with three presets: Studio (clear and close), Natural (keeps the room) and Podcast (warm and even). Also in Ask Qassa ("make my voice sound like a podcast").

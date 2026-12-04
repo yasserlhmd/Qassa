@@ -250,8 +250,17 @@ impl Engine {
     /// Puts a recorded voice-over at `at` on a "Voice-over" audio track,
     /// adding another such track when the first is busy then. One undo step.
     pub fn add_voice_over(&mut self, path: impl AsRef<Path>, at: Time) -> EngineResult<Id> {
+        self.add_voice_clip(path.as_ref(), at, "Record voice-over")
+    }
+
+    /// Puts text read aloud at `at`, on the voice-over track. One undo step.
+    pub fn add_spoken_text(&mut self, path: impl AsRef<Path>, at: Time) -> EngineResult<Id> {
+        self.add_voice_clip(path.as_ref(), at, "Read text aloud")
+    }
+
+    fn add_voice_clip(&mut self, path: &Path, at: Time, label: &str) -> EngineResult<Id> {
         let asset_id = self.new_id("asset");
-        let asset = qassa_media::asset_from_file(asset_id.clone(), path.as_ref())?;
+        let asset = qassa_media::asset_from_file(asset_id.clone(), path)?;
         let end = at + asset.duration;
         let tl = self.timeline();
         let free = tl
@@ -274,7 +283,7 @@ impl Engine {
         };
         let clip_id = self.new_id("clip");
         ops.push(Op::InsertClip { track, clip: Clip::new(clip_id.clone(), asset_id, at, Time::ZERO, asset.duration) });
-        self.editor.apply("Record voice-over", ops)?;
+        self.editor.apply(label, ops)?;
         Ok(clip_id)
     }
 

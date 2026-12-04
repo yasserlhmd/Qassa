@@ -30,6 +30,8 @@ export interface Cleanup {
 }
 export interface CaptionsDone { error: string | null; cancelled: boolean; words: number }
 
+/** A voice that can read text aloud; missing = bytes still to download. */
+export interface TtsVoice { id: string; name: string; language: string; female: boolean; bytes: number; licence: string; free: boolean; missing: number }
 export interface ThinkState { ready: boolean; available: boolean; bytes: number; own?: boolean }
 export interface ShortsProgress {
   stage: "download" | "think";
@@ -130,6 +132,11 @@ export const api = {
   /** Starts in the background; see "translate-progress" / "translate-done". */
   translateCaptions: (to: string) => invoke<void>("translate_captions", { to }),
   cancelTranslate: () => invoke<void>("cancel_translate"),
+  ttsVoices: () => invoke<TtsVoice[]>("tts_voices"),
+  /** Starts in the background; see "tts-progress" / "tts-done". With `at` it goes on the timeline. */
+  ttsSpeak: (text: string, voice: string, speed: number, at: Time | null) => invoke<void>("tts_speak", { text, voice, speed, at }),
+  ttsCancel: () => invoke<void>("tts_cancel"),
+  ttsPreview: () => invoke<ArrayBuffer>("tts_preview"),
   captionLines: () => invoke<CaptionLine[]>("caption_lines"),
   editCaptionLine: (asset: string, first: number, count: number, text: string) =>
     invoke<Snapshot>("edit_caption_line", { asset, first, count, text }),

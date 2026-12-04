@@ -12,5 +12,5 @@ qassa-timeline = { path = "../qassa-timeline" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
-ureq = "3"
+ureq = { version = "3", features = ["platform-verifier"] }
 sha2 = "0.10"

@@ -715,3 +715,8 @@ button.link { background: none; padding: 0; color: var(--accent); text-decoratio
 .translate { display: grid; gap: 8px; padding: 10px 0 4px; border-top: 1px solid var(--line, rgba(255,255,255,0.08)); border-bottom: 1px solid var(--line, rgba(255,255,255,0.08)); margin: 4px 0 8px; }
 .translate-row { align-items: center; justify-content: space-between; gap: 8px; }
 .inline-field { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+
+/* Read text aloud */
+.speak-modal { width: min(520px, 92vw); display: grid; gap: 10px; }
+.speak-text { width: 100%; resize: vertical; min-height: 96px; font: inherit; padding: 10px; border-radius: 10px; border: 1px solid var(--line, rgba(255,255,255,0.12)); background: var(--surface-2, #1c1c22); color: inherit; }
+.speak-voices .chips { flex-wrap: wrap; }

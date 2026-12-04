@@ -3,6 +3,7 @@ import { api } from "./api";
 import { PRESETS as LOOKS } from "./lookMath";
 import { preset } from "./motionMath";
 import { newTitle } from "./titlesMath";
+import { looksArabic } from "./speakMath";
 import { allJoinClips } from "./transitionMath";
 import { TICKS_PER_SECOND, timelineEnd, type CaptionLook, type Clip, type Command, type Snapshot, type Time } from "./types";
 
@@ -109,6 +110,17 @@ export async function runStep(step: ChatStep, ctx: RunContext): Promise<StepResu
         }
         const to = v || "en";
         const r = await waitFor("translate-done", () => api.translateCaptions(to));
+        if (r.error) return { ok: false, error: r.error };
+        if (r.cancelled) return { ok: false, error: "stopped" };
+        ctx.update(await api.getProject());
+        return done();
+      }
+      case "speak": {
+        const text = v.trim();
+        if (!text) return { ok: false, error: "needSpeakWords" };
+        const voices = await api.ttsVoices();
+        const voice = voices.find((x) => x.language === (looksArabic(text) ? "ar" : "en")) ?? voices[0];
+        const r = await waitFor("tts-done", () => api.ttsSpeak(text, voice.id, 1, ctx.playhead()));
         if (r.error) return { ok: false, error: r.error };
         if (r.cancelled) return { ok: false, error: "stopped" };
         ctx.update(await api.getProject());

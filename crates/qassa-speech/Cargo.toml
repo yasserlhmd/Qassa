@@ -20,5 +20,5 @@ qassa-timeline = { path = "../qassa-timeline" }
 qassa-media = { path = "../qassa-media" }
 thiserror.workspace = true
 whisper-rs = { version = "0.16", optional = true }
-ureq = "3"
+ureq = { version = "3", features = ["platform-verifier"] }
 sha1 = "0.10"
