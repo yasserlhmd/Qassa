@@ -256,6 +256,9 @@ pub struct Timeline {
     /// The creator's logo, handle and accent colour, if this video uses them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub brand: Option<Brand>,
+    /// A bar that fills as the video plays.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<crate::graphics::ProgressBar>,
 }
 
 impl Default for Timeline {
@@ -271,6 +274,7 @@ impl Default for Timeline {
             stickers: Vec::new(),
             markers: Vec::new(),
             brand: None,
+            progress: None,
         }
     }
 }

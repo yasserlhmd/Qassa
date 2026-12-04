@@ -124,6 +124,12 @@ export async function runStep(step: ChatStep, ctx: RunContext): Promise<StepResu
         api.prepareVoice().catch(() => {});
         return done();
       }
+      case "progressBar": {
+        const place = v === "top" ? "top" : "bottom";
+        if (s.timeline.progress?.place === place) return done(false, "alreadyThere");
+        await exec(ctx, { command: "setProgressBar", bar: { place } });
+        return done();
+      }
       case "sfx": {
         const r = await api.addSoundEffects();
         ctx.update(r.snap);
@@ -142,7 +148,7 @@ export async function runStep(step: ChatStep, ctx: RunContext): Promise<StepResu
         }
         if (!text) return { ok: false, error: "needTitleWords" };
         const id = await api.newId("title");
-        await exec(ctx, { command: "addTitle", title: newTitle(id, text, 0, "hook", 3, timelineEnd(s.timeline)) });
+        await exec(ctx, { command: "addTitle", title: newTitle(id, text, 0, "hook", 3, timelineEnd(s.timeline), "pop") });
         return done();
       }
       case "look": {

@@ -243,7 +243,7 @@ fn titles_and_the_brand_mark_are_drawn_on_the_picture() {
     let white = |p: [u8; 4]| p[0] > 230 && p[1] > 230 && p[2] > 230;
     engine
         .execute(&Command::AddTitle {
-            title: Title { id: "t1".into(), text: "لن تصدق ما حدث".into(), start: s(0.0), duration: s(1.0), look: TitleLook::Hook },
+            title: Title { id: "t1".into(), text: "لن تصدق ما حدث".into(), start: s(0.0), duration: s(1.0), look: TitleLook::Hook, motion: Default::default() },
         })
         .unwrap();
     // The hook sits in the upper part of a vertical video, fully shown mid-way.
@@ -261,7 +261,7 @@ fn titles_and_the_brand_mark_are_drawn_on_the_picture() {
     assert_eq!(count(&engine.render_frame(s(1.2), 540, 960).unwrap(), top, white), 0);
 
     // A banner fills a box with the brand's accent colour.
-    let banner = Title { id: "t2".into(), text: "Part 2".into(), start: s(1.0), duration: s(1.0), look: TitleLook::Banner };
+    let banner = Title { id: "t2".into(), text: "Part 2".into(), start: s(1.0), duration: s(1.0), look: TitleLook::Banner, motion: Default::default() };
     engine.execute(&Command::AddTitle { title: banner }).unwrap();
     let logo = std::env::temp_dir().join("qassa-engine-tests").join("logo.png");
     assert!(Proc::new("ffmpeg")
@@ -300,4 +300,61 @@ fn titles_and_the_brand_mark_are_drawn_on_the_picture() {
     let f = engine.render_frame(s(1.5), 540, 960).unwrap();
     assert_eq!(count(&f, (0, 0, 540, 960), green), 0);
     assert!(count(&f, (0, 400, 540, 560), pink) > 3000);
+}
+
+#[test]
+fn hook_titles_move_in_and_a_progress_bar_fills_in_the_accent_colour() {
+    use qassa_timeline::{BarPlace, Brand, ProgressBar, Title, TitleLook, TitleMotion};
+    let mut engine = Engine::default();
+    engine.import(&[clip("blue", "blue", 2)]).unwrap();
+    let s = Time::from_seconds;
+    let orange = |p: [u8; 4]| p[0] > 230 && p[1] > 90 && p[1] < 150 && p[2] < 100;
+    let top = (0, 100, 540, 340);
+    let add = |engine: &mut Engine, motion: TitleMotion, text: &str| {
+        let title = Title { id: "t".into(), text: text.into(), start: s(0.5), duration: s(1.2), look: TitleLook::Hook, motion };
+        engine.execute(&Command::AddTitle { title }).unwrap();
+    };
+    // Pop: smaller just after it starts, full size a moment later.
+    add(&mut engine, TitleMotion::Pop, "Stop scrolling now");
+    let inked = |p: [u8; 4]| p[0] > 60;
+    let early = count(&engine.render_frame(s(0.54), 540, 960).unwrap(), top, inked);
+    let settled = count(&engine.render_frame(s(1.0), 540, 960).unwrap(), top, inked);
+    assert!(early > 0 && early < settled * 3 / 4, "pops in: {early} then {settled}");
+    save_shot(&engine.render_frame(s(1.0), 540, 960).unwrap(), "title-pop");
+    engine.undo();
+    // Typed out: the first word only at first, every word later.
+    add(&mut engine, TitleMotion::Type, "Stop scrolling right now please");
+    let first_f = engine.render_frame(s(0.52), 540, 960).unwrap();
+    save_shot(&first_f, "title-type");
+    let first = count(&first_f, top, inked);
+    let all = count(&engine.render_frame(s(1.3), 540, 960).unwrap(), top, inked);
+    assert!(first > 0 && first < all / 2, "typed out: {first} then {all}");
+    engine.undo();
+    // Numbers in a hook take the accent colour.
+    add(&mut engine, TitleMotion::Fade, "3 tips");
+    let f = engine.render_frame(s(1.0), 540, 960).unwrap();
+    assert!(count(&f, top, orange) > 200, "the number is in the accent colour");
+    engine.undo();
+
+    // The progress bar fills along the bottom in the brand's accent colour.
+    let pink = |p: [u8; 4]| p[0] > 230 && p[1] < 90 && p[2] > 100 && p[2] < 160;
+    engine.execute(&Command::SetBrand { brand: Some(Brand { accent: "#ff3b7f".into(), ..Brand::default() }) }).unwrap();
+    engine.execute(&Command::SetProgressBar { bar: Some(ProgressBar::default()) }).unwrap();
+    assert_eq!(engine.editor().undo_label(), Some("Progress bar"));
+    let f = engine.render_frame(s(1.0), 540, 960).unwrap();
+    save_shot(&f, "progress-bar");
+    let left = count(&f, (0, 950, 260, 960), pink);
+    let right = count(&f, (280, 950, 540, 960), pink);
+    assert!(left > 1000 && right == 0, "half filled from the left: {left} / {right}");
+    assert_eq!(count(&f, (0, 0, 540, 900), pink), 0, "only at the edge");
+    // At the top, nearly full near the end.
+    engine.execute(&Command::SetProgressBar { bar: Some(ProgressBar { place: BarPlace::Top }) }).unwrap();
+    let f = engine.render_frame(s(1.9), 540, 960).unwrap();
+    assert!(count(&f, (480, 0, 520, 6), pink) > 100, "fills along the top");
+    // Off again: nothing drawn; asking twice adds no undo step.
+    engine.execute(&Command::SetProgressBar { bar: None }).unwrap();
+    let depth = engine.editor().undo_depth();
+    engine.execute(&Command::SetProgressBar { bar: None }).unwrap();
+    assert_eq!(engine.editor().undo_depth(), depth);
+    assert_eq!(count(&engine.render_frame(s(1.0), 540, 960).unwrap(), (0, 940, 540, 960), pink), 0);
 }

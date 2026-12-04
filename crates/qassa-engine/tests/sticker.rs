@@ -93,6 +93,7 @@ fn sound_effects_land_on_cuts_and_titles_in_one_undo_step() {
         start: Time::from_seconds(0.2),
         duration: Time::from_seconds(1.0),
         look: Default::default(),
+        motion: Default::default(),
     };
     engine.execute(&Command::AddTitle { title }).unwrap();
     let spots = engine.timeline().sound_effect_spots();

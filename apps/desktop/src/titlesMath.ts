@@ -1,7 +1,14 @@
 // Titles, the brand kit and templates: the small rules behind their panels.
 import type { Key } from "./i18n";
-import type { CaptionStyle, Time, Title, TitleLook } from "./types";
+import type { CaptionStyle, Time, Title, TitleLook, TitleMotion } from "./types";
 import { TICKS_PER_SECOND } from "./types";
+
+export const TITLE_MOTIONS: { motion: TitleMotion; label: Key }[] = [
+  { motion: "fade", label: "titleMotionFade" },
+  { motion: "pop", label: "titleMotionPop" },
+  { motion: "slide", label: "titleMotionSlide" },
+  { motion: "type", label: "titleMotionType" },
+];
 
 export const TITLE_LOOKS: { look: TitleLook; label: Key }[] = [
   { look: "hook", label: "titleLookHook" },
@@ -15,12 +22,12 @@ export const TITLE_SECONDS = [2, 3, 5];
 
 /** A new title at `at`, kept inside a video `end` long and at least half a
  * second, so it never starts past the end or vanishes before it is read. */
-export function newTitle(id: string, text: string, at: Time, look: TitleLook, seconds: number, end: Time): Title {
+export function newTitle(id: string, text: string, at: Time, look: TitleLook, seconds: number, end: Time, motion: TitleMotion = "fade"): Title {
   const want = Math.round(seconds * TICKS_PER_SECOND);
   const min = TICKS_PER_SECOND / 2;
   const start = Math.max(0, Math.min(at, end - min));
   const duration = Math.max(min, Math.min(want, end - start));
-  return { id, text: text.trim(), start, duration, look };
+  return { id, text: text.trim(), start, duration, look, ...(motion === "fade" ? {} : { motion }) };
 }
 
 /** The title on screen at `t`, if any (the latest one wins). */

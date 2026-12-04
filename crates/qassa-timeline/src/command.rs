@@ -110,6 +110,8 @@ pub enum Command {
     RemoveTitle { id: Id },
     /// Set the brand kit for this video, or take it off.
     SetBrand { brand: Option<Brand> },
+    /// Shows, moves or hides the progress bar.
+    SetProgressBar { bar: Option<crate::graphics::ProgressBar> },
 }
 
 impl Command {
@@ -159,6 +161,7 @@ impl Command {
             Command::EditTitle { .. } => "Edit title",
             Command::RemoveTitle { .. } => "Remove title",
             Command::SetBrand { .. } => "Brand kit",
+            Command::SetProgressBar { .. } => "Progress bar",
         }
     }
 
@@ -330,6 +333,7 @@ impl Command {
                 Ok(vec![Op::SetTitles { titles: tl.titles.iter().filter(|t| &t.id != id).cloned().collect() }])
             }
             Command::SetBrand { brand } => Ok(vec![Op::SetBrand { brand: brand.clone() }]),
+            Command::SetProgressBar { bar } => Ok(if *bar == tl.progress { vec![] } else { vec![Op::SetProgressBar { bar: *bar }] }),
             Command::RemoveCaptions => Ok(tl
                 .transcripts
                 .keys()

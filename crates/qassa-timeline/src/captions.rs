@@ -153,6 +153,17 @@ const PAUSE: Time = Time(TICKS_PER_SECOND * 7 / 10);
 const HOLD: Time = Time(TICKS_PER_SECOND * 4 / 10);
 
 impl Timeline {
+    /// True when the video speaks Arabic (or, with no words yet, its titles
+    /// are Arabic): things that fill or move across follow right to left.
+    pub fn is_arabic(&self) -> bool {
+        if let Some(t) = self.transcripts.values().next() {
+            return t.language == "ar";
+        }
+        let text: String = self.titles.iter().map(|t| t.text.as_str()).collect();
+        let arabic = text.chars().filter(|c| ('\u{0600}'..='\u{06FF}').contains(c)).count();
+        arabic > 0 && arabic * 2 >= text.chars().filter(|c| c.is_alphabetic()).count()
+    }
+
     /// Words heard on the timeline, in order: the transcripts seen through
     /// every audible clip. A word belongs to a clip when its middle is inside it.
     pub fn timed_words(&self) -> Vec<TimedWord> {

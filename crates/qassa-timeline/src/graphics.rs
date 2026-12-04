@@ -19,6 +19,45 @@ pub enum TitleLook {
     Note,
 }
 
+/// How a title comes on screen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TitleMotion {
+    /// Softly fades in and out.
+    #[default]
+    Fade,
+    /// Grows in with a little bounce.
+    Pop,
+    /// Rises into place from a little below.
+    Slide,
+    /// Types itself out, word by word.
+    Type,
+}
+
+impl TitleMotion {
+    fn is_fade(&self) -> bool {
+        *self == TitleMotion::Fade
+    }
+}
+
+/// Where the progress bar runs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum BarPlace {
+    Top,
+    #[default]
+    Bottom,
+}
+
+/// A thin bar in the accent colour that fills as the video plays, so
+/// viewers see how much is left (it keeps them watching to the end).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProgressBar {
+    #[serde(default)]
+    pub place: BarPlace,
+}
+
 /// Text on the video from `start` for `duration`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -29,6 +68,8 @@ pub struct Title {
     pub duration: Time,
     #[serde(default)]
     pub look: TitleLook,
+    #[serde(default, skip_serializing_if = "TitleMotion::is_fade")]
+    pub motion: TitleMotion,
 }
 
 impl Title {

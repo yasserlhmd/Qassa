@@ -20,7 +20,7 @@ See [docs/development.md](docs/development.md) for the full setup. In short:
 
 ```sh
 # engine tests
-cargo test --workspace --exclude qassa-desktop
+cargo test --release --workspace --exclude qassa-desktop
 
 # interface
 cd apps/desktop

@@ -124,35 +124,55 @@ impl CaptionPainter {
         )
     }
 
-    /// Draws a title as it should look at time `t` (it fades in and out).
+    /// Draws a title as it should look at time `t`: it comes on with its
+    /// motion (fade, pop, slide or typed out) and fades out at the end.
+    /// Numbers and strong words in a hook or a note take the accent colour.
     /// `captions_at` is where captions sit, so the title keeps clear of them.
     pub fn paint_title(&mut self, frame: &mut RgbaFrame, title: &Title, t: Time, captions_at: Option<CaptionPlace>, accent: Option<[u8; 3]>) {
         let (fw, fh) = (frame.width as f32, frame.height as f32);
         if fw < 8.0 || fh < 8.0 || !title.shows_at(t) {
             return;
         }
-        let fade = 0.25;
-        // A title at the very start is there from the first frame (the
-        // thumbnail apps show), so it only fades out.
-        let fade_in = if title.start > Time::ZERO { (t - title.start).as_seconds() / fade } else { 1.0 };
-        let alpha = fade_in.min((title.end() - t).as_seconds() / fade).clamp(0.0, 1.0) as f32;
+        let since = (t - title.start).as_seconds() as f32;
+        let left = (title.end() - t).as_seconds() as f32;
         let m = fw.min(fh);
         let accent = accent.unwrap_or(ORANGE);
-        let (spans, font_px, center_y, outline, boxed) = match title.look {
+        let on = title_motion(title.motion, since, title.start > Time::ZERO);
+        let alpha = on.alpha * (left / 0.25).clamp(0.0, 1.0);
+        let (colour, font_px, center_y, outline, boxed) = match title.look {
             TitleLook::Hook => {
                 let y = if captions_at == Some(CaptionPlace::Top) { 0.42 } else { 0.22 };
-                (vec![(title.text.as_str(), WHITE, 255)], m * 0.085, fh * y, 0.12, None)
+                (WHITE, m * 0.085, fh * y, 0.12, None)
             }
             TitleLook::Banner => {
                 let y = if captions_at == Some(CaptionPlace::Middle) { 0.3 } else { 0.5 };
-                (vec![(title.text.as_str(), readable_on(accent), 255)], m * 0.07, fh * y, 0.0, Some((accent, 235)))
+                (readable_on(accent), m * 0.07, fh * y, 0.0, Some((accent, 235)))
             }
             TitleLook::Note => {
                 let y = if captions_at == Some(CaptionPlace::Top) { 0.36 } else { 0.12 };
-                (vec![(title.text.as_str(), WHITE, 255)], m * 0.05, fh * y, 0.0, Some((INK, 170)))
+                (WHITE, m * 0.05, fh * y, 0.0, Some((INK, 170)))
             }
         };
-        self.block(frame, &Block { spans, font_px, wrap_w: fw * 0.84, x: XPos::Center, center_y, outline, boxed, alpha });
+        // Word by word, each with its trailing space, so colours and typing
+        // work per word while the line keeps its layout.
+        let words = split_words(&title.text);
+        let shown = match title.motion {
+            qassa_timeline::TitleMotion::Type => {
+                let per = (title.duration.as_seconds() as f32 * 0.5 / words.len().max(1) as f32).min(0.12);
+                1 + (since / per) as usize
+            }
+            _ => words.len(),
+        };
+        let spans: Vec<Span> = words
+            .iter()
+            .enumerate()
+            .map(|(i, w)| {
+                let key = title.look != TitleLook::Banner && is_key_word(w.trim());
+                (*w, if key { accent } else { colour }, if i < shown { 255 } else { 0 })
+            })
+            .collect();
+        let center_y = center_y + on.rise * m;
+        self.block(frame, &Block { spans, font_px: font_px * on.scale, wrap_w: fw * 0.84, x: XPos::Center, center_y, outline, boxed, alpha });
     }
 
     /// Draws the brand handle in a corner, beside a logo `logo_w` wide.
@@ -295,6 +315,82 @@ pub fn pop_in(since: f32) -> (f32, f32) {
     let c = 1.7f32;
     let grow = 1.0 + (c + 1.0) * p * p * p + c * p * p;
     (0.6 + 0.4 * grow, (since / 0.08).clamp(0.0, 1.0))
+}
+
+/// How far into its entrance a title is: size, opacity and how far below
+/// its place it still is (a share of the frame's short side).
+pub struct Entrance {
+    pub scale: f32,
+    pub alpha: f32,
+    pub rise: f32,
+}
+
+/// A title's entrance at `since` seconds. A title on the very first frame
+/// (the thumbnail apps show) is readable from that frame: it moves, but
+/// never starts hidden.
+pub fn title_motion(motion: qassa_timeline::TitleMotion, since: f32, after_start: bool) -> Entrance {
+    use qassa_timeline::TitleMotion::*;
+    let ease = |d: f32| {
+        let p = (since / d).clamp(0.0, 1.0);
+        1.0 - (1.0 - p).powi(3)
+    };
+    let shown = |d: f32| if after_start { (since / d).clamp(0.0, 1.0) } else { 1.0 };
+    match motion {
+        Fade => Entrance { scale: 1.0, alpha: shown(0.25), rise: 0.0 },
+        Pop => {
+            // Slower than a caption's pop: a title is bigger and read first.
+            let (scale, _) = pop_in(since * 0.22 / 0.35);
+            let a = (since / 0.12).clamp(0.0, 1.0);
+            let scale = if after_start { scale } else { scale.max(0.85) };
+            Entrance { scale, alpha: if after_start { a } else { 1.0 }, rise: 0.0 }
+        }
+        Slide => Entrance { scale: 1.0, alpha: shown(0.2), rise: 0.06 * (1.0 - ease(0.35)) },
+        Type => Entrance { scale: 1.0, alpha: 1.0, rise: 0.0 },
+    }
+}
+
+/// "a  b c" as ["a  ", "b ", "c"]: each word with the spaces after it.
+fn split_words(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    let mut in_space = false;
+    for (i, c) in text.char_indices() {
+        if c.is_whitespace() {
+            in_space = true;
+        } else if in_space {
+            out.push(&text[start..i]);
+            start = i;
+            in_space = false;
+        }
+    }
+    if start < text.len() {
+        out.push(&text[start..]);
+    }
+    out
+}
+
+/// Draws the progress bar: a thin track across the top or bottom edge,
+/// filled in the accent colour up to `done` (0 to 1). Right to left when
+/// the video's words are Arabic, so it fills the way the reader reads.
+pub fn paint_progress(frame: &mut RgbaFrame, done: f32, top: bool, colour: [u8; 3], rtl: bool) {
+    let (w, h) = (frame.width as usize, frame.height as usize);
+    if w < 8 || h < 8 {
+        return;
+    }
+    let thick = ((w.min(h) as f32 * 0.012).round() as usize).max(2);
+    let rows = if top { 0..thick } else { h - thick..h };
+    let filled = (done.clamp(0.0, 1.0) * w as f32).round() as usize;
+    for y in rows {
+        for x in 0..w {
+            let on = if rtl { x >= w - filled } else { x < filled };
+            let (c, a) = if on { (colour, 1.0) } else { ([255, 255, 255], 0.28) };
+            let i = (y * w + x) * 4;
+            for k in 0..3 {
+                let v = frame.data[i + k] as f32;
+                frame.data[i + k] = (v + (c[k] as f32 - v) * a).round() as u8;
+            }
+        }
+    }
 }
 
 /// Where a block of text goes across the frame.

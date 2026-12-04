@@ -51,6 +51,7 @@ pub enum Op {
     SetStickers { stickers: Vec<crate::graphics::Sticker> },
     SetMarkers { markers: Vec<crate::graphics::Marker> },
     SetBrand { brand: Option<Brand> },
+    SetProgressBar { bar: Option<crate::graphics::ProgressBar> },
 }
 
 #[derive(Clone, Debug, PartialEq, Error)]
@@ -338,6 +339,10 @@ impl Op {
                 }
                 let old = std::mem::replace(&mut tl.brand, brand);
                 Ok(Op::SetBrand { brand: old })
+            }
+            Op::SetProgressBar { bar } => {
+                let old = std::mem::replace(&mut tl.progress, bar);
+                Ok(Op::SetProgressBar { bar: old })
             }
         }
     }

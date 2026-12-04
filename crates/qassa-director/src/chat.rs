@@ -46,6 +46,7 @@ pub const TOOLS: &[(&str, &str, &str)] = &[
     ("music", "calm|chill|upbeat|inspiring|arabic|drums", "add original background music in this mood"),
     ("title", "the words", "put a hook title on screen at the start"),
     ("sfx", "", "add sound effects: a whoosh on each cut and a pop on each title"),
+    ("progressBar", "bottom|top", "a bar in the brand colour that fills as the video plays"),
     ("look", "warm|cool|vivid|soft|film|mono|auto|original", "change the colours"),
     ("speed", "0.5|0.75|1.25|1.5|2", "play the video faster or slower"),
     ("transitions", "fade|dip|none", "add a transition on every cut"),
@@ -133,7 +134,7 @@ fn has(c: &str, words: &[&str]) -> bool {
 /// "Make it ready": what a talking video usually needs before posting, in
 /// the order it runs (captions first, since cutting needs the words).
 pub fn ready_steps() -> Vec<Step> {
-    [("captions", Some("auto")), ("takes", None), ("pauses", None), ("fillers", None), ("vertical", None), ("autoZoom", None), ("music", Some("calm")), ("title", None)]
+    [("captions", Some("auto")), ("takes", None), ("pauses", None), ("fillers", None), ("vertical", None), ("autoZoom", None), ("music", Some("calm")), ("title", None), ("progressBar", Some("bottom"))]
         .into_iter()
         .map(|(tool, value)| Step::new(tool, value))
         .collect()
@@ -204,6 +205,9 @@ fn rule(c: &str, original: &str) -> Vec<Step> {
         ];
         let mood = moods.iter().find(|(_, w)| has(c, w)).map(|(m, _)| *m).unwrap_or("calm");
         push("music", Some(mood));
+    }
+    if has(c, &["progress bar", "progress line", "شريط التقدم", "شريط تقدم"]) {
+        push("progressBar", Some(if has(c, &["top", "اعلي", "فوق"]) { "top" } else { "bottom" }));
     }
     if has(c, &["sound effect", "sfx", "whoosh", "swoosh", "مؤثرات صوت", "مؤثر صوت", "مؤثرات"]) {
         push("sfx", None);
@@ -457,6 +461,8 @@ mod tests {
         assert_eq!(tools("export it, then make it 2x faster"), vec![t("speed", Some("2")), t("export", None)]);
         assert_eq!(tools("add a title and sound effects"), vec![t("title", None), t("sfx", None)]);
         assert_eq!(tools("ضيف مؤثرات صوتية"), vec![t("sfx", None)]);
+        assert_eq!(tools("add a progress bar at the top"), vec![t("progressBar", Some("top"))]);
+        assert_eq!(tools("حط شريط التقدم"), vec![t("progressBar", Some("bottom"))]);
         assert_eq!(tools("warm colours and upbeat music"), vec![t("look", Some("warm")), t("music", Some("upbeat"))]);
         assert_eq!(tools("blur the background"), vec![t("background", Some("blur"))]);
         assert_eq!(tools("find shorts in this"), vec![t("shorts", None)]);
@@ -488,8 +494,8 @@ mod tests {
         assert_eq!(tools("make the captions animated"), vec![t("captionStyle", Some("animated"))]);
         assert_eq!(tools("خل الترجمة كلمة كلمة"), vec![t("captionStyle", Some("animated"))]);
         let ready: Vec<String> = rules_plan("make it ready to post").steps.into_iter().map(|s| s.tool).collect();
-        assert_eq!(ready, ["takes", "pauses", "fillers", "vertical", "autoZoom", "captions", "title", "music"]);
-        assert_eq!(rules_plan("جهزه للنشر").steps.len(), 8);
+        assert_eq!(ready, ["takes", "pauses", "fillers", "vertical", "autoZoom", "captions", "title", "music", "progressBar"]);
+        assert_eq!(rules_plan("جهزه للنشر").steps.len(), 9);
         let p = rules_plan("Add upbeat music and warm colours, then fade in at the start. Also dub it in French");
         assert_eq!(p.steps, vec![t("look", Some("warm")), t("fadeIn", None), t("music", Some("upbeat"))].into_iter().map(|(tool, value)| Step { tool: tool.into(), value: value.map(Into::into) }).collect::<Vec<_>>());
         assert_eq!(p.unknown.len(), 1);

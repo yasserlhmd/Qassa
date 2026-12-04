@@ -278,7 +278,7 @@ fn a_part_moves_earlier_or_later_and_nothing_is_lost() {
 }
 
 fn title(id: &str, text: &str, start: f64) -> Title {
-    Title { id: id.into(), text: text.into(), start: s(start), duration: s(2.0), look: TitleLook::Hook }
+    Title { id: id.into(), text: text.into(), start: s(start), duration: s(2.0), look: TitleLook::Hook, motion: Default::default() }
 }
 
 #[test]

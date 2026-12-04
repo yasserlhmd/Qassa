@@ -617,6 +617,12 @@ test("titles and the brand kit go on the video, and templates start new ones", a
   assert.equal(banner.duration, 3 * TICKS);
   assert.equal((await browser.$$('[data-testid="title-mark"]')).length, 2);
   assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo add title");
+  assert.equal(banner.motion, "pop", "new titles pop in unless another way is picked");
+  // How it comes in can be changed on the title itself.
+  await browser.$('.title-item:last-child [data-row-motion]').selectByAttribute("value", "type");
+  await browser.waitUntil(async () => (await project()).timeline.titles.some((x) => x.motion === "type"), { timeoutMsg: "motion not changed" });
+  await browser.$('[data-testid="undo"]').click();
+  await browser.waitUntil(async () => !(await project()).timeline.titles.some((x) => x.motion === "type"));
 
   // The brand kit: handle, colour, corner and a logo, saved for every new video.
   await browser.execute((path) => {
@@ -631,6 +637,15 @@ test("titles and the brand kit go on the video, and templates start new ones", a
   await browser.waitUntil(async () => (await project()).timeline.brand?.accent === "#7c5cff");
   await browser.$('[data-corner="bottomLeft"]').click();
   await browser.waitUntil(async () => (await project()).timeline.brand?.corner === "bottomLeft");
+  // A progress bar fills along the bottom, in the accent colour; it can move to the top.
+  await browser.$('[data-testid="progress-bar"]').click();
+  await browser.waitUntil(async () => (await project()).timeline.progress?.place === "bottom", { timeoutMsg: "no progress bar" });
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo progress bar");
+  await browser.$('[data-progress-place="top"]').click();
+  await browser.waitUntil(async () => (await project()).timeline.progress?.place === "top");
+  await shot("progress-bar");
+  await browser.$('[data-testid="progress-bar"]').click();
+  await browser.waitUntil(async () => !(await project()).timeline.progress, { timeoutMsg: "progress bar not off" });
   await browser.$('[data-testid="brand-logo"]').click();
   await browser.waitUntil(async () => !!(await project()).timeline.brand?.logo, { timeout: 5000, timeoutMsg: "logo not set" });
   const kept = (await project()).timeline.brand.logo;
@@ -1028,10 +1043,12 @@ test("Ask Qassa: a request becomes steps that run, and undo together", async () 
   await browser.$('[data-testid="make-ready"]').click();
   await browser.waitUntil(async () => (await browser.$$('[data-testid="chat-undo-all"]')).length === 1, { timeout: 60000, timeoutMsg: "Make it ready did not finish" });
   const ready = await browser.$$('.chat-turn:last-child [data-testid="chat-step"]');
-  assert.equal(ready.length, 8);
+  assert.equal(ready.length, 9);
   for (const s of ready) assert.notEqual(await s.getAttribute("data-status"), "fail", `${await s.getAttribute("data-tool")} failed`);
   const made = (await project()).timeline;
   assert.equal(made.titles.length, titles + 1, "a hook title");
+  assert.equal(made.titles.at(-1).motion ?? made.titles.find((x) => x.id.startsWith("title"))?.motion, "pop", "the hook pops in");
+  assert.equal(made.progress?.place, "bottom", "a progress bar");
   assert.ok(made.tracks.some((t) => t.name === "Music" && t.clips.length > 0), "music");
   await shot("make-ready");
   await browser.$('[data-testid="chat-undo-all"]').click();

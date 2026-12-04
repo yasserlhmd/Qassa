@@ -39,7 +39,9 @@ export interface CaptionStyle {
 }
 export type CaptionAnimation = "none" | "pop" | "words";
 export type TitleLook = "hook" | "banner" | "note";
-export interface Title { id: Id; text: string; start: Time; duration: Time; look: TitleLook }
+export type TitleMotion = "fade" | "pop" | "slide" | "type";
+export interface Title { id: Id; text: string; start: Time; duration: Time; look: TitleLook; motion?: TitleMotion }
+export interface ProgressBar { place: "top" | "bottom" }
 export interface Marker { id: Id; at: Time; label: string }
 export interface Sticker { id: Id; emoji: string; x: number; y: number; size: number; start: Time; duration: Time }
 export type Corner = "topLeft" | "topRight" | "bottomLeft" | "bottomRight";
@@ -54,6 +56,7 @@ export interface Timeline {
   stickers?: Sticker[];
   markers?: Marker[];
   brand?: Brand | null;
+  progress?: ProgressBar | null;
 }
 
 export interface Snapshot {
@@ -82,6 +85,7 @@ export type Command =
   | { command: "editSticker"; sticker: Sticker }
   | { command: "removeSticker"; id: Id }
   | { command: "setBrand"; brand: Brand | null }
+  | { command: "setProgressBar"; bar: ProgressBar | null }
   | { command: "setBackdrop"; clips: Id[]; backdrop: Backdrop | null }
   | { command: "setTransition"; clips: Id[]; transition: Transition | null }
   | { command: "setSpeed"; clips: Id[]; speed: number }

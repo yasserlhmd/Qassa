@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { useT } from "../i18n";
 import { clock } from "../shortsMath";
-import { TITLE_LOOKS, TITLE_SECONDS, newTitle } from "../titlesMath";
-import type { Brand, Command, Snapshot, Time, Title, TitleLook } from "../types";
+import { TITLE_LOOKS, TITLE_MOTIONS, TITLE_SECONDS, newTitle } from "../titlesMath";
+import type { Brand, Command, Snapshot, Time, Title, TitleLook, TitleMotion } from "../types";
 import { DEFAULT_BRAND, TICKS_PER_SECOND, timelineEnd } from "../types";
 import { BrandForm } from "./BrandForm";
 import { TitleIcon } from "./Icons";
@@ -28,6 +28,7 @@ export function TitlesPanel(p: Props) {
   const end = timelineEnd(tl);
   const [text, setText] = useState("");
   const [look, setLook] = useState<TitleLook>("hook");
+  const [motion, setMotion] = useState<TitleMotion>("pop");
   const [secs, setSecs] = useState(3);
   const [kit, setKit] = useState<Brand | null>(null);
   const { onError, onSnap } = p;
@@ -39,7 +40,7 @@ export function TitlesPanel(p: Props) {
   function add() {
     if (!text.trim()) return;
     const id = `title-${Date.now().toString(36)}`;
-    p.onRun({ command: "addTitle", title: newTitle(id, text, p.playhead, look, secs, end) });
+    p.onRun({ command: "addTitle", title: newTitle(id, text, p.playhead, look, secs, end, motion) });
     setText("");
   }
 
@@ -92,6 +93,14 @@ export function TitlesPanel(p: Props) {
             </button>
           ))}
         </div>
+        <div className="field-label">{t("titleComesIn")}</div>
+        <div className="chips">
+          {TITLE_MOTIONS.map((m) => (
+            <button key={m.motion} className={motion === m.motion ? "chip on" : "chip"} onClick={() => setMotion(m.motion)} data-title-motion={m.motion}>
+              {t(m.label)}
+            </button>
+          ))}
+        </div>
         <div className="field-row title-add-row">
           <div>
             <div className="field-label">{t("titleFor")}</div>
@@ -114,10 +123,32 @@ export function TitlesPanel(p: Props) {
         ) : (
           <ol className="title-list" data-testid="title-list">
             {titles.map((x) => (
-              <TitleRow key={`${x.id}:${x.text}:${x.look}`} title={x} now={p.playhead >= x.start && p.playhead < x.start + x.duration} onRun={p.onRun} onSeek={p.onSeek} />
+              <TitleRow key={`${x.id}:${x.text}:${x.look}:${x.motion ?? "fade"}`} title={x} now={p.playhead >= x.start && p.playhead < x.start + x.duration} onRun={p.onRun} onSeek={p.onSeek} />
             ))}
           </ol>
         )}
+
+        <div className="panel-section">
+          <label className="switch" title={t("progressHint")}>
+            <input
+              type="checkbox"
+              checked={!!tl.progress}
+              onChange={(e) => p.onRun({ command: "setProgressBar", bar: e.target.checked ? { place: tl.progress?.place ?? "bottom" } : null })}
+              data-testid="progress-bar"
+            />
+            <span>{t("progressBar")}</span>
+          </label>
+          {tl.progress && (
+            <div className="chips">
+              {(["top", "bottom"] as const).map((place) => (
+                <button key={place} className={tl.progress?.place === place ? "chip on" : "chip"} onClick={() => p.onRun({ command: "setProgressBar", bar: { place } })} data-progress-place={place}>
+                  {t(place === "top" ? "progressTop" : "progressBottom")}
+                </button>
+              ))}
+            </div>
+          )}
+          <p className="panel-note">{t("progressNote")}</p>
+        </div>
 
         <StickerPicker timeline={tl} playhead={p.playhead} onRun={p.onRun} onPick={p.onPickSticker} />
 
@@ -165,6 +196,19 @@ function TitleRow(p: { title: Title; now: boolean; onRun: (c: Command) => void; 
             {t(l.label)}
           </button>
         ))}
+        <select
+          className="mini-select"
+          value={x.motion ?? "fade"}
+          onChange={(e) => p.onRun({ command: "editTitle", title: { ...x, motion: e.target.value as TitleMotion } })}
+          aria-label={t("titleComesIn")}
+          data-row-motion
+        >
+          {TITLE_MOTIONS.map((m) => (
+            <option key={m.motion} value={m.motion}>
+              {t(m.label)}
+            </option>
+          ))}
+        </select>
         <button
           className="ghost icon-only"
           onClick={() => p.onRun({ command: "removeTitle", id: x.id })}

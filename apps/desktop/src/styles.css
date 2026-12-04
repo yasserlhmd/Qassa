@@ -709,3 +709,4 @@ button.link { background: none; padding: 0; color: var(--accent); text-decoratio
 .export-list { display: flex; flex-direction: column; gap: 6px; }
 .export-pop .muted { color: var(--muted); font-size: 12px; }
 .export-go { justify-content: center; margin-top: 4px; }
+.mini-select { font-size: 12px; padding: 2px 4px; border-radius: 6px; background: var(--surface-2, transparent); color: inherit; border: 1px solid var(--line, #444); }

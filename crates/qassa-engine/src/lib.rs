@@ -597,6 +597,14 @@ impl Renderer {
         for s in timeline.stickers.iter().filter(|s| stickers::shows_at(s, t)) {
             self.stickers.paint(&mut canvas, s, t);
         }
+        if let Some(bar) = timeline.progress {
+            let length = timeline.duration();
+            if length.0 > 0 {
+                let done = t.as_seconds() as f32 / length.as_seconds() as f32;
+                let colour = timeline.brand.as_ref().and_then(|b| b.accent_rgb()).unwrap_or([0xff, 0x7a, 0x45]);
+                captions::paint_progress(&mut canvas, done, bar.place == qassa_timeline::BarPlace::Top, colour, timeline.is_arabic());
+            }
+        }
         if let Some(brand) = timeline.brand.as_ref().filter(|b| b.has_mark()) {
             self.paint_mark(&mut canvas, brand);
         }
