@@ -2,7 +2,7 @@
 //! shorts, and turn one into its own vertical project.
 
 use crate::{snapshot, Shared, Snapshot};
-use sard_director::{outline, quick_moments, sentences, Moment, Part, ShortLength, ThinkError, Thinker, QWEN3_4B};
+use sard_director::{outline, quick_moments, sentences, Moment, Part, ShortLength, ThinkError, Thinker};
 use sard_engine::Engine;
 use sard_timeline::{Command, CutReason, Id, Time, Title, TitleLook, TrackKind};
 
@@ -66,8 +66,9 @@ pub struct ThinkState {
 #[tauri::command]
 pub fn shorts_model(app: AppHandle) -> ThinkState {
     let available = fake() || helper().is_some();
-    let ready = fake() || crate::captions::models_dir(&app).is_some_and(|d| QWEN3_4B.is_ready_in(&d));
-    ThinkState { ready, available, bytes: QWEN3_4B.bytes }
+    let model = crate::models::language_model(&app);
+    let ready = fake() || crate::captions::models_dir(&app).is_some_and(|d| model.is_ready_in(&d));
+    ThinkState { ready, available, bytes: model.bytes }
 }
 
 #[derive(Clone, Serialize)]
@@ -156,9 +157,10 @@ fn find(app: &AppHandle, running: &AtomicBool, smart: bool) -> Result<Vec<Moment
     }
     let helper = helper().ok_or_else(|| ThinkError::Model("This build of Sard has no AI helper.".into()))?;
     let dir = crate::captions::models_dir(app).ok_or_else(|| ThinkError::Model("No folder to keep the AI model in.".into()))?;
-    if !QWEN3_4B.is_ready_in(&dir) {
+    let model = crate::models::language_model(app);
+    if !model.is_ready_in(&dir) {
         let mut last = 0u64;
-        sard_director::download_model(&QWEN3_4B, QWEN3_4B.url, &dir, &mut |done, total| {
+        sard_director::download_model(&model, model.url, &dir, &mut |done, total| {
             if done - last > total / 200 || done == total {
                 last = done;
                 emit("download", done as f32 / total as f32);
@@ -167,7 +169,7 @@ fn find(app: &AppHandle, running: &AtomicBool, smart: bool) -> Result<Vec<Moment
         })?;
     }
     emit("think", 0.0);
-    let thinker = Thinker::new(helper, QWEN3_4B.path_in(&dir)).with_gpu(gpu_helper());
+    let thinker = Thinker::new(helper, model.path_in(&dir)).with_gpu(gpu_helper());
     let mut last = 0.0f32;
     thinker.find(&all, &language, len, COUNT, &mut |p| {
         if p - last >= 0.01 {

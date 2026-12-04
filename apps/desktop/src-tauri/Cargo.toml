@@ -29,6 +29,7 @@ rtrb = "0.4"
 tauri-plugin-opener = "2"
 sard-speech = { path = "../../../crates/sard-speech", default-features = false }
 sard-director = { path = "../../../crates/sard-director" }
+sysinfo = { version = "0.35", default-features = false, features = ["system"] }
 
 [features]
 default = ["whisper"]

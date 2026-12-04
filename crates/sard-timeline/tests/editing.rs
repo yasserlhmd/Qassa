@@ -381,3 +381,33 @@ fn speed_shortens_or_lengthens_a_clip_and_moves_the_ones_after() {
     assert_eq!(c(&ed, "one").duration, s(4.0));
     assert_eq!(c(&ed, "two").start, s(5.0));
 }
+
+fn sticker(id: &str, start: f64) -> Sticker {
+    Sticker { id: id.into(), emoji: "1f525".into(), x: 0.5, y: 0.4, size: 0.2, start: s(start), duration: s(3.0) }
+}
+
+#[test]
+fn stickers_are_added_moved_removed_and_follow_the_picture() {
+    let mut ed = project();
+    ed.execute(&Command::AddSticker { sticker: sticker("a", 5.0) }).unwrap();
+    ed.execute(&Command::AddSticker { sticker: sticker("b", 1.0) }).unwrap();
+    assert_eq!(ed.undo_label(), Some("Add sticker"));
+    assert_eq!(ed.timeline().stickers[0].id.0, "b", "kept in time order");
+    assert!(ed.execute(&Command::AddSticker { sticker: sticker("a", 0.0) }).is_err(), "ids are unique");
+    assert!(ed.execute(&Command::AddSticker { sticker: Sticker { x: 1.5, ..sticker("c", 0.0) } }).is_err(), "on the picture");
+    assert!(ed.execute(&Command::AddSticker { sticker: Sticker { emoji: "../x".into(), ..sticker("c", 0.0) } }).is_err());
+    ed.execute(&Command::EditSticker { sticker: Sticker { x: 0.8, size: 0.3, ..sticker("a", 5.0) } }).unwrap();
+    assert_eq!(ed.undo_label(), Some("Move sticker"));
+    assert_eq!(ed.timeline().stickers[1].x, 0.8);
+    // Cutting 2..4 s slides the later sticker left.
+    ed.execute(&Command::CutSource { cuts: vec![AssetCuts { asset: "talk".into(), ranges: vec![(s(2.0), s(4.0))] }], reason: CutReason::Words })
+        .unwrap();
+    assert_eq!(ed.timeline().stickers[1].start.as_seconds(), 3.0);
+    ed.execute(&Command::RemoveSticker { id: "b".into() }).unwrap();
+    assert_eq!(ed.timeline().stickers.len(), 1);
+    assert!(ed.undo());
+    assert_eq!(ed.timeline().stickers.len(), 2);
+    let json = serde_json::to_string(ed.timeline()).unwrap();
+    let back: Timeline = serde_json::from_str(&json).unwrap();
+    assert_eq!(&back, ed.timeline());
+}

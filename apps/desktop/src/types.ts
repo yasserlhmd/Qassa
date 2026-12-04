@@ -34,6 +34,7 @@ export interface CaptionStyle {
 }
 export type TitleLook = "hook" | "banner" | "note";
 export interface Title { id: Id; text: string; start: Time; duration: Time; look: TitleLook }
+export interface Sticker { id: Id; emoji: string; x: number; y: number; size: number; start: Time; duration: Time }
 export type Corner = "topLeft" | "topRight" | "bottomLeft" | "bottomRight";
 export interface Brand { logo: string | null; handle: string; corner: Corner; accent: string; show: boolean }
 export const DEFAULT_BRAND: Brand = { logo: null, handle: "", corner: "topRight", accent: "#ff7a45", show: true };
@@ -43,6 +44,7 @@ export interface Timeline {
   transcripts?: Record<Id, Transcript>;
   captions: CaptionStyle;
   titles?: Title[];
+  stickers?: Sticker[];
   brand?: Brand | null;
 }
 
@@ -68,6 +70,9 @@ export type Command =
   | { command: "addTitle"; title: Title }
   | { command: "editTitle"; title: Title }
   | { command: "removeTitle"; id: Id }
+  | { command: "addSticker"; sticker: Sticker }
+  | { command: "editSticker"; sticker: Sticker }
+  | { command: "removeSticker"; id: Id }
   | { command: "setBrand"; brand: Brand | null }
   | { command: "setBackdrop"; clips: Id[]; backdrop: Backdrop | null }
   | { command: "setTransition"; clips: Id[]; transition: Transition | null }

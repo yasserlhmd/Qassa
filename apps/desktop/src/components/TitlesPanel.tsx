@@ -7,6 +7,7 @@ import type { Brand, Command, Snapshot, Time, Title, TitleLook } from "../types"
 import { DEFAULT_BRAND, TICKS_PER_SECOND, timelineEnd } from "../types";
 import { BrandForm } from "./BrandForm";
 import { TitleIcon } from "./Icons";
+import { StickerPicker } from "./Stickers";
 
 interface Props {
   snap: Snapshot;
@@ -16,6 +17,7 @@ interface Props {
   onSeek: (t: Time) => void;
   onError: (e: unknown) => void;
   onClose: () => void;
+  onPickSticker: (id: string) => void;
 }
 
 /** Side panel: words on the video for a few seconds, and the brand kit. */
@@ -60,7 +62,7 @@ export function TitlesPanel(p: Props) {
       <div className="panel-head">
         <span className="panel-title icon-text">
           <TitleIcon />
-          {t("titles")}
+          {t("titlesAndStickers")}
         </span>
         <button className="ghost icon-only" onClick={p.onClose} title={t("close")}>
           ✕
@@ -116,6 +118,8 @@ export function TitlesPanel(p: Props) {
             ))}
           </ol>
         )}
+
+        <StickerPicker timeline={tl} playhead={p.playhead} onRun={p.onRun} onPick={p.onPickSticker} />
 
         <div className="panel-section">
           <div className="field-label strong">{t("yourBrand")}</div>

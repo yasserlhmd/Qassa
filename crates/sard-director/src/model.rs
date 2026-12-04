@@ -24,6 +24,17 @@ pub const QWEN3_4B: LanguageModel = LanguageModel {
     sha256: "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5",
 };
 
+/// Qwen3-1.7B, 4-bit (Unsloth's build): less than half the size and about
+/// twice as fast, for computers with 8 GB of memory or less. Its hooks are
+/// plainer. Apache-2.0 licence. No published SHA-256 could be read, so the
+/// file is checked by its exact size and the GGUF header instead.
+pub const QWEN3_1_7B: LanguageModel = LanguageModel {
+    file: "Qwen3-1.7B-Q4_K_M.gguf",
+    url: "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf",
+    bytes: 1_107_409_472,
+    sha256: "",
+};
+
 impl LanguageModel {
     pub fn path_in(&self, dir: &Path) -> PathBuf {
         dir.join(self.file)
@@ -81,12 +92,21 @@ pub fn download_model(
         }
         file.sync_all()?;
     }
-    if fs::metadata(&part)?.len() != model.bytes || sha256_of(&part)? != model.sha256 {
+    let good = fs::metadata(&part)?.len() == model.bytes
+        && if model.sha256.is_empty() { is_gguf(&part)? } else { sha256_of(&part)? == model.sha256 };
+    if !good {
         fs::remove_file(&part)?;
         return Err(ThinkError::Damaged);
     }
     fs::rename(&part, &target)?;
     Ok(target)
+}
+
+/// Whether the file starts like a GGUF model.
+fn is_gguf(path: &Path) -> std::io::Result<bool> {
+    let mut head = [0u8; 4];
+    File::open(path)?.read_exact(&mut head)?;
+    Ok(&head == b"GGUF")
 }
 
 fn sha256_of(path: &Path) -> std::io::Result<String> {

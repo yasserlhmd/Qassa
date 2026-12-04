@@ -11,11 +11,13 @@
 //!   what it says against the transcript.
 
 mod llm;
+mod remote;
 mod model;
 mod moments;
 mod outline;
 
-pub use llm::{grammar, parse_reply, prompt, Thinker, ThinkError, CHUNK_WORDS};
-pub use model::{download_model, LanguageModel, QWEN3_4B};
+pub use llm::{grammar, messages, parse_reply, prompt, Thinker, ThinkError, CHUNK_WORDS};
+pub use remote::Remote;
+pub use model::{download_model, LanguageModel, QWEN3_1_7B, QWEN3_4B};
 pub use outline::{outline, Part};
 pub use moments::{assess, quick_moments, sentences, Moment, PickedBy, Sentence, ShortLength, Signal, Sure};

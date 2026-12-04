@@ -88,6 +88,59 @@ impl Backdrop {
     }
 }
 
+/// An emoji or sticker placed on the picture for a while.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Sticker {
+    pub id: Id,
+    /// Which picture: the emoji's code points, "1f525" (fire).
+    pub emoji: String,
+    /// Centre, as fractions of the frame's width and height (0 to 1).
+    pub x: f32,
+    pub y: f32,
+    /// Size as a fraction of the frame's shorter side.
+    pub size: f32,
+    pub start: Time,
+    pub duration: Time,
+}
+
+impl Sticker {
+    pub fn validate(&self) -> Result<(), String> {
+        if self.emoji.is_empty() || !self.emoji.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
+            return Err("unknown sticker".into());
+        }
+        if !(0.0..=1.0).contains(&self.x) || !(0.0..=1.0).contains(&self.y) || !(0.03..=1.0).contains(&self.size) {
+            return Err("a sticker must sit on the picture".into());
+        }
+        if self.duration.0 <= 0 || self.start.is_negative() {
+            return Err("a sticker must last some time".into());
+        }
+        Ok(())
+    }
+
+    pub fn end(&self) -> Time {
+        self.start + self.duration
+    }
+
+    pub fn shows_at(&self, t: Time) -> bool {
+        self.start <= t && t < self.end()
+    }
+}
+
+/// The stickers, moved along with the picture they start on (see [`follow_titles`]).
+pub(crate) fn follow_stickers(before: &Timeline, after: &Timeline) -> Vec<Sticker> {
+    let mut out: Vec<Sticker> = before
+        .stickers
+        .iter()
+        .map(|s| match where_now(before, after, s.start) {
+            Some(start) => Sticker { start, ..s.clone() },
+            None => s.clone(),
+        })
+        .collect();
+    out.sort_by_key(|s| s.start);
+    out
+}
+
 /// How one clip gives way to the next on the same track. Stored on the
 /// clip that comes in; centred on the cut, so it needs no extra footage
 /// (each side's edge frame is held if the file runs out).

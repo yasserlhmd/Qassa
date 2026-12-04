@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import type { Settings, Time } from "../types";
 
@@ -7,6 +7,8 @@ interface Props {
   revision: number;
   settings: Settings;
   empty: boolean;
+  /** Drawn over the picture, given where the picture sits in the box. */
+  overlay?: (r: { left: number; top: number; width: number; height: number }) => ReactNode;
 }
 
 /**
@@ -14,12 +16,19 @@ interface Props {
  * at a time; if the time changes meanwhile, the latest time is fetched next,
  * so slow decoding drops frames instead of piling up requests.
  */
-export function Preview({ time, revision, settings, empty }: Props) {
+export function Preview({ time, revision, settings, empty, overlay }: Props) {
   const boxRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const busy = useRef(false);
   const wanted = useRef<{ time: Time; revision: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [rect, setRect] = useState({ left: 0, top: 0, width: 0, height: 0 });
+  const measure = () => {
+    const c = canvasRef.current;
+    if (!c) return;
+    const r = { left: c.offsetLeft, top: c.offsetTop, width: c.clientWidth, height: c.clientHeight };
+    setRect((o) => (o.left === r.left && o.top === r.top && o.width === r.width && o.height === r.height ? o : r));
+  };
 
   useEffect(() => {
     wanted.current = { time, revision };
@@ -34,6 +43,7 @@ export function Preview({ time, revision, settings, empty }: Props) {
     const ro = new ResizeObserver(() => {
       wanted.current = { time, revision };
       pump();
+      measure();
     });
     ro.observe(box);
     return () => ro.disconnect();
@@ -57,6 +67,7 @@ export function Preview({ time, revision, settings, empty }: Props) {
           canvas.height = img.height;
         }
         canvas.getContext("2d")?.putImageData(img, 0, 0);
+        measure();
       }
       setError(null);
     } catch (e) {
@@ -76,6 +87,7 @@ export function Preview({ time, revision, settings, empty }: Props) {
         height={settings.height / 4}
         hidden={empty}
       />
+      {!empty && overlay && rect.width > 0 && overlay(rect)}
       {error && <div className="preview-error">{error}</div>}
     </div>
   );

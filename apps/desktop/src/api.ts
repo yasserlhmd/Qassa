@@ -107,6 +107,9 @@ export const api = {
   },
   /** Timeline time being heard now, or null when no sound is playing. */
   playbackClock: () => invoke<number | null>("playback_clock"),
+  aiModels: () => invoke<AiModelsState>("ai_models"),
+  aiUse: (id: string) => invoke<AiModelsState>("ai_use", { id }),
+  aiDelete: (id: string) => invoke<AiModelsState>("ai_delete", { id }),
   captionsModel: () => invoke<{ ready: boolean; bytes: number }>("captions_model"),
   /** Starts in the background; see CaptionsProgress / CaptionsDone events. */
   addCaptions: (language: string | null) => invoke<void>("add_captions", { language }),
@@ -148,3 +151,6 @@ export const api = {
 };
 
 export interface ExportDone { path: string; error: string | null; cancelled: boolean }
+
+export interface AiModelRow { id: string; job: string; bytes: number; light: boolean; ready: boolean; partial: number; chosen: boolean }
+export interface AiModelsState { models: AiModelRow[]; memoryGb: number | null; suggestLight: boolean; folder: string | null }

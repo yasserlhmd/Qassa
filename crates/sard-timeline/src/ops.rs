@@ -40,6 +40,8 @@ pub enum Op {
     SetTrackDuck { track: Id, duck: bool },
     /// Replace every title (kept in time order).
     SetTitles { titles: Vec<Title> },
+    /// Replace every sticker (kept in time order).
+    SetStickers { stickers: Vec<crate::graphics::Sticker> },
     SetBrand { brand: Option<Brand> },
 }
 
@@ -275,6 +277,17 @@ impl Op {
                 titles.sort_by_key(|t| t.start);
                 let old = std::mem::replace(&mut tl.titles, titles);
                 Ok(Op::SetTitles { titles: old })
+            }
+            Op::SetStickers { mut stickers } => {
+                for (i, s) in stickers.iter().enumerate() {
+                    s.validate().map_err(EditError::Invalid)?;
+                    if stickers[..i].iter().any(|o| o.id == s.id) {
+                        return Err(EditError::Invalid(format!("two stickers share the id {}", s.id)));
+                    }
+                }
+                stickers.sort_by_key(|s| s.start);
+                let old = std::mem::replace(&mut tl.stickers, stickers);
+                Ok(Op::SetStickers { stickers: old })
             }
             Op::SetBrand { brand } => {
                 if let Some(b) = &brand {

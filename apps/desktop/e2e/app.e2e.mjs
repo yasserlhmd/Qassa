@@ -6,7 +6,7 @@
 // plus tauri-driver and WebKitWebDriver on PATH, ffmpeg, and a display
 // (CI uses xvfb-run). Run with: pnpm e2e
 import { spawn, execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, test } from "node:test";
@@ -388,6 +388,26 @@ test("the home screen lists the video and opens it again", async () => {
   await browser.$('[data-testid="back"]').click();
 });
 
+test("the AI models screen picks a lighter model and deletes a download", async () => {
+  const { folder } = await invoke("ai_models", {});
+  mkdirSync(folder, { recursive: true });
+  const part = join(folder, "ggml-small-q5_1.bin.part");
+  writeFileSync(part, "x".repeat(50_000_000 / 1000));
+  await browser.$('[data-testid="home-ai"]').click();
+  await browser.$('[data-testid="ai-models"]').waitForExist();
+  assert.equal((await browser.$$('[data-testid="ai-pick"]')).length, 5);
+  await browser.$('[data-model="whisper-small"] [data-testid="ai-pick"]').click();
+  await browser.waitUntil(async () => (await invoke("captions_model", {})).bytes === 190085487, { timeoutMsg: "captions did not switch to the lighter model" });
+  await browser.$('[data-model="whisper-small"] [data-testid="ai-delete"]').waitForExist();
+  await browser.pause(200);
+  await shot("ai-models");
+  await browser.$('[data-model="whisper-small"] [data-testid="ai-delete"]').click();
+  await browser.waitUntil(async () => !existsSync(part), { timeoutMsg: "the download was not deleted" });
+  await browser.$('[data-model="whisper-turbo"] [data-testid="ai-pick"]').click();
+  await browser.waitUntil(async () => (await invoke("captions_model", {})).bytes === 574041195);
+  await browser.$('[data-testid="ai-done"]').click();
+});
+
 test("a new video asks what you are making and sets the size", async () => {
   await browser.$('[data-testid="new-video"]').click();
   await shot("new-video-picker");
@@ -705,6 +725,32 @@ test("a transition between two clips, and a faster clip", async (t) => {
   await browser.pause(300);
   await shot("speed");
   await browser.keys("Escape");
+});
+
+test("a sticker goes on the video, moves and comes off", async (t) => {
+  if (!player) return t.skip("no photo clip");
+  const stickers = async () => (await project()).timeline.stickers ?? [];
+  await browser.$('[data-testid="titles"]').click();
+  await browser.$('[data-testid="sticker-picker"]').waitForExist();
+  await browser.$('[data-sticker="1f525"]').click();
+  await browser.waitUntil(async () => (await stickers()).length === 1, { timeout: 5000, timeoutMsg: "sticker not added" });
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo add sticker");
+  assert.equal((await browser.$$('[data-testid="sticker-mark"]')).length, 1);
+  const box = browser.$('[data-testid="sticker-box"]');
+  await box.waitForExist({ timeoutMsg: "no box over the sticker" });
+  const x0 = (await stickers())[0].x;
+  await box.dragAndDrop({ x: -60, y: 30 });
+  await browser.waitUntil(async () => (await stickers())[0].x < x0 - 0.05, { timeout: 5000, timeoutMsg: "drag did not move the sticker" });
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo sticker move");
+  await browser.pause(400);
+  await shot("sticker");
+  await box.click();
+  await browser.keys("Delete");
+  await browser.waitUntil(async () => (await stickers()).length === 0, { timeout: 5000, timeoutMsg: "Delete did not take it off" });
+  assert.equal((await project()).timeline.tracks[0].clips.length, 2, "the clips stay");
+  await browser.$('[data-testid="undo"]').click();
+  await browser.waitUntil(async () => (await stickers()).length === 1);
+  await browser.$('[data-testid="titles"]').click();
 });
 
 test("Arabic switches the whole interface to right-to-left", async () => {

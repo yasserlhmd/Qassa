@@ -3,7 +3,7 @@
 
 use crate::snapshot;
 use sard_engine::Engine;
-use sard_speech::{DownloadError, SpeechError, Transcriber, TURBO};
+use sard_speech::{DownloadError, SpeechError, Transcriber};
 use sard_timeline::{retime_line, AssetKind, Command, Id, Transcript, TrackKind};
 use serde::Serialize;
 use std::path::PathBuf;
@@ -37,8 +37,9 @@ pub struct ModelState {
 
 #[tauri::command]
 pub fn captions_model(app: AppHandle) -> ModelState {
-    let ready = fake() || models_dir(&app).is_some_and(|d| TURBO.is_ready_in(&d));
-    ModelState { ready, bytes: TURBO.bytes }
+    let model = crate::models::speech_model(&app);
+    let ready = fake() || models_dir(&app).is_some_and(|d| model.is_ready_in(&d));
+    ModelState { ready, bytes: model.bytes }
 }
 
 #[derive(Clone, Serialize)]
@@ -160,9 +161,10 @@ fn make_captions(app: &AppHandle, running: &AtomicBool, language: Option<&str>) 
 #[cfg(feature = "whisper")]
 fn load_model(app: &AppHandle, running: &AtomicBool, emit: &dyn Fn(&'static str, f32)) -> Result<Box<dyn Transcriber>, Failure> {
     let dir = models_dir(app).ok_or_else(|| Failure::Message("No folder to keep the speech model in.".into()))?;
-    if !TURBO.is_ready_in(&dir) {
+    let model = crate::models::speech_model(app);
+    if !model.is_ready_in(&dir) {
         let mut last = 0u64;
-        sard_speech::download_model(&TURBO, TURBO.url, &dir, &mut |done, total| {
+        sard_speech::download_model(&model, model.url, &dir, &mut |done, total| {
             if done - last > total / 200 || done == total {
                 last = done;
                 emit("download", done as f32 / total as f32);
@@ -175,7 +177,7 @@ fn load_model(app: &AppHandle, running: &AtomicBool, emit: &dyn Fn(&'static str,
         })?;
     }
     emit("listen", 0.0);
-    Ok(Box::new(sard_speech::WhisperTranscriber::load(TURBO.path_in(&dir))?))
+    Ok(Box::new(sard_speech::WhisperTranscriber::load(model.path_in(&dir))?))
 }
 
 #[cfg(not(feature = "whisper"))]

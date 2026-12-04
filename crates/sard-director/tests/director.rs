@@ -277,3 +277,67 @@ fn the_outline_splits_a_talk_into_touching_parts_at_pauses() {
     let short = speak(&[("Hello there, welcome back.", 0.3), ("Today is a good day.", 0.0)]);
     assert_eq!(outline(&sentences(&short), s(5.0)).len(), 1);
 }
+
+/// A stand-in AI service on this computer: answers every chat request with
+/// `content`, and passes the request it got back through the channel.
+fn fake_service(status: u16, content: String) -> (String, std::sync::mpsc::Receiver<String>) {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().take(2) {
+            let mut stream = stream.unwrap();
+            let mut req = Vec::new();
+            let mut buf = [0u8; 8192];
+            // Read headers, then the body by Content-Length.
+            loop {
+                let n = stream.read(&mut buf).unwrap();
+                req.extend_from_slice(&buf[..n]);
+                let text = String::from_utf8_lossy(&req).to_string();
+                if let Some(h) = text.find("\r\n\r\n") {
+                    let len = text.lines().find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap())).unwrap_or(0);
+                    if req.len() >= h + 4 + len {
+                        break;
+                    }
+                }
+            }
+            tx.send(String::from_utf8_lossy(&req).to_string()).ok();
+            let body = if status == 200 {
+                serde_json::json!({"choices":[{"index":0,"message":{"role":"assistant","content":content}}]}).to_string()
+            } else {
+                r#"{"error":{"message":"Incorrect API key provided"}}"#.to_owned()
+            };
+            let head = format!("HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+            stream.write_all(head.as_bytes()).unwrap();
+            stream.write_all(body.as_bytes()).unwrap();
+        }
+    });
+    (format!("http://{addr}/v1"), rx)
+}
+
+#[test]
+fn your_own_key_sends_only_the_words_and_its_answer_is_checked_the_same_way() {
+    let ss = sentences(&talk());
+    let q = ss.iter().position(|x| x.text.starts_with("Why do")).unwrap();
+    let answer = format!(r#"{{"moments":[{{"start":{q},"end":{e},"title":"Start today","hook":"Why most people never finish","why":"A strong question"}},{{"start":999,"end":1000,"title":"x","hook":"x","why":"x"}}]}}"#, e = q + 5);
+    let (url, got) = fake_service(200, answer);
+    let thinker = Thinker::remote(Remote { base_url: url, key: "sk-test".into(), model: "some-model".into() });
+    let found = thinker.find(&ss, "en", ShortLength::default(), 2, &mut |_| true).unwrap();
+    assert_eq!(found[0].title, "Start today");
+    assert_eq!(found[0].start, ss[q].start);
+    assert!(found.iter().all(|m| m.title != "x"), "made-up sentence numbers are dropped");
+    let req = got.recv().unwrap();
+    assert!(req.starts_with("POST /v1/chat/completions"));
+    assert!(req.contains("Bearer sk-test") && req.contains("\"model\":\"some-model\""));
+    assert!(req.contains("Why do most people never finish"), "the transcript is sent");
+    assert!(!req.contains("<|im_start|>"), "plain chat messages, not the built-in model's format");
+}
+
+#[test]
+fn a_refused_key_is_said_plainly() {
+    let (url, _got) = fake_service(401, String::new());
+    let r = Remote { base_url: url, key: "bad".into(), model: "m".into() };
+    let err = r.check().unwrap_err().to_string();
+    assert!(err.contains("the key was refused") && err.contains("Incorrect API key"), "{err}");
+}

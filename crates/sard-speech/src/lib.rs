@@ -40,6 +40,15 @@ pub const TURBO: SpeechModel = SpeechModel {
     sha1: "e050f7970618a659205450ad97eb95a18d69c9ee",
 };
 
+/// Whisper small, 5-bit: a third of the size and several times faster, for
+/// computers with little memory. Less accurate, most of all in Arabic. MIT.
+pub const SMALL: SpeechModel = SpeechModel {
+    file: "ggml-small-q5_1.bin",
+    url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin",
+    bytes: 190_085_487,
+    sha1: "6fe57ddcfdd1c6b07cdcc73aaf620810ce5fc771",
+};
+
 impl SpeechModel {
     pub fn path_in(&self, dir: &Path) -> PathBuf {
         dir.join(self.file)

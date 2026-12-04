@@ -80,6 +80,11 @@ pub enum Command {
         #[serde(default)]
         tracks: Vec<Id>,
     },
+    /// Put an emoji on the picture.
+    AddSticker { sticker: crate::graphics::Sticker },
+    /// Move, resize or retime a sticker (matched by id).
+    EditSticker { sticker: crate::graphics::Sticker },
+    RemoveSticker { id: Id },
     /// Put text on screen.
     AddTitle { title: Title },
     /// Change a title's words, timing or look (matched by id).
@@ -113,6 +118,9 @@ impl Command {
             Command::SetBackdrop { backdrop: None, .. } => "Restore background",
             Command::SetBackdrop { .. } => "Remove background",
             Command::SetSpeed { .. } => "Change speed",
+            Command::AddSticker { .. } => "Add sticker",
+            Command::EditSticker { .. } => "Move sticker",
+            Command::RemoveSticker { .. } => "Remove sticker",
             Command::SetTransition { transition: None, .. } => "Remove transition",
             Command::SetTransition { .. } => "Add transition",
             Command::SetLook { each, .. } if !each.is_empty() => "Auto fix",
@@ -209,6 +217,23 @@ impl Command {
                 .map(|c| get_clip(tl, c).map(|_| Op::SetClipBackdrop { clip: c.clone(), backdrop: backdrop.clone() }))
                 .collect(),
             Command::SetSpeed { clips, speed } => speed_ops(tl, clips, *speed),
+            Command::AddSticker { sticker } => {
+                let mut stickers = tl.stickers.clone();
+                stickers.push(sticker.clone());
+                Ok(vec![Op::SetStickers { stickers }])
+            }
+            Command::EditSticker { sticker } => {
+                let mut stickers = tl.stickers.clone();
+                let slot = stickers.iter_mut().find(|s| s.id == sticker.id).ok_or_else(|| EditError::Invalid(format!("unknown sticker {}", sticker.id)))?;
+                *slot = sticker.clone();
+                Ok(vec![Op::SetStickers { stickers }])
+            }
+            Command::RemoveSticker { id } => {
+                if !tl.stickers.iter().any(|s| &s.id == id) {
+                    return Err(EditError::Invalid(format!("unknown sticker {id}")));
+                }
+                Ok(vec![Op::SetStickers { stickers: tl.stickers.iter().filter(|s| &s.id != id).cloned().collect() }])
+            }
             Command::SetTransition { clips, transition } => clips
                 .iter()
                 .map(|c| get_clip(tl, c).map(|_| Op::SetClipTransition { clip: c.clone(), transition: transition.clone() }))

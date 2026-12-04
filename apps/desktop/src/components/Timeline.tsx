@@ -7,6 +7,7 @@ import { FilmIcon, MusicIcon } from "./Icons";
 import { dragStart, peakBetween, rulerStep, thumbIndex, trimEndTo, trimStartTo, visibleSpan } from "../timelineMath";
 import { WAVE_PER_SECOND, type Thumbs } from "../api";
 import { useThumbs, useWaveform } from "../mediaCache";
+import { stickerUrl } from "../stickerMath";
 
 export type ClipChange =
   | { kind: "move"; clip: Id; track: Id; start: Time }
@@ -24,6 +25,8 @@ interface Props {
   marks?: [Time, Time][] | null;
   /** Set how a clip comes in from the one before it; everywhere: on every cut. */
   onTransition?: (into: Id, transition: Transition | null, everywhere: boolean) => void;
+  /** A sticker mark was clicked: select it and go to where it starts. */
+  onPickSticker?: (id: Id, at: Time) => void;
 }
 
 const HEADER_W = 44;
@@ -141,7 +144,7 @@ export function Timeline(p: Props) {
   return (
     <div className="timeline" ref={scrollRef}>
       <div className="timeline-inner" style={{ width: width + HEADER_W }}>
-        <div className="ruler" onPointerDown={seekFromPointer}>
+        <div className={(timeline.stickers?.length ?? 0) > 0 ? "ruler tall" : "ruler"} onPointerDown={seekFromPointer}>
           <div className="corner" />
           {ticksList.map((s) => (
             <div key={s} className="tick" style={{ left: HEADER_W + s * pxPerSecond }}>
@@ -215,6 +218,18 @@ export function Timeline(p: Props) {
             data-testid="title-mark"
           >
             <span dir="auto">{x.text}</span>
+          </button>
+        ))}
+        {(timeline.stickers ?? []).map((x) => (
+          <button
+            key={x.id}
+            className="sticker-mark"
+            style={{ left: HEADER_W + px(x.start), width: Math.max(18, px(x.duration)) }}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => p.onPickSticker?.(x.id, x.start)}
+            data-testid="sticker-mark"
+          >
+            <img src={stickerUrl(x.emoji)} alt="" draggable={false} />
           </button>
         ))}
         {p.marks?.map(([a, b], i) => (

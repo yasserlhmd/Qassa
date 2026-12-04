@@ -213,6 +213,17 @@ pitch: the sound is re-timed with waveform-similarity overlap-add (WSOLA) in
 small grains placed from the clip start, so playback and export sound the
 same.
 
+### Stickers
+
+In the Titles panel, pick an emoji and it lands at the playhead for 3 s, in
+the upper right where it rarely covers a face. Drag it on the video to move
+it, pull its corner to resize it, and press Delete (or ✕) to take it off.
+Above the full set, *Fits what you're saying here* shows stickers that match
+the words spoken around the playhead, in English and Arabic. Stickers pop in
+just before their start, so they are whole on the word they go with, fade out
+at the end, and follow the picture when parts are cut. The engine draws them
+from SVG with resvg, so export is sharp at any size.
+
 ### Look
 
 **Look** changes the colours of the selected clips, or the whole video when
@@ -262,3 +273,7 @@ GPL-3.0-or-later. See [LICENSE](LICENSE).
 Bundled font: Cairo ExtraBold by The Cairo Project Authors, under the SIL
 Open Font License 1.1 (`crates/sard-engine/assets/fonts/Cairo-OFL.txt`). It is
 used to draw captions so they look the same on every computer.
+
+Bundled stickers: Twemoji by Twitter, Inc and other contributors, under
+CC-BY 4.0 (`crates/sard-engine/assets/emoji/LICENSE-GRAPHICS.txt`,
+https://github.com/jdecked/twemoji).

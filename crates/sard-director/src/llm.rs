@@ -49,9 +49,8 @@ fn clock(seconds: f64) -> String {
 }
 
 /// The request for sentences `first..first+part.len()` of the transcript,
-/// in Qwen's chat format, with thinking turned off (it isn't needed and
-/// would triple the wait).
-pub fn prompt(part: &[Sentence], first: usize, language: &str, count: usize, len: ShortLength) -> String {
+/// as (system, user) messages.
+pub fn messages(part: &[Sentence], first: usize, language: &str, count: usize, len: ShortLength) -> (String, String) {
     let lang = language_name(language);
     let (min, max) = (len.min.as_seconds().round() as u32, len.max.as_seconds().round() as u32);
     let mut lines = String::new();
@@ -59,11 +58,9 @@ pub fn prompt(part: &[Sentence], first: usize, language: &str, count: usize, len
         lines.push_str(&format!("{} [{}] {}\n", first + i, clock(s.start.as_seconds()), s.text));
     }
     let end = part.last().map_or(0.0, |s| s.end.as_seconds());
-    format!(
-        "<|im_start|>system\n\
-You are the editor of a successful social media channel. You find the moments in a long video that will make people stop scrolling and watch a short (Reels, TikTok, YouTube Shorts) to the end.<|im_end|>\n\
-<|im_start|>user\n\
-Here is the transcript of a video, one numbered sentence per line with its start time (minutes:seconds). The last sentence ends at {}.\n\n\
+    let system = "You are the editor of a successful social media channel. You find the moments in a long video that will make people stop scrolling and watch a short (Reels, TikTok, YouTube Shorts) to the end.".to_owned();
+    let user = format!(
+        "Here is the transcript of a video, one numbered sentence per line with its start time (minutes:seconds). The last sentence ends at {}.\n\n\
 {lines}\n\
 Pick up to {count} moments that would each work as a short on their own. A good moment:\n\
 - starts with a line that grabs attention (a question, a surprising claim, a strong opinion, a number);\n\
@@ -71,10 +68,17 @@ Pick up to {count} moments that would each work as a short on their own. A good 
 - lasts between {min} and {max} seconds (start time of the sentence after the last one, minus start time of the first).\n\
 Moments must not overlap. Best moment first.\n\n\
 For each moment give: \"start\" and \"end\" (the numbers of its first and last sentence), a \"title\" of at most 7 words, a \"hook\" of at most 12 words to show on screen in the first seconds, and \"why\" in one short sentence. Write title, hook and why in {lang}, the language of the video.\n\
-Answer with JSON only. /no_think<|im_end|>\n\
-<|im_start|>assistant\n<think>\n\n</think>\n\n",
+Answer with JSON only, in the form {{\"moments\":[{{\"start\":0,\"end\":0,\"title\":\"\",\"hook\":\"\",\"why\":\"\"}}]}}.",
         clock(end)
-    )
+    );
+    (system, user)
+}
+
+/// The same request in Qwen's chat format, with thinking turned off (it
+/// isn't needed and would triple the wait).
+pub fn prompt(part: &[Sentence], first: usize, language: &str, count: usize, len: ShortLength) -> String {
+    let (system, user) = messages(part, first, language, count, len);
+    format!("<|im_start|>system\n{system}<|im_end|>\n<|im_start|>user\n{user} /no_think<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n")
 }
 
 /// GBNF grammar for the answer: `{"moments":[{start,end,title,hook,why}…]}`
@@ -188,11 +192,18 @@ pub struct Thinker {
     pub gpu: Option<PathBuf>,
     gpu_failed: Cell<bool>,
     device: RefCell<Option<String>>,
+    /// The person's own AI service, used instead of the helper.
+    remote: Option<crate::remote::Remote>,
 }
 
 impl Thinker {
     pub fn new(helper: PathBuf, model: PathBuf) -> Thinker {
-        Thinker { helper, model, gpu: None, gpu_failed: Cell::new(false), device: RefCell::new(None) }
+        Thinker { helper, model, gpu: None, gpu_failed: Cell::new(false), device: RefCell::new(None), remote: None }
+    }
+
+    /// Asks the person's own AI service instead of the built-in model.
+    pub fn remote(remote: crate::remote::Remote) -> Thinker {
+        Thinker { remote: Some(remote), ..Thinker::new(PathBuf::new(), PathBuf::new()) }
     }
 
     pub fn with_gpu(mut self, gpu: Option<PathBuf>) -> Thinker {
@@ -229,9 +240,18 @@ impl Thinker {
             let part_words: usize = part.iter().map(|s| s.words).sum();
             // More moments from longer parts, at least two from each.
             let ask = ((count as f32 * part_words as f32 / words as f32).ceil() as usize + 1).clamp(2, count.max(2));
-            let text = self.run(&prompt(part, first, language, ask, len), &grammar(ask), &mut |p| {
-                progress((done as f32 + p * part_words as f32) / words as f32)
-            })?;
+            let text = match &self.remote {
+                Some(r) => {
+                    if !progress(done as f32 / words as f32) {
+                        return Err(ThinkError::Cancelled);
+                    }
+                    let (system, user) = messages(part, first, language, ask, len);
+                    r.ask(&system, &user, 1500)?
+                }
+                None => self.run(&prompt(part, first, language, ask, len), &grammar(ask), &mut |p| {
+                    progress((done as f32 + p * part_words as f32) / words as f32)
+                })?,
+            };
             for m in parse_reply(&text, all, len) {
                 if !found.iter().any(|f| m.start < f.end && f.start < m.end) {
                     found.push(m);

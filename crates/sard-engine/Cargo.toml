@@ -16,3 +16,4 @@ cosmic-text = { version = "0.19", default-features = false, features = ["std", "
 rustface = "0.1.7"
 nnnoiseless = { version = "0.5.2", default-features = false }
 ebur128 = "0.1.11"
+resvg = { version = "0.45", default-features = false }

@@ -238,6 +238,9 @@ pub struct Timeline {
     /// Text on screen for a set time, in timeline time.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub titles: Vec<Title>,
+    /// Emoji and stickers on the picture, in time order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stickers: Vec<crate::graphics::Sticker>,
     /// The creator's logo, handle and accent colour, if this video uses them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub brand: Option<Brand>,
@@ -253,6 +256,7 @@ impl Default for Timeline {
             transcripts: BTreeMap::new(),
             captions: CaptionStyle::default(),
             titles: Vec::new(),
+            stickers: Vec::new(),
             brand: None,
         }
     }

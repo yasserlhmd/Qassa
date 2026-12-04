@@ -16,6 +16,7 @@ impl Timeline {
             assets: Default::default(),
             transcripts: Default::default(),
             titles: Vec::new(),
+            stickers: Vec::new(),
             ..self.clone()
         };
         for title in &self.titles {

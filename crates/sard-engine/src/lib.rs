@@ -12,6 +12,7 @@ mod captions;
 mod export;
 pub mod faces;
 pub mod voice;
+pub mod stickers;
 
 pub use audio::{to_samples, AudioMixer, DUCK_GAIN};
 pub use captions::CaptionPainter;
@@ -285,6 +286,7 @@ pub struct Renderer {
     masks: HashMap<Id, sard_matte::MaskTrack>,
     /// Backdrop pictures by (file, width, height).
     backdrops: HashMap<(String, u32, u32), Option<RgbaFrame>>,
+    stickers: stickers::StickerPainter,
 }
 
 impl Renderer {
@@ -332,6 +334,9 @@ impl Renderer {
         }
         for title in timeline.titles.iter().filter(|x| x.shows_at(t)) {
             self.captions.get_or_insert_with(CaptionPainter::new).paint_title(&mut canvas, title, t, captions_at, accent);
+        }
+        for s in timeline.stickers.iter().filter(|s| stickers::shows_at(s, t)) {
+            self.stickers.paint(&mut canvas, s, t);
         }
         if let Some(brand) = timeline.brand.as_ref().filter(|b| b.has_mark()) {
             self.paint_mark(&mut canvas, brand);

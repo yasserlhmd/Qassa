@@ -21,6 +21,7 @@ import { SpeedControl } from "./Speed";
 import { allJoinClips } from "../transitionMath";
 import { CaptionsPanel } from "./Captions";
 import { TitlesPanel } from "./TitlesPanel";
+import { StickerOverlay } from "./Stickers";
 import { TextPanel, type CleanKind } from "./TextPanel";
 import { ShortsPanel, type ShortsFound } from "./Shorts";
 import { VerticalButton } from "./Vertical";
@@ -47,6 +48,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
   const [playhead, setPlayhead] = useState<Time>(0);
   const [playing, setPlaying] = useState(false);
   const [selected, setSelected] = useState<Id[]>([]);
+  const [sticker, setSticker] = useState<Id | null>(null);
   const [pxPerSecond, setPxPerSecond] = useState(80);
   const [busy, setBusy] = useState(false);
   const [dropping, setDropping] = useState(false);
@@ -285,6 +287,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
       else if (mod) return;
       else if (e.key === " ") setPlaying((p) => !p);
       else if (key === "s") cutHere();
+      else if ((e.key === "Delete" || e.key === "Backspace") && target.closest(".sticker-box")) return;
       else if (e.key === "Delete" || e.key === "Backspace") remove(!e.shiftKey);
       else if (e.key === "ArrowLeft") seek(playhead - (e.shiftKey ? TICKS_PER_SECOND : frame));
       else if (e.key === "ArrowRight") seek(playhead + (e.shiftKey ? TICKS_PER_SECOND : frame));
@@ -444,7 +447,17 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
             <span className="empty-sub">{t("dropSub")}</span>
           </button>
         ) : (
-          <Preview time={playhead} revision={snap.revision * 1000 + masksMade} settings={tl.settings} empty={empty} />
+          <Preview
+            time={playhead}
+            revision={snap.revision * 1000 + masksMade}
+            settings={tl.settings}
+            empty={empty}
+            overlay={(rect) =>
+              (tl.stickers?.length ?? 0) > 0 && (
+                <StickerOverlay stickers={tl.stickers ?? []} playhead={playhead} rect={rect} selected={sticker} onSelect={setSticker} onRun={run} />
+              )
+            }
+          />
         )}
         {captionsOpen && !empty && (
           <CaptionsPanel
@@ -478,6 +491,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
             onSeek={seek}
             onError={onError}
             onClose={() => setPanel(null)}
+            onPickSticker={setSticker}
           />
         )}
         {panel === "shorts" && !empty && (
@@ -620,6 +634,10 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
           onSelect={setSelected}
           onChange={onClipChange}
           marks={marks}
+          onPickSticker={(id, at) => {
+            setSticker(id);
+            seek(at);
+          }}
           onTransition={(into, transition, everywhere) =>
             run({ command: "setTransition", clips: everywhere ? allJoinClips(tl.tracks) : [into], transition })
           }
