@@ -1,0 +1,17 @@
+[package]
+name = "sard-matte"
+description = "Sard's background removal: finds the person in each frame on the user's own computer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+sard-timeline = { path = "../sard-timeline" }
+sard-media = { path = "../sard-media" }
+thiserror = { workspace = true }
+tract-onnx = "0.21"
+miniz_oxide = "0.8"
+ureq = "3"
+sha2 = "0.10"

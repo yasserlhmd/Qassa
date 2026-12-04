@@ -58,6 +58,36 @@ impl Title {
     }
 }
 
+/// What goes behind the person when the background is removed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Backdrop {
+    /// The original background, softly blurred: the person stands out.
+    Blur,
+    /// A plain colour, "#rrggbb".
+    Color { color: String },
+    /// A picture, filling the frame.
+    Image { path: String },
+}
+
+impl Backdrop {
+    pub fn validate(&self) -> Result<(), String> {
+        match self {
+            Backdrop::Color { color } if parse_hex(color).is_none() => Err(format!("the colour must look like #1fa2ff, got {color}")),
+            Backdrop::Image { path } if path.trim().is_empty() => Err("choose a picture for the background".into()),
+            _ => Ok(()),
+        }
+    }
+
+    /// The colour as RGB, for a colour backdrop.
+    pub fn rgb(&self) -> Option<[u8; 3]> {
+        match self {
+            Backdrop::Color { color } => parse_hex(color),
+            _ => None,
+        }
+    }
+}
+
 /// Which corner the logo and handle sit in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

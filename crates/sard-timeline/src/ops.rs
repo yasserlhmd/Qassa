@@ -7,7 +7,7 @@
 
 use crate::captions::{CaptionStyle, Transcript};
 use crate::framing::Framing;
-use crate::graphics::{Brand, Title};
+use crate::graphics::{Backdrop, Brand, Title};
 use crate::model::{Asset, AssetKind, Clip, Id, Settings, Timeline, Track, TrackKind};
 use crate::time::Time;
 use serde::{Deserialize, Serialize};
@@ -34,6 +34,7 @@ pub enum Op {
     SetCaptionStyle { style: CaptionStyle },
     SetClipFraming { clip: Id, framing: Option<Framing> },
     SetClipVoice { clip: Id, clean: bool },
+    SetClipBackdrop { clip: Id, backdrop: Option<Backdrop> },
     SetTrackDuck { track: Id, duck: bool },
     /// Replace every title (kept in time order).
     SetTitles { titles: Vec<Title> },
@@ -194,6 +195,15 @@ impl Op {
                 check_unlocked(&tl.tracks[ti])?;
                 let old = std::mem::replace(&mut tl.tracks[ti].clips[ci].clean_voice, clean);
                 Ok(Op::SetClipVoice { clip, clean: old })
+            }
+            Op::SetClipBackdrop { clip, backdrop } => {
+                if let Some(b) = &backdrop {
+                    b.validate().map_err(EditError::Invalid)?;
+                }
+                let (ti, ci) = tl.find_clip(&clip).ok_or_else(|| EditError::UnknownClip(clip.clone()))?;
+                check_unlocked(&tl.tracks[ti])?;
+                let old = std::mem::replace(&mut tl.tracks[ti].clips[ci].backdrop, backdrop);
+                Ok(Op::SetClipBackdrop { clip, backdrop: old })
             }
             Op::SetTrackDuck { track, duck } => {
                 let ti = tl.track_index(&track).ok_or_else(|| EditError::UnknownTrack(track.clone()))?;

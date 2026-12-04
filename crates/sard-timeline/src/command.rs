@@ -3,7 +3,7 @@
 //! A [`Command`] reads the current timeline and expands into primitive
 //! [`Op`]s. The [`crate::Editor`] applies them as one undoable step.
 
-use crate::graphics::{Brand, Title};
+use crate::graphics::{Backdrop, Brand, Title};
 use crate::captions::{CaptionStyle, Transcript};
 use crate::cuts::{keep_after_cuts, merge_ranges, AssetCuts, CutReason};
 use crate::framing::Framing;
@@ -52,6 +52,8 @@ pub enum Command {
     Reframe { settings: Settings, framing: Vec<(Id, Option<Framing>)> },
     /// Turn voice clean-up on or off for clips.
     CleanVoice { clips: Vec<Id>, clean: bool },
+    /// Remove the background behind the person in these clips, or put it back (None).
+    SetBackdrop { clips: Vec<Id>, backdrop: Option<Backdrop> },
     /// Make tracks' sound quieter while someone talks on the others.
     DuckTracks { tracks: Vec<Id>, duck: bool },
     /// Move the part `from..to` so it starts at `at` (before it) or ends at
@@ -94,6 +96,8 @@ impl Command {
             Command::CutSource { reason: CutReason::Words, .. } => "Cut words",
             Command::Reframe { .. } => "Reframe",
             Command::CleanVoice { .. } => "Clean voice",
+            Command::SetBackdrop { backdrop: None, .. } => "Restore background",
+            Command::SetBackdrop { .. } => "Remove background",
             Command::DuckTracks { .. } => "Duck music",
             Command::MoveSpan { .. } => "Move part",
             Command::AddTitle { .. } => "Add title",
@@ -179,6 +183,10 @@ impl Command {
                 }
                 Ok(ops)
             }
+            Command::SetBackdrop { clips, backdrop } => clips
+                .iter()
+                .map(|c| get_clip(tl, c).map(|_| Op::SetClipBackdrop { clip: c.clone(), backdrop: backdrop.clone() }))
+                .collect(),
             Command::CleanVoice { clips, clean } => clips
                 .iter()
                 .map(|c| get_clip(tl, c).map(|_| Op::SetClipVoice { clip: c.clone(), clean: *clean }))

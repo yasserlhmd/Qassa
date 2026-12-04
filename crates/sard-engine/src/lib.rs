@@ -6,6 +6,7 @@
 //! [`Engine`].
 
 mod audio;
+mod backdrop;
 mod captions;
 mod export;
 pub mod faces;
@@ -230,6 +231,10 @@ pub struct Renderer {
     captions: Option<CaptionPainter>,
     /// Brand logos by (file, size); None when the file cannot be read.
     logos: HashMap<(String, u32), Option<RgbaFrame>>,
+    /// Mask tracks by asset, once made.
+    masks: HashMap<Id, sard_matte::MaskTrack>,
+    /// Backdrop pictures by (file, width, height).
+    backdrops: HashMap<(String, u32, u32), Option<RgbaFrame>>,
 }
 
 impl Renderer {
@@ -256,12 +261,18 @@ impl Renderer {
             let src_t = clip.source_in + (t - clip.start);
             match &clip.framing {
                 Some(framing) => {
-                    let frame = decoder.frame_covering(src_t, w, h)?;
+                    let mut frame = decoder.frame_covering(src_t, w, h)?;
+                    if let Some(b) = &clip.backdrop {
+                        self.put_backdrop(&mut frame, asset, src_t, b);
+                    }
                     let (_, _, x, y) = cover_crop(frame.width, frame.height, w, h, framing.focus_at(src_t));
                     blit_crop(&mut canvas, &frame, x, y);
                 }
                 _ => {
-                    let frame = decoder.frame_at(src_t, w, h)?;
+                    let mut frame = decoder.frame_at(src_t, w, h)?;
+                    if let Some(b) = &clip.backdrop {
+                        self.put_backdrop(&mut frame, asset, src_t, b);
+                    }
                     blit_centered(&mut canvas, &frame);
                 }
             }
@@ -282,6 +293,34 @@ impl Renderer {
             self.paint_mark(&mut canvas, brand);
         }
         Ok(canvas)
+    }
+
+    /// Replaces what is behind the person, if their mask track is made yet;
+    /// until then the clip shows as it is.
+    fn put_backdrop(&mut self, frame: &mut RgbaFrame, asset: &sard_timeline::Asset, src_t: Time, b: &sard_timeline::Backdrop) {
+        if !self.masks.contains_key(&asset.id) {
+            let path = sard_matte::mask_path(asset);
+            if !path.exists() {
+                return;
+            }
+            match sard_matte::MaskTrack::open(&path) {
+                Ok(track) => {
+                    self.masks.insert(asset.id.clone(), track);
+                }
+                Err(_) => return,
+            }
+        }
+        let picture = match b {
+            sard_timeline::Backdrop::Image { path } => self
+                .backdrops
+                .entry((path.clone(), frame.width, frame.height))
+                .or_insert_with(|| VideoDecoder::open(path).and_then(|mut d| d.frame_covering(Time::ZERO, frame.width, frame.height)).ok())
+                .clone(),
+            _ => None,
+        };
+        if let Some(mask) = self.masks.get_mut(&asset.id).and_then(|m| m.mask_at(src_t)) {
+            backdrop::apply(frame, mask, b, picture.as_ref());
+        }
     }
 
     /// The logo and handle in their corner.

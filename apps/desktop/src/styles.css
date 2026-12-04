@@ -448,3 +448,8 @@ button.danger { color: #e5484d; }
 .format-picker { width: min(760px, calc(100% - 32px)); }
 .format-picker .field-label { align-self: flex-start; }
 .title-mark-half { height: 10px; font-size: 8px; line-height: 10px; padding: 0 4px; }
+
+/* ---------- Background ---------- */
+.bg-pop { flex-direction: column; align-items: stretch; width: 290px; inset-inline-end: auto; inset-inline-start: 0; }
+.bg-work { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.bg-work .ghost { align-self: flex-end; }

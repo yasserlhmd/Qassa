@@ -32,6 +32,7 @@ crates/sard-media      FFmpeg: probe files, decode video and audio, write MP4
 crates/sard-engine     an open project: edits, preview compositor, captions, audio mixer, export
 crates/sard-speech     speech to timed words with whisper.cpp; model download
 crates/sard-director   the AI director: best moments for shorts, titles and hooks; model download
+crates/sard-matte      background removal: finds the person in each frame (RVM, tract), mask cache
 crates/sard-think      helper program that runs the language model (llama.cpp) in its own process
 apps/desktop           Tauri 2 desktop app (React + TypeScript UI in src/, Rust shell in src-tauri/)
 ```
@@ -195,6 +196,21 @@ On tall videos the bottom corners sit above the buttons social apps draw there.
 captions), *Vlog story* (tall, yellow captions) and *Quote post* (square,
 large words in the middle). Each sets the shape and caption look; the brand
 kit comes along as with any new video.
+
+### Background
+
+**Background** keeps the person and changes what is behind them: *Blur*, a
+colour, or a picture. It works on the selected clips, or the whole video when
+none is selected, and is one undo step.
+
+The person is found by Robust Video Matting (MobileNetV3, GPL-3.0, by Peter
+Lin et al.), run on the computer with tract, a pure-Rust ONNX runtime. The
+model (15 MB) downloads from the project's GitHub release the first time and
+is checked by SHA-256; after that it works offline. Finding the person runs in
+the background once per file, about a few frames a second, and is kept as a
+mask track in the cache folder (`masks/`), so the preview and export only read
+it. Export waits until every mask is made. `SARD_MATTE_MODEL` points at a
+model file to use instead (tests).
 
 ### Keys
 

@@ -138,3 +138,11 @@ export const TitleIcon = (p: { size?: number }) => (
     <line x1="12" y1="9" x2="12" y2="16" />
   </Svg>
 );
+
+export const PersonIcon = (p: { size?: number }) => (
+  <Svg size={p.size}>
+    <rect x="3" y="3" width="18" height="18" rx="3" strokeDasharray="3 3" />
+    <circle cx="12" cy="10" r="3" />
+    <path d="M6.5 21c.8-3.2 3-5 5.5-5s4.7 1.8 5.5 5" />
+  </Svg>
+);

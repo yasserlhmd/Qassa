@@ -77,6 +77,9 @@ export const api = {
   listProjects: () => invoke<ProjectSummary[]>("list_projects"),
   createProject: (format: VideoFormat, name: string, captions?: CaptionStyle) =>
     invoke<Snapshot>("create_project", { format, name, captions: captions ?? null }),
+  matteState: () => invoke<{ ready: boolean; bytes: number; pending: boolean }>("matte_state"),
+  prepareBackground: () => invoke<void>("prepare_background"),
+  cancelBackground: () => invoke<void>("cancel_background"),
   getBrand: () => invoke<Brand | null>("get_brand"),
   saveBrand: (brand: Brand, apply: boolean) => invoke<Snapshot>("save_brand", { brand, apply }),
   renameProject: (name: string) => invoke<Snapshot>("rename_project", { name }),

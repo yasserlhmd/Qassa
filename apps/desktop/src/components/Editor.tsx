@@ -22,6 +22,7 @@ import { TitlesPanel } from "./TitlesPanel";
 import { TextPanel, type CleanKind } from "./TextPanel";
 import { ShortsPanel, type ShortsFound } from "./Shorts";
 import { VerticalButton } from "./Vertical";
+import { BackgroundButton } from "./Background";
 import { ClickTest } from "./ClickTest";
 
 const MEDIA_EXTENSIONS = [
@@ -161,6 +162,10 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
       onError(e);
     }
   }
+
+  // Masks made in the background change the picture, not the project.
+  const [masksMade, setMasksMade] = useState(0);
+  const onMasks = useCallback(() => setMasksMade((n) => n + 1), []);
 
   // Voices being cleaned in the background; playback switches over by itself.
   const [cleaning, setCleaning] = useState(false);
@@ -340,6 +345,10 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
   const selectedClips = tl.tracks
     .flatMap((tr) => tr.clips)
     .filter((c) => selected.includes(c.id) && tl.assets[c.asset]?.hasAudio);
+  // Background removal acts on the selected video clips, or all of them.
+  const videoClips = tl.tracks.filter((tr) => tr.kind === "video").flatMap((tr) => tr.clips);
+  const pickedVideo = videoClips.filter((c) => selected.includes(c.id) && tl.assets[c.asset]?.kind === "video");
+  const backdropClips = pickedVideo.length ? pickedVideo : videoClips.filter((c) => tl.assets[c.asset]?.kind === "video");
   // Music lives on audio tracks; those are the ones that can duck under speech.
   const musicTracks = tl.tracks.filter((tr) => tr.kind === "audio" && tr.clips.some((c) => selected.includes(c.id)));
 
@@ -428,7 +437,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
             <span className="empty-sub">{t("dropSub")}</span>
           </button>
         ) : (
-          <Preview time={playhead} revision={snap.revision} settings={tl.settings} empty={empty} />
+          <Preview time={playhead} revision={snap.revision * 1000 + masksMade} settings={tl.settings} empty={empty} />
         )}
         {captionsOpen && !empty && (
           <CaptionsPanel
@@ -528,6 +537,14 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
             <span>{t("shorts")}</span>
           </button>
           <VerticalButton disabled={empty} onSnap={update} onError={onError} />
+          <BackgroundButton
+            clips={backdropClips}
+            scope={pickedVideo.length ? "selected" : "all"}
+            disabled={empty || backdropClips.length === 0}
+            onRun={run}
+            onFound={onMasks}
+            onError={onError}
+          />
         </div>
         <div className="controls-center">
           <button

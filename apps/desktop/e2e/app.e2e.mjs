@@ -34,6 +34,8 @@ let driver;
 let browser;
 let talk;
 let logo;
+let player = null;
+let matteModel = process.env.SARD_MATTE_MODEL ?? null;
 
 before(async () => {
   // The red clip "talks" with a silence from 0.45 s to 1.55 s, for pause removal.
@@ -42,6 +44,25 @@ before(async () => {
   // A wide 75 s "talk": speech with a 1 s breath every 8 s, so it falls into sentences.
   logo = join(work, "logo.png");
   execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=0x12b886:size=256x256", "-frames:v", "1", logo]);
+  // Background removal runs the real model on a real photo (OpenCV's football
+  // sample), both fetched once; without a network that scenario is skipped.
+  try {
+    const cache = join(tmpdir(), "sard-e2e-cache");
+    execFileSync("mkdir", ["-p", cache]);
+    if (!matteModel) {
+      matteModel = join(cache, "rvm_mobilenetv3_fp32.onnx");
+      execFileSync("curl", ["-sSfL", "-z", matteModel, "-o", matteModel,
+        "https://github.com/PeterL1n/RobustVideoMatting/releases/download/v1.0.0/rvm_mobilenetv3_fp32.onnx"]);
+    }
+    const jpg = join(cache, "messi5.jpg");
+    execFileSync("curl", ["-sSfL", "-z", jpg, "-o", jpg, "https://raw.githubusercontent.com/opencv/opencv/4.x/samples/data/messi5.jpg"]);
+    player = join(work, "player.mp4");
+    execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-loop", "1", "-i", jpg, "-t", "2", "-r", "15",
+      "-vf", "scale=548:342,format=yuv420p", "-c:v", "libx264", player]);
+  } catch (e) {
+    console.log("# background removal will be skipped:", String(e).split("\n")[0]);
+    player = null;
+  }
   talk = join(work, "talk.mp4");
   execFileSync("ffmpeg", [
     "-y", "-loglevel", "error",
@@ -54,11 +75,13 @@ before(async () => {
     ...process.env,
     XDG_DATA_HOME: join(work, "data"),
     XDG_CONFIG_HOME: join(work, "config"),
+    XDG_CACHE_HOME: join(work, "cache"),
     SARD_PROJECTS_DIR: library,
     // Captions use the stand-in transcriber: the cloud can't fetch the model.
     SARD_FAKE_SPEECH: "1",
     // The AI director answers with its simple rules: no 2.5 GB model here.
     SARD_FAKE_THINK: "1",
+    ...(matteModel ? { SARD_MATTE_MODEL: matteModel } : {}),
   };
   driver = spawn("tauri-driver", [], { env, stdio: ["ignore", "ignore", "inherit"] });
   await new Promise((r) => setTimeout(r, 1500));
@@ -542,6 +565,50 @@ test("titles and the brand kit go on the video, and templates start new ones", a
   assert.equal(fresh.brand?.handle, "@sard");
   assert.equal(fresh.brand?.logo, kept);
   assert.ok(readdirSync(library).includes("Talking short.sard"));
+});
+
+test("background removal keeps the person and changes what is behind", async (t) => {
+  if (!player) return t.skip("no network for the model or the photo");
+  // The "Talking short" video is open and empty: add the football photo clip.
+  const imported = await invoke("import_media", { paths: [player] });
+  assert.ok(!imported.error, imported.error);
+  await browser.$('[data-testid="back"]').click();
+  await browser.$(".project-card*=Talking short").click();
+  await browser.waitUntil(async () => (await clips()).length === 1, { timeout: 15000 });
+  const blueShare = () =>
+    browser.execute(() => {
+      const c = document.querySelector(".preview-canvas");
+      const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - 0x1f) < 25 && Math.abs(d[i + 1] - 0xa2) < 25 && d[i + 2] > 230) n++;
+      return n / (d.length / 4);
+    });
+  assert.ok((await blueShare()) < 0.01);
+
+  await browser.$('[data-testid="background"]').click();
+  await browser.$('[data-testid="background-pop"]').waitForExist();
+  assert.match(await text('[data-testid="background-pop"]'), /whole video/);
+  await browser.$('[data-backdrop-color="#1fa2ff"]').click();
+  await browser.$('[data-testid="background-ready"]').waitForExist({ timeout: 60000, timeoutMsg: "the person was never found" });
+  const clip = (await project()).timeline.tracks[0].clips[0];
+  assert.deepEqual(clip.backdrop, { kind: "color", color: "#1fa2ff" });
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo background");
+  // The grass and crowd turn blue; the player stays (a photo filling a third of the tall frame).
+  await browser.waitUntil(async () => (await blueShare()) > 0.12, { timeout: 10000, timeoutMsg: "the background never turned blue" });
+  const share = await blueShare();
+  assert.ok(share < 0.3, `the player is kept: ${share}`);
+  await shot("background-colour");
+
+  await browser.$('[data-backdrop="blur"]').click();
+  await browser.waitUntil(async () => (await project()).timeline.tracks[0].clips[0].backdrop?.kind === "blur");
+  await browser.waitUntil(async () => (await blueShare()) < 0.01, { timeout: 10000 });
+  await browser.pause(400);
+  await shot("background-blur");
+  // Export waits for nothing now: the masks are made.
+  assert.equal((await invoke("matte_state", {})).pending, false);
+  await browser.$('[data-backdrop="none"]').click();
+  await browser.waitUntil(async () => !(await project()).timeline.tracks[0].clips[0].backdrop);
+  await browser.keys("Escape");
 });
 
 test("Arabic switches the whole interface to right-to-left", async () => {
