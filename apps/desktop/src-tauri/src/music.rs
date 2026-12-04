@@ -2,7 +2,9 @@
 //! the video's exact length so the last chord lands on the last frame.
 
 use crate::{snapshot, Shared, Snapshot};
+use sard_music::sfx::{effect, Effect};
 use sard_music::{compose, wav, Mood};
+use sard_timeline::Time;
 use std::path::PathBuf;
 use tauri::ipc::Response;
 use tauri::{AppHandle, Manager};
@@ -64,4 +66,50 @@ pub async fn add_music(app: AppHandle, mood: Mood, seed: u64) -> Result<Snapshot
     let mut engine = engine.lock().unwrap();
     engine.add_music(&path).map_err(|e| e.to_string())?;
     Ok(snapshot(&engine))
+}
+
+/// Sound effects are tiny, so each is written once and reused.
+fn effect_file(app: &AppHandle, e: Effect) -> Result<PathBuf, String> {
+    let path = music_dir(app)?.join(format!("sard-sfx-{}.wav", e.name()));
+    if !path.exists() {
+        let tmp = path.with_extension("wav.part");
+        std::fs::write(&tmp, wav(&effect(e, RATE), RATE)).and_then(|_| std::fs::rename(&tmp, &path)).map_err(|e| format!("could not save the sound: {e}"))?;
+    }
+    Ok(path)
+}
+
+/// One effect as a WAV, to hear it.
+#[tauri::command]
+pub fn sfx_preview(effect: Effect) -> Response {
+    Response::new(wav(&sard_music::sfx::effect(effect, PREVIEW_RATE), PREVIEW_RATE))
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SfxAdded {
+    snap: Snapshot,
+    placed: usize,
+}
+
+/// With an effect: puts it at `at` (its hit on that moment). Without one:
+/// a whoosh on every cut and a pop on every title and sticker. One undo step.
+#[tauri::command]
+pub fn add_sound_effects(app: AppHandle, effect: Option<Effect>, at: Option<Time>) -> Result<SfxAdded, String> {
+    let spots: Vec<(Effect, Time)> = match effect {
+        Some(e) => vec![(e, at.unwrap_or(Time::ZERO))],
+        None => {
+            let engine: Shared = app.state();
+            let tl = engine.lock().unwrap().timeline().clone();
+            tl.sound_effect_spots().into_iter().map(|(name, t)| (if name == "pop" { Effect::Pop } else { Effect::Whoosh }, t)).collect()
+        }
+    };
+    let mut placed = Vec::new();
+    for (e, t) in spots {
+        let start = Time((t - Time::from_seconds(e.hit() as f64)).0.max(0));
+        placed.push((effect_file(&app, e)?, start));
+    }
+    let engine: Shared = app.state();
+    let mut engine = engine.lock().unwrap();
+    let n = engine.add_sound_effects(&placed).map_err(|e| e.to_string())?;
+    Ok(SfxAdded { snap: snapshot(&engine), placed: n })
 }

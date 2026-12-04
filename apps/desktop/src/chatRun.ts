@@ -123,6 +123,11 @@ export async function runStep(step: ChatStep, ctx: RunContext): Promise<StepResu
         api.prepareVoice().catch(() => {});
         return done();
       }
+      case "sfx": {
+        const r = await api.addSoundEffects();
+        ctx.update(r.snap);
+        return r.placed > 0 ? done(true, `found:${r.placed}`) : done(false, "nothingFound");
+      }
       case "music": {
         ctx.update(await api.addMusic(v || "calm", 1));
         return done();

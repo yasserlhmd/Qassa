@@ -113,6 +113,9 @@ export const api = {
   /** Timeline time being heard now, or null when no sound is playing. */
   playbackClock: () => invoke<number | null>("playback_clock"),
   musicPreview: (mood: string, seed: number) => invoke<ArrayBuffer>("music_preview", { mood, seed }),
+  sfxPreview: (effect: string) => invoke<ArrayBuffer>("sfx_preview", { effect }),
+  /** One effect at a moment, or (no effect) a whoosh on every cut and a pop on every title. */
+  addSoundEffects: (effect?: string, at?: Time) => invoke<{ snap: Snapshot; placed: number }>("add_sound_effects", { effect: effect ?? null, at: at ?? null }),
   addMusic: (mood: string, seed: number) => invoke<Snapshot>("add_music", { mood, seed }),
   aiModels: () => invoke<AiModelsState>("ai_models"),
   aiUse: (id: string) => invoke<AiModelsState>("ai_use", { id }),

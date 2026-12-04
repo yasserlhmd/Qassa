@@ -583,7 +583,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
             onPickSticker={setSticker}
           />
         )}
-        {panel === "music" && !empty && <MusicPanel snap={snap} onSnap={update} onError={onError} onClose={() => setPanel(null)} />}
+        {panel === "music" && !empty && <MusicPanel snap={snap} playhead={playhead} onSnap={update} onError={onError} onClose={() => setPanel(null)} />}
         {!empty && (
           <ChatPanel
             hidden={panel !== "chat"}

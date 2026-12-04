@@ -591,6 +591,10 @@ button.danger { color: #e5484d; }
 .mood-play { width: 34px; height: 34px; border-radius: 50%; background: var(--tone); color: #111; font-size: 12px; display: grid; place-items: center; padding: 0; }
 .mood-play.playing { box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 35%, transparent); }
 .mood-again { grid-column: 1 / -1; justify-self: start; padding: 2px 8px; font-size: 12px; }
+.sfx-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-bottom: 8px; }
+.sfx { display: flex; gap: 4px; }
+.sfx-hear { padding: 4px 8px; }
+.sfx-add { flex: 1; text-align: start; }
 .mood-take { color: var(--muted); }
 
 /* Markers on the ruler */

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { useT, type Key } from "../i18n";
-import type { Snapshot } from "../types";
+import type { Snapshot, Time } from "../types";
 import { MusicIcon } from "./Icons";
 
 export type Mood = "chill" | "upbeat" | "inspiring" | "arabic" | "calm" | "drums";
@@ -17,7 +17,17 @@ export const MOODS: { mood: Mood; name: Key; note: Key; tone: string }[] = [
 
 /** Side panel: original music written for this video's length. Listen to a
  * mood, ask for another take, and put it under the video in one step. */
-export function MusicPanel(p: { snap: Snapshot; onSnap: (s: Snapshot) => void; onError: (e: unknown) => void; onClose: () => void }) {
+export type Effect = "whoosh" | "pop" | "ding" | "click" | "rise" | "boom";
+export const EFFECTS: { effect: Effect; name: Key }[] = [
+  { effect: "whoosh", name: "sfxWhoosh" },
+  { effect: "pop", name: "sfxPop" },
+  { effect: "ding", name: "sfxDing" },
+  { effect: "click", name: "sfxClick" },
+  { effect: "rise", name: "sfxRise" },
+  { effect: "boom", name: "sfxBoom" },
+];
+
+export function MusicPanel(p: { snap: Snapshot; playhead: Time; onSnap: (s: Snapshot) => void; onError: (e: unknown) => void; onClose: () => void }) {
   const t = useT();
   const [mood, setMood] = useState<Mood>("calm");
   const [seeds, setSeeds] = useState<Record<string, number>>({});
@@ -55,6 +65,32 @@ export function MusicPanel(p: { snap: Snapshot; onSnap: (s: Snapshot) => void; o
     setSeeds((o) => ({ ...o, [m]: s }));
     setMood(m);
     listen(m, s);
+  }
+
+  const [sfxNote, setSfxNote] = useState<string | null>(null);
+  async function hear(e: Effect) {
+    audio.current?.pause();
+    setPlaying(null);
+    try {
+      const bytes = await api.sfxPreview(e);
+      const a = new Audio(URL.createObjectURL(new Blob([bytes], { type: "audio/wav" })));
+      audio.current = a;
+      await a.play();
+    } catch (err) {
+      p.onError(err);
+    }
+  }
+  async function addEffects(e?: Effect) {
+    setBusy(true);
+    try {
+      const r = await api.addSoundEffects(e, e ? p.playhead : undefined);
+      p.onSnap(r.snap);
+      setSfxNote(r.placed > 0 ? t("sfxAdded", { n: r.placed }) : t("sfxNone"));
+    } catch (err) {
+      p.onError(err);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function add() {
@@ -119,6 +155,28 @@ export function MusicPanel(p: { snap: Snapshot; onSnap: (s: Snapshot) => void; o
           {busy ? t("musicWriting") : added ? t("musicReplace") : t("musicAdd")}
         </button>
         <p className="panel-note">{t("musicFits")}</p>
+        <div className="field-label">{t("sfx")}</div>
+        <p className="panel-note">{t("sfxIntro")}</p>
+        <div className="sfx-grid">
+          {EFFECTS.map((x) => (
+            <div key={x.effect} className="sfx" data-sfx={x.effect}>
+              <button className="ghost sfx-hear" onClick={() => hear(x.effect)} title={t("musicListen")} aria-label={t("musicListen")}>
+                ▶
+              </button>
+              <button className="sfx-add" onClick={() => addEffects(x.effect)} disabled={busy} title={t("sfxAtPlayhead")} data-testid="sfx-add">
+                {t(x.name)} <span className="muted">+</span>
+              </button>
+            </div>
+          ))}
+        </div>
+        <button onClick={() => addEffects()} disabled={busy} data-testid="sfx-auto">
+          {t("sfxAuto")}
+        </button>
+        {sfxNote && (
+          <p className="panel-note" data-testid="sfx-note">
+            {sfxNote}
+          </p>
+        )}
       </div>
     </aside>
   );

@@ -45,6 +45,7 @@ pub const TOOLS: &[(&str, &str, &str)] = &[
     ("cleanVoice", "", "clean up the voice (less noise, even loudness)"),
     ("music", "calm|chill|upbeat|inspiring|arabic|drums", "add original background music in this mood"),
     ("title", "the words", "put a hook title on screen at the start"),
+    ("sfx", "", "add sound effects: a whoosh on each cut and a pop on each title"),
     ("look", "warm|cool|vivid|soft|film|mono|auto|original", "change the colours"),
     ("speed", "0.5|0.75|1.25|1.5|2", "play the video faster or slower"),
     ("transitions", "fade|dip|none", "add a transition on every cut"),
@@ -193,6 +194,9 @@ fn rule(c: &str, original: &str) -> Vec<Step> {
         let mood = moods.iter().find(|(_, w)| has(c, w)).map(|(m, _)| *m).unwrap_or("calm");
         push("music", Some(mood));
     }
+    if has(c, &["sound effect", "sfx", "whoosh", "swoosh", "مؤثرات صوت", "مؤثر صوت", "مؤثرات"]) {
+        push("sfx", None);
+    }
     if has(c, &["title", "hook", "headline", "text on", "عنوان", "هوك", "اكتب"]) {
         // The words after "saying"/":" or in quotes, else let the app write one.
         let words = quoted(original).or_else(|| after_marker(original));
@@ -340,7 +344,7 @@ pub fn order(steps: &mut [Step]) {
         "captions" => 10,
         "captionStyle" => 11,
         "title" => 12,
-        "music" => 13,
+        "sfx" | "music" => 13,
         "shorts" => 14,
         "export" => 20,
         _ => 15,
@@ -440,6 +444,8 @@ mod tests {
     #[test]
     fn values_and_order() {
         assert_eq!(tools("export it, then make it 2x faster"), vec![t("speed", Some("2")), t("export", None)]);
+        assert_eq!(tools("add a title and sound effects"), vec![t("title", None), t("sfx", None)]);
+        assert_eq!(tools("ضيف مؤثرات صوتية"), vec![t("sfx", None)]);
         assert_eq!(tools("warm colours and upbeat music"), vec![t("look", Some("warm")), t("music", Some("upbeat"))]);
         assert_eq!(tools("blur the background"), vec![t("background", Some("blur"))]);
         assert_eq!(tools("find shorts in this"), vec![t("shorts", None)]);

@@ -7,6 +7,8 @@ The milestone names (v0.1 to v1.x) below are the steps on the [roadmap](https://
 ## [Unreleased]
 
 ### Added
+- Sound effects made by Sard (whoosh, pop, ding, click, rise, boom), free to post anywhere: add one at the playhead, or a whoosh on every cut to another recording and a pop on every title in one step. Also in Ask Sard ("add sound effects").
+- Export choices: pick where it goes (TikTok, Reels, Shorts, YouTube), 720p, 1080p or 4K, extra shapes (9:16, 1:1, 16:9, each following your face), and also the sound alone, a GIF, a cover picture and a captions file, all in one click.
 - Animated captions: word by word (karaoke), pop-in, numbers and strong words in your brand colour, and a fitting emoji above the caption. In the Captions panel and in Ask Sard ("make the captions animated").
 - Captions as a file: save SRT or VTT next to your exports, for YouTube or players that show captions on their own.
 - Auto zoom on key words is also a button in the Motion menu.

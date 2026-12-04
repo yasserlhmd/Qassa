@@ -159,6 +159,34 @@ fn rank(k: Emphasis) -> u8 {
 }
 
 impl Timeline {
+    /// Where sound effects fit: a whoosh on each cut to another recording
+    /// in the picture and a pop as each title or sticker appears, kept apart.
+    pub fn sound_effect_spots(&self) -> Vec<(&'static str, Time)> {
+        let mut spots: Vec<(&'static str, Time)> = Vec::new();
+        if let Some(track) = self.tracks.iter().find(|t| t.kind == crate::model::TrackKind::Video && !t.hidden) {
+            let mut clips: Vec<_> = track.clips.iter().collect();
+            clips.sort_by_key(|c| c.start);
+            for w in clips.windows(2) {
+                // Jump cuts inside one recording (pauses taken out) stay
+                // quiet: a whoosh on each would be tiring.
+                if w[0].asset != w[1].asset && (w[1].start - w[0].end()).0.abs() <= Time::from_seconds(0.05).0 {
+                    spots.push(("whoosh", w[1].start));
+                }
+            }
+        }
+        spots.extend(self.titles.iter().map(|t| ("pop", t.start)));
+        spots.extend(self.stickers.iter().map(|s| ("pop", s.start)));
+        spots.sort_by_key(|s| s.1);
+        let gap = Time::from_seconds(0.8);
+        let mut out: Vec<(&'static str, Time)> = Vec::new();
+        for s in spots {
+            if out.last().is_none_or(|l| s.1 - l.1 >= gap) {
+                out.push(s);
+            }
+        }
+        out
+    }
+
     /// A zoom motion for every picture clip whose words have moments worth a
     /// zoom. Clips that already move are left as they are.
     pub fn auto_zooms(&self) -> Vec<(Id, Motion)> {

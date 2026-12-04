@@ -5,12 +5,16 @@ use std::path::PathBuf;
 use std::process::Command as Proc;
 
 fn blue() -> PathBuf {
+    still("blue")
+}
+
+fn still(colour: &str) -> PathBuf {
     let dir = std::env::temp_dir().join("sard-engine-tests");
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("blue-still.mp4");
+    let path = dir.join(format!("{colour}-still.mp4"));
     if !path.exists() {
         assert!(Proc::new("ffmpeg")
-            .args(["-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=blue:size=320x240:rate=30:duration=4"])
+            .args(["-y", "-loglevel", "error", "-f", "lavfi", "-i", &format!("color=c={colour}:size=320x240:rate=30:duration=4")])
             .args(["-c:v", "libx264", "-pix_fmt", "yuv420p"])
             .arg(&path)
             .status()
@@ -73,4 +77,42 @@ fn made_music_goes_under_the_whole_video_and_another_take_replaces_it() {
     assert_eq!(music(&engine).clips.len(), 1, "another take replaces the first");
     assert!(engine.undo());
     assert!(engine.timeline().assets.values().any(|a| a.path.ends_with("calm-1-4000.wav")));
+}
+
+#[test]
+fn sound_effects_land_on_cuts_and_titles_in_one_undo_step() {
+    use sard_music::sfx::{effect, Effect};
+    let mut engine = Engine::new(Default::default());
+    engine.import(&[blue(), still("red")]).unwrap();
+    let title = sard_timeline::Title {
+        id: "t1".into(),
+        text: "Hello".into(),
+        start: Time::from_seconds(0.2),
+        duration: Time::from_seconds(1.0),
+        look: Default::default(),
+    };
+    engine.execute(&Command::AddTitle { title }).unwrap();
+    let spots = engine.timeline().sound_effect_spots();
+    let names: Vec<&str> = spots.iter().map(|s| s.0).collect();
+    assert_eq!(names, ["pop", "whoosh"], "{spots:?}");
+    let dir = std::env::temp_dir().join("sard-engine-tests");
+    let placed: Vec<(PathBuf, Time)> = spots
+        .iter()
+        .map(|(name, at)| {
+            let e = Effect::ALL.into_iter().find(|e| e.name() == *name).unwrap();
+            let p = dir.join(format!("sfx-{name}.wav"));
+            std::fs::write(&p, sard_music::wav(&effect(e, 48_000), 48_000)).unwrap();
+            (p, *at - Time::from_seconds(e.hit() as f64))
+        })
+        .collect();
+    let depth = engine.editor().undo_depth();
+    assert_eq!(engine.add_sound_effects(&placed).unwrap(), 2);
+    assert_eq!(engine.editor().undo_depth(), depth + 1);
+    let track = engine.timeline().tracks.iter().find(|t| t.name == "Sound effects").unwrap();
+    assert_eq!(track.clips.len(), 2);
+    // The same spots again would overlap: nothing is added, no undo step.
+    assert_eq!(engine.add_sound_effects(&placed).unwrap(), 0);
+    assert_eq!(engine.editor().undo_depth(), depth + 1);
+    assert!(engine.undo());
+    assert!(engine.timeline().tracks.iter().all(|t| t.name != "Sound effects" || t.clips.is_empty()));
 }

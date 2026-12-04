@@ -21,7 +21,7 @@ pub use export::{export, resized, ExportError, ExportOptions};
 pub use outputs::{export_audio, export_gif, export_still};
 use sard_media::{fit, MediaError, RgbaFrame, VideoDecoder};
 use sard_timeline::{cover_crop,
-    AssetKind, Brand, Clip, Command, EditError, Editor, Id, Op, Time, Timeline, Track, TrackKind,
+    Asset, AssetKind, Brand, Clip, Command, EditError, Editor, Id, Op, Time, Timeline, Track, TrackKind,
 };
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -276,6 +276,56 @@ impl Engine {
         ops.push(Op::InsertClip { track, clip: Clip::new(clip_id.clone(), asset_id, at, Time::ZERO, asset.duration) });
         self.editor.apply("Record voice-over", ops)?;
         Ok(clip_id)
+    }
+
+    /// Puts sound effects on a "Sound effects" track: each file starts at
+    /// its time (already moved back so its hit lands on the moment). Spots
+    /// that would overlap an effect already there are skipped. One undo step.
+    /// Returns how many were placed.
+    pub fn add_sound_effects(&mut self, placed: &[(PathBuf, Time)]) -> EngineResult<usize> {
+        let tl = self.timeline().clone();
+        let mut ops = Vec::new();
+        let track = match tl.tracks.iter().find(|t| t.kind == TrackKind::Audio && t.name == "Sound effects" && !t.locked) {
+            Some(t) => t.clone(),
+            None => {
+                let mut t = Track::new(self.new_id("track"), TrackKind::Audio);
+                t.name = "Sound effects".into();
+                ops.push(Op::AddTrack { index: tl.tracks.len(), track: t.clone() });
+                t
+            }
+        };
+        let mut taken: Vec<(Time, Time)> = track.clips.iter().map(|c| (c.start, c.end())).collect();
+        let mut assets: std::collections::HashMap<PathBuf, Asset> = std::collections::HashMap::new();
+        for a in tl.assets.values() {
+            assets.insert(PathBuf::from(&a.path), a.clone());
+        }
+        let mut count = 0;
+        for (path, at) in placed {
+            let at = (*at).max(Time::ZERO);
+            let asset = match assets.get(path) {
+                Some(a) => a.clone(),
+                None => {
+                    let a = sard_media::asset_from_file(self.new_id("asset"), path)?;
+                    ops.push(Op::AddAsset { asset: a.clone() });
+                    assets.insert(path.clone(), a.clone());
+                    a
+                }
+            };
+            let end = at + asset.duration;
+            if taken.iter().any(|(a, b)| at < *b && *a < end) {
+                continue;
+            }
+            taken.push((at, end));
+            let mut clip = Clip::new(self.new_id("clip"), asset.id.clone(), at, Time::ZERO, asset.duration);
+            clip.volume = 0.6;
+            ops.push(Op::InsertClip { track: track.id.clone(), clip });
+            count += 1;
+        }
+        if count == 0 {
+            return Ok(0);
+        }
+        self.editor.apply("Add sound effects", ops)?;
+        Ok(count)
     }
 
     /// Turns still pictures into a slideshow: each shows for `each`, gently

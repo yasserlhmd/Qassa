@@ -865,6 +865,24 @@ test("music is written for the video's length and goes under it", async () => {
   assert.equal((await music()).duck, true);
   assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo music");
   assert.equal(await browser.$('[data-testid="music-add"]').getText(), "Use this instead");
+  // Sound effects: hear one, put a pop at the playhead, then fill the cuts and titles.
+  const sfxWav = await invoke("sfx_preview", { effect: "whoosh" });
+  assert.ok(!sfxWav.error, String(sfxWav.error));
+  const sfx = async () => (await project()).timeline.tracks.find((t) => t.name === "Sound effects")?.clips ?? [];
+  await browser.$('[data-sfx="pop"] [data-testid="sfx-add"]').click();
+  await browser.waitUntil(async () => (await sfx()).length === 1, { timeout: 10000, timeoutMsg: "no pop added" });
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo sound effects");
+  await browser.$('[data-testid="sfx-auto"]').click();
+  await browser.$('[data-testid="sfx-note"]').waitForExist({ timeoutMsg: "no word on what was added" });
+  const auto = (await sfx()).length;
+  assert.ok(auto >= 1, "the pop stays");
+  const titles = (await project()).timeline.titles?.length ?? 0;
+  if (titles > 0 && auto > 1) assert.match(await browser.$('[data-testid="sfx-note"]').getText(), /Added \d+ sound effects/);
+  await browser.pause(300);
+  await shot("sfx");
+  for (let i = 0; i < (auto > 1 ? 2 : 1); i++) await browser.$('[data-testid="undo"]').click();
+  await browser.waitUntil(async () => (await sfx()).length === 0, { timeout: 5000, timeoutMsg: "sound effects not undone" });
+  assert.equal((await music()).clips.length, 1, "the music stays");
   await browser.pause(300);
   await shot("music");
   await browser.$('[data-testid="music"]').click();
