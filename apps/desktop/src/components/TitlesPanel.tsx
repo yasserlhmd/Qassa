@@ -1,0 +1,176 @@
+import { useEffect, useRef, useState } from "react";
+import { api } from "../api";
+import { useT } from "../i18n";
+import { clock } from "../shortsMath";
+import { TITLE_LOOKS, TITLE_SECONDS, newTitle } from "../titlesMath";
+import type { Brand, Command, Snapshot, Time, Title, TitleLook } from "../types";
+import { DEFAULT_BRAND, TICKS_PER_SECOND, timelineEnd } from "../types";
+import { BrandForm } from "./BrandForm";
+import { TitleIcon } from "./Icons";
+
+interface Props {
+  snap: Snapshot;
+  playhead: Time;
+  onSnap: (s: Snapshot) => void;
+  onRun: (c: Command) => void;
+  onSeek: (t: Time) => void;
+  onError: (e: unknown) => void;
+  onClose: () => void;
+}
+
+/** Side panel: words on the video for a few seconds, and the brand kit. */
+export function TitlesPanel(p: Props) {
+  const t = useT();
+  const tl = p.snap.timeline;
+  const titles = tl.titles ?? [];
+  const end = timelineEnd(tl);
+  const [text, setText] = useState("");
+  const [look, setLook] = useState<TitleLook>("hook");
+  const [secs, setSecs] = useState(3);
+  const [kit, setKit] = useState<Brand | null>(null);
+  const { onError, onSnap } = p;
+
+  useEffect(() => {
+    api.getBrand().then(setKit, onError);
+  }, [onError]);
+
+  function add() {
+    if (!text.trim()) return;
+    const id = `title-${Date.now().toString(36)}`;
+    p.onRun({ command: "addTitle", title: newTitle(id, text, p.playhead, look, secs, end) });
+    setText("");
+  }
+
+  // The video's own brand; without one, the saved kit, not yet shown.
+  const brand: Brand = tl.brand ?? { ...(kit ?? DEFAULT_BRAND), show: false };
+  async function saveBrand(change: Brand) {
+    // Setting up the brand on a video without one shows it there, unless
+    // the change was the show switch itself.
+    const b = !tl.brand && change.show === brand.show ? { ...change, show: true } : change;
+    try {
+      onSnap(await api.saveBrand(b, true));
+      setKit({ ...b, show: true });
+    } catch (e) {
+      onError(e);
+    }
+  }
+
+  return (
+    <aside className="side-panel" data-testid="titles-panel" aria-label={t("titles")}>
+      <div className="panel-head">
+        <span className="panel-title icon-text">
+          <TitleIcon />
+          {t("titles")}
+        </span>
+        <button className="ghost icon-only" onClick={p.onClose} title={t("close")}>
+          ✕
+        </button>
+      </div>
+      <div className="panel-body">
+        <textarea
+          className="text-input title-write"
+          dir="auto"
+          rows={2}
+          maxLength={200}
+          placeholder={t("titleWrite")}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              add();
+            }
+          }}
+          data-testid="title-text"
+        />
+        <div className="chips">
+          {TITLE_LOOKS.map((l) => (
+            <button key={l.look} className={`chip title-look-${l.look}${look === l.look ? " on" : ""}`} onClick={() => setLook(l.look)} data-title-look={l.look}>
+              {t(l.label)}
+            </button>
+          ))}
+        </div>
+        <div className="field-row title-add-row">
+          <div>
+            <div className="field-label">{t("titleFor")}</div>
+            <div className="chips" dir="ltr">
+              {TITLE_SECONDS.map((s) => (
+                <button key={s} className={secs === s ? "chip on" : "chip"} onClick={() => setSecs(s)}>
+                  {s} {t("secondsShort")}
+                </button>
+              ))}
+            </div>
+          </div>
+          <button className="primary" onClick={add} disabled={!text.trim()} data-testid="title-add">
+            {t("titleAddAt", { t: clock(p.playhead) })}
+          </button>
+        </div>
+
+        <div className="field-label">{t("titleOnVideo")}</div>
+        {titles.length === 0 ? (
+          <p className="panel-note">{t("titleNone")}</p>
+        ) : (
+          <ol className="title-list" data-testid="title-list">
+            {titles.map((x) => (
+              <TitleRow key={`${x.id}:${x.text}:${x.look}`} title={x} now={p.playhead >= x.start && p.playhead < x.start + x.duration} onRun={p.onRun} onSeek={p.onSeek} />
+            ))}
+          </ol>
+        )}
+
+        <div className="panel-section">
+          <div className="field-label strong">{t("yourBrand")}</div>
+          <p className="panel-note">{t("brandIntro")}</p>
+          <BrandForm brand={brand} onChange={saveBrand} showToggle />
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+function TitleRow(p: { title: Title; now: boolean; onRun: (c: Command) => void; onSeek: (t: Time) => void }) {
+  const t = useT();
+  const x = p.title;
+  const done = useRef(false);
+  const commit = (text: string) => {
+    if (done.current || !text.trim() || text.trim() === x.text) return;
+    done.current = true;
+    p.onRun({ command: "editTitle", title: { ...x, text: text.trim() } });
+  };
+  return (
+    <li className={p.now ? "title-item now" : "title-item"} data-testid="title-item">
+      <button className="ghost line-time" onClick={() => p.onSeek(x.start)}>
+        <bdi dir="ltr">
+          {clock(x.start)} · {Math.round((x.duration / TICKS_PER_SECOND) * 10) / 10} {t("secondsShort")}
+        </bdi>
+      </button>
+      <input
+        className="line-text"
+        dir="auto"
+        defaultValue={x.text}
+        onFocus={() => p.onSeek(x.start)}
+        onBlur={(e) => commit(e.target.value)}
+        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+      />
+      <span className="title-item-looks">
+        {TITLE_LOOKS.map((l) => (
+          <button
+            key={l.look}
+            className={x.look === l.look ? "chip mini on" : "chip mini"}
+            onClick={() => x.look !== l.look && p.onRun({ command: "editTitle", title: { ...x, look: l.look } })}
+          >
+            {t(l.label)}
+          </button>
+        ))}
+        <button
+          className="ghost icon-only"
+          onClick={() => p.onRun({ command: "removeTitle", id: x.id })}
+          title={t("titleRemove")}
+          aria-label={t("titleRemove")}
+          data-testid="title-remove"
+        >
+          ✕
+        </button>
+      </span>
+    </li>
+  );
+}

@@ -61,7 +61,20 @@ impl Editor {
     }
 
     pub fn execute(&mut self, command: &Command) -> EditResult<()> {
-        let ops = command.to_ops(&self.timeline)?;
+        let mut ops = command.to_ops(&self.timeline)?;
+        let moves_picture = matches!(
+            command,
+            Command::CutSource { .. } | Command::Delete { ripple: true, .. } | Command::KeepRanges { .. } | Command::MoveSpan { .. }
+        );
+        if moves_picture && !self.timeline.titles.is_empty() {
+            // Titles follow the picture they start on.
+            let mut after = self.timeline.clone();
+            apply_all(&mut after, ops.clone())?;
+            let titles = crate::graphics::follow_titles(&self.timeline, &after);
+            if titles != after.titles {
+                ops.push(Op::SetTitles { titles });
+            }
+        }
         self.apply(command.label(), ops)
     }
 

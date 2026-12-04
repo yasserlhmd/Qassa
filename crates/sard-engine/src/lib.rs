@@ -15,8 +15,8 @@ pub use audio::{to_samples, AudioMixer, DUCK_GAIN};
 pub use captions::CaptionPainter;
 pub use export::{export, ExportError, ExportOptions};
 use sard_media::{fit, MediaError, RgbaFrame, VideoDecoder};
-use sard_timeline::{cover_crop, 
-    AssetKind, Clip, Command, EditError, Editor, Id, Op, Time, Timeline, Track, TrackKind,
+use sard_timeline::{cover_crop,
+    AssetKind, Brand, Clip, Command, EditError, Editor, Id, Op, Time, Timeline, Track, TrackKind,
 };
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -226,8 +226,10 @@ fn write_atomically(path: &Path, text: &str) -> EngineResult<()> {
 #[derive(Default)]
 pub struct Renderer {
     decoders: HashMap<Id, VideoDecoder>,
-    /// Made the first time a frame has captions.
+    /// Made the first time a frame has text on it.
     captions: Option<CaptionPainter>,
+    /// Brand logos by (file, size); None when the file cannot be read.
+    logos: HashMap<(String, u32), Option<RgbaFrame>>,
 }
 
 impl Renderer {
@@ -264,13 +266,48 @@ impl Renderer {
                 }
             }
         }
+        let accent = timeline.brand.as_ref().and_then(|b| b.accent_rgb());
+        let mut captions_at = None;
         if timeline.captions.enabled && !timeline.transcripts.is_empty() {
             let pages = timeline.caption_pages();
             if let Some(page) = sard_timeline::page_at(&pages, t) {
-                self.captions.get_or_insert_with(CaptionPainter::new).paint(&mut canvas, page, t, &timeline.captions);
+                captions_at = Some(timeline.captions.place);
+                self.captions.get_or_insert_with(CaptionPainter::new).paint_with_accent(&mut canvas, page, t, &timeline.captions, accent);
             }
         }
+        for title in timeline.titles.iter().filter(|x| x.shows_at(t)) {
+            self.captions.get_or_insert_with(CaptionPainter::new).paint_title(&mut canvas, title, t, captions_at, accent);
+        }
+        if let Some(brand) = timeline.brand.as_ref().filter(|b| b.has_mark()) {
+            self.paint_mark(&mut canvas, brand);
+        }
         Ok(canvas)
+    }
+
+    /// The logo and handle in their corner.
+    fn paint_mark(&mut self, canvas: &mut RgbaFrame, brand: &Brand) {
+        let size = captions::logo_size(canvas.width, canvas.height);
+        let logo = brand.logo.as_deref().filter(|l| !l.is_empty()).and_then(|path| {
+            self.logos
+                .entry((path.to_owned(), size))
+                .or_insert_with(|| VideoDecoder::open(path).and_then(|mut d| d.frame_at(Time::ZERO, size, size)).ok())
+                .clone()
+        });
+        let (fw, fh) = (canvas.width as f32, canvas.height as f32);
+        if let Some(img) = &logo {
+            let (x, y, _, _) = captions::mark_box(fw, fh, brand.corner, Some((img.width, img.height)));
+            for row in 0..img.height as i64 {
+                for col in 0..img.width as i64 {
+                    let i = ((row as usize) * img.width as usize + col as usize) * 4;
+                    let p = &img.data[i..i + 4];
+                    if p[3] > 0 {
+                        captions::put(canvas, x.round() as i64 + col, y.round() as i64 + row, [p[0], p[1], p[2]], (p[3] as u32 * 235 / 255) as u8);
+                    }
+                }
+            }
+        }
+        let dims = logo.as_ref().map(|l| (l.width, l.height));
+        self.captions.get_or_insert_with(CaptionPainter::new).paint_handle(canvas, &brand.handle, brand.corner, dims);
     }
 }
 

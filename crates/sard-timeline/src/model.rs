@@ -1,5 +1,6 @@
 //! The timeline document: what a project *is*, independent of any engine.
 
+use crate::graphics::{Brand, Title};
 use crate::captions::{CaptionStyle, Transcript};
 use crate::framing::Framing;
 use crate::time::{Rational, Time};
@@ -182,6 +183,12 @@ pub struct Timeline {
     /// How captions look.
     #[serde(default)]
     pub captions: CaptionStyle,
+    /// Text on screen for a set time, in timeline time.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub titles: Vec<Title>,
+    /// The creator's logo, handle and accent colour, if this video uses them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brand: Option<Brand>,
 }
 
 impl Default for Timeline {
@@ -193,6 +200,8 @@ impl Default for Timeline {
             tracks: Vec::new(),
             transcripts: BTreeMap::new(),
             captions: CaptionStyle::default(),
+            titles: Vec::new(),
+            brand: None,
         }
     }
 }

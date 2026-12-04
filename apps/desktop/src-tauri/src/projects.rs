@@ -2,7 +2,7 @@
 //! created and saved automatically, so people never see a save dialog.
 
 use sard_engine::Engine;
-use sard_timeline::{Rational, Settings, Time, Timeline};
+use sard_timeline::{CaptionStyle, Rational, Settings, Time, Timeline};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -53,10 +53,19 @@ pub fn unused_path(dir: &Path, base: &str) -> PathBuf {
         .unwrap()
 }
 
-/// Makes and saves a new empty project in the library.
-pub fn create(app: &AppHandle, format: &str, name: &str) -> Result<Engine, String> {
+/// Makes and saves a new empty project in the library, with the saved
+/// brand kit and, from a template, its caption look.
+pub fn create(app: &AppHandle, format: &str, name: &str, captions: Option<CaptionStyle>) -> Result<Engine, String> {
     let dir = projects_dir(app)?;
-    let timeline = Timeline { settings: settings_for(format)?, ..Timeline::default() };
+    if let Some(c) = &captions {
+        c.validate()?;
+    }
+    let timeline = Timeline {
+        settings: settings_for(format)?,
+        captions: captions.unwrap_or_default(),
+        brand: crate::brand::saved(app),
+        ..Timeline::default()
+    };
     let mut engine = Engine::new(timeline);
     engine.save_as(unused_path(&dir, name)).map_err(|e| e.to_string())?;
     Ok(engine)

@@ -3,6 +3,7 @@
 //! A [`Command`] reads the current timeline and expands into primitive
 //! [`Op`]s. The [`crate::Editor`] applies them as one undoable step.
 
+use crate::graphics::{Brand, Title};
 use crate::captions::{CaptionStyle, Transcript};
 use crate::cuts::{keep_after_cuts, merge_ranges, AssetCuts, CutReason};
 use crate::framing::Framing;
@@ -63,6 +64,13 @@ pub enum Command {
         #[serde(default)]
         tracks: Vec<Id>,
     },
+    /// Put text on screen.
+    AddTitle { title: Title },
+    /// Change a title's words, timing or look (matched by id).
+    EditTitle { title: Title },
+    RemoveTitle { id: Id },
+    /// Set the brand kit for this video, or take it off.
+    SetBrand { brand: Option<Brand> },
 }
 
 impl Command {
@@ -88,6 +96,10 @@ impl Command {
             Command::CleanVoice { .. } => "Clean voice",
             Command::DuckTracks { .. } => "Duck music",
             Command::MoveSpan { .. } => "Move part",
+            Command::AddTitle { .. } => "Add title",
+            Command::EditTitle { .. } => "Edit title",
+            Command::RemoveTitle { .. } => "Remove title",
+            Command::SetBrand { .. } => "Brand kit",
         }
     }
 
@@ -178,6 +190,24 @@ impl Command {
                 })
                 .collect(),
             Command::MoveSpan { from, to, at, tracks } => crate::story::move_span_ops(tl, *from, *to, *at, tracks),
+            Command::AddTitle { title } => {
+                let mut titles = tl.titles.clone();
+                titles.push(title.clone());
+                Ok(vec![Op::SetTitles { titles }])
+            }
+            Command::EditTitle { title } => {
+                let mut titles = tl.titles.clone();
+                let slot = titles.iter_mut().find(|t| t.id == title.id).ok_or_else(|| EditError::Invalid(format!("unknown title {}", title.id)))?;
+                *slot = title.clone();
+                Ok(vec![Op::SetTitles { titles }])
+            }
+            Command::RemoveTitle { id } => {
+                if !tl.titles.iter().any(|t| &t.id == id) {
+                    return Err(EditError::Invalid(format!("unknown title {id}")));
+                }
+                Ok(vec![Op::SetTitles { titles: tl.titles.iter().filter(|t| &t.id != id).cloned().collect() }])
+            }
+            Command::SetBrand { brand } => Ok(vec![Op::SetBrand { brand: brand.clone() }]),
             Command::RemoveCaptions => Ok(tl
                 .transcripts
                 .keys()

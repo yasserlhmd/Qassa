@@ -1,0 +1,177 @@
+//! Things drawn over the picture that are not captions: titles (text on
+//! screen for a set time, such as the hook of a short) and the brand kit (a
+//! logo and handle in a corner, and an accent colour).
+
+use crate::model::{Id, Timeline, TrackKind};
+use crate::time::Time;
+use serde::{Deserialize, Serialize};
+
+/// Ready-made title looks, each tuned to read on a phone.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TitleLook {
+    /// Big white words with a dark outline near the top: the hook of a short.
+    #[default]
+    Hook,
+    /// Words on a box in the accent colour, in the middle.
+    Banner,
+    /// Smaller words on a soft dark box near the top: a note or a label.
+    Note,
+}
+
+/// Text on the video from `start` for `duration`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Title {
+    pub id: Id,
+    pub text: String,
+    pub start: Time,
+    pub duration: Time,
+    #[serde(default)]
+    pub look: TitleLook,
+}
+
+impl Title {
+    pub fn end(&self) -> Time {
+        self.start + self.duration
+    }
+
+    /// True while the title is on screen.
+    pub fn shows_at(&self, t: Time) -> bool {
+        self.start <= t && t < self.end()
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if self.text.trim().is_empty() {
+            return Err("a title needs some words".into());
+        }
+        if self.text.chars().count() > 200 {
+            return Err("a title can have at most 200 letters".into());
+        }
+        if self.start < Time::ZERO {
+            return Err("a title cannot start before zero".into());
+        }
+        if self.duration <= Time::ZERO {
+            return Err("a title must last some time".into());
+        }
+        Ok(())
+    }
+}
+
+/// Which corner the logo and handle sit in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Corner {
+    TopLeft,
+    #[default]
+    TopRight,
+    BottomLeft,
+    BottomRight,
+}
+
+/// The creator's look, set once and put on every video.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Brand {
+    /// A picture file (PNG with a clear background works best).
+    pub logo: Option<String>,
+    /// Such as "@yaser". Shown next to the logo.
+    pub handle: String,
+    pub corner: Corner,
+    /// "#rrggbb": lights up the spoken word in captions and fills banners.
+    pub accent: String,
+    /// Whether the logo and handle are drawn on this video.
+    pub show: bool,
+}
+
+impl Default for Brand {
+    fn default() -> Brand {
+        Brand { logo: None, handle: String::new(), corner: Corner::TopRight, accent: DEFAULT_ACCENT.into(), show: true }
+    }
+}
+
+pub const DEFAULT_ACCENT: &str = "#ff7a45";
+
+impl Brand {
+    /// The accent as RGB, if it is a valid "#rrggbb".
+    pub fn accent_rgb(&self) -> Option<[u8; 3]> {
+        parse_hex(&self.accent)
+    }
+
+    /// True when there is anything to draw in the corner.
+    pub fn has_mark(&self) -> bool {
+        self.show && (self.logo.as_deref().is_some_and(|l| !l.is_empty()) || !self.handle.trim().is_empty())
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if parse_hex(&self.accent).is_none() {
+            return Err(format!("the accent colour must look like #ff7a45, got {}", self.accent));
+        }
+        if self.handle.chars().count() > 40 {
+            return Err("the handle can have at most 40 letters".into());
+        }
+        Ok(())
+    }
+}
+
+/// The titles of `before`, moved to where the picture each one starts on
+/// went in `after` (after cuts or a part moved). A title whose start was cut
+/// away moves to the next picture that is kept.
+pub(crate) fn follow_titles(before: &Timeline, after: &Timeline) -> Vec<Title> {
+    let mut out: Vec<Title> = before
+        .titles
+        .iter()
+        .map(|t| match where_now(before, after, t.start) {
+            Some(start) => Title { start, ..t.clone() },
+            None => t.clone(),
+        })
+        .collect();
+    out.sort_by_key(|t| t.start);
+    out
+}
+
+fn where_now(before: &Timeline, after: &Timeline, t: Time) -> Option<Time> {
+    let video = |tl: &Timeline| tl.tracks.iter().filter(|tr| tr.kind == TrackKind::Video).flat_map(|tr| tr.clips.iter()).cloned().collect::<Vec<_>>();
+    let clip = video(before).into_iter().find(|c| c.start <= t && t < c.end())?;
+    let src = clip.source_in + (t - clip.start);
+    let mut next: Option<(Time, Time)> = None; // (source_in, timeline start) of the next kept piece
+    for c in video(after).into_iter().filter(|c| c.asset == clip.asset) {
+        if c.source_in <= src && src < c.source_out() {
+            return Some(c.start + (src - c.source_in));
+        }
+        if c.source_in > src && next.map_or(true, |(s, _)| c.source_in < s) {
+            next = Some((c.source_in, c.start));
+        }
+    }
+    next.map(|(_, start)| start)
+}
+
+fn parse_hex(s: &str) -> Option<[u8; 3]> {
+    let h = s.strip_prefix('#')?;
+    if h.len() != 6 || !h.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let v = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).ok();
+    Some([v(0)?, v(2)?, v(4)?])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accent_parses_only_full_hex() {
+        let b = |a: &str| Brand { accent: a.into(), ..Brand::default() };
+        assert_eq!(b("#FF7a45").accent_rgb(), Some([255, 122, 69]));
+        assert_eq!(b("ff7a45").accent_rgb(), None);
+        assert_eq!(b("#fff").accent_rgb(), None);
+        assert!(b("#zzzzzz").validate().is_err());
+    }
+
+    #[test]
+    fn a_mark_needs_a_logo_or_handle_and_show() {
+        assert!(!Brand::default().has_mark());
+        assert!(Brand { handle: "@me".into(), ..Brand::default() }.has_mark());
+        assert!(!Brand { handle: "@me".into(), show: false, ..Brand::default() }.has_mark());
+    }
+}

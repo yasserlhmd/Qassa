@@ -11,7 +11,20 @@ impl Timeline {
     /// their mute, lock and ducking) and the caption look are kept.
     pub fn excerpt(&self, from: Time, to: Time) -> Timeline {
         let from = from.max(Time::ZERO);
-        let mut out = Timeline { tracks: Vec::new(), assets: Default::default(), transcripts: Default::default(), ..self.clone() };
+        let mut out = Timeline {
+            tracks: Vec::new(),
+            assets: Default::default(),
+            transcripts: Default::default(),
+            titles: Vec::new(),
+            ..self.clone()
+        };
+        for title in &self.titles {
+            let start = title.start.max(from);
+            let end = title.end().min(to);
+            if end > start {
+                out.titles.push(crate::graphics::Title { start: start - from, duration: end - start, ..title.clone() });
+            }
+        }
         if to <= from {
             out.tracks = self.tracks.iter().map(|t| crate::model::Track { clips: Vec::new(), ..t.clone() }).collect();
             return out;

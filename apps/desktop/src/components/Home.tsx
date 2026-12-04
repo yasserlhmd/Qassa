@@ -5,6 +5,9 @@ import { useContext } from "react";
 import type { Snapshot } from "../types";
 import { formatClock } from "../types";
 import { PlusIcon } from "./Icons";
+import { BrandForm } from "./BrandForm";
+import { TEMPLATES, type Template } from "../titlesMath";
+import { DEFAULT_BRAND, type Brand } from "../types";
 
 interface Props {
   onOpen: (snap: Snapshot) => void;
@@ -17,6 +20,24 @@ export function Home({ onOpen, onError }: Props) {
   const { lang, setLang } = useContext(LangContext);
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [picking, setPicking] = useState(false);
+  const [branding, setBranding] = useState<Brand | null>(null);
+
+  async function openBrand() {
+    try {
+      setBranding((await api.getBrand()) ?? DEFAULT_BRAND);
+    } catch (e) {
+      onError(e);
+    }
+  }
+
+  async function saveBrand(b: Brand) {
+    try {
+      await api.saveBrand(b, false);
+      setBranding(b);
+    } catch (e) {
+      onError(e);
+    }
+  }
 
   useEffect(() => {
     api.listProjects().then(setProjects).catch((e) => {
@@ -25,9 +46,9 @@ export function Home({ onOpen, onError }: Props) {
     });
   }, [onError]);
 
-  async function create(format: VideoFormat) {
+  async function create(format: VideoFormat, tpl?: Template) {
     try {
-      onOpen(await api.createProject(format, t("untitled")));
+      onOpen(await api.createProject(format, tpl ? t(tpl.title) : t("untitled"), tpl?.captions));
     } catch (e) {
       onError(e);
     }
@@ -48,9 +69,14 @@ export function Home({ onOpen, onError }: Props) {
           <div className="brand-big">Sard</div>
           <div className="tagline">{t("appTagline")}</div>
         </div>
-        <button className="ghost" onClick={() => setLang(lang === "ar" ? "en" : "ar")}>
-          {t("language")}
-        </button>
+        <span className="home-actions">
+          <button className="soft" onClick={openBrand} data-testid="home-brand">
+            {t("yourBrand")}
+          </button>
+          <button className="ghost" onClick={() => setLang(lang === "ar" ? "en" : "ar")}>
+            {t("language")}
+          </button>
+        </span>
       </header>
 
       <h2 className="home-title">{t("myVideos")}</h2>
@@ -73,11 +99,42 @@ export function Home({ onOpen, onError }: Props) {
       </div>
       {projects?.length === 0 && <p className="home-empty">{t("noVideosYet")}</p>}
 
+      {branding && (
+        <div className="modal-backdrop" onClick={() => setBranding(null)}>
+          <div className="modal brand-modal" onClick={(e) => e.stopPropagation()} data-testid="brand-modal">
+            <div className="modal-title">{t("yourBrand")}</div>
+            <p className="panel-note">{t("brandIntro")}</p>
+            <BrandForm brand={branding} onChange={saveBrand} showToggle={false} />
+            <div className="modal-row">
+              <span className="panel-note">{t("brandSaved")}</span>
+              <button className="primary" onClick={() => setBranding(null)} data-testid="brand-done">
+                {t("close")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {picking && (
         <div className="modal-backdrop" onClick={() => setPicking(false)}>
           <div className="modal format-picker" onClick={(e) => e.stopPropagation()}>
             <div className="modal-title">{t("whatMaking")}</div>
-            <div className="formats">
+            <div className="field-label">{t("startFromLook")}</div>
+            <div className="templates">
+              {TEMPLATES.map((tpl) => (
+                <button key={tpl.id} className="template-card" onClick={() => create(tpl.format, tpl)} data-template={tpl.id}>
+                  <span className={`template-frame shape-${tpl.format}`}>
+                    <span className={`template-cap cap-${tpl.captions.look} cap-${tpl.captions.place}`}>
+                      <span>Aa</span> <span className="cap-on">Bb</span>
+                    </span>
+                  </span>
+                  <span className="format-title">{t(tpl.title)}</span>
+                  <span className="format-hint">{t(tpl.hint)}</span>
+                </button>
+              ))}
+            </div>
+            <div className="field-label">{t("orBlank")}</div>
+            <div className="formats formats-small">
               <FormatCard shape="vertical" title={t("vertical")} hint={t("verticalHint")} onPick={create} />
               <FormatCard shape="landscape" title={t("landscape")} hint={t("landscapeHint")} onPick={create} />
               <FormatCard shape="square" title={t("square")} hint={t("squareHint")} onPick={create} />

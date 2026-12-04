@@ -11,6 +11,7 @@ mod voice;
 mod shorts;
 mod player;
 mod projects;
+mod brand;
 
 use player::AudioPlayer;
 use sard_engine::Engine;
@@ -117,8 +118,9 @@ fn create_project(
     player: State<AudioPlayer>,
     format: String,
     name: String,
+    captions: Option<sard_timeline::CaptionStyle>,
 ) -> Result<Snapshot, String> {
-    let created = projects::create(&app, &format, &name)?;
+    let created = projects::create(&app, &format, &name, captions)?;
     player.stop();
     let mut engine = engine.lock().unwrap();
     *engine = created;
@@ -387,7 +389,7 @@ pub fn run() {
                 let name = std::path::Path::new(first).file_stem().unwrap_or_default().to_string_lossy().into_owned();
                 let state = app.state::<Mutex<Engine>>();
                 let mut engine = state.lock().unwrap();
-                match projects::create(app.handle(), "vertical", &name) {
+                match projects::create(app.handle(), "vertical", &name, None) {
                     Ok(e) => *engine = e,
                     Err(e) => eprintln!("could not create a project: {e}"),
                 }
@@ -406,7 +408,7 @@ pub fn run() {
         .manage(reframe::Reframing::default())
         .manage(voice::Cleaning::default())
         .manage(shorts::Directing::default())
-        .invoke_handler(tauri::generate_handler![get_project, import_media, execute, new_id, undo, redo, render_frame, captions::captions_model, captions::add_captions, captions::cancel_captions, captions::caption_lines, captions::edit_caption_line, textedit::transcript_words, textedit::cleanup_summary, textedit::remove_pauses, textedit::remove_fillers, textedit::cut_words, reframe::make_vertical, reframe::cancel_vertical, voice::prepare_voice, voice::voice_pending, shorts::shorts_model, shorts::find_shorts, shorts::cancel_shorts, shorts::make_short, shorts::story_outline, projects::save_click_test, play, pause, playback_clock, sync_audio, export_video, cancel_export, new_project, list_projects, create_project, rename_project, close_project, project_thumbnail, media_thumbnails, media_waveform, export_path, open_project, save_project, autosave, has_recovery, restore_recovery, discard_recovery])
+        .invoke_handler(tauri::generate_handler![get_project, import_media, execute, new_id, undo, redo, render_frame, captions::captions_model, captions::add_captions, captions::cancel_captions, captions::caption_lines, captions::edit_caption_line, textedit::transcript_words, textedit::cleanup_summary, textedit::remove_pauses, textedit::remove_fillers, textedit::cut_words, reframe::make_vertical, reframe::cancel_vertical, voice::prepare_voice, voice::voice_pending, shorts::shorts_model, shorts::find_shorts, shorts::cancel_shorts, shorts::make_short, shorts::story_outline, projects::save_click_test, brand::get_brand, brand::save_brand, play, pause, playback_clock, sync_audio, export_video, cancel_export, new_project, list_projects, create_project, rename_project, close_project, project_thumbnail, media_thumbnails, media_waveform, export_path, open_project, save_project, autosave, has_recovery, restore_recovery, discard_recovery])
         .run(tauri::generate_context!())
         .expect("error while running Sard");
 }

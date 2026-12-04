@@ -4,7 +4,10 @@
 use crate::{snapshot, Shared, Snapshot};
 use sard_director::{outline, quick_moments, sentences, Moment, Part, ShortLength, ThinkError, Thinker, QWEN3_4B};
 use sard_engine::Engine;
-use sard_timeline::{Command, CutReason, Id, Time, TrackKind};
+use sard_timeline::{Command, CutReason, Id, Time, Title, TitleLook, TrackKind};
+
+/// How long the hook of a new short stays on screen.
+const HOOK_TIME: Time = Time(3 * sard_timeline::TICKS_PER_SECOND);
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -199,6 +202,15 @@ pub fn make_short(app: AppHandle, engine: Shared, player: State<crate::player::A
     if !pauses.is_empty() {
         created.execute(&Command::CutSource { cuts: pauses, reason: CutReason::Pauses }).map_err(|e| e.to_string())?;
     }
+    // The hook goes on screen for the first seconds, where viewers decide.
+    let hook = short_hook(&moment.hook);
+    if !hook.is_empty() {
+        let length = created.timeline().duration();
+        let title = Title { id: "hook".into(), text: hook, start: Time::ZERO, duration: HOOK_TIME.min(length), look: TitleLook::Hook };
+        if title.duration > Time::ZERO {
+            created.execute(&Command::AddTitle { title }).map_err(|e| e.to_string())?;
+        }
+    }
     let dir = crate::projects::projects_dir(&app)?;
     created.save_as(crate::projects::unused_path(&dir, &moment.title)).map_err(|e| e.to_string())?;
     *engine = created;
@@ -227,4 +239,22 @@ pub fn story_outline(engine: Shared) -> Outline {
         .map(|t| t.id.clone())
         .collect();
     Outline { parts, tracks }
+}
+
+/// A hook short enough to read in the seconds it is on screen: at most ten
+/// words, or the first eight and "…".
+fn short_hook(text: &str) -> String {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let hook = if words.len() <= 10 { words.join(" ") } else { format!("{}…", words[..8].join(" ")) };
+    hook.chars().take(200).collect()
+}
+
+#[cfg(test)]
+mod hook_tests {
+    #[test]
+    fn long_hooks_are_shortened() {
+        assert_eq!(super::short_hook("  Why   do we  sleep? "), "Why do we sleep?");
+        let long = "one two three four five six seven eight nine ten eleven";
+        assert_eq!(super::short_hook(long), "one two three four five six seven eight…");
+    }
 }

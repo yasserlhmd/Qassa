@@ -6,7 +6,7 @@
 
 use cosmic_text::{fontdb, Align, Attrs, Buffer, Color, Family, FontSystem, Metrics, Shaping, SwashCache, Wrap};
 use sard_media::RgbaFrame;
-use sard_timeline::{CaptionLook, CaptionPage, CaptionPlace, CaptionStyle, Time};
+use sard_timeline::{CaptionLook, CaptionPage, CaptionPlace, CaptionStyle, Corner, Time, Title, TitleLook};
 
 /// Cairo ExtraBold, SIL Open Font License 1.1 (see assets/fonts/Cairo-OFL.txt).
 static FONT: &[u8] = include_bytes!("../assets/fonts/Cairo-ExtraBold.ttf");
@@ -53,35 +53,127 @@ impl CaptionPainter {
         CaptionPainter { fonts: FontSystem::new_with_locale_and_db("ar".into(), db), cache: SwashCache::new() }
     }
 
-    /// Draws `page` onto `frame` as it should look at time `t`.
+    /// Draws `page` onto `frame` as it should look at time `t`. `accent`
+    /// (from the brand kit) lights up the spoken word instead of the look's own colour.
     pub fn paint(&mut self, frame: &mut RgbaFrame, page: &CaptionPage, t: Time, style: &CaptionStyle) {
+        self.paint_with_accent(frame, page, t, style, None)
+    }
+
+    pub fn paint_with_accent(&mut self, frame: &mut RgbaFrame, page: &CaptionPage, t: Time, style: &CaptionStyle, accent: Option<[u8; 3]>) {
         let (fw, fh) = (frame.width as f32, frame.height as f32);
         if page.words.is_empty() || fw < 8.0 || fh < 8.0 {
             return;
         }
-        let lk = look(style.look);
-        let font_px = (fw.min(fh) * 0.075 * style.size).max(6.0);
-        let line_h = font_px * 1.3;
-        let wrap_w = fw * 0.86;
+        let mut lk = look(style.look);
+        if let (Some(a), CaptionLook::Pop | CaptionLook::Boxed) = (accent, style.look) {
+            lk.active = a;
+        }
         let active = page.active_word(t);
-
-        let mut buffer = Buffer::new(&mut self.fonts, Metrics::new(font_px, line_h));
-        buffer.set_wrap(Wrap::Word);
-        buffer.set_size(Some(wrap_w), None);
-        let base = Attrs::new().family(Family::Name(FAMILY));
-        let rgb = |c: [u8; 3]| Color::rgb(c[0], c[1], c[2]);
-        let mut spans: Vec<(&str, Attrs)> = Vec::new();
+        let mut spans: Vec<(&str, [u8; 3])> = Vec::new();
         for (i, w) in page.words.iter().enumerate() {
             if i > 0 {
-                spans.push((" ", base.clone().color(rgb(lk.text))));
+                spans.push((" ", lk.text));
             }
-            let c = if Some(i) == active { lk.active } else { lk.text };
-            spans.push((w.text.as_str(), base.clone().color(rgb(c))));
+            spans.push((w.text.as_str(), if Some(i) == active { lk.active } else { lk.text }));
         }
-        buffer.set_rich_text(spans, &base, Shaping::Advanced, Some(Align::Center));
+        // Bottom captions sit above the buttons social apps draw over the
+        // lower part of a vertical video.
+        let center_y = match style.place {
+            CaptionPlace::Top => fh * 0.2,
+            CaptionPlace::Middle => fh * 0.5,
+            CaptionPlace::Bottom if fh > fw => fh * 0.7,
+            CaptionPlace::Bottom => fh * 0.84,
+        };
+        self.block(
+            frame,
+            &Block {
+                spans,
+                font_px: (fw.min(fh) * 0.075 * style.size).max(6.0),
+                wrap_w: fw * 0.86,
+                x: XPos::Center,
+                center_y,
+                outline: lk.outline,
+                boxed: lk.boxed.map(|a| (INK, a)),
+                alpha: 1.0,
+            },
+        );
+    }
+
+    /// Draws a title as it should look at time `t` (it fades in and out).
+    /// `captions_at` is where captions sit, so the title keeps clear of them.
+    pub fn paint_title(&mut self, frame: &mut RgbaFrame, title: &Title, t: Time, captions_at: Option<CaptionPlace>, accent: Option<[u8; 3]>) {
+        let (fw, fh) = (frame.width as f32, frame.height as f32);
+        if fw < 8.0 || fh < 8.0 || !title.shows_at(t) {
+            return;
+        }
+        let fade = 0.25;
+        // A title at the very start is there from the first frame (the
+        // thumbnail apps show), so it only fades out.
+        let fade_in = if title.start > Time::ZERO { (t - title.start).as_seconds() / fade } else { 1.0 };
+        let alpha = fade_in.min((title.end() - t).as_seconds() / fade).clamp(0.0, 1.0) as f32;
+        let m = fw.min(fh);
+        let accent = accent.unwrap_or(ORANGE);
+        let (spans, font_px, center_y, outline, boxed) = match title.look {
+            TitleLook::Hook => {
+                let y = if captions_at == Some(CaptionPlace::Top) { 0.42 } else { 0.22 };
+                (vec![(title.text.as_str(), WHITE)], m * 0.085, fh * y, 0.12, None)
+            }
+            TitleLook::Banner => {
+                let y = if captions_at == Some(CaptionPlace::Middle) { 0.3 } else { 0.5 };
+                (vec![(title.text.as_str(), readable_on(accent))], m * 0.07, fh * y, 0.0, Some((accent, 235)))
+            }
+            TitleLook::Note => {
+                let y = if captions_at == Some(CaptionPlace::Top) { 0.36 } else { 0.12 };
+                (vec![(title.text.as_str(), WHITE)], m * 0.05, fh * y, 0.0, Some((INK, 170)))
+            }
+        };
+        self.block(frame, &Block { spans, font_px, wrap_w: fw * 0.84, x: XPos::Center, center_y, outline, boxed, alpha });
+    }
+
+    /// Draws the brand handle in a corner, beside a logo `logo_w` wide.
+    /// Returns nothing to draw when the handle is empty.
+    pub fn paint_handle(&mut self, frame: &mut RgbaFrame, handle: &str, corner: Corner, logo: Option<(u32, u32)>) {
+        let (fw, fh) = (frame.width as f32, frame.height as f32);
+        let (lx, ly, lw, lh) = mark_box(fw, fh, corner, logo);
+        if handle.trim().is_empty() || fw < 8.0 {
+            return;
+        }
+        let m = fw.min(fh);
+        let gap = m * 0.015;
+        let right = matches!(corner, Corner::TopRight | Corner::BottomRight);
+        let x = match (right, lw > 0.0) {
+            (true, true) => XPos::Right(lx - gap),
+            (true, false) => XPos::Right(lx + lw),
+            (false, true) => XPos::Left(lx + lw + gap),
+            (false, false) => XPos::Left(lx),
+        };
+        let center_y = if lh > 0.0 { ly + lh / 2.0 } else { ly + m * 0.03 };
+        let spans = vec![(handle, WHITE)];
+        self.block(frame, &Block { spans, font_px: m * 0.036, wrap_w: fw * 0.5, x, center_y, outline: 0.14, boxed: None, alpha: 0.95 });
+    }
+
+    /// Lays out and draws one block of text. The ink is centred on
+    /// `center_y`; horizontally it is centred or pinned by its left or right edge.
+    fn block(&mut self, frame: &mut RgbaFrame, b: &Block) {
+        let (fw, fh) = (frame.width as f32, frame.height as f32);
+        let font_px = b.font_px.max(6.0);
+        let line_h = font_px * 1.3;
+        let mut buffer = Buffer::new(&mut self.fonts, Metrics::new(font_px, line_h));
+        buffer.set_wrap(Wrap::Word);
+        buffer.set_size(Some(b.wrap_w), None);
+        let base = Attrs::new().family(Family::Name(FAMILY));
+        let rgb = |c: [u8; 3]| Color::rgb(c[0], c[1], c[2]);
+        let spans: Vec<(&str, Attrs)> = b.spans.iter().map(|(t, c)| (*t, base.clone().color(rgb(*c)))).collect();
+        let align = match b.x {
+            XPos::Center => Align::Center,
+            XPos::Left(_) => Align::Left,
+            XPos::Right(_) => Align::Right,
+        };
+        let first = b.spans.first().map(|s| s.1).unwrap_or(WHITE);
+        buffer.set_rich_text(spans, &base, Shaping::Advanced, Some(align));
         buffer.shape_until_scroll(&mut self.fonts, false);
 
-        // Where each line's ink is, for the box look and the overall height.
+        // Where each line's ink is, for the box and the overall size.
         let mut lines: Vec<(f32, f32, f32, f32)> = Vec::new(); // x0, x1, top, height
         for run in buffer.layout_runs() {
             let x0 = run.glyphs.iter().map(|g| g.x).fold(f32::MAX, f32::min);
@@ -94,13 +186,15 @@ impl CaptionPainter {
             return;
         }
         let text_h = lines.iter().map(|l| l.2 + l.3).fold(0.0, f32::max);
+        let ink_x0 = lines.iter().map(|l| l.0).fold(f32::MAX, f32::min);
+        let ink_x1 = lines.iter().map(|l| l.1).fold(f32::MIN, f32::max);
 
         // Draw the text into its own layer first: it is outlined as a whole.
         let pad = (font_px * 0.4).ceil();
-        let lw = (wrap_w + 2.0 * pad).ceil() as usize;
+        let lw = (b.wrap_w + 2.0 * pad).ceil() as usize;
         let lh = (text_h + 2.0 * pad).ceil() as usize;
         let mut fill = vec![[0u8; 4]; lw * lh];
-        buffer.draw(&mut self.fonts, &mut self.cache, rgb(lk.text), |x, y, w, h, c| {
+        buffer.draw(&mut self.fonts, &mut self.cache, rgb(first), |x, y, w, h, c| {
             for yy in y..y + h as i32 {
                 for xx in x..x + w as i32 {
                     let (px, py) = (xx + pad as i32, yy + pad as i32);
@@ -112,18 +206,16 @@ impl CaptionPainter {
             }
         });
 
-        // Place the block: bottom captions sit above the buttons social apps
-        // draw over the lower part of a vertical video.
-        let center_y = match style.place {
-            CaptionPlace::Top => fh * 0.2,
-            CaptionPlace::Middle => fh * 0.5,
-            CaptionPlace::Bottom if fh > fw => fh * 0.7,
-            CaptionPlace::Bottom => fh * 0.84,
-        };
-        let ox = ((fw - wrap_w) / 2.0 - pad).round() as i64;
-        let oy = (center_y - text_h / 2.0 - pad).round().clamp(0.0, (fh - lh as f32).max(0.0)) as i64;
+        let ox = match b.x {
+            XPos::Center => (fw - b.wrap_w) / 2.0 - pad,
+            XPos::Left(x) => x - ink_x0 - pad,
+            XPos::Right(x) => x - ink_x1 - pad,
+        }
+        .round() as i64;
+        let oy = (b.center_y - text_h / 2.0 - pad).round().clamp(0.0, (fh - lh as f32).max(0.0)) as i64;
+        let fade = |a: u8| (a as f32 * b.alpha) as u8;
 
-        if let Some(alpha) = lk.boxed {
+        if let Some((color, alpha)) = b.boxed {
             let r = font_px * 0.25;
             for &(x0, x1, top, height) in &lines {
                 let rect = (x0 + pad - r * 1.2, top + pad + height * 0.08, x1 + pad + r * 1.2, top + pad + height * 0.98);
@@ -131,28 +223,85 @@ impl CaptionPainter {
                     for px in rect.0.floor() as i64..rect.2.ceil() as i64 {
                         let cov = rounded_rect_coverage(px as f32 + 0.5, py as f32 + 0.5, rect, r);
                         if cov > 0.0 {
-                            put(frame, ox + px, oy + py, INK, (cov * alpha as f32) as u8);
+                            put(frame, ox + px, oy + py, color, fade((cov * alpha as f32) as u8));
                         }
                     }
                 }
             }
         }
-        if lk.outline > 0.0 {
+        if b.outline > 0.0 {
             let mask: Vec<u8> = fill.iter().map(|p| p[3]).collect();
-            let r = (font_px * lk.outline).round().max(1.0) as usize;
+            let r = (font_px * b.outline).round().max(1.0) as usize;
             let grown = dilate(&mask, lw, lh, r);
             for (i, &a) in grown.iter().enumerate() {
                 if a > 0 {
-                    put(frame, ox + (i % lw) as i64, oy + (i / lw) as i64, INK, a);
+                    put(frame, ox + (i % lw) as i64, oy + (i / lw) as i64, INK, fade(a));
                 }
             }
         }
         for (i, p) in fill.iter().enumerate() {
             if p[3] > 0 {
-                put(frame, ox + (i % lw) as i64, oy + (i / lw) as i64, [p[0], p[1], p[2]], p[3]);
+                put(frame, ox + (i % lw) as i64, oy + (i / lw) as i64, [p[0], p[1], p[2]], fade(p[3]));
             }
         }
     }
+}
+
+/// Where a block of text goes across the frame.
+enum XPos {
+    Center,
+    /// The ink starts at this x.
+    Left(f32),
+    /// The ink ends at this x.
+    Right(f32),
+}
+
+struct Block<'a> {
+    spans: Vec<(&'a str, [u8; 3])>,
+    font_px: f32,
+    wrap_w: f32,
+    x: XPos,
+    center_y: f32,
+    /// Outline thickness as a share of the font size; 0 for none.
+    outline: f32,
+    /// A rounded box behind each line: colour and opacity.
+    boxed: Option<([u8; 3], u8)>,
+    /// 0..1, for fading in and out.
+    alpha: f32,
+}
+
+/// White or near-black, whichever reads better on `bg`.
+fn readable_on(bg: [u8; 3]) -> [u8; 3] {
+    let l = 0.2126 * bg[0] as f32 + 0.7152 * bg[1] as f32 + 0.0722 * bg[2] as f32;
+    if l > 165.0 {
+        INK
+    } else {
+        WHITE
+    }
+}
+
+/// The brand mark's logo box (x, y, w, h) in a frame `fw` x `fh`; w and h
+/// are 0 without a logo. Vertical videos keep the bottom corners clear of
+/// the captions and buttons social apps draw there.
+pub fn mark_box(fw: f32, fh: f32, corner: Corner, logo: Option<(u32, u32)>) -> (f32, f32, f32, f32) {
+    let m = fw.min(fh);
+    let margin = m * 0.045;
+    let (w, h) = logo.map(|(w, h)| (w as f32, h as f32)).unwrap_or((0.0, 0.0));
+    let bottom = if fh > fw { fh * 0.17 } else { margin };
+    let x = match corner {
+        Corner::TopLeft | Corner::BottomLeft => margin,
+        Corner::TopRight | Corner::BottomRight => fw - margin - w,
+    };
+    let y = match corner {
+        Corner::TopLeft | Corner::TopRight => margin,
+        Corner::BottomLeft | Corner::BottomRight => fh - bottom - h.max(m * 0.06),
+    };
+    (x, y, w, h)
+}
+
+/// How big the logo is drawn: it fits a square a little under a tenth of the frame.
+pub fn logo_size(fw: u32, fh: u32) -> u32 {
+    ((fw.min(fh) as f32) * 0.11).round().max(8.0) as u32
 }
 
 /// Blends `c` with coverage `a` over a straight-alpha pixel.
@@ -170,7 +319,7 @@ fn over(dst: &mut [u8; 4], c: [u8; 3], a: u8) {
 }
 
 /// Blends a colour onto an opaque frame pixel; outside the frame is ignored.
-fn put(frame: &mut RgbaFrame, x: i64, y: i64, c: [u8; 3], a: u8) {
+pub(crate) fn put(frame: &mut RgbaFrame, x: i64, y: i64, c: [u8; 3], a: u8) {
     if x < 0 || y < 0 || x >= frame.width as i64 || y >= frame.height as i64 {
         return;
     }

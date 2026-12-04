@@ -7,6 +7,7 @@
 
 use crate::captions::{CaptionStyle, Transcript};
 use crate::framing::Framing;
+use crate::graphics::{Brand, Title};
 use crate::model::{Asset, AssetKind, Clip, Id, Settings, Timeline, Track, TrackKind};
 use crate::time::Time;
 use serde::{Deserialize, Serialize};
@@ -34,6 +35,9 @@ pub enum Op {
     SetClipFraming { clip: Id, framing: Option<Framing> },
     SetClipVoice { clip: Id, clean: bool },
     SetTrackDuck { track: Id, duck: bool },
+    /// Replace every title (kept in time order).
+    SetTitles { titles: Vec<Title> },
+    SetBrand { brand: Option<Brand> },
 }
 
 #[derive(Clone, Debug, PartialEq, Error)]
@@ -229,6 +233,24 @@ impl Op {
                 style.validate().map_err(EditError::Invalid)?;
                 let old = std::mem::replace(&mut tl.captions, style);
                 Ok(Op::SetCaptionStyle { style: old })
+            }
+            Op::SetTitles { mut titles } => {
+                for (i, t) in titles.iter().enumerate() {
+                    t.validate().map_err(EditError::Invalid)?;
+                    if titles[..i].iter().any(|o| o.id == t.id) {
+                        return Err(EditError::Invalid(format!("two titles share the id {}", t.id)));
+                    }
+                }
+                titles.sort_by_key(|t| t.start);
+                let old = std::mem::replace(&mut tl.titles, titles);
+                Ok(Op::SetTitles { titles: old })
+            }
+            Op::SetBrand { brand } => {
+                if let Some(b) = &brand {
+                    b.validate().map_err(EditError::Invalid)?;
+                }
+                let old = std::mem::replace(&mut tl.brand, brand);
+                Ok(Op::SetBrand { brand: old })
             }
         }
     }

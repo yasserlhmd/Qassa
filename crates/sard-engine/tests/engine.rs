@@ -218,3 +218,83 @@ fn captions_are_drawn_in_arabic_and_english() {
     engine.execute(&Command::SetCaptionStyle { style: off }).unwrap();
     assert_eq!(colours_in_rows(&engine.render_frame(s(0.7), 540, 960).unwrap(), 560, 800), (0, 0, 0));
 }
+
+fn count(f: &sard_media::RgbaFrame, (x0, y0, x1, y1): (u32, u32, u32, u32), want: impl Fn([u8; 4]) -> bool) -> usize {
+    let mut n = 0;
+    for y in y0..y1.min(f.height) {
+        for x in x0..x1.min(f.width) {
+            if want(pixel(f, x, y)) {
+                n += 1;
+            }
+        }
+    }
+    n
+}
+
+#[test]
+fn titles_and_the_brand_mark_are_drawn_on_the_picture() {
+    use sard_timeline::{Brand, Corner, Title, TitleLook};
+    let mut engine = Engine::default();
+    engine.import(&[clip("blue", "blue", 2)]).unwrap();
+    let s = Time::from_seconds;
+    let white = |p: [u8; 4]| p[0] > 230 && p[1] > 230 && p[2] > 230;
+    engine
+        .execute(&Command::AddTitle {
+            title: Title { id: "t1".into(), text: "لن تصدق ما حدث".into(), start: s(0.0), duration: s(1.0), look: TitleLook::Hook },
+        })
+        .unwrap();
+    // The hook sits in the upper part of a vertical video, fully shown mid-way.
+    let f = engine.render_frame(s(0.5), 540, 960).unwrap();
+    save_shot(&f, "title-hook");
+    let top = (0, 120, 540, 320);
+    let full = count(&f, top, white);
+    assert!(full > 1500, "hook text drawn: {full}");
+    assert_eq!(count(&f, (0, 500, 540, 960), white), 0, "nothing lower down");
+    // At the very start it is already there (the first frame is the thumbnail),
+    // it fades out at its end and is gone after its time.
+    assert!(count(&engine.render_frame(s(0.0), 540, 960).unwrap(), top, white) > full * 9 / 10);
+    let fading = count(&engine.render_frame(s(0.95), 540, 960).unwrap(), top, white);
+    assert!(fading < full / 2, "fading out: {fading} vs {full}");
+    assert_eq!(count(&engine.render_frame(s(1.2), 540, 960).unwrap(), top, white), 0);
+
+    // A banner fills a box with the brand's accent colour.
+    let banner = Title { id: "t2".into(), text: "Part 2".into(), start: s(1.0), duration: s(1.0), look: TitleLook::Banner };
+    engine.execute(&Command::AddTitle { title: banner }).unwrap();
+    let logo = std::env::temp_dir().join("sard-engine-tests").join("logo.png");
+    assert!(Proc::new("ffmpeg")
+        .args(["-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=0x00ff00:size=200x200", "-frames:v", "1"])
+        .arg(&logo)
+        .status()
+        .unwrap()
+        .success());
+    let brand = Brand {
+        logo: Some(logo.display().to_string()),
+        handle: "@sard".into(),
+        corner: Corner::TopRight,
+        accent: "#ff3b7f".into(),
+        show: true,
+    };
+    engine.execute(&Command::SetBrand { brand: Some(brand.clone()) }).unwrap();
+    let f = engine.render_frame(s(1.5), 540, 960).unwrap();
+    save_shot(&f, "title-banner-brand");
+    let pink_at = |t: f64, engine: &mut Engine| count(&engine.render_frame(s(t), 540, 960).unwrap(), (0, 400, 540, 560), |p| p[0] > 230 && p[1] < 90 && p[2] > 100 && p[2] < 160);
+    assert!(pink_at(1.03, &mut engine) < pink_at(1.5, &mut engine) / 2, "a later title fades in");
+    let pink = |p: [u8; 4]| p[0] > 230 && p[1] < 90 && p[2] > 100 && p[2] < 160;
+    assert!(count(&f, (0, 400, 540, 560), pink) > 3000, "accent box behind the banner");
+    let green = |p: [u8; 4]| p[1] > 230 && p[0] < 40 && p[2] < 40;
+    assert!(count(&f, (400, 0, 540, 120), green) > 2500, "logo in the top-right corner");
+    assert_eq!(count(&f, (0, 0, 270, 960), green), 0, "and only there");
+    assert!(count(&f, (200, 0, 480, 120), white) > 100, "handle beside the logo");
+
+    // In the bottom-left corner of a vertical video it stays above the app buttons.
+    engine.execute(&Command::SetBrand { brand: Some(Brand { corner: Corner::BottomLeft, ..brand.clone() }) }).unwrap();
+    let f = engine.render_frame(s(1.5), 540, 960).unwrap();
+    assert!(count(&f, (0, 600, 140, 820), green) > 2500, "logo bottom-left, raised");
+    assert_eq!(count(&f, (0, 820, 540, 960), green), 0);
+
+    // Hidden: no mark, but the accent still colours the banner.
+    engine.execute(&Command::SetBrand { brand: Some(Brand { show: false, ..brand }) }).unwrap();
+    let f = engine.render_frame(s(1.5), 540, 960).unwrap();
+    assert_eq!(count(&f, (0, 0, 540, 960), green), 0);
+    assert!(count(&f, (0, 400, 540, 560), pink) > 3000);
+}

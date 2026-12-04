@@ -130,3 +130,11 @@ export const SparkIcon = (p: { size?: number }) => (
     <path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" />
   </Svg>
 );
+
+export const TitleIcon = (p: { size?: number }) => (
+  <Svg size={p.size}>
+    <rect x="3" y="4" width="18" height="16" rx="3" />
+    <line x1="7" y1="9" x2="17" y2="9" />
+    <line x1="12" y1="9" x2="12" y2="16" />
+  </Svg>
+);

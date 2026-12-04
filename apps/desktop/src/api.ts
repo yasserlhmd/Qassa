@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Command, Snapshot, Time } from "./types";
+import type { Brand, CaptionStyle, Command, Snapshot, Time } from "./types";
 import type { Moment } from "./shortsMath";
 import type { Outline } from "./outlineMath";
 
@@ -75,7 +75,10 @@ export const api = {
   saveProject: (path: string) => invoke<Snapshot>("save_project", { path }),
   autosave: () => invoke<Snapshot>("autosave"),
   listProjects: () => invoke<ProjectSummary[]>("list_projects"),
-  createProject: (format: VideoFormat, name: string) => invoke<Snapshot>("create_project", { format, name }),
+  createProject: (format: VideoFormat, name: string, captions?: CaptionStyle) =>
+    invoke<Snapshot>("create_project", { format, name, captions: captions ?? null }),
+  getBrand: () => invoke<Brand | null>("get_brand"),
+  saveBrand: (brand: Brand, apply: boolean) => invoke<Snapshot>("save_brand", { brand, apply }),
   renameProject: (name: string) => invoke<Snapshot>("rename_project", { name }),
   closeProject: () => invoke<Snapshot>("close_project"),
   exportPath: () => invoke<string>("export_path"),

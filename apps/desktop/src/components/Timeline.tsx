@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { Asset, Clip, Id, Timeline as TimelineDoc, Time, Track } from "../types";
+import type { Asset, Clip, Id, Timeline as TimelineDoc, Time, Title, Track } from "../types";
 import { TICKS_PER_SECOND, clipEnd, fileName, formatClock, timelineEnd } from "../types";
 import { FilmIcon, MusicIcon } from "./Icons";
 import { dragStart, peakBetween, rulerStep, thumbIndex, trimEndTo, trimStartTo, visibleSpan } from "../timelineMath";
@@ -184,6 +184,19 @@ export function Timeline(p: Props) {
             </div>
           </div>
         ))}
+        {titleRows(timeline.titles ?? []).map(({ title: x, row, rows }) => (
+          <button
+            key={x.id}
+            className={`title-mark title-mark-${x.look}${rows > 1 ? " title-mark-half" : ""}`}
+            style={{ left: HEADER_W + px(x.start), width: Math.max(14, px(x.duration)), top: rows > 1 ? 2 + row * 11 : undefined }}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => p.onSeek(x.start)}
+            title={x.text}
+            data-testid="title-mark"
+          >
+            <span dir="auto">{x.text}</span>
+          </button>
+        ))}
         {p.marks?.map(([a, b], i) => (
           <div key={i} className="cut-mark" style={{ left: HEADER_W + px(a), width: Math.max(2, px(b - a)) }} />
         ))}
@@ -291,4 +304,16 @@ function ClipPicture(props: {
 
   if (!span || (!thumbs && !wave)) return null;
   return <canvas ref={ref} className="clip-picture" style={{ left: from, width: to - from }} />;
+}
+
+/** Title flags share the ruler: overlapping ones go on a second, thinner row. */
+function titleRows(titles: Title[]): { title: Title; row: number; rows: number }[] {
+  const ends = [0, 0];
+  const placed = titles.map((title) => {
+    const row = title.start >= ends[0] ? 0 : 1;
+    ends[row] = Math.max(ends[row], title.start + title.duration);
+    return { title, row };
+  });
+  const rows = placed.some((p) => p.row > 0) ? 2 : 1;
+  return placed.map((p) => ({ ...p, rows }));
 }

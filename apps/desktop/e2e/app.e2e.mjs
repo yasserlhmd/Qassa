@@ -33,12 +33,15 @@ function makeClip(name, color, seconds, sound = `sine=duration=${seconds}`) {
 let driver;
 let browser;
 let talk;
+let logo;
 
 before(async () => {
   // The red clip "talks" with a silence from 0.45 s to 1.55 s, for pause removal.
   const red = makeClip("red", "red", 4, "aevalsrc=0.5*sin(2*PI*440*t)*(lt(t\\,0.45)+gte(t\\,1.55)):s=44100:d=4");
   const blue = makeClip("blue", "blue", 2);
   // A wide 75 s "talk": speech with a 1 s breath every 8 s, so it falls into sentences.
+  logo = join(work, "logo.png");
+  execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=0x12b886:size=256x256", "-frames:v", "1", logo]);
   talk = join(work, "talk.mp4");
   execFileSync("ffmpeg", [
     "-y", "-loglevel", "error",
@@ -448,8 +451,97 @@ test("the AI director finds shorts and makes one into its own vertical video", a
   assert.ok(snap.timeline.tracks[0].clips.every((c) => c.framing), "fills the tall frame");
   assert.ok(Object.keys(snap.timeline.transcripts).length === 1, "keeps its words for captions");
   assert.ok(readdirSync(library).includes("Trip to Muscat.sard"), "the long video is kept");
+  // Its hook is on screen for the first seconds, where viewers decide.
+  const hook = snap.timeline.titles?.[0];
+  assert.ok(hook && hook.id === "hook" && hook.start === 0 && hook.text.length > 3, JSON.stringify(snap.timeline.titles));
+  assert.ok(hook.duration <= 3 * TICKS);
+  await browser.$('[data-testid="title-mark"]').waitForExist();
   await browser.pause(500);
   await shot("short-made");
+});
+
+test("titles and the brand kit go on the video, and templates start new ones", async () => {
+  // The short is open. Add a banner at the playhead from the Titles panel.
+  await browser.$('[data-testid="titles"]').click();
+  await browser.$('[data-testid="title-text"]').setValue("Wait for the end");
+  await browser.$('[data-title-look="banner"]').click();
+  await browser.$('[data-testid="title-add"]').click();
+  await browser.waitUntil(async () => (await project()).timeline.titles?.length === 2, { timeout: 5000, timeoutMsg: "title not added" });
+  const banner = (await project()).timeline.titles.find((x) => x.look === "banner");
+  assert.equal(banner.text, "Wait for the end");
+  assert.equal(banner.duration, 3 * TICKS);
+  assert.equal((await browser.$$('[data-testid="title-mark"]')).length, 2);
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo add title");
+
+  // The brand kit: handle, colour, corner and a logo, saved for every new video.
+  await browser.execute((path) => {
+    // The file picker is the system's; answer it with the test logo.
+    window.__sardPickFile = () => path;
+  }, logo);
+  await browser.$('[data-testid="brand-handle"]').setValue("sard");
+  await browser.keys("Enter");
+  await browser.waitUntil(async () => (await project()).timeline.brand?.handle === "@sard", { timeout: 5000, timeoutMsg: "handle not saved" });
+  assert.equal((await project()).timeline.brand.show, true, "shown once set up");
+  await browser.$('[data-swatch="#7c5cff"]').click();
+  await browser.waitUntil(async () => (await project()).timeline.brand?.accent === "#7c5cff");
+  await browser.$('[data-corner="bottomLeft"]').click();
+  await browser.waitUntil(async () => (await project()).timeline.brand?.corner === "bottomLeft");
+  await browser.$('[data-testid="brand-logo"]').click();
+  await browser.waitUntil(async () => !!(await project()).timeline.brand?.logo, { timeout: 5000, timeoutMsg: "logo not set" });
+  const kept = (await project()).timeline.brand.logo;
+  assert.ok(kept.startsWith(join(library, ".brand")), `logo copied into the kit: ${kept}`);
+  const kit = JSON.parse(readFileSync(join(library, ".brand", "brand.json"), "utf8"));
+  assert.deepEqual([kit.handle, kit.accent, kit.corner], ["@sard", "#7c5cff", "bottomLeft"]);
+  // The preview shows the logo in its corner (green), raised above the app buttons.
+  await browser.waitUntil(
+    async () =>
+      browser.execute(() => {
+        const c = document.querySelector(".preview-canvas");
+        const g = c.getContext("2d");
+        // Where the engine puts a bottom-left logo on a tall frame.
+        const m = Math.min(c.width, c.height);
+        const size = Math.round(m * 0.11);
+        const x = Math.round(m * 0.045);
+        const y = Math.round(c.height - c.height * 0.17 - size);
+        const d = g.getImageData(x + 2, y + 2, size - 4, size - 4).data;
+        let green = 0;
+        for (let i = 0; i < d.length; i += 4) if (d[i + 1] > 150 && d[i] < 60 && d[i + 2] > 100 && d[i + 2] < 170) green++;
+        return green > (d.length / 4) * 0.8;
+      }),
+    { timeout: 10000, timeoutMsg: "logo never showed in the preview" },
+  );
+  await shot("titles-brand");
+  // One switch hides it on this video only.
+  await browser.$('[data-testid="brand-show"]').click();
+  await browser.waitUntil(async () => (await project()).timeline.brand?.show === false);
+  await browser.$('[data-testid="brand-show"]').click();
+  await browser.waitUntil(async () => (await project()).timeline.brand?.show === true);
+
+  // Removing a title is one undo step.
+  await (await browser.$$('[data-testid="title-remove"]'))[1].click();
+  await browser.waitUntil(async () => (await project()).timeline.titles.length === 1);
+  await browser.$('[data-testid="undo"]').click();
+  await browser.waitUntil(async () => (await project()).timeline.titles.length === 2);
+
+  // Home: the brand kit is there to change, and a template starts a new video
+  // with its look and the brand already on.
+  await browser.$('[data-testid="back"]').click();
+  await browser.$('[data-testid="home-brand"]').click();
+  await browser.$('[data-testid="brand-modal"]').waitForExist();
+  assert.equal(await browser.$('[data-testid="brand-handle"]').getValue(), "@sard");
+  await shot("home-brand");
+  await browser.$('[data-testid="brand-done"]').click();
+  await browser.$('[data-testid="new-video"]').click();
+  await browser.$('[data-template="talk"]').waitForExist();
+  await shot("templates");
+  await browser.$('[data-template="talk"]').click();
+  await browser.$(".empty").waitForExist();
+  const fresh = (await project()).timeline;
+  assert.deepEqual([fresh.settings.width, fresh.settings.height], [1080, 1920]);
+  assert.equal(fresh.captions.maxWords, 3);
+  assert.equal(fresh.brand?.handle, "@sard");
+  assert.equal(fresh.brand?.logo, kept);
+  assert.ok(readdirSync(library).includes("Talking short.sard"));
 });
 
 test("Arabic switches the whole interface to right-to-left", async () => {

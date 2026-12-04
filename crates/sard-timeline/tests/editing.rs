@@ -276,3 +276,70 @@ fn a_part_moves_earlier_or_later_and_nothing_is_lost() {
     // With no tracks named, the music moved along with the picture.
     assert_eq!(ed.timeline().track(&"a1".into()).unwrap().clips.len(), 4);
 }
+
+fn title(id: &str, text: &str, start: f64) -> Title {
+    Title { id: id.into(), text: text.into(), start: s(start), duration: s(2.0), look: TitleLook::Hook }
+}
+
+#[test]
+fn titles_are_added_edited_removed_and_undone() {
+    let mut ed = project();
+    ed.execute(&Command::AddTitle { title: title("t1", "Watch this", 5.0) }).unwrap();
+    ed.execute(&Command::AddTitle { title: title("t2", "First", 1.0) }).unwrap();
+    let ids: Vec<_> = ed.timeline().titles.iter().map(|t| t.id.0.clone()).collect();
+    assert_eq!(ids, ["t2", "t1"], "kept in time order");
+    assert!(ed.timeline().titles[0].shows_at(s(2.5)) && !ed.timeline().titles[0].shows_at(s(3.0)));
+    ed.execute(&Command::EditTitle { title: Title { look: TitleLook::Banner, ..title("t1", "Watch this!", 6.0) } }).unwrap();
+    assert_eq!(ed.timeline().titles[1].text, "Watch this!");
+    assert!(ed.execute(&Command::AddTitle { title: title("t1", "again", 0.0) }).is_err(), "ids are unique");
+    assert!(ed.execute(&Command::AddTitle { title: title("t3", "  ", 0.0) }).is_err(), "empty text");
+    ed.execute(&Command::RemoveTitle { id: "t2".into() }).unwrap();
+    assert_eq!(ed.timeline().titles.len(), 1);
+    assert_eq!(ed.undo_label(), Some("Remove title"));
+    assert!(ed.undo() && ed.undo());
+    assert_eq!(ed.timeline().titles[1].text, "Watch this");
+    // Old projects without titles still open, and new ones round-trip.
+    let back = Timeline::from_json(&ed.timeline().to_json()).unwrap();
+    assert_eq!(&back, ed.timeline());
+}
+
+#[test]
+fn titles_follow_the_picture_when_parts_are_cut() {
+    let mut ed = project();
+    for (id, at) in [("a", 5.0), ("b", 12.0), ("c", 3.0)] {
+        ed.execute(&Command::AddTitle { title: title(id, id, at) }).unwrap();
+    }
+    // Cut 2..4 s of the talk: everything after slides 2 s left.
+    ed.execute(&Command::CutSource { cuts: vec![AssetCuts { asset: "talk".into(), ranges: vec![(s(2.0), s(4.0))] }], reason: CutReason::Words })
+        .unwrap();
+    let at = |ed: &Editor, id: &str| ed.timeline().titles.iter().find(|t| t.id.0 == id).unwrap().start.as_seconds();
+    assert_eq!(at(&ed, "a"), 3.0);
+    assert_eq!(at(&ed, "b"), 10.0);
+    assert_eq!(at(&ed, "c"), 2.0, "a title on a cut part moves to the next kept picture");
+    assert!(ed.undo());
+    assert_eq!(at(&ed, "c"), 3.0, "undo puts titles back too");
+}
+
+#[test]
+fn the_brand_kit_is_set_checked_and_taken_off() {
+    let mut ed = project();
+    let brand = Brand { handle: "@sard".into(), accent: "#12ab9f".into(), ..Brand::default() };
+    ed.execute(&Command::SetBrand { brand: Some(brand.clone()) }).unwrap();
+    assert_eq!(ed.timeline().brand.as_ref().unwrap().accent_rgb(), Some([0x12, 0xab, 0x9f]));
+    assert!(ed.execute(&Command::SetBrand { brand: Some(Brand { accent: "red".into(), ..brand }) }).is_err());
+    ed.execute(&Command::SetBrand { brand: None }).unwrap();
+    assert!(ed.timeline().brand.is_none());
+    assert!(ed.undo());
+    assert!(ed.timeline().brand.is_some());
+}
+
+#[test]
+fn an_excerpt_keeps_the_titles_inside_it() {
+    let mut ed = project();
+    ed.execute(&Command::AddTitle { title: title("in", "in", 6.0) }).unwrap();
+    ed.execute(&Command::AddTitle { title: title("edge", "edge", 3.0) }).unwrap();
+    ed.execute(&Command::AddTitle { title: title("out", "out", 15.0) }).unwrap();
+    let short = ed.timeline().excerpt(s(4.0), s(10.0));
+    let got: Vec<_> = short.titles.iter().map(|t| (t.id.0.as_str(), t.start.as_seconds(), t.duration.as_seconds())).collect();
+    assert_eq!(got, [("edge", 0.0, 1.0), ("in", 2.0, 2.0)]);
+}

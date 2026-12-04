@@ -148,7 +148,8 @@ The **Shorts** panel finds the moments of a long talking video that work as
 shorts on their own (20 to 60 seconds, a strong opening line, a finished
 thought) and suggests a title and an on-screen hook for each. **Make this
 short** saves that part as a new video in the library, takes out the pauses and
-makes it vertical, following the face. The long video is kept as it was.
+makes it vertical, following the face, and puts its hook on screen for the
+first three seconds. The long video is kept as it was.
 
 - **Find shorts with AI** asks Qwen3-4B (4-bit GGUF, 2.5 GB, Apache-2.0) through
   llama.cpp. The model downloads the first time, is checked against its
@@ -167,6 +168,33 @@ puts it where Tauri bundles it; `pnpm tauri build` runs it first. For a plain
 Set `SARD_FAKE_THINK=1` to answer with the simple rules as if the model were
 there (the end-to-end tests do), and `SARD_THINK_HELPER` to point at another
 helper.
+
+### Titles
+
+The **Titles** panel puts words on the video for a few seconds at the
+playhead: a **Hook** (big outlined words near the top), a **Banner** (on a box
+in the brand colour, in the middle) or a **Note** (small, on a dark box). They
+fade in and out, keep clear of the captions, show as flags along the top of
+the timeline, and are drawn by the same code in the preview and the export.
+When pauses, words or parts are cut, each title moves with the picture it
+starts on.
+
+### Brand kit
+
+**Your brand** (on the home screen and in the Titles panel) holds a logo, a
+name or handle, a corner and a colour. It is set once and added to every new
+video; one switch hides the logo and name on a single video. The colour lights
+up the spoken word in captions and fills banners. The logo is copied into the
+app's settings folder, so moving the original file does not break old videos.
+On tall videos the bottom corners sit above the buttons social apps draw there.
+
+### Templates
+
+**New video** offers starting looks before the plain shapes: *Talking short*
+(tall, big words that light up), *YouTube lesson* (wide, calm boxed
+captions), *Vlog story* (tall, yellow captions) and *Quote post* (square,
+large words in the middle). Each sets the shape and caption look; the brand
+kit comes along as with any new video.
 
 ### Keys
 

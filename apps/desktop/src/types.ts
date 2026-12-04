@@ -28,11 +28,18 @@ export type CaptionPlace = "top" | "middle" | "bottom";
 export interface CaptionStyle {
   enabled: boolean; look: CaptionLook; place: CaptionPlace; size: number; maxWords: number;
 }
+export type TitleLook = "hook" | "banner" | "note";
+export interface Title { id: Id; text: string; start: Time; duration: Time; look: TitleLook }
+export type Corner = "topLeft" | "topRight" | "bottomLeft" | "bottomRight";
+export interface Brand { logo: string | null; handle: string; corner: Corner; accent: string; show: boolean }
+export const DEFAULT_BRAND: Brand = { logo: null, handle: "", corner: "topRight", accent: "#ff7a45", show: true };
 export interface Timeline {
   formatVersion: number; settings: Settings;
   assets: Record<Id, Asset>; tracks: Track[];
   transcripts?: Record<Id, Transcript>;
   captions: CaptionStyle;
+  titles?: Title[];
+  brand?: Brand | null;
 }
 
 export interface Snapshot {
@@ -53,7 +60,11 @@ export type Command =
   | { command: "duckTracks"; tracks: Id[]; duck: boolean }
   | { command: "setCaptionStyle"; style: CaptionStyle }
   | { command: "removeCaptions" }
-  | { command: "moveSpan"; from: Time; to: Time; at: Time; tracks: Id[] };
+  | { command: "moveSpan"; from: Time; to: Time; at: Time; tracks: Id[] }
+  | { command: "addTitle"; title: Title }
+  | { command: "editTitle"; title: Title }
+  | { command: "removeTitle"; id: Id }
+  | { command: "setBrand"; brand: Brand | null };
 
 export const seconds = (t: Time) => t / TICKS_PER_SECOND;
 export const ticks = (s: number) => Math.round(s * TICKS_PER_SECOND);
