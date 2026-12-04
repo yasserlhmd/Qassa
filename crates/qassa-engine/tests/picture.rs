@@ -38,7 +38,7 @@ fn crop_turn_and_mirror_change_the_picture_and_undo() {
     engine.import(&[halves()]).unwrap();
     let clip = engine.timeline().tracks[0].clips[0].id.clone();
     let frame = |e: &mut Engine| e.render_frame(Time::from_seconds(0.5), 320, 240).unwrap();
-    let mut set = |e: &mut Engine, p: Picture| e.execute(&Command::SetPicture { clips: vec![clip.clone()], picture: Some(p) }).unwrap();
+    let set = |e: &mut Engine, p: Picture| e.execute(&Command::SetPicture { clips: vec![clip.clone()], picture: Some(p) }).unwrap();
     let f = frame(&mut engine);
     assert!(RED(at(&f, 0.2, 0.5)) && BLUE(at(&f, 0.8, 0.5)));
     set(&mut engine, Picture { flip_x: true, ..Default::default() });

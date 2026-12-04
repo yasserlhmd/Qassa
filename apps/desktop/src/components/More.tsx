@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useDismiss } from "../hooks";
 import { useT, type Key } from "../i18n";
 import { api } from "../api";
 import type { Snapshot, Time } from "../types";
@@ -10,17 +11,7 @@ export function MoreMenu(p: { disabled: boolean; onPick: (what: MoreItem) => voi
   const t = useT();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    window.addEventListener("pointerdown", away);
-    window.addEventListener("keydown", esc);
-    return () => {
-      window.removeEventListener("pointerdown", away);
-      window.removeEventListener("keydown", esc);
-    };
-  }, [open]);
+  useDismiss(open, box, () => setOpen(false));
   return (
     <div className="volume" ref={box}>
       <button className="soft icon-only more-button" onClick={() => setOpen((o) => !o)} aria-expanded={open} title={t("more")} aria-label={t("more")} data-testid="more">

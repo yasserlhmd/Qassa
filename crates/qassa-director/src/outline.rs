@@ -39,7 +39,7 @@ pub fn outline(s: &[Sentence], end: Time) -> Vec<Part> {
                 let gap = (s[b + 1].start - s[b].end).as_seconds();
                 let clean = if s[b].ends_cleanly() { 0.3 } else { 0.0 };
                 let worth = gap + clean;
-                if best.map_or(true, |(_, w)| worth > w) {
+                if best.is_none_or(|(_, w)| worth > w) {
                     best = Some((b, worth));
                 }
                 if len >= target * 1.4 || (gap >= 0.6 && s[b].ends_cleanly()) {

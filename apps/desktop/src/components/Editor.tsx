@@ -352,7 +352,10 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
       if (mod && e.shiftKey && key === "t") setClickTest(true);
-      else if (mod && key === "z") e.shiftKey ? redo() : undo();
+      else if (mod && key === "z") {
+        if (e.shiftKey) redo();
+        else undo();
+      }
       else if (mod && key === "y") redo();
       else if (mod) return;
       else if (e.key === " ") setPlaying((p) => !p);
@@ -561,6 +564,7 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
             revision={snap.revision * 1000 + masksMade}
             settings={tl.settings}
             empty={empty}
+            playing={playing}
             overlay={(rect) =>
               (tl.stickers?.length ?? 0) > 0 && (
                 <StickerOverlay stickers={tl.stickers ?? []} playhead={playhead} rect={rect} selected={sticker} onSelect={setSticker} onRun={run} />

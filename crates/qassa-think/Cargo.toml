@@ -22,3 +22,6 @@ vulkan = ["llama", "llama-cpp-2/vulkan"]
 serde = { workspace = true }
 serde_json = { workspace = true }
 llama-cpp-2 = { version = "0.1.161", default-features = false, features = ["common"], optional = true }
+
+[lints]
+workspace = true

@@ -230,7 +230,7 @@ where
 {
     device
         .build_output_stream(
-            config.clone(),
+            *config,
             move |data: &mut [T], info: &cpal::OutputCallbackInfo| {
                 let mut taken = 0u64;
                 for out in data.iter_mut() {

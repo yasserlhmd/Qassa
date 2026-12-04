@@ -112,7 +112,7 @@ pub fn list(app: &AppHandle) -> Result<Vec<ProjectSummary>, String> {
             clips: tl.tracks.iter().map(|t| t.clips.len()).sum(),
         });
     }
-    out.sort_by(|a, b| b.modified.cmp(&a.modified));
+    out.sort_by_key(|f| std::cmp::Reverse(f.modified));
     Ok(out)
 }
 

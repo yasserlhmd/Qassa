@@ -3,6 +3,7 @@ import { useT } from "../i18n";
 import { SPEEDS, speedLabel } from "../transitionMath";
 import type { Clip } from "../types";
 import { SpeedIcon } from "./Icons";
+import { useDismiss } from "../hooks";
 
 /** "Speed" for the selected clips: faster or slower, voices keep their pitch.
  * One choice is one undo step; later clips move up or back to keep the gaps. */
@@ -15,17 +16,7 @@ export function SpeedControl(p: { clips: Clip[]; onSet: (speed: number) => void 
   useEffect(() => {
     if (p.clips.length === 0) setOpen(false);
   }, [p.clips.length]);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    window.addEventListener("pointerdown", away);
-    window.addEventListener("keydown", esc);
-    return () => {
-      window.removeEventListener("pointerdown", away);
-      window.removeEventListener("keydown", esc);
-    };
-  }, [open]);
+  useDismiss(open, box, () => setOpen(false));
   const changed = current !== null && current !== 1;
   return (
     <div className="volume" ref={box}>

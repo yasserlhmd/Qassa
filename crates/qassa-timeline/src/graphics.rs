@@ -333,7 +333,7 @@ fn where_now(before: &Timeline, after: &Timeline, t: Time) -> Option<Time> {
         if c.source_in <= src && src < c.source_out() {
             return Some(c.timeline_at(src));
         }
-        if c.source_in > src && next.map_or(true, |(s, _)| c.source_in < s) {
+        if c.source_in > src && next.is_none_or(|(s, _)| c.source_in < s) {
             next = Some((c.source_in, c.start));
         }
     }

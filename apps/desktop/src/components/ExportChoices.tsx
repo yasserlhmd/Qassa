@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useT, type Key } from "../i18n";
 import type { ExportPlan } from "../api";
 import { ExportIcon } from "./Icons";
+import { useDismiss } from "../hooks";
 
 type Where = "tiktok" | "reels" | "shorts" | "youtube" | "any";
 type Shape = "9:16" | "1:1" | "16:9";
@@ -69,17 +70,7 @@ export function ExportButton(p: {
   const [open, setOpen] = useState(false);
   const [c, setC] = useState<Choice>(() => ({ where: "any", size: Math.min(p.width, p.height) >= 2000 ? 2160 : 1080, shapes: [], audio: false, gif: false, cover: false, captions: false, ...remembered() }));
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    window.addEventListener("pointerdown", away);
-    window.addEventListener("keydown", esc);
-    return () => {
-      window.removeEventListener("pointerdown", away);
-      window.removeEventListener("keydown", esc);
-    };
-  }, [open]);
+  useDismiss(open, box, () => setOpen(false));
 
   const set = (change: Partial<Choice>) => setC((o) => ({ ...o, ...change }));
   const toggleShape = (s: Shape) => set({ shapes: c.shapes.includes(s) ? c.shapes.filter((x) => x !== s) : [...c.shapes, s] });

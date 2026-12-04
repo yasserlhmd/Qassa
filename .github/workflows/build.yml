@@ -31,6 +31,8 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y $LINUX_DEPS
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      # Lints: clean code stays clean (workspace rules in Cargo.toml).
+      - run: cargo clippy --release --workspace --all-targets --exclude qassa-desktop -- -D warnings
       # Release: some tests check that work is quick enough, which debug builds are not.
       - run: cargo test --release --workspace --exclude qassa-desktop
         env:
@@ -40,7 +42,7 @@ jobs:
         with: { version: 10 }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm, cache-dependency-path: apps/desktop/pnpm-lock.yaml }
-      - run: pnpm install --frozen-lockfile && pnpm build && pnpm test
+      - run: pnpm install --frozen-lockfile && pnpm lint && pnpm build && pnpm test
         working-directory: apps/desktop
       - name: End-to-end tests (real app on a virtual screen)
         working-directory: apps/desktop
@@ -138,7 +140,10 @@ jobs:
       # llama.cpp asks the macOS version at run time (@available), which needs
       # clang's runtime; Rust doesn't link it by itself.
       - run: echo "RUSTFLAGS=-C link-arg=$(clang --print-resource-dir)/lib/darwin/libclang_rt.osx.a" >> "$GITHUB_ENV"
+      # The cache remembers where FFmpeg was; a new Homebrew FFmpeg moves it.
+      - run: echo "FFMPEG_VERSION=$(brew list --versions ffmpeg | tr ' ' '-')" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@v2
+        with: { key: "${{ env.FFMPEG_VERSION }}" }
       - uses: pnpm/action-setup@v4
         with: { version: 10 }
       - uses: actions/setup-node@v4

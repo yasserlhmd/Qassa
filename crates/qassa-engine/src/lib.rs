@@ -219,7 +219,7 @@ impl Engine {
         let asset = qassa_media::asset_from_file(asset_id.clone(), path.as_ref())?;
         let tl = self.timeline();
         let ours = |c: &Clip| tl.assets.get(&c.asset).is_some_and(|a| file_name_of(&a.path).starts_with("qassa-music-"));
-        let existing = tl.tracks.iter().find(|t| t.kind == TrackKind::Audio && t.name == "Music" && t.clips.iter().all(|c| ours(c)));
+        let existing = tl.tracks.iter().find(|t| t.kind == TrackKind::Audio && t.name == "Music" && t.clips.iter().all(&ours));
         let mut ops = vec![Op::AddAsset { asset: asset.clone() }];
         let track_id = match existing {
             Some(t) => {
@@ -385,7 +385,7 @@ impl Engine {
             n.motion = Some(qassa_timeline::Motion {
                 keys: vec![qassa_timeline::MotionKey { scale: a, ..qassa_timeline::MotionKey::at(Time::ZERO) }, qassa_timeline::MotionKey { scale: b, ..qassa_timeline::MotionKey::at(each) }],
             });
-            n.transition = (i > 0).then(|| qassa_timeline::Transition { kind: qassa_timeline::TransitionKind::Fade, duration: fade });
+            n.transition = (i > 0).then_some(qassa_timeline::Transition { kind: qassa_timeline::TransitionKind::Fade, duration: fade });
             ops.push(Op::InsertClip { track: track.id.clone(), clip: n });
         }
         self.editor.apply("Make slideshow", ops)?;

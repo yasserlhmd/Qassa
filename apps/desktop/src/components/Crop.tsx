@@ -3,6 +3,7 @@ import { useT, type Key } from "../i18n";
 import { PLAIN, SHAPES, isPlain, mirror, shapeOf, shaped, turn, upsideDown, type Shape } from "../pictureMath";
 import type { Asset, Clip, Command, Picture } from "../types";
 import { CropIcon } from "./Icons";
+import { useDismiss } from "../hooks";
 
 /** "Crop" for the selected picture clips: turn, mirror, and cut to a shape.
  * Each click is one undo step; the first clip's settings are the ones shown. */
@@ -18,17 +19,7 @@ export function CropControl(p: { clips: Clip[]; assets: Record<string, Asset>; o
   useEffect(() => {
     if (p.clips.length === 0) setOpen(false);
   }, [p.clips.length]);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    window.addEventListener("pointerdown", away);
-    window.addEventListener("keydown", esc);
-    return () => {
-      window.removeEventListener("pointerdown", away);
-      window.removeEventListener("keydown", esc);
-    };
-  }, [open]);
+  useDismiss(open, box, () => setOpen(false));
   const set = (next: Picture | null) => p.onRun({ command: "setPicture", clips: p.clips.map((c) => c.id), picture: next && !isPlain(next) ? next : null });
   const shapeTo = (s: Shape) => asset && set(shaped(pic, s, asset.width, asset.height));
   return (

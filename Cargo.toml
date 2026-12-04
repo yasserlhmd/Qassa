@@ -34,3 +34,9 @@ opt-level = 2
 opt-level = 3
 [profile.dev.package.nnnoiseless]
 opt-level = 3
+
+# Pixel and channel loops read better indexed; long tuple types are local.
+[workspace.lints.clippy]
+needless_range_loop = "allow"
+type_complexity = "allow"
+explicit_counter_loop = "allow"

@@ -7,6 +7,10 @@ interface Props {
   revision: number;
   settings: Settings;
   empty: boolean;
+  /** While playing, frames are drawn at screen pixels (not the sharper
+   *  high-DPI size): a quarter of the work on most laptops, so playback keeps
+   *  up. The sharp frame comes back on pause. */
+  playing?: boolean;
   /** Drawn over the picture, given where the picture sits in the box. */
   overlay?: (r: { left: number; top: number; width: number; height: number }) => ReactNode;
 }
@@ -16,7 +20,7 @@ interface Props {
  * at a time; if the time changes meanwhile, the latest time is fetched next,
  * so slow decoding drops frames instead of piling up requests.
  */
-export function Preview({ time, revision, settings, empty, overlay }: Props) {
+export function Preview({ time, revision, settings, empty, playing = false, overlay }: Props) {
   const boxRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const busy = useRef(false);
@@ -30,33 +34,39 @@ export function Preview({ time, revision, settings, empty, overlay }: Props) {
     setRect((o) => (o.left === r.left && o.top === r.top && o.width === r.width && o.height === r.height ? o : r));
   };
 
+  // The latest request, for callbacks that outlive a render.
+  const latest = useRef({ time, revision, playing, empty });
+  latest.current = { time, revision, playing, empty };
+
   useEffect(() => {
     wanted.current = { time, revision };
     pump();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [time, revision, empty]);
+  }, [time, revision, empty, playing]);
 
-  // Re-render at the new size when the window is resized.
+  // Re-render at the new size when the window is resized (one observer for
+  // the component's life, not one per render).
   useEffect(() => {
     const box = boxRef.current;
     if (!box) return;
     const ro = new ResizeObserver(() => {
-      wanted.current = { time, revision };
+      wanted.current = { time: latest.current.time, revision: latest.current.revision };
       pump();
       measure();
     });
     ro.observe(box);
     return () => ro.disconnect();
-  });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function pump() {
-    if (busy.current || !wanted.current || empty) return;
+    if (busy.current || !wanted.current || latest.current.empty) return;
     const req = wanted.current;
     wanted.current = null;
     busy.current = true;
     try {
       const box = boxRef.current;
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = latest.current.playing ? 1 : window.devicePixelRatio || 1;
       const maxW = Math.max(64, Math.round((box?.clientWidth ?? 540) * dpr));
       const maxH = Math.max(64, Math.round((box?.clientHeight ?? 960) * dpr));
       const img = await api.renderFrame(req.time, maxW, maxH);

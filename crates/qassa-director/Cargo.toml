@@ -14,3 +14,6 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 ureq = { version = "3", features = ["platform-verifier"] }
 sha2 = "0.10"
+
+[lints]
+workspace = true

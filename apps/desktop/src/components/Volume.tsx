@@ -8,6 +8,7 @@ const VOICES: { id: VoicePreset; label: "voiceStudio" | "voiceNatural" | "voiceP
   { id: "podcast", label: "voicePodcast", hint: "voicePodcastHint" },
 ];
 import { VolumeIcon } from "./Icons";
+import { useDismiss } from "../hooks";
 
 /** Highest volume offered: twice as loud as recorded. */
 export const MAX_VOLUME = 2;
@@ -37,19 +38,7 @@ export function VolumeControl(props: {
   useEffect(() => {
     if (props.clips.length === 0) setOpen(false);
   }, [props.clips.length]);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => {
-      if (!box.current?.contains(e.target as Node)) close();
-    };
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && close();
-    window.addEventListener("pointerdown", away);
-    window.addEventListener("keydown", esc);
-    return () => {
-      window.removeEventListener("pointerdown", away);
-      window.removeEventListener("keydown", esc);
-    };
-  }, [open]);
+  useDismiss(open, box, () => close());
 
   const commit = (v: number) => {
     pending.current = null;

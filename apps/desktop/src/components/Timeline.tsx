@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useStableCallback } from "../hooks";
 import type { Asset, Clip, Command, Id, Marker, Timeline as TimelineDoc, Time, Title, Track, Transition } from "../types";
 import { useT } from "../i18n";
 import { keySpots } from "../motionMath";
@@ -9,6 +10,7 @@ import { dragStart, peakBetween, rulerStep, thumbIndex, trimEndTo, trimStartTo, 
 import { WAVE_PER_SECOND, type Thumbs } from "../api";
 import { useThumbs, useWaveform } from "../mediaCache";
 import { stickerUrl } from "../stickerMath";
+import { useDismiss } from "../hooks";
 
 export type ClipChange =
   | { kind: "move"; clip: Id; track: Id; start: Time }
@@ -84,6 +86,9 @@ export function Timeline(p: Props) {
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
   }
+
+  // Stable, so clips (memoised) don't redraw every time the playhead moves.
+  const onClipDown = useStableCallback((e: React.PointerEvent, mode: Drag["mode"], track: Track, clip: Clip) => startClipDrag(e, track, clip, mode));
 
   function startClipDrag(e: React.PointerEvent, track: Track, clip: Clip, mode: Drag["mode"]) {
     e.stopPropagation();
@@ -185,7 +190,8 @@ export function Timeline(p: Props) {
                     width={px(d ? d.duration : clip.duration)}
                     selected={selected.includes(clip.id)}
                     dragging={!!d}
-                    onDown={(e, mode) => startClipDrag(e, track, clip, mode)}
+                    track={track}
+                    onDown={onClipDown}
                   />
                 );
               })}
@@ -247,8 +253,9 @@ export function Timeline(p: Props) {
   );
 }
 
-function ClipView(props: {
+const ClipView = memo(function ClipView(props: {
   clip: Clip;
+  track: Track;
   asset: Asset | undefined;
   kind: Track["kind"];
   name: string;
@@ -259,7 +266,7 @@ function ClipView(props: {
   viewWidth: number;
   selected: boolean;
   dragging: boolean;
-  onDown: (e: React.PointerEvent, mode: Drag["mode"]) => void;
+  onDown: (e: React.PointerEvent, mode: Drag["mode"], track: Track, clip: Clip) => void;
 }) {
   const { asset, kind } = props;
   const isVideo = kind === "video" && asset?.kind !== "audio";
@@ -272,20 +279,20 @@ function ClipView(props: {
     <div
       className={cls}
       style={{ left: props.left, width: Math.max(2, props.width) }}
-      onPointerDown={(e) => props.onDown(e, "move")}
+      onPointerDown={(e) => props.onDown(e, "move", props.track, props.clip)}
       title={props.name}
     >
       <ClipPicture {...props} thumbs={thumbs} wave={wave} isVideo={isVideo} />
-      <div className="handle handle-start" onPointerDown={(e) => props.onDown(e, "start")} />
+      <div className="handle handle-start" onPointerDown={(e) => props.onDown(e, "start", props.track, props.clip)} />
       <span className="clip-name">{props.name}</span>
       {props.clip.speed && props.clip.speed !== 1 ? <span className="clip-speed">{speedLabel(props.clip.speed)}</span> : null}
       {keySpots(props.clip).map((f, i) => (
         <span key={i} className="clip-key" style={{ left: `${f * 100}%` }} data-testid="clip-key" />
       ))}
-      <div className="handle handle-end" onPointerDown={(e) => props.onDown(e, "end")} />
+      <div className="handle handle-end" onPointerDown={(e) => props.onDown(e, "end", props.track, props.clip)} />
     </div>
   );
-}
+});
 
 /** Thumbnails along a video clip and the shape of its sound, drawn for the visible part only. */
 function ClipPicture(props: {
@@ -377,17 +384,7 @@ function JoinChip(props: {
   const x = join.into.transition ?? null;
   const [length, setLength] = useState<number>(x ? x.duration / TICKS_PER_SECOND : 0.6);
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!props.open) return;
-    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && props.onOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && props.onOpen(false);
-    window.addEventListener("pointerdown", away);
-    window.addEventListener("keydown", esc);
-    return () => {
-      window.removeEventListener("pointerdown", away);
-      window.removeEventListener("keydown", esc);
-    };
-  }, [props.open]);
+  useDismiss(props.open, box, () => props.onOpen(false));
   const make = (kind: Transition["kind"] | null, seconds = length): Transition | null =>
     kind ? { kind, duration: Math.round(seconds * TICKS_PER_SECOND) } : null;
   const at = px(join.at);
@@ -454,12 +451,7 @@ function MarkerFlag(p: { marker: Marker; left: number; onSeek: (t: Time) => void
   const [note, setNote] = useState(p.marker.label);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => setNote(p.marker.label), [p.marker.label]);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
-    window.addEventListener("pointerdown", away);
-    return () => window.removeEventListener("pointerdown", away);
-  }, [open]);
+  useDismiss(open, box, () => setOpen(false));
   const save = () => {
     if (note !== p.marker.label) p.onRun?.({ command: "editMarker", marker: { ...p.marker, label: note.trim() } });
   };

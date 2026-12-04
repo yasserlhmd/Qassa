@@ -5,6 +5,7 @@ import { api } from "../api";
 import { useT } from "../i18n";
 import type { Backdrop, Clip, Command } from "../types";
 import { PersonIcon } from "./Icons";
+import { useDismiss } from "../hooks";
 
 /** Colours that suit a person in front of them: calm, not skin-like. */
 const COLOURS = ["#1fa2ff", "#12b886", "#7c5cff", "#f1f3f5", "#212529"];
@@ -58,17 +59,7 @@ export function BackgroundButton(p: {
     };
   }, [onFound, onError]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    window.addEventListener("pointerdown", away);
-    window.addEventListener("keydown", esc);
-    return () => {
-      window.removeEventListener("pointerdown", away);
-      window.removeEventListener("keydown", esc);
-    };
-  }, [isOpen]);
+  useDismiss(isOpen, box, () => setOpen(false));
 
   const current = p.clips[0]?.backdrop ?? null;
   async function choose(backdrop: Backdrop | null) {

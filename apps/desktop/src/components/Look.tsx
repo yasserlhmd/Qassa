@@ -4,6 +4,7 @@ import { useT } from "../i18n";
 import { PRESETS, SLIDERS, presetOf, sliderValue, withSlider, type Slider } from "../lookMath";
 import type { Clip, Command, Look, Time } from "../types";
 import { LookIcon } from "./Icons";
+import { useDismiss } from "../hooks";
 
 const TILE = 72;
 
@@ -28,19 +29,12 @@ export function LookButton(p: {
   const ids = p.clips.map((c) => c.id).join();
   const { onError } = p;
 
-  useEffect(() => setDraft(current), [JSON.stringify(current), ids]);
+  // Back to the clip's own look when it changes or other clips are picked.
+  const currentKey = JSON.stringify(current);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => setDraft(current), [currentKey, ids]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    window.addEventListener("pointerdown", away);
-    window.addEventListener("keydown", esc);
-    return () => {
-      window.removeEventListener("pointerdown", away);
-      window.removeEventListener("keydown", esc);
-    };
-  }, [isOpen]);
+  useDismiss(isOpen, box, () => setOpen(false));
 
   // Measure Auto fix for each clip, then draw every look on the frame under the playhead.
   useEffect(() => {
@@ -64,6 +58,8 @@ export function LookButton(p: {
     return () => {
       live = false;
     };
+    // Measured once each time the menu opens, not as the playhead moves.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, ids, onError]);
 
   async function choose(id: string) {

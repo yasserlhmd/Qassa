@@ -89,7 +89,7 @@ fn listen(stop: Arc<AtomicBool>, samples: Arc<Mutex<Vec<f32>>>, rate: Arc<Atomic
     {
         device
             .build_input_stream(
-                config.clone(),
+                *config,
                 move |data: &[T], _: &cpal::InputCallbackInfo| {
                     let mono: Vec<f32> = data.chunks(channels).map(|f| f.iter().map(|s| f32::from_sample_(*s)).sum::<f32>() / channels as f32).collect();
                     push(&mono);

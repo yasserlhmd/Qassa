@@ -564,7 +564,7 @@ mod tests {
         assert_eq!(ready, ["takes", "pauses", "fillers", "vertical", "autoZoom", "captions", "title", "music", "progressBar"]);
         assert_eq!(rules_plan("جهزه للنشر").steps.len(), 9);
         let p = rules_plan("Add upbeat music and warm colours, then fade in at the start. Also dub it in French");
-        assert_eq!(p.steps, vec![t("look", Some("warm")), t("fadeIn", None), t("music", Some("upbeat"))].into_iter().map(|(tool, value)| Step { tool: tool.into(), value: value.map(Into::into) }).collect::<Vec<_>>());
+        assert_eq!(p.steps, vec![t("look", Some("warm")), t("fadeIn", None), t("music", Some("upbeat"))].into_iter().map(|(tool, value)| Step { tool, value }).collect::<Vec<_>>());
         assert_eq!(p.unknown.len(), 1);
     }
 

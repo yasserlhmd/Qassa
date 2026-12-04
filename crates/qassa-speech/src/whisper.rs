@@ -16,7 +16,7 @@ pub struct WhisperTranscriber {
 
 /// `QASSA_NO_GPU=1` keeps all AI on the processor, for a troublesome driver.
 pub fn gpu_allowed() -> bool {
-    cfg!(feature = "vulkan") && std::env::var_os("QASSA_NO_GPU").map_or(true, |v| v != "1")
+    cfg!(feature = "vulkan") && std::env::var_os("QASSA_NO_GPU").is_none_or(|v| v != "1")
 }
 
 fn context(path: &str, gpu: bool) -> SpeechResult<WhisperContext> {

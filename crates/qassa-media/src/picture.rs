@@ -81,7 +81,8 @@ pub fn hdr_of(trc: ff::color::TransferCharacteristic) -> Option<Hdr> {
 /// pictures 720 lines or taller and SD (BT.601) below.
 pub fn sws_colorspace(space: ff::color::Space, height: u32, hdr: bool) -> i32 {
     use ff::color::Space;
-    let cs = match space {
+    
+    match space {
         Space::BT709 => ff::ffi::SWS_CS_ITU709,
         Space::BT2020NCL | Space::BT2020CL => ff::ffi::SWS_CS_BT2020,
         Space::BT470BG | Space::SMPTE170M => ff::ffi::SWS_CS_ITU601,
@@ -90,8 +91,7 @@ pub fn sws_colorspace(space: ff::color::Space, height: u32, hdr: bool) -> i32 {
         _ if hdr => ff::ffi::SWS_CS_BT2020,
         _ if height >= 720 => ff::ffi::SWS_CS_ITU709,
         _ => ff::ffi::SWS_CS_ITU601,
-    };
-    cs as i32
+    }
 }
 
 /// Tells swscale which matrix and range the source uses (it assumes SD
@@ -101,7 +101,7 @@ pub fn set_colour(ctx: &mut ff::software::scaling::Context, colorspace: i32, ful
     // static in libswscale.
     unsafe {
         let table = ff::ffi::sws_getCoefficients(colorspace);
-        let out = ff::ffi::sws_getCoefficients(ff::ffi::SWS_CS_ITU709 as i32);
+        let out = ff::ffi::sws_getCoefficients(ff::ffi::SWS_CS_ITU709);
         ff::ffi::sws_setColorspaceDetails(ctx.as_mut_ptr(), table, full_range_in as i32, out, 1, 0, 1 << 16, 1 << 16);
     }
 }

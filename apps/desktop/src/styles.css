@@ -43,6 +43,7 @@ button:hover:not(:disabled) { background: var(--surface-3); }
 button:active:not(:disabled) { transform: scale(0.97); }
 button:disabled { opacity: 0.35; cursor: default; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input[type="range"]:focus-visible { outline-offset: 4px; border-radius: 6px; }
 button.primary { background: var(--accent); color: #1b0d05; font-weight: 600; }
 button.primary:hover:not(:disabled) { background: #ff8d5f; }
 button.ghost { background: transparent; color: var(--muted); }
@@ -128,7 +129,8 @@ button.soft { background: var(--surface-2); }
   font: inherit; font-size: 16px; font-weight: 600; color: var(--text);
   background: var(--surface-2); border: 0; border-radius: 8px; padding: 6px 10px; width: 260px;
 }
-.save-state { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
+/* Fixed width: "Saving…" and "All changes saved" swap without moving the bar. */
+.save-state { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; min-width: 9.5em; }
 .save-state svg { color: var(--ok); }
 
 .banner { padding: 8px 16px; background: #2b1c1d; color: #ffb4b6; text-align: center; }
@@ -467,7 +469,7 @@ button.danger { color: #e5484d; }
 .formats-small .format-card { padding: 10px; }
 .formats-small .format-shape { height: 44px; }
 .formats-small .shape-vertical { width: 25px; }
-.formats-small .shape-landscape { width: 68px; height: 38px; margin: 3px 0 5px; }
+.formats-small .shape-landscape { width: 68px; height: 38px; margin: 3px 0 9px; }
 .formats-small .shape-square { width: 44px; }
 .format-picker { width: min(760px, calc(100% - 32px)); }
 .format-picker .field-label { align-self: flex-start; }
@@ -757,4 +759,6 @@ button.link { background: none; padding: 0; color: var(--accent); text-decoratio
 .cover-frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .cover-preview { display: flex; align-items: center; justify-content: center; background: #000; border-radius: 10px; height: 38vh; min-height: 180px; overflow: hidden; }
 .cover-preview img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+.speak-voices { display: grid; gap: 8px; margin-top: 4px; }
+.speak-voices .field-label { margin: 0; }
 .speak-voices .chips { flex-wrap: wrap; }

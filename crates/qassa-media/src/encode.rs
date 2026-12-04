@@ -119,7 +119,7 @@ impl Mp4Writer {
         // RGB to YUV with the same BT.709 maths the file says it uses.
         // SAFETY: the scaler is ours; the tables are static in libswscale.
         unsafe {
-            let bt709 = ff::ffi::sws_getCoefficients(ff::ffi::SWS_CS_ITU709 as i32);
+            let bt709 = ff::ffi::sws_getCoefficients(ff::ffi::SWS_CS_ITU709);
             ff::ffi::sws_setColorspaceDetails(scaler.as_mut_ptr(), bt709, 1, bt709, 0, 0, 1 << 16, 1 << 16);
         }
         let video = VideoOut { encoder: venc, stream: vstream, time_base, scaler, width, height };

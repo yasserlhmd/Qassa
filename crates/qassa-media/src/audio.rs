@@ -165,7 +165,7 @@ impl AudioDecoder {
             let pos = (pts as i128 * num * self.rate as i128 / den) as i64;
             // Silence fills any gap between the seek target and the first frame.
             if pos > self.buf_start {
-                self.buf.extend(std::iter::repeat(0.0).take((pos - self.buf_start) as usize * 2));
+                self.buf.extend(std::iter::repeat_n(0.0, (pos - self.buf_start) as usize * 2));
             } else {
                 self.buf_start = pos;
             }

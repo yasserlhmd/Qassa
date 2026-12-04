@@ -11,3 +11,6 @@ rust-version.workspace = true
 ffmpeg-next = "9"
 thiserror.workspace = true
 qassa-timeline = { path = "../qassa-timeline" }
+
+[lints]
+workspace = true

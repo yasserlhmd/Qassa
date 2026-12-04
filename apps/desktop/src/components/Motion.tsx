@@ -3,6 +3,7 @@ import { useT, type Key } from "../i18n";
 import { PRESETS, changeHere, isStill, keyHere, motionAt, preset, toSource, toTimeline, withoutKey, type Preset } from "../motionMath";
 import type { Clip, Command, Motion, MotionKey, Time } from "../types";
 import { MotionIcon } from "./Icons";
+import { useDismiss } from "../hooks";
 
 type Field = "scale" | "x" | "y" | "opacity";
 const FIELDS: { f: Field; name: Key; min: number; max: number; step: number }[] = [
@@ -29,17 +30,7 @@ export function MotionControl(p: { clip: Clip | null; hasWords: boolean; playhea
   useEffect(() => {
     if (!c) setOpen(false);
   }, [c]);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    window.addEventListener("pointerdown", away);
-    window.addEventListener("keydown", esc);
-    return () => {
-      window.removeEventListener("pointerdown", away);
-      window.removeEventListener("keydown", esc);
-    };
-  }, [open]);
+  useDismiss(open, box, () => setOpen(false));
 
   const set = (motion: Motion | null) => c && p.onRun({ command: "setMotion", clip: c.id, motion: motion && !isStill(motion) ? motion : null });
   const commit = (f: Field) => {

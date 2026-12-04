@@ -9,6 +9,11 @@ The milestone names (v0.1 to v1.x) below are the steps on the [roadmap](https://
 ### Changed
 - The app is now called **Qassa** (قصّة, "story"). Your videos, music and settings move over by themselves on first start, and old .sard project files still open.
 
+### Changed
+- Smoother playback: the preview draws at screen size while playing (sharp again on pause), and the timeline no longer redraws every clip as the playhead moves.
+- Faster export: pictures are drawn on one thread while the previous ones are encoded on another.
+- New look: the Qassa mark, app icon and logo.
+
 ### Fixed
 - Videos filmed upright on a phone now show upright, not on their side.
 - HDR videos from iPhones and other phones show in normal, bright colours instead of dim and washed out.

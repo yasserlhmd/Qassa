@@ -22,3 +22,6 @@ thiserror.workspace = true
 whisper-rs = { version = "0.16", optional = true }
 ureq = { version = "3", features = ["platform-verifier"] }
 sha1 = "0.10"
+
+[lints]
+workspace = true
