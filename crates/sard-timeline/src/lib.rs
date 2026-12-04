@@ -26,7 +26,7 @@ pub use cuts::{
     find_fillers, find_pauses, is_filler, keep_after_cuts, merge_ranges, word_cut, words_cut, AssetCuts, CutEffect, CutReason, MIN_PIECE, PAUSE_MIN, PAUSE_PAD,
 };
 pub use editor::{Editor, Transaction};
-pub use graphics::{Backdrop, Brand, Corner, Title, TitleLook, DEFAULT_ACCENT};
+pub use graphics::{Backdrop, Brand, Look, Corner, Title, TitleLook, DEFAULT_ACCENT};
 pub use framing::{cover_crop, steady_framing, FocusKey, Framing, DEAD_ZONE};
 pub use model::{Asset, AssetKind, Clip, Id, Settings, Timeline, Track, TrackKind, FORMAT_VERSION};
 pub use ops::{EditError, EditResult, Op};

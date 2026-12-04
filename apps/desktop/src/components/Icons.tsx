@@ -139,6 +139,13 @@ export const TitleIcon = (p: { size?: number }) => (
   </Svg>
 );
 
+export const LookIcon = (p: { size?: number }) => (
+  <Svg size={p.size}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" stroke="none" />
+  </Svg>
+);
+
 export const PersonIcon = (p: { size?: number }) => (
   <Svg size={p.size}>
     <rect x="3" y="3" width="18" height="18" rx="3" strokeDasharray="3 3" />

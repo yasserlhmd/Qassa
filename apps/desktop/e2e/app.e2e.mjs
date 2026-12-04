@@ -611,6 +611,45 @@ test("background removal keeps the person and changes what is behind", async (t)
   await browser.keys("Escape");
 });
 
+test("a look colours the video, shown on your own frame first", async (t) => {
+  if (!player) return t.skip("no photo to colour");
+  const redness = () =>
+    browser.execute(() => {
+      const c = document.querySelector(".preview-canvas");
+      const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+      let r = 0, b = 0;
+      for (let i = 0; i < d.length; i += 4) { r += d[i]; b += d[i + 2]; }
+      return (r - b) / (d.length / 4);
+    });
+  const before = await redness();
+  await browser.$('[data-testid="look"]').click();
+  await browser.$('[data-testid="look-pop"]').waitForExist();
+  // Every ready-made look is drawn on the frame under the playhead.
+  await browser.waitUntil(async () => (await browser.$$(".look-pic:not(.loading)")).length === 8, { timeout: 20000, timeoutMsg: "the look pictures never came" });
+  await browser.$('[data-look="warm"]').click();
+  await browser.waitUntil(async () => (await project()).timeline.tracks[0].clips[0].look?.preset === "warm");
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo look");
+  await browser.waitUntil(async () => (await redness()) > before + 2.5, { timeout: 10000, timeoutMsg: "the picture never got warmer" });
+  await browser.pause(300);
+  await shot("look-warm");
+
+  await browser.$('[data-look="auto"]').click();
+  await browser.waitUntil(async () => (await project()).timeline.tracks[0].clips[0].look?.preset === "auto");
+  // A slider makes it a look of your own.
+  await browser.$('[data-slider="light"]').click();
+  await browser.keys(["ArrowRight", "ArrowRight", "ArrowRight"]);
+  await browser.waitUntil(async () => {
+    const look = (await project()).timeline.tracks[0].clips[0].look;
+    return look && !look.preset;
+  }, { timeoutMsg: "the slider change was not kept" });
+  assert.equal(await browser.$('[data-look="auto"]').getAttribute("aria-pressed"), "false");
+
+  await browser.$('[data-look="original"]').click();
+  await browser.waitUntil(async () => !(await project()).timeline.tracks[0].clips[0].look);
+  await browser.waitUntil(async () => Math.abs((await redness()) - before) < 2, { timeout: 10000 });
+  await browser.keys("Escape");
+});
+
 test("Arabic switches the whole interface to right-to-left", async () => {
   await browser.$('[data-testid="back"]').click();
   await browser.$("button=العربية").click();

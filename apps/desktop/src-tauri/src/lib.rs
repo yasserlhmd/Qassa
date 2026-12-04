@@ -369,6 +369,28 @@ fn render_frame(engine: Shared, time: i64, max_width: u32, max_height: u32) -> R
     Ok(Response::new(bytes))
 }
 
+/// Small pictures of the frame at `time` in each look, packed as
+/// count, width, height (u32 each) then the RGBA pictures one after another.
+#[tauri::command]
+fn look_previews(engine: Shared, time: i64, size: u32, clips: Vec<sard_timeline::Id>, looks: Vec<Option<sard_timeline::Look>>) -> Result<Response, String> {
+    let pics = engine.lock().unwrap().look_previews(Time(time), size, size, &clips, &looks).map_err(|e| e.to_string())?;
+    let (w, h) = pics.first().map(|p| (p.width, p.height)).unwrap_or((0, 0));
+    let mut bytes = Vec::with_capacity(12 + pics.iter().map(|p| p.data.len()).sum::<usize>());
+    for v in [pics.len() as u32, w, h] {
+        bytes.extend_from_slice(&v.to_le_bytes());
+    }
+    for p in &pics {
+        bytes.extend_from_slice(&p.data);
+    }
+    Ok(Response::new(bytes))
+}
+
+/// The gentle correction for a clip ("Auto fix").
+#[tauri::command]
+fn auto_look(engine: Shared, clip: sard_timeline::Id) -> Result<sard_timeline::Look, String> {
+    engine.lock().unwrap().auto_look(&clip).map_err(|e| e.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // A .sard file on the command line ("Open with Sard") is opened; media
@@ -414,7 +436,7 @@ pub fn run() {
         .manage(voice::Cleaning::default())
         .manage(shorts::Directing::default())
         .manage(matte::Matting::default())
-        .invoke_handler(tauri::generate_handler![get_project, import_media, execute, new_id, undo, redo, render_frame, captions::captions_model, captions::add_captions, captions::cancel_captions, captions::caption_lines, captions::edit_caption_line, textedit::transcript_words, textedit::cleanup_summary, textedit::remove_pauses, textedit::remove_fillers, textedit::cut_words, reframe::make_vertical, reframe::cancel_vertical, voice::prepare_voice, voice::voice_pending, shorts::shorts_model, shorts::find_shorts, shorts::cancel_shorts, shorts::make_short, shorts::story_outline, projects::save_click_test, brand::get_brand, brand::save_brand, matte::matte_state, matte::prepare_background, matte::cancel_background, play, pause, playback_clock, sync_audio, export_video, cancel_export, new_project, list_projects, create_project, rename_project, close_project, project_thumbnail, media_thumbnails, media_waveform, export_path, open_project, save_project, autosave, has_recovery, restore_recovery, discard_recovery])
+        .invoke_handler(tauri::generate_handler![get_project, import_media, execute, new_id, undo, redo, render_frame, look_previews, auto_look, captions::captions_model, captions::add_captions, captions::cancel_captions, captions::caption_lines, captions::edit_caption_line, textedit::transcript_words, textedit::cleanup_summary, textedit::remove_pauses, textedit::remove_fillers, textedit::cut_words, reframe::make_vertical, reframe::cancel_vertical, voice::prepare_voice, voice::voice_pending, shorts::shorts_model, shorts::find_shorts, shorts::cancel_shorts, shorts::make_short, shorts::story_outline, projects::save_click_test, brand::get_brand, brand::save_brand, matte::matte_state, matte::prepare_background, matte::cancel_background, play, pause, playback_clock, sync_audio, export_video, cancel_export, new_project, list_projects, create_project, rename_project, close_project, project_thumbnail, media_thumbnails, media_waveform, export_path, open_project, save_project, autosave, has_recovery, restore_recovery, discard_recovery])
         .run(tauri::generate_context!())
         .expect("error while running Sard");
 }

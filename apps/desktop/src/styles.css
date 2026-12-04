@@ -123,7 +123,7 @@ button.soft { background: var(--surface-2); }
 .empty-title { font-size: 18px; font-weight: 600; }
 .empty-sub { color: var(--muted); }
 
-.controls { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; padding: 8px 16px; }
+.controls { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 12px; padding: 8px 16px; }
 .controls-side { display: flex; gap: 8px; }
 .controls-end { justify-content: flex-end; }
 .controls-center { display: flex; align-items: center; gap: 12px; }
@@ -453,3 +453,23 @@ button.danger { color: #e5484d; }
 .bg-pop { flex-direction: column; align-items: stretch; width: 290px; inset-inline-end: auto; inset-inline-start: 0; }
 .bg-work { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 .bg-work .ghost { align-self: flex-end; }
+
+/* Look: ready-made colours shown on your own frame */
+.look-pop { flex-direction: column; align-items: stretch; width: 340px; inset-inline-end: auto; inset-inline-start: 0; }
+.look-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.look-tile { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px; border-radius: 10px; border: 2px solid transparent; background: none; font-size: 12px; color: var(--text-2, var(--text)); }
+.look-tile:hover { background: var(--surface-2, rgba(255,255,255,.06)); }
+.look-tile.on { border-color: var(--accent); color: var(--text); }
+.look-pic { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 6px; background: var(--surface-2, #2a2d33); }
+.look-pic.loading { animation: look-pulse 1.2s ease-in-out infinite; }
+@keyframes look-pulse { 50% { opacity: .5; } }
+.look-slider { display: grid; grid-template-columns: 80px 1fr; align-items: center; gap: 8px; font-size: 13px; }
+.look-slider input { width: 100%; accent-color: var(--accent); }
+
+/* Eight tools on the left: keep labels on one line, and on narrower windows
+   the right-hand buttons show only their icons (their names stay as tooltips). */
+.controls-side .icon-text span { white-space: nowrap; }
+@media (max-width: 1440px) {
+  .controls-end .icon-text { padding-inline: 10px; }
+  .controls-end .icon-text > span { display: none; }
+}

@@ -88,6 +88,45 @@ impl Backdrop {
     }
 }
 
+/// How a clip's picture is coloured. Every amount is from -1 to 1 and 0
+/// leaves the picture as it is.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Look {
+    /// Which ready-made look this came from, for the interface ("warm").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preset: Option<String>,
+    /// Brighter or darker, mostly in the middle tones.
+    #[serde(default)]
+    pub light: f32,
+    #[serde(default)]
+    pub contrast: f32,
+    /// Saturation: -1 is black and white.
+    #[serde(default)]
+    pub colour: f32,
+    /// Warmer (orange) or cooler (blue).
+    #[serde(default)]
+    pub warmth: f32,
+    /// Lifts the blacks for a soft, filmic look (0 to 1).
+    #[serde(default)]
+    pub fade: f32,
+}
+
+impl Look {
+    pub fn validate(&self) -> Result<(), String> {
+        let all = [self.light, self.contrast, self.colour, self.warmth, self.fade];
+        if all.iter().any(|v| !v.is_finite() || !(-1.0..=1.0).contains(v)) || self.fade < 0.0 {
+            return Err("look amounts go from -1 to 1".into());
+        }
+        Ok(())
+    }
+
+    /// True when it changes nothing.
+    pub fn is_plain(&self) -> bool {
+        [self.light, self.contrast, self.colour, self.warmth, self.fade].iter().all(|v| v.abs() < 1e-4)
+    }
+}
+
 /// Which corner the logo and handle sit in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

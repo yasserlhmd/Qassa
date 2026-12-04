@@ -13,10 +13,11 @@ export interface Asset {
 }
 export type TrackKind = "video" | "audio";
 export interface FocusKey { at: Time; x: number; y: number }
+export interface Look { preset?: string; light: number; contrast: number; colour: number; warmth: number; fade: number }
 export type Backdrop = { kind: "blur" } | { kind: "color"; color: string } | { kind: "image"; path: string };
 export interface Clip {
   id: Id; asset: Id; start: Time; sourceIn: Time; duration: Time; volume: number;
-  framing?: { keys: FocusKey[] } | null; cleanVoice?: boolean; backdrop?: Backdrop | null;
+  framing?: { keys: FocusKey[] } | null; cleanVoice?: boolean; backdrop?: Backdrop | null; look?: Look | null;
 }
 export interface Track {
   id: Id; kind: TrackKind; name: string;
@@ -66,7 +67,8 @@ export type Command =
   | { command: "editTitle"; title: Title }
   | { command: "removeTitle"; id: Id }
   | { command: "setBrand"; brand: Brand | null }
-  | { command: "setBackdrop"; clips: Id[]; backdrop: Backdrop | null };
+  | { command: "setBackdrop"; clips: Id[]; backdrop: Backdrop | null }
+  | { command: "setLook"; clips: Id[]; look: Look | null; each?: Look[] };
 
 export const seconds = (t: Time) => t / TICKS_PER_SECOND;
 export const ticks = (s: number) => Math.round(s * TICKS_PER_SECOND);

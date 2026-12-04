@@ -197,6 +197,18 @@ captions), *Vlog story* (tall, yellow captions) and *Quote post* (square,
 large words in the middle). Each sets the shape and caption look; the brand
 kit comes along as with any new video.
 
+### Look
+
+**Look** changes the colours of the selected clips, or the whole video when
+none is selected. Eight choices are drawn on your own frame under the
+playhead, so you pick by seeing: *Original*, *Auto fix*, *Warm*, *Cool*,
+*Vivid*, *Soft*, *Film* and *B&W*. *Auto fix* measures each clip's middle
+frame and gently corrects exposure, colour cast and flatness; pictures that
+are fine already are left almost alone. Four sliders (Light, Contrast,
+Colour, Warmth) fine-tune; double-click one to set it back. Every choice is
+one undo step, and preview and export use the same code (one lookup table per
+channel plus a saturation mix).
+
 ### Background
 
 **Background** keeps the person and changes what is behind them: *Blur*, a

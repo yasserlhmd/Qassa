@@ -54,6 +54,14 @@ pub enum Command {
     CleanVoice { clips: Vec<Id>, clean: bool },
     /// Remove the background behind the person in these clips, or put it back (None).
     SetBackdrop { clips: Vec<Id>, backdrop: Option<Backdrop> },
+    /// Colour the clips' picture; None goes back to the original colours.
+    /// With `each` (one per clip), every clip gets its own look instead (Auto fix).
+    SetLook {
+        clips: Vec<Id>,
+        look: Option<crate::graphics::Look>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        each: Vec<crate::graphics::Look>,
+    },
     /// Make tracks' sound quieter while someone talks on the others.
     DuckTracks { tracks: Vec<Id>, duck: bool },
     /// Move the part `from..to` so it starts at `at` (before it) or ends at
@@ -98,6 +106,9 @@ impl Command {
             Command::CleanVoice { .. } => "Clean voice",
             Command::SetBackdrop { backdrop: None, .. } => "Restore background",
             Command::SetBackdrop { .. } => "Remove background",
+            Command::SetLook { each, .. } if !each.is_empty() => "Auto fix",
+            Command::SetLook { look: None, .. } => "Original colours",
+            Command::SetLook { .. } => "Change look",
             Command::DuckTracks { .. } => "Duck music",
             Command::MoveSpan { .. } => "Move part",
             Command::AddTitle { .. } => "Add title",
@@ -187,6 +198,19 @@ impl Command {
                 .iter()
                 .map(|c| get_clip(tl, c).map(|_| Op::SetClipBackdrop { clip: c.clone(), backdrop: backdrop.clone() }))
                 .collect(),
+            Command::SetLook { clips, look, each } => {
+                if !each.is_empty() && each.len() != clips.len() {
+                    return Err(EditError::Invalid("one look for each clip".into()));
+                }
+                clips
+                    .iter()
+                    .enumerate()
+                    .map(|(i, c)| {
+                        let look = if each.is_empty() { look.clone() } else { Some(each[i].clone()) };
+                        get_clip(tl, c).map(|_| Op::SetClipLook { clip: c.clone(), look })
+                    })
+                    .collect()
+            }
             Command::CleanVoice { clips, clean } => clips
                 .iter()
                 .map(|c| get_clip(tl, c).map(|_| Op::SetClipVoice { clip: c.clone(), clean: *clean }))

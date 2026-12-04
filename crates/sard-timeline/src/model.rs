@@ -148,6 +148,9 @@ pub struct Clip {
     /// The person stays and what is behind them is replaced by this.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub backdrop: Option<crate::graphics::Backdrop>,
+    /// Colour: light, contrast, saturation, warmth.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<crate::graphics::Look>,
 }
 
 fn one() -> f32 {
@@ -156,7 +159,7 @@ fn one() -> f32 {
 
 impl Clip {
     pub fn new(id: impl Into<Id>, asset: impl Into<Id>, start: Time, source_in: Time, duration: Time) -> Clip {
-        Clip { id: id.into(), asset: asset.into(), start, source_in, duration, volume: 1.0, framing: None, clean_voice: false, backdrop: None }
+        Clip { id: id.into(), asset: asset.into(), start, source_in, duration, volume: 1.0, framing: None, clean_voice: false, backdrop: None, look: None }
     }
 
     pub fn end(&self) -> Time {

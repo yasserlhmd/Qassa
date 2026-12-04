@@ -23,6 +23,7 @@ import { TextPanel, type CleanKind } from "./TextPanel";
 import { ShortsPanel, type ShortsFound } from "./Shorts";
 import { VerticalButton } from "./Vertical";
 import { BackgroundButton } from "./Background";
+import { LookButton } from "./Look";
 import { ClickTest } from "./ClickTest";
 
 const MEDIA_EXTENSIONS = [
@@ -537,6 +538,14 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
             <span>{t("shorts")}</span>
           </button>
           <VerticalButton disabled={empty} onSnap={update} onError={onError} />
+          <LookButton
+            clips={backdropClips}
+            scope={pickedVideo.length ? "selected" : "all"}
+            time={playhead}
+            disabled={empty || backdropClips.length === 0}
+            onRun={run}
+            onError={onError}
+          />
           <BackgroundButton
             clips={backdropClips}
             scope={pickedVideo.length ? "selected" : "all"}

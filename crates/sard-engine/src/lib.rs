@@ -7,6 +7,7 @@
 
 mod audio;
 mod backdrop;
+pub mod colour;
 mod captions;
 mod export;
 pub mod faces;
@@ -210,6 +211,55 @@ impl Engine {
     pub fn render_frame(&mut self, t: Time, max_w: u32, max_h: u32) -> EngineResult<RgbaFrame> {
         self.renderer.render(self.editor.timeline(), t, max_w, max_h)
     }
+
+    /// The frame at `t` as it would look with each of `looks` on `clips`
+    /// (the clips showing then, when empty): small pictures to choose from.
+    pub fn look_previews(&mut self, t: Time, max_w: u32, max_h: u32, clips: &[Id], looks: &[Option<sard_timeline::Look>]) -> EngineResult<Vec<RgbaFrame>> {
+        let mut tl = self.editor.timeline().clone();
+        tl.titles.clear();
+        tl.captions.enabled = false;
+        tl.brand = None;
+        // Show the clip's own picture, not the black bars around it in a tall frame.
+        let shown = tl
+            .tracks
+            .iter()
+            .filter(|tr| tr.kind == TrackKind::Video && !tr.hidden)
+            .flat_map(|tr| tr.clips.iter())
+            .find(|c| (clips.is_empty() || clips.contains(&c.id)) && c.start <= t && t < c.end());
+        if let Some(a) = shown.filter(|c| c.framing.is_none()).and_then(|c| tl.assets.get(&c.asset)) {
+            if a.width >= 2 && a.height >= 2 {
+                tl.settings.width = a.width & !1;
+                tl.settings.height = a.height & !1;
+            }
+        }
+        let mut out = Vec::with_capacity(looks.len());
+        for look in looks {
+            for c in tl.tracks.iter_mut().flat_map(|tr| tr.clips.iter_mut()) {
+                if clips.is_empty() || clips.contains(&c.id) {
+                    c.look = look.clone().filter(|l| !l.is_plain());
+                }
+            }
+            out.push(self.renderer.render(&tl, t, max_w, max_h)?);
+        }
+        Ok(out)
+    }
+
+    /// A gentle "Auto fix" look for a clip, measured on its middle frame
+    /// in its original colours.
+    pub fn auto_look(&mut self, clip: &Id) -> EngineResult<sard_timeline::Look> {
+        let tl = self.editor.timeline();
+        let c = tl
+            .tracks
+            .iter()
+            .flat_map(|t| t.clips.iter())
+            .find(|c| &c.id == clip)
+            .ok_or_else(|| EngineError::Edit(EditError::UnknownClip(clip.clone())))?;
+        let asset = tl.assets.get(&c.asset).ok_or_else(|| EngineError::Edit(EditError::UnknownAsset(c.asset.clone())))?;
+        let mid = c.source_in + Time(c.duration.0 / 2);
+        let mut decoder = VideoDecoder::open(&asset.path)?;
+        let frame = decoder.frame_at(mid, 320, 320)?;
+        Ok(colour::auto_look(&frame))
+    }
 }
 
 fn file_error(path: &Path, e: std::io::Error) -> EngineError {
@@ -262,6 +312,9 @@ impl Renderer {
             match &clip.framing {
                 Some(framing) => {
                     let mut frame = decoder.frame_covering(src_t, w, h)?;
+                    if let Some(l) = &clip.look {
+                        colour::apply(&mut frame, l);
+                    }
                     if let Some(b) = &clip.backdrop {
                         self.put_backdrop(&mut frame, asset, src_t, b);
                     }
@@ -270,6 +323,9 @@ impl Renderer {
                 }
                 _ => {
                     let mut frame = decoder.frame_at(src_t, w, h)?;
+                    if let Some(l) = &clip.look {
+                        colour::apply(&mut frame, l);
+                    }
                     if let Some(b) = &clip.backdrop {
                         self.put_backdrop(&mut frame, asset, src_t, b);
                     }

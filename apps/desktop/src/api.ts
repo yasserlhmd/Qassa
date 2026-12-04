@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Brand, CaptionStyle, Command, Snapshot, Time } from "./types";
+import type { Brand, CaptionStyle, Command, Id, Look, Snapshot, Time } from "./types";
 import type { Moment } from "./shortsMath";
 import type { Outline } from "./outlineMath";
 
@@ -77,6 +77,14 @@ export const api = {
   listProjects: () => invoke<ProjectSummary[]>("list_projects"),
   createProject: (format: VideoFormat, name: string, captions?: CaptionStyle) =>
     invoke<Snapshot>("create_project", { format, name, captions: captions ?? null }),
+  /** The frame at `time` in each look, as small pictures. */
+  async lookPreviews(time: Time, size: number, clips: Id[], looks: (Look | null)[]): Promise<ImageData[]> {
+    const buf = await invoke<ArrayBuffer>("look_previews", { time: Math.round(time), size, clips, looks });
+    const v = new DataView(buf);
+    const [n, w, h] = [v.getUint32(0, true), v.getUint32(4, true), v.getUint32(8, true)];
+    return Array.from({ length: n }, (_, i) => new ImageData(new Uint8ClampedArray(buf, 12 + i * w * h * 4, w * h * 4), w, h));
+  },
+  autoLook: (clip: Id) => invoke<Look>("auto_look", { clip }),
   matteState: () => invoke<{ ready: boolean; bytes: number; pending: boolean }>("matte_state"),
   prepareBackground: () => invoke<void>("prepare_background"),
   cancelBackground: () => invoke<void>("cancel_background"),
