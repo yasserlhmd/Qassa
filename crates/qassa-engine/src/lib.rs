@@ -565,7 +565,7 @@ impl Renderer {
         let accent = timeline.brand.as_ref().and_then(|b| b.accent_rgb());
         let mut captions_at = None;
         if timeline.captions.enabled && !timeline.transcripts.is_empty() {
-            let pages = timeline.caption_pages();
+            let pages = timeline.shown_caption_pages();
             if let Some(page) = qassa_timeline::page_at(&pages, t) {
                 captions_at = Some(timeline.captions.place);
                 let top = self.captions.get_or_insert_with(CaptionPainter::new).paint_with_accent(&mut canvas, page, t, &timeline.captions, accent);

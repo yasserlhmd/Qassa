@@ -214,6 +214,7 @@ const en = {
   "op:Add captions": "captions",
   "op:Edit captions": "caption edit",
   "op:Caption style": "caption style",
+  "op:Translate captions": "translation",
   "op:Remove captions": "remove captions",
   "op:Remove pauses": "remove pauses",
   "op:Remove filler words": "remove fillers",
@@ -527,6 +528,16 @@ const en = {
   animWordsHint: "Words appear one by one as they are said",
   captionKeywords: "Colour numbers and strong words",
   captionEmoji: "Add a fitting emoji",
+  translateTitle: "In another language",
+  translateTo: "Translate into",
+  translateButton: "Translate",
+  translating: "Translating… {n}%",
+  translateDownloading: "Getting the AI model ready… {n}%",
+  translateHint: "Made on this computer by the AI model ({size}, downloaded once). Names and meaning are kept; check the lines before posting.",
+  translateOwnHint: "Made by your own AI service: only the words are sent.",
+  translateDone: "Captions now show the translation. Undo or switch back any time.",
+  captionTextSpoken: "As said",
+  captionTextTranslated: "Translated ({lang})",
   autoZoom: "Auto zoom on key words",
   autoZoomHint: "Short zooms on numbers, questions and strong words, on every clip that doesn't move yet",
   autoZoomNeedsWords: "Qassa needs the words first: add captions or open Text",
@@ -576,6 +587,7 @@ const en = {
   "tool:title": "Add a hook title",
   "tool:sfx": "Add sound effects at cuts and titles",
   "tool:progressBar": "Add a progress bar",
+  "tool:translate": "Translate the captions into {lang}",
   "tool:titleText": "Add the title \u201c{text}\u201d",
   "tool:look": "Change the look: {name}",
   "tool:lookAuto": "Auto fix the colours",
@@ -805,6 +817,7 @@ const ar: Record<Key, string> = {
   "op:Add captions": "الترجمة",
   "op:Edit captions": "تعديل الترجمة",
   "op:Caption style": "شكل الترجمة",
+  "op:Translate captions": "الترجمة إلى لغة أخرى",
   "op:Remove captions": "إزالة الترجمة",
   "op:Remove pauses": "إزالة السكتات",
   "op:Remove filler words": "إزالة كلمات التردد",
@@ -1118,6 +1131,16 @@ const ar: Record<Key, string> = {
   animWordsHint: "تظهر الكلمات واحدة تلو الأخرى مع نطقها",
   captionKeywords: "لوّن الأرقام والكلمات القوية",
   captionEmoji: "أضف إيموجي مناسباً",
+  translateTitle: "بلغة أخرى",
+  translateTo: "ترجِم الكلام إلى",
+  translateButton: "ترجِم",
+  translating: "تجري الترجمة… {n}٪",
+  translateDownloading: "تجهيز نموذج الذكاء الاصطناعي… {n}٪",
+  translateHint: "تتم على هذا الجهاز بنموذج الذكاء الاصطناعي ({size}، يُنزَّل مرة واحدة). تُحفظ الأسماء والمعنى؛ راجع السطور قبل النشر.",
+  translateOwnHint: "تتم عبر خدمة الذكاء الاصطناعي الخاصة بك: تُرسَل الكلمات فقط.",
+  translateDone: "الترجمة تظهر الآن بلغة أخرى. يمكنك التراجع أو العودة متى شئت.",
+  captionTextSpoken: "كما قيل",
+  captionTextTranslated: "مترجمة ({lang})",
   autoZoom: "تقريب تلقائي على الكلمات المهمة",
   autoZoomHint: "تقريبات قصيرة على الأرقام والأسئلة والكلمات القوية، في كل مقطع ليس فيه حركة بعد",
   autoZoomNeedsWords: "تحتاج قصّة الكلمات أولاً: أضف الترجمة أو افتح النص",
@@ -1167,6 +1190,7 @@ const ar: Record<Key, string> = {
   "tool:title": "إضافة عنوان جاذب",
   "tool:sfx": "إضافة مؤثرات صوتية عند القطع والعناوين",
   "tool:progressBar": "إضافة شريط التقدم",
+  "tool:translate": "ترجمة الكلام إلى {lang}",
   "tool:titleText": "إضافة العنوان «{text}»",
   "tool:look": "تغيير الألوان: {name}",
   "tool:lookAuto": "إصلاح الألوان تلقائياً",
@@ -1229,4 +1253,9 @@ export const LangContext = createContext<{ lang: Lang; setLang: (l: Lang) => voi
 export function useT() {
   const { lang } = useContext(LangContext);
   return (key: Key, vars?: Record<string, string | number>) => translate(lang, key, vars);
+}
+
+/** The app's language and a way to change it. */
+export function useLang() {
+  return useContext(LangContext);
 }

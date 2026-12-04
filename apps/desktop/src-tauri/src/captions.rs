@@ -153,7 +153,7 @@ fn make_captions(app: &AppHandle, running: &AtomicBool, language: Option<&str>) 
     }
     engine
         .lock()
-        .unwrap()
+        .unwrap_or_else(PoisonError::into_inner)
         .execute(&Command::AddCaptions { transcripts: found })
         .map_err(|e| Failure::Message(e.to_string()))?;
     Ok(words)

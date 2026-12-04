@@ -241,6 +241,10 @@ pub struct Timeline {
     /// What was said in each asset, by asset id.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub transcripts: BTreeMap<Id, Transcript>,
+    /// What was said, translated: per asset, in the asset's own time. The
+    /// words are spread over the time of the sentence they translate.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub translations: BTreeMap<Id, Transcript>,
     /// How captions look.
     #[serde(default)]
     pub captions: CaptionStyle,
@@ -269,6 +273,7 @@ impl Default for Timeline {
             assets: BTreeMap::new(),
             tracks: Vec::new(),
             transcripts: BTreeMap::new(),
+            translations: BTreeMap::new(),
             captions: CaptionStyle::default(),
             titles: Vec::new(),
             stickers: Vec::new(),

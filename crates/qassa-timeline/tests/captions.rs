@@ -136,3 +136,43 @@ fn captions_save_as_srt_and_vtt_files() {
     let vtt = ed.timeline().subtitles(SubtitleFormat::Vtt);
     assert!(vtt.starts_with("WEBVTT\n\n00:00:01.000 --> 00:00:05.000\nمرحبا بكم في قصّة.\n\n"), "{vtt}");
 }
+
+#[test]
+fn translated_captions_show_instead_of_spoken_ones_and_undo() {
+    let mut ed = project();
+    assert!(ed.execute(&Command::SetTranslations { translations: vec![], show: true }).is_err(), "nothing to show yet");
+    let en = Transcript {
+        language: "en".into(),
+        words: ["Welcome", "to", "Qassa.", "this", "is", "a", "test"]
+            .iter()
+            .enumerate()
+            .map(|(i, w)| Word::new(*w, s(i as f64 + 1.0), s(i as f64 + 1.8)))
+            .collect(),
+    };
+    ed.execute(&Command::SetTranslations { translations: vec![("talk".into(), en)], show: true }).unwrap();
+    assert_eq!(ed.undo_label(), Some("Translate captions"));
+    let tl = ed.timeline();
+    assert!(tl.shows_translation());
+    assert_eq!(tl.shown_language(), Some("en"));
+    assert_eq!(texts(&tl.shown_caption_pages()[0]), vec!["Welcome", "to", "Qassa."]);
+    // Editing still works on what was said, and subtitle files follow what is shown.
+    assert_eq!(texts(&tl.caption_pages()[0]), vec!["مرحبا", "بكم", "في", "قصّة."]);
+    assert!(tl.subtitles(SubtitleFormat::Srt).contains("Welcome to Qassa."));
+    // Saved and loaded with the project; cut along with the clips.
+    assert_eq!(&Timeline::from_json(&tl.to_json()).unwrap(), tl);
+    ed.execute(&Command::Split { clip: "c1".into(), at: s(3.0), new_clip: "c2".into() }).unwrap();
+    ed.execute(&Command::Delete { clips: vec!["c1".into()], ripple: true }).unwrap();
+    assert_eq!(ed.timeline().shown_words()[0].text, "Qassa.");
+    assert!(ed.undo());
+    assert!(ed.undo());
+    // Back to what was said, keeping the translation for later.
+    ed.execute(&Command::SetTranslations { translations: vec![], show: false }).unwrap();
+    assert_eq!(texts(&ed.timeline().shown_caption_pages()[0])[0], "مرحبا");
+    assert_eq!(ed.timeline().translations.len(), 1);
+    assert!(ed.undo());
+    assert!(ed.undo());
+    assert!(ed.timeline().translations.is_empty() && !ed.timeline().captions.translated);
+    ed.execute(&Command::SetTranslations { translations: vec![("talk".into(), ed.timeline().transcripts.values().next().unwrap().clone())], show: true }).unwrap();
+    ed.execute(&Command::RemoveCaptions).unwrap();
+    assert!(ed.timeline().translations.is_empty());
+}

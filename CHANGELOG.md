@@ -17,6 +17,7 @@ The milestone names (v0.1 to v1.x) below are the steps on the [roadmap](https://
 - Tighter security rules for the app window (content security policy).
 
 ### Added
+- Translate captions into English, Arabic, French, Spanish, German, Turkish, Urdu, Persian, Indonesian or Hindi, on your own computer (or with your own AI service). Each line keeps the timing of what was said; switch between the spoken words and the translation any time, and save it as an SRT/VTT file. Also in Ask Qassa ("translate the captions into French", "ترجم الكلام للإنجليزي").
 - Hook titles move: pop, slide up or type out (new titles pop in), with numbers and strong words in your brand colour. A progress bar in your accent colour can fill along the top or bottom (right to left for Arabic videos). Make it ready now adds both.
 - Studio voice: clean-up now uses DeepFilterNet 3 (built in, nothing to download), which takes noise out far better than before, with three presets: Studio (clear and close), Natural (keeps the room) and Podcast (warm and even). Also in Ask Qassa ("make my voice sound like a podcast").
 - Sound effects made by Qassa (whoosh, pop, ding, click, rise, boom), free to post anywhere: add one at the playhead, or a whoosh on every cut to another recording and a pop on every title in one step. Also in Ask Qassa ("add sound effects").

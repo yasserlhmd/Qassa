@@ -36,6 +36,8 @@ export interface CaptionStyle {
   enabled: boolean; look: CaptionLook; place: CaptionPlace; size: number; maxWords: number;
   /** How each caption comes on: all at once, popping in, or word by word. */
   animation?: CaptionAnimation; keywords?: boolean; emoji?: boolean;
+  /** Show the translation instead of what was said. */
+  translated?: boolean;
 }
 export type CaptionAnimation = "none" | "pop" | "words";
 export type TitleLook = "hook" | "banner" | "note";
@@ -51,6 +53,7 @@ export interface Timeline {
   formatVersion: number; settings: Settings;
   assets: Record<Id, Asset>; tracks: Track[];
   transcripts?: Record<Id, Transcript>;
+  translations?: Record<Id, Transcript>;
   captions: CaptionStyle;
   titles?: Title[];
   stickers?: Sticker[];
@@ -76,6 +79,7 @@ export type Command =
   | { command: "cleanVoice"; clips: Id[]; clean: boolean; voice?: VoicePreset }
   | { command: "duckTracks"; tracks: Id[]; duck: boolean }
   | { command: "setCaptionStyle"; style: CaptionStyle }
+  | { command: "setTranslations"; translations: [Id, Transcript][]; show: boolean }
   | { command: "removeCaptions" }
   | { command: "moveSpan"; from: Time; to: Time; at: Time; tracks: Id[] }
   | { command: "addTitle"; title: Title }

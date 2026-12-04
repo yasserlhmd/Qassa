@@ -132,6 +132,9 @@ jobs:
       - uses: actions/checkout@v4
       - run: brew install ffmpeg dylibbundler pkg-config
       - uses: dtolnay/rust-toolchain@stable
+      # llama.cpp asks the macOS version at run time (@available), which needs
+      # clang's runtime; Rust doesn't link it by itself.
+      - run: echo "RUSTFLAGS=-C link-arg=$(clang --print-resource-dir)/lib/darwin/libclang_rt.osx.a" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@v2
       - uses: pnpm/action-setup@v4
         with: { version: 10 }

@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { api, type CaptionLine } from "../api";
-import { useT, type Key } from "../i18n";
+import { api, type CaptionLine, type ThinkState } from "../api";
+import { useLang, useT, type Key } from "../i18n";
+import { niceSize } from "../shortsMath";
+import { languageName, TRANSLATE_LANGS } from "../langNames";
 import type { CaptionAnimation, CaptionLook, CaptionPlace, CaptionStyle, Command, Snapshot, Time } from "../types";
 import { formatClock } from "../types";
 import { CaptionsIcon } from "./Icons";
@@ -68,6 +71,103 @@ function LineInput(p: { line: CaptionLine; onFocus: () => void; onCommit: (text:
   );
 }
 
+/** "In another language": translate what was said, then switch between the two. */
+function Translate(p: { snap: Snapshot; onSnap: (s: Snapshot) => void; onRun: (c: Command) => void; onError: (e: unknown) => void }) {
+  const t = useT();
+  const { lang } = useLang();
+  const tl = p.snap.timeline;
+  const spoken = Object.values(tl.transcripts ?? {})[0]?.language ?? "en";
+  const translated = Object.values(tl.translations ?? {})[0]?.language ?? null;
+  const [to, setTo] = useState<string>(translated ?? (spoken === "ar" ? "en" : "ar"));
+  const [job, setJob] = useState<{ stage: "download" | "translate"; progress: number } | null>(null);
+  const [model, setModel] = useState<ThinkState | null>(null);
+  const [justDone, setJustDone] = useState(false);
+  const { onSnap, onError } = p;
+
+  useEffect(() => {
+    api.shortsModel().then(setModel, () => {});
+    const unP = listen<{ stage: "download" | "translate"; progress: number }>("translate-progress", (e) => setJob(e.payload));
+    const unD = listen<{ error: string | null; cancelled: boolean }>("translate-done", async (e) => {
+      setJob(null);
+      if (e.payload.error) return onError(e.payload.error);
+      if (e.payload.cancelled) return;
+      setJustDone(true);
+      setModel((m) => (m ? { ...m, ready: true } : m));
+      onSnap(await api.getProject());
+    });
+    return () => {
+      unP.then((f) => f());
+      unD.then((f) => f());
+    };
+  }, [onSnap, onError]);
+
+  async function start() {
+    setJustDone(false);
+    setJob({ stage: model?.ready ? "translate" : "download", progress: 0 });
+    try {
+      await api.translateCaptions(to);
+    } catch (e) {
+      setJob(null);
+      onError(e);
+    }
+  }
+  const show = (on: boolean) => p.onRun({ command: "setTranslations", translations: [], show: on });
+  const pct = (x: number) => Math.round(x * 100);
+
+  return (
+    <div className="translate" data-testid="translate">
+      <div className="field-label">{t("translateTitle")}</div>
+      {translated && (
+        <div className="chips">
+          <button className={!tl.captions.translated ? "chip on" : "chip"} onClick={() => show(false)} data-caption-text="spoken">
+            {t("captionTextSpoken")}
+          </button>
+          <button className={tl.captions.translated ? "chip on" : "chip"} onClick={() => show(true)} data-caption-text="translated">
+            {t("captionTextTranslated", { lang: languageName(translated, lang) })}
+          </button>
+        </div>
+      )}
+      <div className="field-row translate-row">
+        <label className="inline-field">
+          <span>{t("translateTo")}</span>
+          <select className="mini-select" value={to} onChange={(e) => setTo(e.target.value)} disabled={job !== null} data-testid="translate-to">
+            {TRANSLATE_LANGS.filter((l) => l !== spoken).map((l) => (
+              <option key={l} value={l}>
+                {languageName(l, lang)}
+              </option>
+            ))}
+          </select>
+        </label>
+        {job ? (
+          <button className="ghost" onClick={() => api.cancelTranslate().catch(onError)}>
+            {t("cancel")}
+          </button>
+        ) : (
+          <button className="primary" onClick={start} data-testid="translate-captions">
+            {t("translateButton")}
+          </button>
+        )}
+      </div>
+      {job ? (
+        <>
+          <div className="progress" aria-hidden>
+            <div className="progress-bar" style={{ width: `${pct(job.progress)}%` }} />
+          </div>
+          <p className="panel-note" data-testid="translate-progress">
+            {t(job.stage === "download" ? "translateDownloading" : "translating", { n: pct(job.progress) })}
+          </p>
+        </>
+      ) : justDone ? (
+        <p className="panel-note" data-testid="translate-done">{t("translateDone")}</p>
+      ) : model?.own ? (
+        <p className="panel-note">{t("translateOwnHint")}</p>
+      ) : model && !model.ready ? (
+        <p className="panel-note">{t("translateHint", { size: niceSize(model.bytes) })}</p>
+      ) : null}
+    </div>
+  );
+}
+
 /** Side panel: make captions automatically, fix their words, pick a look. */
 export function CaptionsPanel(p: Props) {
   const t = useT();
@@ -121,6 +221,7 @@ export function CaptionsPanel(p: Props) {
             <input type="checkbox" checked={style.enabled} onChange={(e) => setStyle({ enabled: e.target.checked })} />
             <span>{t("showCaptions")}</span>
           </label>
+          <Translate snap={p.snap} onSnap={onSnap} onRun={p.onRun} onError={onError} />
           <div className="field-label">{t("captionLook")}</div>
           <div className="chips">
             {LOOKS.map((l) => (

@@ -15,6 +15,7 @@ impl Timeline {
             tracks: Vec::new(),
             assets: Default::default(),
             transcripts: Default::default(),
+            translations: Default::default(),
             titles: Vec::new(),
             stickers: Vec::new(),
             ..self.clone()
@@ -53,6 +54,9 @@ impl Timeline {
                 }
                 if let Some(tr) = self.transcripts.get(&c.asset) {
                     out.transcripts.insert(c.asset.clone(), tr.clone());
+                }
+                if let Some(tr) = self.translations.get(&c.asset) {
+                    out.translations.insert(c.asset.clone(), tr.clone());
                 }
             }
         }

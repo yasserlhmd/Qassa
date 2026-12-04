@@ -46,6 +46,9 @@ pub enum Command {
     SetCaptionStyle { style: CaptionStyle },
     /// Forget every transcript.
     RemoveCaptions,
+    /// Store translated captions and show them (or go back to what was said
+    /// with `show: false`). An empty map keeps the translations there are.
+    SetTranslations { translations: Vec<(Id, Transcript)>, show: bool },
     /// Take source ranges out of every clip that shows them, closing gaps.
     CutSource { cuts: Vec<AssetCuts>, reason: CutReason },
     /// Change the frame's shape and how each clip fills it, as one step.
@@ -129,6 +132,7 @@ impl Command {
             Command::AddCaptions { .. } => "Add captions",
             Command::EditCaptions { .. } => "Edit captions",
             Command::SetCaptionStyle { .. } => "Caption style",
+            Command::SetTranslations { .. } => "Translate captions",
             Command::RemoveCaptions => "Remove captions",
             Command::CutSource { reason: CutReason::Pauses, .. } => "Remove pauses",
             Command::CutSource { reason: CutReason::Fillers, .. } => "Remove filler words",
@@ -338,7 +342,23 @@ impl Command {
                 .transcripts
                 .keys()
                 .map(|a| Op::SetTranscript { asset: a.clone(), transcript: None })
+                .chain(tl.translations.keys().map(|a| Op::SetTranslation { asset: a.clone(), transcript: None }))
                 .collect()),
+            Command::SetTranslations { translations, show } => {
+                let mut ops: Vec<Op> = translations
+                    .iter()
+                    .filter(|(a, t)| tl.translations.get(a) != Some(t))
+                    .map(|(asset, t)| Op::SetTranslation { asset: asset.clone(), transcript: Some(t.clone()) })
+                    .collect();
+                if *show && translations.is_empty() && tl.translations.is_empty() {
+                    return Err(EditError::Invalid("there is no translation yet".into()));
+                }
+                let style = CaptionStyle { translated: *show, enabled: tl.captions.enabled || *show, ..tl.captions.clone() };
+                if style != tl.captions {
+                    ops.push(Op::SetCaptionStyle { style });
+                }
+                Ok(ops)
+            }
         }
     }
 }

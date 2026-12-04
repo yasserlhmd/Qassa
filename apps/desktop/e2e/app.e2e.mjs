@@ -274,6 +274,26 @@ test("captions are made, shown, fixed and restyled", async () => {
   const srt = readdirSync(join(library, "Exports")).find((f) => f.endsWith(".srt"));
   assert.ok(srt, "an .srt in Exports");
   assert.match(readFileSync(join(library, "Exports", srt), "utf8"), /^1\n00:00:0\d,\d{3} --> 00:00:0\d,\d{3}\n\S/);
+  // Translate into Arabic (the test build marks each line instead of running the model).
+  assert.equal(await browser.$('[data-testid="translate-to"]').getValue(), "ar");
+  await browser.$('[data-testid="translate-captions"]').click();
+  await browser.waitUntil(async () => {
+    const t = (await project()).timeline;
+    return t.captions.translated === true && Object.values(t.translations ?? {}).some((tr) => tr.language === "ar" && tr.words[0]?.text === "[ar]");
+  }, { timeout: 15000, timeoutMsg: "captions not translated" });
+  await browser.$('[data-testid="translate-done"]').waitForExist({ timeoutMsg: "no done note" });
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo translation");
+  await shot("captions-translated");
+  // Back to what was said, then the translation again: one undo step each.
+  await browser.$('[data-caption-text="spoken"]').click();
+  await browser.waitUntil(async () => (await project()).timeline.captions.translated === false, { timeoutMsg: "not back to spoken" });
+  await browser.$('[data-caption-text="translated"]').click();
+  await browser.waitUntil(async () => (await project()).timeline.captions.translated === true, { timeoutMsg: "translation not shown again" });
+  for (let i = 0; i < 3; i++) {
+    await browser.$('[data-testid="undo"]').click();
+    await browser.pause(150);
+  }
+  await browser.waitUntil(async () => Object.keys((await project()).timeline.translations ?? {}).length === 0, { timeoutMsg: "translation not undone" });
   await browser.$('[data-testid="captions"]').click();
 });
 

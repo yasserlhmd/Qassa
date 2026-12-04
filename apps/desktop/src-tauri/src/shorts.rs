@@ -21,7 +21,7 @@ pub struct Directing(Arc<AtomicBool>);
 
 /// `QASSA_FAKE_THINK=1` answers with the simple rules instead of the model,
 /// as if the model were there. For tests and for trying the flow offline.
-fn fake() -> bool {
+pub(crate) fn fake() -> bool {
     std::env::var_os("QASSA_FAKE_THINK").is_some_and(|v| v == "1")
 }
 
@@ -170,6 +170,21 @@ fn find(app: &AppHandle, running: &AtomicBool, smart: bool) -> Result<Vec<Moment
         }
         return Ok(quick_moments(&all, len, COUNT));
     }
+    let thinker = local_thinker(app, running, &emit)?;
+    emit("think", 0.0);
+    let mut last = 0.0f32;
+    thinker.find(&all, &language, len, COUNT, &mut |p| {
+        if p - last >= 0.01 {
+            last = p;
+            let _ = app.emit("shorts-progress", Progress { stage: "think", progress: p, device: thinker.device() });
+        }
+        running.load(Ordering::SeqCst)
+    })
+}
+
+/// The built-in language model, downloaded first if needed (progress as
+/// "download").
+pub(crate) fn local_thinker(app: &AppHandle, running: &AtomicBool, emit: &dyn Fn(&'static str, f32)) -> Result<Thinker, ThinkError> {
     let helper = helper().ok_or_else(|| ThinkError::Model("This build of Qassa has no AI helper.".into()))?;
     let dir = crate::captions::models_dir(app).ok_or_else(|| ThinkError::Model("No folder to keep the AI model in.".into()))?;
     let model = crate::models::language_model(app);
@@ -183,16 +198,7 @@ fn find(app: &AppHandle, running: &AtomicBool, smart: bool) -> Result<Vec<Moment
             running.load(Ordering::SeqCst)
         })?;
     }
-    emit("think", 0.0);
-    let thinker = Thinker::new(helper, model.path_in(&dir)).with_gpu(gpu_helper());
-    let mut last = 0.0f32;
-    thinker.find(&all, &language, len, COUNT, &mut |p| {
-        if p - last >= 0.01 {
-            last = p;
-            let _ = app.emit("shorts-progress", Progress { stage: "think", progress: p, device: thinker.device() });
-        }
-        running.load(Ordering::SeqCst)
-    })
+    Ok(Thinker::new(helper, model.path_in(&dir)).with_gpu(gpu_helper()))
 }
 
 /// Turns a moment into a new project in the library: that part of the

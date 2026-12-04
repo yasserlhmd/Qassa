@@ -31,6 +31,7 @@ pub enum Op {
     SetSettings { settings: Settings },
     /// Set or clear what was said in an asset.
     SetTranscript { asset: Id, transcript: Option<Transcript> },
+    SetTranslation { asset: Id, transcript: Option<Transcript> },
     SetCaptionStyle { style: CaptionStyle },
     SetClipFraming { clip: Id, framing: Option<Framing> },
     SetClipVoice {
@@ -292,6 +293,19 @@ impl Op {
                     None => tl.transcripts.remove(&asset),
                 };
                 Ok(Op::SetTranscript { asset, transcript: old })
+            }
+            Op::SetTranslation { asset, transcript } => {
+                if !tl.assets.contains_key(&asset) {
+                    return Err(EditError::UnknownAsset(asset));
+                }
+                let old = match transcript {
+                    Some(t) => {
+                        t.validate().map_err(EditError::Invalid)?;
+                        tl.translations.insert(asset.clone(), t)
+                    }
+                    None => tl.translations.remove(&asset),
+                };
+                Ok(Op::SetTranslation { asset, transcript: old })
             }
             Op::SetCaptionStyle { style } => {
                 style.validate().map_err(EditError::Invalid)?;

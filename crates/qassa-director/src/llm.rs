@@ -27,7 +27,7 @@ pub enum ThinkError {
 /// fits the model's memory comfortably on an ordinary laptop.
 pub const CHUNK_WORDS: usize = 3000;
 
-fn language_name(code: &str) -> &str {
+pub(crate) fn language_name(code: &str) -> &str {
     match code {
         "ar" => "Arabic",
         "en" => "English",
@@ -287,10 +287,20 @@ impl Thinker {
         Ok(crate::chat::parse_plan(&text))
     }
 
+    /// The person's own AI service, if this thinker uses one.
+    pub(crate) fn service(&self) -> Option<&crate::remote::Remote> {
+        self.remote.as_ref()
+    }
+
     /// One request to the helper; returns the model's text.
     pub fn run(&self, prompt: &str, grammar: &str, progress: &mut dyn FnMut(f32) -> bool) -> Result<String, ThinkError> {
+        self.run_tokens(prompt, grammar, 1200, progress)
+    }
+
+    /// [`Thinker::run`] with room for a longer answer.
+    pub fn run_tokens(&self, prompt: &str, grammar: &str, max_tokens: u32, progress: &mut dyn FnMut(f32) -> bool) -> Result<String, ThinkError> {
         if let Some(gpu) = self.gpu.as_ref().filter(|_| !self.gpu_failed.get()) {
-            match self.run_with(gpu, prompt, grammar, progress) {
+            match self.run_with(gpu, prompt, grammar, max_tokens, progress) {
                 Err(ThinkError::Model(_)) => {
                     // No Vulkan driver, too little video memory, a driver
                     // crash: the processor can always do it, only slower.
@@ -301,15 +311,15 @@ impl Thinker {
             }
         }
         let helper = self.helper.clone();
-        self.run_with(&helper, prompt, grammar, progress)
+        self.run_with(&helper, prompt, grammar, max_tokens, progress)
     }
 
-    fn run_with(&self, helper: &Path, prompt: &str, grammar: &str, progress: &mut dyn FnMut(f32) -> bool) -> Result<String, ThinkError> {
+    fn run_with(&self, helper: &Path, prompt: &str, grammar: &str, max_tokens: u32, progress: &mut dyn FnMut(f32) -> bool) -> Result<String, ThinkError> {
         let request = serde_json::json!({
             "model": self.model,
             "prompt": prompt,
             "grammar": grammar,
-            "maxTokens": 1200,
+            "maxTokens": max_tokens,
             "context": 16384,
         });
         let mut child = Command::new(helper)

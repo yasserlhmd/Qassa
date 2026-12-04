@@ -710,3 +710,8 @@ button.link { background: none; padding: 0; color: var(--accent); text-decoratio
 .export-pop .muted { color: var(--muted); font-size: 12px; }
 .export-go { justify-content: center; margin-top: 4px; }
 .mini-select { font-size: 12px; padding: 2px 4px; border-radius: 6px; background: var(--surface-2, transparent); color: inherit; border: 1px solid var(--line, #444); }
+
+/* Translate captions */
+.translate { display: grid; gap: 8px; padding: 10px 0 4px; border-top: 1px solid var(--line, rgba(255,255,255,0.08)); border-bottom: 1px solid var(--line, rgba(255,255,255,0.08)); margin: 4px 0 8px; }
+.translate-row { align-items: center; justify-content: space-between; gap: 8px; }
+.inline-field { display: flex; align-items: center; gap: 8px; font-size: 13px; }

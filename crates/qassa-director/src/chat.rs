@@ -40,6 +40,7 @@ pub const TOOLS: &[(&str, &str, &str)] = &[
     ("pauses", "", "remove long pauses"),
     ("fillers", "", "remove filler words like um, uh"),
     ("captions", "ar|en|auto", "add captions (subtitles) in this language"),
+    ("translate", "en|ar|fr|es|de|tr|ur|fa|id|hi", "translate the captions into this language and show the translation"),
     ("captionStyle", "pop|boxed|yellow|animated", "change how captions look; animated = word by word with key words in colour and emoji"),
     ("vertical", "", "make it vertical 9:16 for Reels/TikTok/Shorts, following the face"),
     ("cleanVoice", "studio|natural|podcast", "clean up the voice: noise out, even loudness; studio = clear and close, natural = keeps the room, podcast = warm radio voice"),
@@ -127,6 +128,38 @@ fn clauses(text: &str) -> Vec<String> {
 /// Arabic verbs that start an ask (folded).
 const ASK_VERBS: &[&str] = &["اضف", "ضيف", "حط", "شيل", "احذف", "امسح", "خلي", "سوي", "اجعل", "حول", "غير", "صدر", "ابحث", "دور", "قرب", "ثبت", "نظف", "سرع", "بطئ", "اكتب", "ركب", "زيل", "ازل"];
 
+/// Languages by the words people use for them (folded), English then Arabic.
+const LANGUAGE_WORDS: &[(&str, &[&str])] = &[
+    ("en", &["english", "انجليزي", "انكليزي", "الانجليزي", "الانكليزي"]),
+    ("ar", &["arabic", "عربي", "العربي"]),
+    ("fr", &["french", "فرنسي", "الفرنسي"]),
+    ("es", &["spanish", "اسباني", "الاسباني"]),
+    ("de", &["german", "الماني"]),
+    ("tr", &["turkish", "تركي", "التركي"]),
+    ("ur", &["urdu", "اردو", "الاردو"]),
+    ("fa", &["persian", "farsi", "فارسي", "الفارسي"]),
+    ("id", &["indonesian", "اندونيسي", "الاندونيسي"]),
+    ("hi", &["hindi", "هندي", "الهندي"]),
+];
+
+/// "translate it into French", "ترجم الكلام للانجليزي": the language asked
+/// for, when the ask is to translate (not to caption in a language: in
+/// Arabic, captions are also called ترجمة, so a target is needed).
+fn translate_target(c: &str) -> Option<&'static str> {
+    // Dubbing (a new voice in another language) is not something Qassa does.
+    if !has(c, &["translat", "ترجم"]) || has(c, &["voice", "dub", "صوت", "دبلج"]) {
+        return None;
+    }
+    LANGUAGE_WORDS.iter().find_map(|(code, words)| {
+        let hit = words.iter().any(|w| {
+            let bare = w.strip_prefix("ال").unwrap_or(w);
+            ["to ", "into ", "in "].iter().any(|p| c.contains(&format!("{p}{w}")))
+                || ["الى ", "الي ", "الى ال", "الي ال", "لل", "بال", "لـ"].iter().any(|p| c.contains(&format!("{p}{bare}")))
+        });
+        hit.then_some(*code)
+    })
+}
+
 fn has(c: &str, words: &[&str]) -> bool {
     words.iter().any(|w| c.contains(w))
 }
@@ -160,7 +193,9 @@ fn rule(c: &str, original: &str) -> Vec<Step> {
     if has(c, &["filler", "um", "uh", "hesitat", "تردد", "اممم", "امم", "اه "]) {
         push("fillers", None);
     }
-    if has(c, &["caption", "subtitle", "ترجم", "كابشن", "سبتايتل", "نص على"]) {
+    if let Some(to) = translate_target(c) {
+        push("translate", Some(to));
+    } else if has(c, &["caption", "subtitle", "ترجم", "كابشن", "سبتايتل", "نص على"]) {
         if has(c, &["animat", "word by word", "karaoke", "moving", "متحرك", "كلمه كلمه", "كلمه بكلمه", "كاريوكي"]) {
             push("captionStyle", Some("animated"));
         } else if has(c, &["style", "look", "yellow", "box", "pop", "شكل", "اصفر", "صندوق"]) {
@@ -357,6 +392,7 @@ pub fn order(steps: &mut [Step]) {
         "transitions" => 8,
         "zoomIn" | "punchIn" | "autoZoom" | "fadeIn" | "fadeOut" | "freeze" | "marker" => 9,
         "captions" => 10,
+        "translate" => 11,
         "captionStyle" => 11,
         "title" => 12,
         "sfx" | "music" => 13,
@@ -463,6 +499,13 @@ mod tests {
         assert_eq!(tools("ضيف مؤثرات صوتية"), vec![t("sfx", None)]);
         assert_eq!(tools("add a progress bar at the top"), vec![t("progressBar", Some("top"))]);
         assert_eq!(tools("حط شريط التقدم"), vec![t("progressBar", Some("bottom"))]);
+        assert_eq!(tools("translate the captions to Arabic"), vec![t("translate", Some("ar"))]);
+        assert_eq!(tools("translate it into french"), vec![t("translate", Some("fr"))]);
+        assert_eq!(tools("ترجم الكلام للإنجليزي"), vec![t("translate", Some("en"))]);
+        assert_eq!(tools("ترجمها إلى التركية"), vec![t("translate", Some("tr"))]);
+        // Captions in a language are still captions.
+        assert_eq!(tools("add arabic captions"), vec![t("captions", Some("ar"))]);
+        assert_eq!(tools("أضف ترجمة"), vec![t("captions", Some("auto"))]);
         assert_eq!(tools("warm colours and upbeat music"), vec![t("look", Some("warm")), t("music", Some("upbeat"))]);
         assert_eq!(tools("blur the background"), vec![t("background", Some("blur"))]);
         assert_eq!(tools("find shorts in this"), vec![t("shorts", None)]);

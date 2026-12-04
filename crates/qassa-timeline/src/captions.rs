@@ -8,6 +8,7 @@
 use crate::model::{AssetKind, Id, Timeline, TrackKind};
 use crate::time::{Time, TICKS_PER_SECOND};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// One spoken word, in the source media's time.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -89,6 +90,8 @@ pub struct CaptionStyle {
     pub keywords: bool,
     /// A fitting emoji pops up above a caption when its words call for one.
     pub emoji: bool,
+    /// Captions show the translation (when there is one) instead of what was said.
+    pub translated: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -105,7 +108,7 @@ pub enum CaptionAnimation {
 
 impl Default for CaptionStyle {
     fn default() -> CaptionStyle {
-        CaptionStyle { enabled: true, look: CaptionLook::Pop, place: CaptionPlace::Bottom, size: 1.0, max_words: 4, animation: CaptionAnimation::None, keywords: false, emoji: false }
+        CaptionStyle { enabled: true, look: CaptionLook::Pop, place: CaptionPlace::Bottom, size: 1.0, max_words: 4, animation: CaptionAnimation::None, keywords: false, emoji: false, translated: false }
     }
 }
 
@@ -167,6 +170,31 @@ impl Timeline {
     /// Words heard on the timeline, in order: the transcripts seen through
     /// every audible clip. A word belongs to a clip when its middle is inside it.
     pub fn timed_words(&self) -> Vec<TimedWord> {
+        self.words_through_clips(&self.transcripts)
+    }
+
+    /// Captions show the translation.
+    pub fn shows_translation(&self) -> bool {
+        self.captions.translated && !self.translations.is_empty()
+    }
+
+    /// The words captions show: the translation when it is chosen, else
+    /// what was said. Editing always works on what was said.
+    pub fn shown_words(&self) -> Vec<TimedWord> {
+        if self.shows_translation() {
+            self.words_through_clips(&self.translations)
+        } else {
+            self.timed_words()
+        }
+    }
+
+    /// The language of the captions shown, if known.
+    pub fn shown_language(&self) -> Option<&str> {
+        let from = if self.shows_translation() { &self.translations } else { &self.transcripts };
+        from.values().next().map(|t| t.language.as_str())
+    }
+
+    fn words_through_clips(&self, transcripts: &BTreeMap<Id, Transcript>) -> Vec<TimedWord> {
         let mut out = Vec::new();
         for track in &self.tracks {
             if track.muted {
@@ -175,7 +203,7 @@ impl Timeline {
             for clip in &track.clips {
                 let Some(asset) = self.assets.get(&clip.asset) else { continue };
                 let audible = asset.has_audio && (track.kind == TrackKind::Audio || asset.kind == AssetKind::Video);
-                let Some(tr) = self.transcripts.get(&clip.asset) else { continue };
+                let Some(tr) = transcripts.get(&clip.asset) else { continue };
                 if !audible {
                     continue;
                 }
@@ -199,16 +227,21 @@ impl Timeline {
         out
     }
 
-    /// The timeline's captions, grouped into what is shown together.
+    /// What was said, grouped into pages (for editing captions line by line).
     pub fn caption_pages(&self) -> Vec<CaptionPage> {
         group_pages(self.timed_words(), self.captions.max_words as usize)
+    }
+
+    /// The captions on screen, grouped into what is shown together.
+    pub fn shown_caption_pages(&self) -> Vec<CaptionPage> {
+        group_pages(self.shown_words(), self.captions.max_words as usize)
     }
 
     /// The captions as a subtitle file (SRT or WebVTT), for posting them as
     /// a separate track instead of burning them into the picture. Cues are a
     /// little longer than on-screen pages, which suits players better.
     pub fn subtitles(&self, format: SubtitleFormat) -> String {
-        let pages = group_pages(self.timed_words(), (self.captions.max_words as usize).max(8));
+        let pages = group_pages(self.shown_words(), (self.captions.max_words as usize).max(8));
         let mut out = String::new();
         if format == SubtitleFormat::Vtt {
             out.push_str("WEBVTT\n\n");

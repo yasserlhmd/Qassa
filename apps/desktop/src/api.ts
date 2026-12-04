@@ -127,6 +127,9 @@ export const api = {
   /** Starts in the background; see CaptionsProgress / CaptionsDone events. */
   addCaptions: (language: string | null) => invoke<void>("add_captions", { language }),
   cancelCaptions: () => invoke<void>("cancel_captions"),
+  /** Starts in the background; see "translate-progress" / "translate-done". */
+  translateCaptions: (to: string) => invoke<void>("translate_captions", { to }),
+  cancelTranslate: () => invoke<void>("cancel_translate"),
   captionLines: () => invoke<CaptionLine[]>("caption_lines"),
   editCaptionLine: (asset: string, first: number, count: number, text: string) =>
     invoke<Snapshot>("edit_caption_line", { asset, first, count, text }),

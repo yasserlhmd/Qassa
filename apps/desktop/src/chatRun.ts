@@ -102,6 +102,18 @@ export async function runStep(step: ChatStep, ctx: RunContext): Promise<StepResu
         }
         return (await writeWords(ctx, v === "ar" || v === "en" ? v : null)) ?? done();
       }
+      case "translate": {
+        if (!hasWords(s)) {
+          const r = await writeWords(ctx, null);
+          if (r) return r;
+        }
+        const to = v || "en";
+        const r = await waitFor("translate-done", () => api.translateCaptions(to));
+        if (r.error) return { ok: false, error: r.error };
+        if (r.cancelled) return { ok: false, error: "stopped" };
+        ctx.update(await api.getProject());
+        return done();
+      }
       case "captionStyle": {
         const style = { ...s.timeline.captions, enabled: true };
         const changed =
