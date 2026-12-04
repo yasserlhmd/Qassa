@@ -10,6 +10,12 @@ The milestone names (v0.1 to v1.x) below are the steps on the [roadmap](https://
 - The app is now called **Qassa** (قصّة, "story"). Your videos, music and settings move over by themselves on first start, and old .sard project files still open.
 
 ### Fixed
+- Videos filmed upright on a phone now show upright, not on their side.
+- HDR videos from iPhones and other phones show in normal, bright colours instead of dim and washed out.
+- HD videos keep their true colours (no more orange-ish reds).
+- No more clicks where sound is cut: each cut edge fades over a few milliseconds.
+- Even loudness: exports are turned to about -14 LUFS, the level YouTube, TikTok and Instagram play at, with peaks kept under -1 dB so nothing clips.
+- Exported videos carry HD colour tags, so phones and browsers show the same colours as the preview, and start playing online before they finish downloading.
 - Voice clean-up works through long recordings piece by piece, so an hour-long podcast no longer needs gigabytes of memory.
 - Previews, imports, saving and other heavy steps no longer make the window stop responding while they run.
 - One failed step can no longer leave the whole app stuck.

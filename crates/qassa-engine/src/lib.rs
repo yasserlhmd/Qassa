@@ -12,6 +12,7 @@ mod captions;
 mod export;
 mod outputs;
 pub mod cover;
+pub mod loudness;
 pub mod faces;
 pub mod voice;
 pub mod stickers;

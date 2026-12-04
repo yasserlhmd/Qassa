@@ -5,6 +5,7 @@
 //! preview. Sequential playback decodes forward; jumps seek to the nearest
 //! keyframe first. [`AudioDecoder`] returns stereo samples the same way.
 
+pub mod picture;
 mod audio;
 mod encode;
 mod audio_out;
@@ -76,7 +77,12 @@ pub fn probe(path: impl AsRef<Path>) -> MediaResult<MediaInfo> {
             let fps = (rate.numerator() > 0 && rate.denominator() > 0)
                 .then(|| Rational::new(rate.numerator() as i64, rate.denominator() as i64));
             let codec = dec.codec().map(|c| c.name().to_owned());
-            (dec.width(), dec.height(), fps, codec)
+            // Shown the way the phone was held.
+            let (w, h) = match picture::rotation(stream) {
+                90 | 270 => (dec.height(), dec.width()),
+                _ => (dec.width(), dec.height()),
+            };
+            (w, h, fps, codec)
         }
         None => (0, 0, None, None),
     };
@@ -119,9 +125,13 @@ pub struct RgbaFrame {
     pub time: Time,
 }
 
+/// What a scaler was made for: source format and size, output size, and
+/// the source's colours (matrix, full range, HDR curve).
+type ScalerKey = (ff::format::Pixel, u32, u32, u32, u32, i32, bool, Option<picture::Hdr>);
+
 struct Scaler {
     ctx: ff::software::scaling::Context,
-    key: (ff::format::Pixel, u32, u32, u32, u32),
+    key: ScalerKey,
 }
 
 /// Decodes one video (or image) stream on demand.
@@ -138,6 +148,8 @@ pub struct VideoDecoder {
     /// The decoder has returned every frame after end of file.
     drained: bool,
     scaler: Option<Scaler>,
+    /// Clockwise turn that shows the picture upright.
+    rotation: u32,
 }
 
 // SAFETY: FFmpeg demuxer, decoder and swscale contexts are not tied to the
@@ -159,6 +171,7 @@ impl VideoDecoder {
             .ok_or_else(|| MediaError::NoVideo(path.display().to_string()))?;
         let stream_index = stream.index();
         let time_base = stream.time_base();
+        let rotation = picture::rotation(&stream);
         let mut ctx = ff::codec::context::Context::from_parameters(stream.parameters())?;
         ctx.set_threading(ff::threading::Config { kind: ff::threading::Type::Frame, count: 0 });
         let decoder = ctx.decoder().video()?;
@@ -178,11 +191,21 @@ impl VideoDecoder {
             eof: false,
             drained: false,
             scaler: None,
+            rotation,
         })
     }
 
+    /// The picture's size as shown (turned upright).
     pub fn source_size(&self) -> (u32, u32) {
-        (self.decoder.width(), self.decoder.height())
+        self.upright(self.decoder.width(), self.decoder.height())
+    }
+
+    fn upright(&self, w: u32, h: u32) -> (u32, u32) {
+        if self.rotation % 180 == 90 {
+            (h, w)
+        } else {
+            (w, h)
+        }
     }
 
     /// The frame visible at source time `t`, scaled to fit inside
@@ -202,24 +225,30 @@ impl VideoDecoder {
         self.advance_to(t)?;
         let (time, frame) = self.current.as_ref().ok_or(MediaError::NoFrame)?;
         let time = *time;
-        let (w, h) = size(frame.width(), frame.height());
-        let key = (frame.format(), frame.width(), frame.height(), w, h);
+        let (dw, dh) = self.upright(frame.width(), frame.height());
+        let (w, h) = size(dw, dh);
+        // Scaled as stored, turned upright after.
+        let (sw, sh) = self.upright(w, h);
+        let hdr = picture::hdr_of(frame.color_transfer_characteristic());
+        let colorspace = picture::sws_colorspace(frame.color_space(), frame.height(), hdr.is_some());
+        let full_range = frame.color_range() == ff::color::Range::JPEG;
+        let key = (frame.format(), frame.width(), frame.height(), sw, sh, colorspace, full_range, hdr);
         if self.scaler.as_ref().map(|s| s.key) != Some(key) {
-            let ctx = ff::software::scaling::Context::get(
-                frame.format(),
-                frame.width(),
-                frame.height(),
-                ff::format::Pixel::RGBA,
-                w,
-                h,
-                ff::software::scaling::Flags::BILINEAR,
-            )?;
+            // HDR keeps 16 bits a colour until it is brought down to SDR.
+            let out = if hdr.is_some() { ff::format::Pixel::RGBA64LE } else { ff::format::Pixel::RGBA };
+            let mut ctx = ff::software::scaling::Context::get(frame.format(), frame.width(), frame.height(), out, sw, sh, ff::software::scaling::Flags::BILINEAR)?;
+            picture::set_colour(&mut ctx, colorspace, full_range);
             self.scaler = Some(Scaler { ctx, key });
         }
-        let mut rgba = ff::frame::Video::empty();
+        let mut scaled = ff::frame::Video::empty();
         let frame = &self.current.as_ref().unwrap().1;
-        self.scaler.as_mut().unwrap().ctx.run(frame, &mut rgba)?;
-        Ok(RgbaFrame { width: w, height: h, data: pack(&rgba, w, h), time })
+        self.scaler.as_mut().unwrap().ctx.run(frame, &mut scaled)?;
+        let data = match hdr {
+            Some(curve) => picture::tone_map(scaled.data(0), scaled.stride(0), sw, sh, curve),
+            None => pack(&scaled, sw, sh),
+        };
+        let (data, w, h) = if self.rotation == 0 { (data, sw, sh) } else { picture::rotate(&data, sw, sh, self.rotation) };
+        Ok(RgbaFrame { width: w, height: h, data, time })
     }
 
     fn advance_to(&mut self, t: Time) -> MediaResult<()> {

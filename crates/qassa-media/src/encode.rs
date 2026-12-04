@@ -84,6 +84,16 @@ impl Mp4Writer {
         enc.set_format(Pixel::YUV420P);
         enc.set_time_base(time_base);
         enc.set_frame_rate(Some(Rational::new(fps.0, fps.1)));
+        // Say which colours the picture is in (HD, BT.709, TV range), so
+        // players and social apps don't guess and shift them.
+        // SAFETY: the codec context is ours and not yet opened.
+        unsafe {
+            let ctx = enc.as_mut_ptr();
+            (*ctx).color_primaries = ff::ffi::AVColorPrimaries::AVCOL_PRI_BT709;
+            (*ctx).color_trc = ff::ffi::AVColorTransferCharacteristic::AVCOL_TRC_BT709;
+            (*ctx).colorspace = ff::ffi::AVColorSpace::AVCOL_SPC_BT709;
+            (*ctx).color_range = ff::ffi::AVColorRange::AVCOL_RANGE_MPEG;
+        }
         if global_header {
             enc.set_flags(codec::Flags::GLOBAL_HEADER);
         }
@@ -97,7 +107,7 @@ impl Mp4Writer {
         let venc = enc.open_with(opts)?;
         ost.set_parameters(&venc);
         ost.set_time_base(time_base);
-        let scaler = ff::software::scaling::Context::get(
+        let mut scaler = ff::software::scaling::Context::get(
             Pixel::RGBA,
             width,
             height,
@@ -106,6 +116,12 @@ impl Mp4Writer {
             height,
             ff::software::scaling::Flags::BICUBIC,
         )?;
+        // RGB to YUV with the same BT.709 maths the file says it uses.
+        // SAFETY: the scaler is ours; the tables are static in libswscale.
+        unsafe {
+            let bt709 = ff::ffi::sws_getCoefficients(ff::ffi::SWS_CS_ITU709 as i32);
+            ff::ffi::sws_setColorspaceDetails(scaler.as_mut_ptr(), bt709, 1, bt709, 0, 0, 1 << 16, 1 << 16);
+        }
         let video = VideoOut { encoder: venc, stream: vstream, time_base, scaler, width, height };
 
         let audio = if sample_rate > 0 {
@@ -132,7 +148,11 @@ impl Mp4Writer {
             None
         };
 
-        output.write_header()?;
+        // The index at the front of the file, so a video starts playing
+        // online before it has fully downloaded.
+        let mut mux = Dictionary::new();
+        mux.set("movflags", "+faststart");
+        output.write_header_with(mux)?;
         Ok(Mp4Writer { output, video, audio })
     }
 

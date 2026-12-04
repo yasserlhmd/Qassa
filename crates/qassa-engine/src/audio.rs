@@ -151,6 +151,13 @@ impl AudioMixer {
                 let window = |x: &qassa_timeline::Crossing| (to_samples(x.start, rate), to_samples(x.end(), rate));
                 let (h0, h1) = head.map_or((0, 0), window);
                 let (t0, t1) = tail.map_or((0, 0), window);
+                // A few milliseconds of fade at each cut, so a waveform cut
+                // mid-swing doesn't click. Not where the sound simply goes on
+                // into the next piece of the same recording, nor in a transition.
+                let edge = rate as i64 * EDGE_FADE_MS / 1000;
+                let fade_in = head.is_none() && !track.clips.iter().any(|p| continues(p, clip));
+                let fade_out = tail.is_none() && !track.clips.iter().any(|n| continues(clip, n));
+                let clip_end = to_samples(clip.end(), rate);
                 let target = if track.duck { &mut self.ducked } else { &mut *out };
                 for (k, (o, s)) in target[offset..offset + n].iter_mut().zip(&self.scratch[..n]).enumerate() {
                     let at = lo + (k / 2) as i64;
@@ -161,6 +168,7 @@ impl AudioMixer {
                     if let Some(x) = tail.filter(|_| at >= t0 && at < t1) {
                         g *= x.weights((at - t0) as f32 / (t1 - t0).max(1) as f32).0;
                     }
+                    g *= edge_gain(at, clip_start, clip_end, fade_in, fade_out, edge);
                     *o += s * g;
                 }
             }
@@ -176,6 +184,38 @@ impl AudioMixer {
             *s = s.clamp(-1.0, 1.0);
         }
     }
+}
+
+/// How long the fade at each audio cut is: short enough to hear as a cut,
+/// long enough to stop the click.
+pub const EDGE_FADE_MS: i64 = 5;
+
+/// True when `next` plays on straight from `prev`: same file, same speed
+/// and sound settings, picking up exactly where `prev` stops.
+fn continues(prev: &qassa_timeline::Clip, next: &qassa_timeline::Clip) -> bool {
+    prev.id != next.id
+        && prev.end() == next.start
+        && prev.asset == next.asset
+        && prev.speed == next.speed
+        && prev.clean_voice == next.clean_voice
+        && prev.voice == next.voice
+        && prev.source_in + prev.scaled(prev.duration) == next.source_in
+}
+
+/// The gain at sample `at` from the fades at a clip's edges (`edge` samples
+/// long): rising from the start, falling to the end.
+fn edge_gain(at: i64, start: i64, end: i64, fade_in: bool, fade_out: bool, edge: i64) -> f32 {
+    if edge <= 0 {
+        return 1.0;
+    }
+    let mut g = 1.0;
+    if fade_in && at >= start && at < start + edge {
+        g *= (at - start + 1) as f32 / (edge + 1) as f32;
+    }
+    if fade_out && at < end && at >= end - edge {
+        g *= (end - at) as f32 / (edge + 1) as f32;
+    }
+    g
 }
 
 /// Grain length and hop for changing speed without changing pitch (about
@@ -307,5 +347,31 @@ impl Window {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use qassa_timeline::Clip;
+
+    #[test]
+    fn cuts_fade_in_and_out_but_straight_continuations_do_not() {
+        // 5 samples of fade at 1 kHz.
+        assert!(edge_gain(0, 0, 100, true, true, 5) < 0.2);
+        assert_eq!(edge_gain(50, 0, 100, true, true, 5), 1.0);
+        assert!(edge_gain(99, 0, 100, true, true, 5) < 0.2);
+        assert_eq!(edge_gain(0, 0, 100, false, false, 5), 1.0);
+        assert!(edge_gain(2, 0, 100, true, false, 5) < edge_gain(4, 0, 100, true, false, 5));
+
+        let a = Clip::new("a", "file", Time::ZERO, Time::ZERO, Time::from_seconds(2.0));
+        // Split at 2 s: the second half picks up where the first stopped.
+        let b = Clip::new("b", "file", Time::from_seconds(2.0), Time::from_seconds(2.0), Time::from_seconds(1.0));
+        assert!(continues(&a, &b));
+        // A cut: something was removed between them.
+        let c = Clip::new("c", "file", Time::from_seconds(2.0), Time::from_seconds(3.0), Time::from_seconds(1.0));
+        assert!(!continues(&a, &c));
+        let other = Clip::new("d", "other", Time::from_seconds(2.0), Time::from_seconds(2.0), Time::from_seconds(1.0));
+        assert!(!continues(&a, &other));
     }
 }

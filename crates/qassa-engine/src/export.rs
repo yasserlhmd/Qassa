@@ -1,6 +1,7 @@
 //! Rendering a whole timeline to an MP4 file.
 
-use crate::{to_samples, AudioMixer, EngineError, Renderer};
+use crate::loudness::Master;
+use crate::{to_samples, EngineError, Renderer};
 use qassa_media::{Mp4Writer, VideoQuality};
 use qassa_timeline::{Time, Timeline, TICKS_PER_SECOND};
 use std::path::Path;
@@ -22,11 +23,19 @@ impl From<qassa_media::MediaError> for ExportError {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 pub struct ExportOptions {
     pub quality: VideoQuality,
     /// Width and height to render at instead of the project's own (even numbers).
     pub size: Option<(u32, u32)>,
+    /// Loudness to master the sound to (LUFS); `None` keeps the mix as it is.
+    pub loudness: Option<f32>,
+}
+
+impl Default for ExportOptions {
+    fn default() -> ExportOptions {
+        ExportOptions { quality: VideoQuality::default(), size: None, loudness: Some(crate::loudness::TARGET_LUFS) }
+    }
 }
 
 /// The timeline at another size: the picture is laid out for the new frame
@@ -82,7 +91,8 @@ pub fn export(
         let mut writer =
             Mp4Writer::create(path, s.width, s.height, (num as i32, den as i32), s.sample_rate, options.quality)?;
         let mut renderer = Renderer::default();
-        let mut mixer = AudioMixer::new(timeline.clone(), s.sample_rate);
+        // Measuring the loudness is the first tenth of the progress bar.
+        let mut mixer = Master::new(timeline, s.sample_rate, options.loudness, &mut |p| progress(p * 0.1))?;
         let mut audio = Vec::new();
         for i in 0..frames {
             let t = frame_time(i);
@@ -93,7 +103,7 @@ pub fn export(
             audio.resize(((b - a).max(0) * 2) as usize, 0.0);
             mixer.mix(a, &mut audio);
             writer.write_audio(&audio)?;
-            if !progress((i + 1) as f32 / frames as f32) {
+            if !progress(0.1 + 0.9 * (i + 1) as f32 / frames as f32) {
                 return Err(ExportError::Cancelled);
             }
         }

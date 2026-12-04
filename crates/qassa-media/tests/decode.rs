@@ -129,6 +129,20 @@ fn mp4_writer_round_trips() {
     }
     out.finish().unwrap();
 
+    // Tagged as HD colour, with the index up front for quick starts online.
+    let tags = std::process::Command::new("ffprobe")
+        .args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=color_space,color_primaries,color_transfer,color_range", "-of", "default=nw=1"])
+        .arg(&path)
+        .output()
+        .unwrap();
+    let tags = String::from_utf8_lossy(&tags.stdout);
+    for want in ["color_space=bt709", "color_primaries=bt709", "color_transfer=bt709", "color_range=tv"] {
+        assert!(tags.contains(want), "{want} in {tags}");
+    }
+    let bytes = std::fs::read(&path).unwrap();
+    let at = |tag: &[u8]| bytes.windows(4).position(|w| w == tag).unwrap();
+    assert!(at(b"moov") < at(b"mdat"), "moov before mdat");
+
     let info = probe(&path).unwrap();
     assert_eq!((info.width, info.height), (w, h));
     assert!(info.has_audio);

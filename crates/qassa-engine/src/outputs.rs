@@ -2,7 +2,7 @@
 //! a short GIF, and a still picture for the cover.
 
 use crate::export::resized;
-use crate::{to_samples, AudioMixer, ExportError, Renderer};
+use crate::{to_samples, ExportError, Renderer};
 use qassa_media::{AudioWriter, RgbaFrame};
 use qassa_timeline::{Time, Timeline, TICKS_PER_SECOND};
 use std::path::{Path, PathBuf};
@@ -18,7 +18,8 @@ pub fn export_audio(timeline: &Timeline, path: impl AsRef<Path>, mut progress: i
     let mut writer = AudioWriter::create(path.as_ref(), rate)?;
     let out = writer.path.clone();
     let result = (|| {
-        let mut mixer = AudioMixer::new(timeline.clone(), rate);
+        // Mastered like the video's sound; measuring is the first tenth.
+        let mut mixer = crate::loudness::Master::new(timeline, rate, Some(crate::loudness::TARGET_LUFS), &mut |p| progress(p * 0.1))?;
         let total = to_samples(duration, rate);
         let step = rate as i64; // one second at a time
         let mut buf = Vec::new();
@@ -29,7 +30,7 @@ pub fn export_audio(timeline: &Timeline, path: impl AsRef<Path>, mut progress: i
             mixer.mix(at, &mut buf);
             writer.write(&buf)?;
             at += n;
-            if !progress(at as f32 / total as f32) {
+            if !progress(0.1 + 0.9 * at as f32 / total as f32) {
                 return Err(ExportError::Cancelled);
             }
         }
