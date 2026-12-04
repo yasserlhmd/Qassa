@@ -275,6 +275,18 @@ impl Thinker {
         Ok(found)
     }
 
+    /// Turns a chat request into editor steps (see [`crate::chat`]).
+    pub fn plan(&self, request: &str, progress: &mut dyn FnMut(f32) -> bool) -> Result<crate::chat::Plan, ThinkError> {
+        let text = match &self.remote {
+            Some(r) => {
+                let (system, user) = crate::chat::messages(request);
+                r.ask(&system, &user, 600)?
+            }
+            None => self.run(&crate::chat::prompt(request), &crate::chat::grammar(), progress)?,
+        };
+        Ok(crate::chat::parse_plan(&text))
+    }
+
     /// One request to the helper; returns the model's text.
     pub fn run(&self, prompt: &str, grammar: &str, progress: &mut dyn FnMut(f32) -> bool) -> Result<String, ThinkError> {
         if let Some(gpu) = self.gpu.as_ref().filter(|_| !self.gpu_failed.get()) {

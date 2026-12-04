@@ -129,6 +129,12 @@ export const api = {
   removePauses: () => invoke<Snapshot>("remove_pauses"),
   removeFillers: () => invoke<Snapshot>("remove_fillers"),
   removeTakes: () => invoke<Snapshot>("remove_takes"),
+  freezeFrame: (at: Time, seconds?: number) => invoke<Snapshot>("freeze_frame", { at, seconds }),
+  voiceStart: () => invoke<void>("voice_start"),
+  voiceLevel: () => invoke<{ peak: number; seconds: number; error: string | null }>("voice_level"),
+  voiceStop: (at: Time) => invoke<Snapshot>("voice_stop", { at }),
+  voiceCancel: () => invoke<void>("voice_cancel"),
+  makeSlideshow: (clips: Id[], seconds: number) => invoke<Snapshot>("make_slideshow", { clips, seconds }),
   /** Cuts words, named by file and word number, out of the video. */
   cutWords: (words: [string, number][]) => invoke<Snapshot>("cut_words", { words }),
   /** Starts in the background; see "reframe-progress" / "reframe-done" events. */

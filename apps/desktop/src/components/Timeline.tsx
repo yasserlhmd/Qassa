@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { Asset, Clip, Id, Timeline as TimelineDoc, Time, Title, Track, Transition } from "../types";
+import type { Asset, Clip, Command, Id, Marker, Timeline as TimelineDoc, Time, Title, Track, Transition } from "../types";
 import { useT } from "../i18n";
 import { keySpots } from "../motionMath";
 import { LENGTHS, joins, shownLength, speedLabel, type Join } from "../transitionMath";
@@ -28,6 +28,8 @@ interface Props {
   onTransition?: (into: Id, transition: Transition | null, everywhere: boolean) => void;
   /** A sticker mark was clicked: select it and go to where it starts. */
   onPickSticker?: (id: Id, at: Time) => void;
+  /** Rename or remove markers. */
+  onRun?: (c: Command) => void;
 }
 
 const HEADER_W = 44;
@@ -233,6 +235,9 @@ export function Timeline(p: Props) {
             <img src={stickerUrl(x.emoji)} alt="" draggable={false} />
           </button>
         ))}
+        {(timeline.markers ?? []).map((m) => (
+          <MarkerFlag key={m.id} marker={m} left={HEADER_W + px(m.at)} onSeek={p.onSeek} onRun={p.onRun} />
+        ))}
         {p.marks?.map(([a, b], i) => (
           <div key={i} className="cut-mark" style={{ left: HEADER_W + px(a), width: Math.max(2, px(b - a)) }} />
         ))}
@@ -435,6 +440,61 @@ function JoinChip(props: {
           </div>
           <button className="ghost" onClick={() => props.onSet(make(x?.kind ?? "fade"), true)} data-testid="join-all">
             {t(x ? "trAllSame" : "trAllFade")}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A marker on the ruler: click to go there; the note and Remove are in a small box. */
+function MarkerFlag(p: { marker: Marker; left: number; onSeek: (t: Time) => void; onRun?: (c: Command) => void }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState(p.marker.label);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => setNote(p.marker.label), [p.marker.label]);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    window.addEventListener("pointerdown", away);
+    return () => window.removeEventListener("pointerdown", away);
+  }, [open]);
+  const save = () => {
+    if (note !== p.marker.label) p.onRun?.({ command: "editMarker", marker: { ...p.marker, label: note.trim() } });
+  };
+  return (
+    <div className="marker" style={{ left: p.left }} ref={box} onPointerDown={(e) => e.stopPropagation()}>
+      <button
+        className="marker-flag"
+        onClick={() => {
+          p.onSeek(p.marker.at);
+          setOpen((o) => !o);
+        }}
+        title={p.marker.label || t("marker")}
+        aria-label={p.marker.label || t("marker")}
+        data-testid="marker"
+      />
+      {open && (
+        <div className="marker-pop" role="dialog">
+          <input
+            value={note}
+            dir="auto"
+            placeholder={t("markerNote")}
+            onChange={(e) => setNote(e.target.value)}
+            onBlur={save}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                save();
+                setOpen(false);
+              }
+              if (e.key === "Escape") setOpen(false);
+            }}
+            autoFocus
+            data-testid="marker-note"
+          />
+          <button className="ghost" onClick={() => p.onRun?.({ command: "removeMarker", id: p.marker.id })} data-testid="marker-remove">
+            {t("markerRemove")}
           </button>
         </div>
       )}

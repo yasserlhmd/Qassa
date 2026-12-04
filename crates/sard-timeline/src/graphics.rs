@@ -328,3 +328,66 @@ mod tests {
         assert!(!Brand { handle: "@me".into(), show: false, ..Brand::default() }.has_mark());
     }
 }
+
+/// Turning, mirroring and cropping a clip's picture, applied to the source
+/// before it is fitted into the frame.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Picture {
+    /// Quarter turns clockwise: 0, 90, 180 or 270.
+    pub rotate: u16,
+    /// Mirror left to right.
+    pub flip_x: bool,
+    /// Upside down.
+    pub flip_y: bool,
+    /// How much is cut off each side, as a part of the source (before
+    /// turning): left, top, right, bottom.
+    pub crop: [f32; 4],
+}
+
+impl Picture {
+    pub fn validate(&self) -> Result<(), String> {
+        if ![0, 90, 180, 270].contains(&self.rotate) {
+            return Err("turn by quarter turns only".into());
+        }
+        let [l, t, r, b] = self.crop;
+        if self.crop.iter().any(|c| !(0.0..0.9).contains(c)) || l + r > 0.9 || t + b > 0.9 {
+            return Err("the crop leaves too little of the picture".into());
+        }
+        Ok(())
+    }
+
+    pub fn is_plain(&self) -> bool {
+        self.rotate == 0 && !self.flip_x && !self.flip_y && self.crop.iter().all(|c| *c < 1e-4)
+    }
+
+    /// The part of a `w` x `h` source that stays, in pixels: x, y, width, height.
+    pub fn crop_rect(&self, w: u32, h: u32) -> (u32, u32, u32, u32) {
+        let [l, t, r, b] = self.crop;
+        let x = (l * w as f32).round() as u32;
+        let y = (t * h as f32).round() as u32;
+        let cw = ((1.0 - l - r) * w as f32).round().max(1.0) as u32;
+        let ch = ((1.0 - t - b) * h as f32).round().max(1.0) as u32;
+        (x.min(w - 1), y.min(h - 1), cw.min(w - x.min(w - 1)), ch.min(h - y.min(h - 1)))
+    }
+
+    /// Width and height after cropping and turning a `w` x `h` source.
+    pub fn shown_size(&self, w: u32, h: u32) -> (u32, u32) {
+        let (_, _, cw, ch) = self.crop_rect(w, h);
+        if self.rotate % 180 == 90 {
+            (ch, cw)
+        } else {
+            (cw, ch)
+        }
+    }
+}
+
+/// A note on the timeline at one moment ("good bit", "add B-roll here").
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Marker {
+    pub id: Id,
+    pub at: Time,
+    #[serde(default)]
+    pub label: String,
+}

@@ -19,6 +19,8 @@ import { PlayClock } from "../playClock";
 import { VolumeControl } from "./Volume";
 import { SpeedControl } from "./Speed";
 import { MotionControl } from "./Motion";
+import { CropControl } from "./Crop";
+import { MoreMenu, Shortcuts, VoiceOver, type MoreItem } from "./More";
 import { allJoinClips } from "../transitionMath";
 import { CaptionsPanel } from "./Captions";
 import { TitlesPanel } from "./TitlesPanel";
@@ -65,6 +67,9 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
   const [exported, setExported] = useState<string | null>(null);
   const [exportedOnce, setExportedOnce] = useState(false);
   const [clickTest, setClickTest] = useState(false);
+  const [voiceAt, setVoiceAt] = useState<Time | null>(null);
+  const [slideOffer, setSlideOffer] = useState<Id[] | null>(null);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [dismissed, setDismissed] = useState<ReadonlySet<StepKind>>(new Set());
   useEffect(() => {
     setExportedOnce(false);
@@ -111,7 +116,15 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
       if (paths.length === 0) return;
       setBusy(true);
       try {
-        update(await api.importMedia(paths));
+        const before = new Set(state.current.snap.timeline.tracks.flatMap((tr) => tr.clips.map((c) => c.id)));
+        const after = await api.importMedia(paths);
+        update(after);
+        // Several pictures at once: offer to make them a slideshow.
+        const pics = after.timeline.tracks
+          .flatMap((tr) => tr.clips)
+          .filter((c) => !before.has(c.id) && after.timeline.assets[c.asset]?.kind === "image")
+          .map((c) => c.id);
+        setSlideOffer(pics.length >= 2 ? pics : null);
       } catch (e) {
         onError(e);
       } finally {
@@ -122,6 +135,9 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
   );
 
   async function chooseFiles() {
+    // End-to-end tests answer the file picker themselves.
+    const hook = (window as { __sardPickFiles?: () => string[] }).__sardPickFiles;
+    if (hook) return importPaths(hook());
     const picked = await open({ multiple: true, filters: [{ name: "Video, audio, photos", extensions: MEDIA_EXTENSIONS }] });
     if (picked) importPaths(Array.isArray(picked) ? picked : [picked]);
   }
@@ -190,6 +206,35 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
     async (command: Command) => {
       try {
         update(await api.execute(command));
+      } catch (e) {
+        onError(e);
+      }
+    },
+    [update, onError],
+  );
+
+  /** The tools in the More menu, also on their keys. */
+  const more = useCallback(
+    async (what: MoreItem) => {
+      const { snap, playhead } = state.current;
+      const empty = snap.timeline.tracks.every((tr) => tr.clips.length === 0);
+      if (what === "shortcuts") return setShortcutsOpen(true);
+      if (empty) return;
+      try {
+        if (what === "freeze") {
+          setPlaying(false);
+          update(await api.freezeFrame(playhead));
+        } else if (what === "marker") {
+          const id = await api.newId("marker");
+          update(await api.execute({ command: "addMarker", marker: { id, at: playhead, label: "" } }));
+        } else if (what === "voice") {
+          setPlaying(false);
+          setVoiceAt(playhead);
+        } else if (what === "fullscreen") {
+          const el = document.querySelector(".preview");
+          if (document.fullscreenElement) await document.exitFullscreen();
+          else await el?.requestFullscreen();
+        }
       } catch (e) {
         onError(e);
       }
@@ -293,7 +338,16 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
       else if (e.key === "Delete" || e.key === "Backspace") remove(!e.shiftKey);
       else if (e.key === "ArrowLeft") seek(playhead - (e.shiftKey ? TICKS_PER_SECOND : frame));
       else if (e.key === "ArrowRight") seek(playhead + (e.shiftKey ? TICKS_PER_SECOND : frame));
-      else if (e.key === "Home") seek(0);
+      else if (e.key === "?") setShortcutsOpen((o) => !o);
+      else if (key === "f" && e.shiftKey) more("freeze");
+      else if (key === "f") more("fullscreen");
+      else if (key === "m") more("marker");
+      else if (key === "r") more("voice");
+      else if (e.key === "[" || e.key === "]") {
+        const at = (snap.timeline.markers ?? []).map((m) => m.at);
+        const to = e.key === "[" ? [...at].reverse().find((x) => x < playhead - 1) : at.find((x) => x > playhead + 1);
+        if (to !== undefined) seek(to);
+      } else if (e.key === "Home") seek(0);
       else if (e.key === "End") seek(timelineEnd(snap.timeline));
       else if (e.key === "+" || e.key === "=") setPxPerSecond((z) => Math.min(z * 1.5, 800));
       else if (e.key === "-") setPxPerSecond((z) => Math.max(z / 1.5, 5));
@@ -302,7 +356,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [undo, redo, cutHere, remove, seek]);
+  }, [undo, redo, cutHere, remove, seek, more]);
 
   // Ctrl + mouse wheel zooms the timeline, as in most apps.
   function onWheel(e: React.WheelEvent) {
@@ -524,7 +578,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
 
       <div className="controls">
         <div className="controls-side">
-          <button className="soft icon-text" onClick={chooseFiles} disabled={busy}>
+          <button className="soft icon-text add-clips" onClick={chooseFiles} disabled={busy} title={t("addClips")}>
             <PlusIcon />
             <span>{busy ? t("importing") : t("addClips")}</span>
           </button>
@@ -617,6 +671,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
           </span>
         </div>
         <div className="controls-side controls-end">
+          <CropControl clips={pickedPictures.length ? pickedPictures : motionClip ? [motionClip] : []} assets={tl.assets} onRun={run} />
           <MotionControl clip={motionClip} playhead={playhead} onRun={run} onSeek={seek} />
           <SpeedControl clips={speedClips} onSet={(speed) => run({ command: "setSpeed", clips: speedClips.map((c) => c.id), speed })} />
           <VolumeControl
@@ -648,6 +703,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
             <TrashIcon />
             <span>{t("delete")}</span>
           </button>
+          <MoreMenu disabled={empty} onPick={more} />
         </div>
       </div>
 
@@ -661,6 +717,7 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
           onSelect={setSelected}
           onChange={onClipChange}
           marks={marks}
+          onRun={run}
           onPickSticker={(id, at) => {
             setSticker(id);
             seek(at);
@@ -672,6 +729,19 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
       </div>
 
       {!empty && <Tips />}
+      {shortcutsOpen && <Shortcuts onClose={() => setShortcutsOpen(false)} />}
+      {voiceAt !== null && (
+        <VoiceOver
+          at={voiceAt}
+          onPlay={(on) => {
+            if (on) seek(voiceAt);
+            setPlaying(on);
+          }}
+          onDone={update}
+          onError={onError}
+          onClose={() => setVoiceAt(null)}
+        />
+      )}
 
       {exportProgress !== null && (
         <div className="modal-backdrop">
@@ -688,6 +758,29 @@ export function Editor({ snap, onSnap, onClose, onError }: Props) {
         </div>
       )}
       {clickTest && <ClickTest onClose={() => setClickTest(false)} />}
+      {slideOffer && !receipt && (
+        <div className="toast receipt" role="status" data-testid="slideshow-offer">
+          <span>{t("slideshowOffer", { n: slideOffer.length })}</span>
+          <button
+            className="soft"
+            onClick={async () => {
+              const ids = slideOffer;
+              setSlideOffer(null);
+              try {
+                update(await api.makeSlideshow(ids, 3));
+              } catch (e) {
+                onError(e);
+              }
+            }}
+            data-testid="make-slideshow"
+          >
+            {t("slideshowMake")}
+          </button>
+          <button className="ghost" onClick={() => setSlideOffer(null)} aria-label={t("close")}>
+            ✕
+          </button>
+        </div>
+      )}
       {receipt && (
         <div className="toast receipt" role="status" data-testid="receipt">
           <span>

@@ -195,7 +195,8 @@ impl VideoDecoder {
         self.frame_sized(t, |fw, fh| cover(fw, fh, w, h))
     }
 
-    fn frame_sized(&mut self, t: Time, size: impl Fn(u32, u32) -> (u32, u32)) -> MediaResult<RgbaFrame> {
+    /// The frame at `t`, scaled to the size `size` picks from the source size.
+    pub fn frame_sized(&mut self, t: Time, size: impl Fn(u32, u32) -> (u32, u32)) -> MediaResult<RgbaFrame> {
         self.advance_to(t)?;
         let (time, frame) = self.current.as_ref().ok_or(MediaError::NoFrame)?;
         let time = *time;

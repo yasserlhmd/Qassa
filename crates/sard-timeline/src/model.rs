@@ -157,6 +157,9 @@ pub struct Clip {
     /// Keyframes: zoom, position and fade over time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub motion: Option<crate::motion::Motion>,
+    /// Turned, mirrored or cropped.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<crate::graphics::Picture>,
     /// Playback speed: 2.0 plays twice as fast (the clip lasts half as long).
     #[serde(default = "one_f64", skip_serializing_if = "is_one")]
     pub speed: f64,
@@ -180,7 +183,7 @@ fn one() -> f32 {
 
 impl Clip {
     pub fn new(id: impl Into<Id>, asset: impl Into<Id>, start: Time, source_in: Time, duration: Time) -> Clip {
-        Clip { id: id.into(), asset: asset.into(), start, source_in, duration, volume: 1.0, framing: None, clean_voice: false, backdrop: None, look: None, transition: None, motion: None, speed: 1.0 }
+        Clip { id: id.into(), asset: asset.into(), start, source_in, duration, volume: 1.0, framing: None, clean_voice: false, backdrop: None, look: None, transition: None, motion: None, picture: None, speed: 1.0 }
     }
 
     pub fn end(&self) -> Time {
@@ -244,6 +247,9 @@ pub struct Timeline {
     /// Emoji and stickers on the picture, in time order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stickers: Vec<crate::graphics::Sticker>,
+    /// Notes at moments of the timeline, in time order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub markers: Vec<crate::graphics::Marker>,
     /// The creator's logo, handle and accent colour, if this video uses them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub brand: Option<Brand>,
@@ -260,6 +266,7 @@ impl Default for Timeline {
             captions: CaptionStyle::default(),
             titles: Vec::new(),
             stickers: Vec::new(),
+            markers: Vec::new(),
             brand: None,
         }
     }

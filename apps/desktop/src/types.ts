@@ -19,8 +19,9 @@ export type Backdrop = { kind: "blur" } | { kind: "color"; color: string } | { k
 export interface Clip {
   id: Id; asset: Id; start: Time; sourceIn: Time; duration: Time; volume: number;
   framing?: { keys: FocusKey[] } | null; cleanVoice?: boolean; backdrop?: Backdrop | null; look?: Look | null;
-  transition?: Transition | null; speed?: number; motion?: Motion | null;
+  transition?: Transition | null; speed?: number; motion?: Motion | null; picture?: Picture | null;
 }
+export interface Picture { rotate: number; flipX: boolean; flipY: boolean; crop: [number, number, number, number] }
 export interface MotionKey { at: Time; scale: number; x: number; y: number; opacity: number }
 export interface Motion { keys: MotionKey[] }
 export interface Track {
@@ -36,6 +37,7 @@ export interface CaptionStyle {
 }
 export type TitleLook = "hook" | "banner" | "note";
 export interface Title { id: Id; text: string; start: Time; duration: Time; look: TitleLook }
+export interface Marker { id: Id; at: Time; label: string }
 export interface Sticker { id: Id; emoji: string; x: number; y: number; size: number; start: Time; duration: Time }
 export type Corner = "topLeft" | "topRight" | "bottomLeft" | "bottomRight";
 export interface Brand { logo: string | null; handle: string; corner: Corner; accent: string; show: boolean }
@@ -47,6 +49,7 @@ export interface Timeline {
   captions: CaptionStyle;
   titles?: Title[];
   stickers?: Sticker[];
+  markers?: Marker[];
   brand?: Brand | null;
 }
 
@@ -80,6 +83,10 @@ export type Command =
   | { command: "setTransition"; clips: Id[]; transition: Transition | null }
   | { command: "setSpeed"; clips: Id[]; speed: number }
   | { command: "setMotion"; clip: Id; motion: Motion | null }
+  | { command: "setPicture"; clips: Id[]; picture: Picture | null }
+  | { command: "addMarker"; marker: Marker }
+  | { command: "editMarker"; marker: Marker }
+  | { command: "removeMarker"; id: Id }
   | { command: "setLook"; clips: Id[]; look: Look | null; each?: Look[] };
 
 export const seconds = (t: Time) => t / TICKS_PER_SECOND;

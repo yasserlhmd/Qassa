@@ -167,3 +167,10 @@ export const MotionIcon = (p: { size?: number }) => (
     <path d="M3 9V3h6M21 15v6h-6" />
   </Svg>
 );
+
+export const CropIcon = (p: { size?: number }) => (
+  <Svg size={p.size}>
+    <path d="M6 2v14a2 2 0 0 0 2 2h14" />
+    <path d="M18 22V8a2 2 0 0 0-2-2H2" />
+  </Svg>
+);

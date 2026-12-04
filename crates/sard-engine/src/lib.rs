@@ -35,6 +35,8 @@ pub enum EngineError {
     File { path: String, message: String },
     #[error("{0} is not a Sard project or is damaged: {1}")]
     BadProject(String, String),
+    #[error("{0}")]
+    Invalid(String),
     #[error("stopped")]
     Cancelled,
 }
@@ -243,6 +245,90 @@ impl Engine {
         Ok(clip_id)
     }
 
+    /// Puts a recorded voice-over at `at` on a "Voice-over" audio track,
+    /// adding another such track when the first is busy then. One undo step.
+    pub fn add_voice_over(&mut self, path: impl AsRef<Path>, at: Time) -> EngineResult<Id> {
+        let asset_id = self.new_id("asset");
+        let asset = sard_media::asset_from_file(asset_id.clone(), path.as_ref())?;
+        let end = at + asset.duration;
+        let tl = self.timeline();
+        let free = tl
+            .tracks
+            .iter()
+            .filter(|t| t.kind == TrackKind::Audio && t.name.starts_with("Voice-over") && !t.locked)
+            .find(|t| t.clips.iter().all(|c| c.end() <= at || c.start >= end))
+            .map(|t| t.id.clone());
+        let count = tl.tracks.iter().filter(|t| t.name.starts_with("Voice-over")).count();
+        let mut ops = vec![Op::AddAsset { asset: asset.clone() }];
+        let track = match free {
+            Some(id) => id,
+            None => {
+                let id = self.new_id("track");
+                let mut t = Track::new(id.clone(), TrackKind::Audio);
+                t.name = if count == 0 { "Voice-over".into() } else { format!("Voice-over {}", count + 1) };
+                ops.push(Op::AddTrack { index: self.timeline().tracks.len(), track: t });
+                id
+            }
+        };
+        let clip_id = self.new_id("clip");
+        ops.push(Op::InsertClip { track, clip: Clip::new(clip_id.clone(), asset_id, at, Time::ZERO, asset.duration) });
+        self.editor.apply("Record voice-over", ops)?;
+        Ok(clip_id)
+    }
+
+    /// Turns still pictures into a slideshow: each shows for `each`, gently
+    /// zooming in or out in turn, with a short fade from one to the next.
+    /// The pictures are packed together from where the first one starts, and
+    /// later clips on that track move to follow. One undo step.
+    pub fn make_slideshow(&mut self, clips: &[Id], each: Time) -> EngineResult<()> {
+        let tl = self.timeline().clone();
+        let mut pics: Vec<(&Track, &Clip)> = tl
+            .tracks
+            .iter()
+            .flat_map(|t| t.clips.iter().map(move |c| (t, c)))
+            .filter(|(_, c)| clips.contains(&c.id) && tl.assets.get(&c.asset).is_some_and(|a| a.kind == AssetKind::Image))
+            .collect();
+        if pics.len() < 2 {
+            return Err(EngineError::Invalid("pick two or more pictures for a slideshow".into()));
+        }
+        let track = pics[0].0;
+        if pics.iter().any(|(t, _)| t.id != track.id) {
+            return Err(EngineError::Invalid("the pictures need to be on one track".into()));
+        }
+        pics.sort_by_key(|(_, c)| c.start);
+        let first = pics[0].1.start;
+        let last_end = pics.last().unwrap().1.end();
+        let new_end = first + Time(each.0 * pics.len() as i64);
+        let delta = new_end - last_end;
+        let mut ops: Vec<Op> = pics.iter().map(|(_, c)| Op::RemoveClip { clip: c.id.clone() }).collect();
+        // Clips after the pictures (that are not pictures being moved) follow.
+        let mut later: Vec<&Clip> = track.clips.iter().filter(|c| c.start >= last_end && !clips.contains(&c.id)).collect();
+        if delta > Time::ZERO {
+            later.reverse();
+        }
+        if later.iter().any(|c| c.start < last_end) || track.clips.iter().any(|c| !clips.contains(&c.id) && c.start >= first && c.start < last_end) {
+            return Err(EngineError::Invalid("the pictures need to be next to each other".into()));
+        }
+        for c in later {
+            ops.push(Op::MoveClip { clip: c.id.clone(), track: track.id.clone(), start: c.start + delta });
+        }
+        let fade = Time(each.0.min(sard_timeline::TICKS_PER_SECOND * 3) / 6);
+        for (i, (_, c)) in pics.iter().enumerate() {
+            let mut n = (*c).clone();
+            n.start = first + Time(each.0 * i as i64);
+            n.source_in = Time::ZERO;
+            n.duration = each;
+            let (a, b) = if i % 2 == 0 { (1.0, 1.12) } else { (1.12, 1.0) };
+            n.motion = Some(sard_timeline::Motion {
+                keys: vec![sard_timeline::MotionKey { scale: a, ..sard_timeline::MotionKey::at(Time::ZERO) }, sard_timeline::MotionKey { scale: b, ..sard_timeline::MotionKey::at(each) }],
+            });
+            n.transition = (i > 0).then(|| sard_timeline::Transition { kind: sard_timeline::TransitionKind::Fade, duration: fade });
+            ops.push(Op::InsertClip { track: track.id.clone(), clip: n });
+        }
+        self.editor.apply("Make slideshow", ops)?;
+        Ok(())
+    }
+
     /// How long the video is (the end of the last picture, or of anything).
     pub fn length(&self) -> Time {
         let tl = self.timeline();
@@ -293,6 +379,57 @@ impl Engine {
             out.push(self.renderer.render(&tl, t, max_w, max_h)?);
         }
         Ok(out)
+    }
+
+    /// Holds the picture at `at` still for `length`: the frame (as it looks,
+    /// without captions, titles or stickers) is saved to `still` as a PNG and
+    /// put on the top video track at `at`; the clip there is cut in two and
+    /// everything after it on that track moves later. One undo step.
+    pub fn freeze_frame(&mut self, at: Time, length: Time, still: impl AsRef<Path>) -> EngineResult<Id> {
+        let tl = self.editor.timeline().clone();
+        let (track, clip) = tl
+            .tracks
+            .iter()
+            .filter(|tr| tr.kind == TrackKind::Video && !tr.hidden)
+            .find_map(|tr| tr.clips.iter().find(|c| c.start <= at && at < c.end()).map(|c| (tr, c)))
+            .ok_or_else(|| EngineError::Invalid("there is no picture at the playhead to hold".into()))?;
+        let mut look = tl.clone();
+        look.titles.clear();
+        look.stickers.clear();
+        look.captions.enabled = false;
+        look.brand = None;
+        let (w, h) = (tl.settings.width, tl.settings.height);
+        let frame = self.renderer.render(&look, at, w, h)?;
+        let size = resvg::tiny_skia::IntSize::from_wh(frame.width, frame.height).ok_or_else(|| EngineError::Invalid("empty frame".into()))?;
+        let png = resvg::tiny_skia::Pixmap::from_vec(frame.data, size)
+            .ok_or_else(|| EngineError::Invalid("could not hold the frame".into()))?
+            .encode_png()
+            .map_err(|e| EngineError::Invalid(format!("could not save the frame: {e}")))?;
+        std::fs::write(still.as_ref(), png).map_err(|e| EngineError::Invalid(format!("could not save the frame: {e}")))?;
+        let asset_id = self.new_id("asset");
+        let asset = sard_media::asset_from_file(asset_id.clone(), still.as_ref())?;
+        let mut ops = vec![Op::AddAsset { asset }];
+        // Cut the clip at the playhead unless it is right at its start.
+        let mut after: Vec<&Clip> = track.clips.iter().filter(|c| c.start >= at).collect();
+        let split_id;
+        if at > clip.start {
+            split_id = self.new_id("clip");
+            ops.extend(Command::Split { clip: clip.id.clone(), at, new_clip: split_id.clone() }.to_ops(&tl)?);
+        } else {
+            split_id = clip.id.clone();
+        }
+        // Later clips (and the right half) move later, last first so none overlap.
+        after.sort_by_key(|c| std::cmp::Reverse(c.start));
+        for c in after {
+            ops.push(Op::MoveClip { clip: c.id.clone(), track: track.id.clone(), start: c.start + length });
+        }
+        if at > clip.start {
+            ops.push(Op::MoveClip { clip: split_id, track: track.id.clone(), start: at + length });
+        }
+        let id = self.new_id("clip");
+        ops.push(Op::InsertClip { track: track.id.clone(), clip: Clip::new(id.clone(), asset_id, at, Time::ZERO, length) });
+        self.editor.apply("Freeze frame", ops)?;
+        Ok(id)
     }
 
     /// A gentle "Auto fix" look for a clip, measured on its middle frame
@@ -427,9 +564,13 @@ impl Renderer {
         if asset.is_bounded() && src_t >= asset.duration {
             src_t = Time((asset.duration.0 - sard_timeline::TICKS_PER_SECOND / 50).max(0));
         }
+        let picture = clip.picture.as_ref().filter(|p| !p.is_plain());
         match &clip.framing {
             Some(framing) => {
-                let mut frame = decoder.frame_covering(src_t, w, h)?;
+                let mut frame = match picture {
+                    Some(p) => edited_frame(decoder, src_t, w, h, p, true)?,
+                    None => decoder.frame_covering(src_t, w, h)?,
+                };
                 if let Some(l) = &clip.look {
                     colour::apply(&mut frame, l);
                 }
@@ -440,7 +581,10 @@ impl Renderer {
                 blit_crop(canvas, &frame, x, y);
             }
             _ => {
-                let mut frame = decoder.frame_at(src_t, w, h)?;
+                let mut frame = match picture {
+                    Some(p) => edited_frame(decoder, src_t, w, h, p, false)?,
+                    None => decoder.frame_at(src_t, w, h)?,
+                };
                 if let Some(l) = &clip.look {
                     colour::apply(&mut frame, l);
                 }
@@ -506,6 +650,44 @@ impl Renderer {
         let dims = logo.as_ref().map(|l| (l.width, l.height));
         self.captions.get_or_insert_with(CaptionPainter::new).paint_handle(canvas, &brand.handle, brand.corner, dims);
     }
+}
+
+/// The frame at `t` cropped, mirrored and turned as `p` says, sized to fit
+/// inside (or, with `cover`, to cover) `w` x `h`.
+fn edited_frame(decoder: &mut VideoDecoder, t: Time, w: u32, h: u32, p: &sard_timeline::Picture, cover: bool) -> EngineResult<RgbaFrame> {
+    let frame = decoder.frame_sized(t, |fw, fh| {
+        let (sw, sh) = p.shown_size(fw, fh);
+        let (kx, ky) = (w as f32 / sw as f32, h as f32 / sh as f32);
+        let k = if cover { kx.max(ky) } else { kx.min(ky) };
+        let size = |v: u32| ((v as f32 * k).round() as u32).clamp(2, 8192);
+        (size(fw), size(fh))
+    })?;
+    let (x0, y0, cw, ch) = p.crop_rect(frame.width, frame.height);
+    let turned = p.rotate % 180 == 90;
+    let (ow, oh) = if turned { (ch, cw) } else { (cw, ch) };
+    let mut out = RgbaFrame { width: ow, height: oh, data: vec![0; (ow * oh * 4) as usize], time: frame.time };
+    let fw = frame.width as usize;
+    for oy in 0..oh {
+        for ox in 0..ow {
+            // Where this output pixel comes from in the cropped source.
+            let (mut cx, mut cy) = match p.rotate {
+                90 => (oy, ch - 1 - ox),
+                180 => (cw - 1 - ox, ch - 1 - oy),
+                270 => (cw - 1 - oy, ox),
+                _ => (ox, oy),
+            };
+            if p.flip_x {
+                cx = cw - 1 - cx;
+            }
+            if p.flip_y {
+                cy = ch - 1 - cy;
+            }
+            let s = ((y0 + cy) as usize * fw + (x0 + cx) as usize) * 4;
+            let d = (oy * ow + ox) as usize * 4;
+            out.data[d..d + 4].copy_from_slice(&frame.data[s..s + 4]);
+        }
+    }
+    Ok(out)
 }
 
 /// Fills `dst` with the part of `src` whose top-left corner is (`x`, `y`),

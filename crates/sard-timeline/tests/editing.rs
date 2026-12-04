@@ -432,3 +432,20 @@ fn motion_is_one_undo_step_and_stays_on_the_picture_after_a_cut() {
     assert!(ed.undo());
     assert!(ed.timeline().clip(&"c1".into()).unwrap().motion.is_none());
 }
+
+#[test]
+fn markers_are_added_moved_and_removed_in_time_order() {
+    let mut ed = project();
+    let m = |id: &str, at: f64| Marker { id: id.into(), at: s(at), label: String::new() };
+    ed.execute(&Command::AddMarker { marker: m("b", 5.0) }).unwrap();
+    ed.execute(&Command::AddMarker { marker: m("a", 2.0) }).unwrap();
+    assert_eq!(ed.timeline().markers.iter().map(|m| m.id.0.as_str()).collect::<Vec<_>>(), ["a", "b"]);
+    ed.execute(&Command::EditMarker { marker: Marker { label: "good bit".into(), ..m("a", 8.0) } }).unwrap();
+    assert_eq!(ed.timeline().markers[1].label, "good bit");
+    assert_eq!(ed.undo_label(), Some("Edit marker"));
+    ed.execute(&Command::RemoveMarker { id: "b".into() }).unwrap();
+    assert_eq!(ed.timeline().markers.len(), 1);
+    assert!(ed.execute(&Command::RemoveMarker { id: "zz".into() }).is_err());
+    assert!(ed.undo());
+    assert_eq!(ed.timeline().markers.len(), 2);
+}

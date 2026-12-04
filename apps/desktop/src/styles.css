@@ -123,8 +123,8 @@ button.soft { background: var(--surface-2); }
 .empty-title { font-size: 18px; font-weight: 600; }
 .empty-sub { color: var(--muted); }
 
-.controls { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 12px; padding: 8px 16px; }
-.controls-side { display: flex; gap: 8px; }
+.controls { display: grid; grid-template-columns: minmax(0, auto) auto minmax(0, 1fr); align-items: center; gap: 12px; padding: 8px 16px; }
+.controls-side { display: flex; gap: 8px; min-width: 0; }
 .controls-end { justify-content: flex-end; }
 .controls-center { display: flex; align-items: center; gap: 12px; }
 .play {
@@ -478,11 +478,16 @@ button.danger { color: #e5484d; }
 /* Nine tools on the left: below 1366 px they tighten and the right-hand
    buttons are icons only (Speed keeps its short "2×"). */
 @media (max-width: 1366px) {
+  .controls-side:not(.controls-end) .icon-text { font-size: 13px; }
   .controls { gap: 8px; padding-inline: 12px; }
   .controls-side { gap: 4px; }
   .controls-side:not(.controls-end) .icon-text { padding-inline: 8px; gap: 6px; }
   .controls-end .icon-text:not(.keep-label) > span { display: none; }
   .controls-center { gap: 8px; }
+}
+/* Smaller laptops: "Add clips" keeps its + (the name shows on hover). */
+@media (max-width: 1310px) {
+  .controls .add-clips:not(:disabled) > span { display: none; }
 }
 
 /* Where one clip meets the next: a small diamond, the transition shaded */
@@ -511,6 +516,9 @@ button.danger { color: #e5484d; }
   padding: 1px 5px; border-radius: 6px; background: rgb(0 0 0 / 0.55); color: #fff; pointer-events: none;
 }
 .speed-pop { flex-direction: column; align-items: stretch; width: 300px; }
+.crop-pop { flex-direction: column; align-items: stretch; width: 320px; gap: 8px; }
+.crop-turns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.crop-turns button { justify-content: flex-start; font-size: 13px; }
 .motion-pop { flex-direction: column; align-items: stretch; width: 340px; gap: 10px; box-sizing: border-box; }
 .motion-here { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
 .motion-label { font-size: 12px; font-weight: 600; color: var(--muted); }
@@ -584,3 +592,51 @@ button.danger { color: #e5484d; }
 .mood-play.playing { box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 35%, transparent); }
 .mood-again { grid-column: 1 / -1; justify-self: start; padding: 2px 8px; font-size: 12px; }
 .mood-take { color: var(--muted); }
+
+/* Markers on the ruler */
+.marker { position: absolute; top: 0; z-index: 5; width: 0; height: 24px; }
+.marker-flag {
+  position: absolute; left: -6px; top: 3px; width: 12px; height: 16px; padding: 0; border-radius: 2px 2px 6px 6px;
+  background: #4cc9f0; clip-path: polygon(0 0, 100% 0, 100% 70%, 50% 100%, 0 70%); box-shadow: none;
+}
+.marker-flag:hover { filter: brightness(1.15); }
+.marker-pop {
+  position: absolute; top: 26px; left: -8px; z-index: 30; display: flex; gap: 6px; padding: 8px;
+  background: var(--surface-2); border-radius: 10px; box-shadow: 0 10px 30px rgb(0 0 0 / 0.45);
+}
+.marker-pop input { width: 180px; }
+
+/* More menu */
+.more-button { font-size: 18px; line-height: 1; min-width: 36px; justify-content: center; }
+.more-pop { flex-direction: column; align-items: stretch; gap: 2px; padding: 6px; width: 240px; }
+.more-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 10px; background: transparent; border-radius: 8px; text-align: start; }
+.more-item:hover:not(:disabled) { background: var(--surface); }
+kbd {
+  display: inline-block; min-width: 18px; padding: 1px 6px; border-radius: 6px; font: 600 11px/1.6 inherit;
+  background: var(--surface); color: var(--muted); border: 1px solid var(--line); text-align: center;
+}
+.shortcuts { width: min(460px, calc(100% - 32px)); }
+.shortcuts dl { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.shortcut { display: grid; grid-template-columns: 140px 1fr; align-items: center; gap: 12px; }
+.shortcut dt { display: flex; gap: 4px; }
+.shortcut dd { margin: 0; font-size: 14px; }
+
+/* Voice-over */
+.voice-modal { width: min(420px, calc(100% - 32px)); }
+.voice-stage { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 16px 0 8px; }
+.voice-modal .voice-button {
+  width: 76px; height: 76px; border-radius: 50%; font-size: 30px; color: #fff; background: #e5484d;
+  display: grid; place-items: center; box-shadow: 0 0 0 6px rgb(229 72 77 / 0.25);
+}
+.voice-modal .voice-button:hover:not(:disabled) { background: #f05b60; }
+.voice-modal .voice-button.rec { animation: voice-pulse 1.2s ease-in-out infinite; font-size: 24px; }
+@keyframes voice-pulse { 50% { box-shadow: 0 0 0 14px rgb(229 72 77 / 0.15); } }
+.voice-count { width: 76px; height: 76px; display: grid; place-items: center; font-size: 40px; font-weight: 700; color: var(--accent); }
+.voice-meter { width: 220px; height: 8px; border-radius: 4px; background: var(--surface); overflow: hidden; }
+.voice-meter div { height: 100%; background: linear-gradient(90deg, #2fbf8f, #ffc145 75%, #e5484d); transition: width 0.08s linear; }
+.voice-time { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; }
+.check-row { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+
+/* Full screen: just the picture on black */
+.preview:fullscreen { background: #000; padding: 0; }
+.preview:fullscreen .preview-canvas { border-radius: 0; box-shadow: none; }

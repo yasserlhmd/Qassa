@@ -82,11 +82,18 @@ pub enum Command {
     },
     /// Set a clip's keyframes (None takes the motion off).
     SetMotion { clip: Id, motion: Option<crate::motion::Motion> },
+    /// Turn, mirror or crop the clips' picture (None: as filmed).
+    SetPicture { clips: Vec<Id>, picture: Option<crate::graphics::Picture> },
     /// Put an emoji on the picture.
     AddSticker { sticker: crate::graphics::Sticker },
     /// Move, resize or retime a sticker (matched by id).
     EditSticker { sticker: crate::graphics::Sticker },
     RemoveSticker { id: Id },
+    /// A note at a moment of the timeline.
+    AddMarker { marker: crate::graphics::Marker },
+    /// Move a marker or change its note (matched by id).
+    EditMarker { marker: crate::graphics::Marker },
+    RemoveMarker { id: Id },
     /// Put text on screen.
     AddTitle { title: Title },
     /// Change a title's words, timing or look (matched by id).
@@ -122,10 +129,15 @@ impl Command {
             Command::SetBackdrop { .. } => "Remove background",
             Command::SetSpeed { .. } => "Change speed",
             Command::AddSticker { .. } => "Add sticker",
+            Command::SetPicture { picture: None, .. } => "Reset picture",
+            Command::SetPicture { .. } => "Crop and turn",
             Command::SetMotion { motion: None, .. } => "Remove motion",
             Command::SetMotion { .. } => "Motion",
             Command::EditSticker { .. } => "Move sticker",
             Command::RemoveSticker { .. } => "Remove sticker",
+            Command::AddMarker { .. } => "Add marker",
+            Command::EditMarker { .. } => "Edit marker",
+            Command::RemoveMarker { .. } => "Remove marker",
             Command::SetTransition { transition: None, .. } => "Remove transition",
             Command::SetTransition { .. } => "Add transition",
             Command::SetLook { each, .. } if !each.is_empty() => "Auto fix",
@@ -222,6 +234,10 @@ impl Command {
                 .map(|c| get_clip(tl, c).map(|_| Op::SetClipBackdrop { clip: c.clone(), backdrop: backdrop.clone() }))
                 .collect(),
             Command::SetSpeed { clips, speed } => speed_ops(tl, clips, *speed),
+            Command::SetPicture { clips, picture } => clips
+                .iter()
+                .map(|c| get_clip(tl, c).map(|_| Op::SetClipPicture { clip: c.clone(), picture: picture.clone() }))
+                .collect(),
             Command::SetMotion { clip, motion } => get_clip(tl, clip).map(|_| vec![Op::SetClipMotion { clip: clip.clone(), motion: motion.clone() }]),
             Command::AddSticker { sticker } => {
                 let mut stickers = tl.stickers.clone();
@@ -233,6 +249,23 @@ impl Command {
                 let slot = stickers.iter_mut().find(|s| s.id == sticker.id).ok_or_else(|| EditError::Invalid(format!("unknown sticker {}", sticker.id)))?;
                 *slot = sticker.clone();
                 Ok(vec![Op::SetStickers { stickers }])
+            }
+            Command::AddMarker { marker } => {
+                let mut markers = tl.markers.clone();
+                markers.push(marker.clone());
+                Ok(vec![Op::SetMarkers { markers }])
+            }
+            Command::EditMarker { marker } => {
+                let mut markers = tl.markers.clone();
+                let slot = markers.iter_mut().find(|m| m.id == marker.id).ok_or_else(|| EditError::Invalid(format!("unknown marker {}", marker.id)))?;
+                *slot = marker.clone();
+                Ok(vec![Op::SetMarkers { markers }])
+            }
+            Command::RemoveMarker { id } => {
+                if !tl.markers.iter().any(|m| &m.id == id) {
+                    return Err(EditError::Invalid(format!("unknown marker {id}")));
+                }
+                Ok(vec![Op::SetMarkers { markers: tl.markers.iter().filter(|m| &m.id != id).cloned().collect() }])
             }
             Command::RemoveSticker { id } => {
                 if !tl.stickers.iter().any(|s| &s.id == id) {

@@ -81,6 +81,8 @@ before(async () => {
     SARD_FAKE_SPEECH: "1",
     // The AI director answers with its simple rules: no 2.5 GB model here.
     SARD_FAKE_THINK: "1",
+    // Voice-overs record a hum: there is no microphone here.
+    SARD_FAKE_MIC: "1",
     ...(matteModel ? { SARD_MATTE_MODEL: matteModel } : {}),
   };
   driver = spawn("tauri-driver", [], { env, stdio: ["ignore", "ignore", "inherit"] });
@@ -851,6 +853,74 @@ test("motion zooms a clip in one click and adds a moment at the playhead", async
   await browser.$('[data-testid="undo"]').click();
   await browser.waitUntil(async () => (await first()).motion?.keys.length > 0, { timeoutMsg: "undo did not bring it back" });
   await browser.keys("Escape");
+});
+
+test("the basics: crop, freeze frame, markers, shortcuts, voice-over and a slideshow", async () => {
+  await browser.keys("Escape");
+  await browser.keys("Home");
+  const video = async () => (await project()).timeline.tracks.find((t) => t.kind === "video");
+  // Mirror the clip, crop it square, then put it back.
+  await browser.$('[data-testid="crop"]').click();
+  await browser.$('[data-testid="crop-pop"]').waitForExist({ timeoutMsg: "crop did not open" });
+  await browser.$('[data-testid="mirror"]').click();
+  await browser.waitUntil(async () => (await video()).clips[0].picture?.flipX === true, { timeoutMsg: "not mirrored" });
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo crop");
+  await browser.$('[data-shape="1:1"]').click();
+  await browser.waitUntil(async () => (await video()).clips[0].picture?.crop.some((c) => c > 0), { timeoutMsg: "no square crop" });
+  await browser.$('[data-testid="crop-reset"]').click();
+  await browser.waitUntil(async () => !(await video()).clips[0].picture, { timeoutMsg: "crop not reset" });
+  await browser.keys("Escape");
+  // Freeze frame with Shift+F: one more clip, a still picture.
+  const before = (await video()).clips.length;
+  await browser.keys(["Shift", "F"]);
+  await browser.keys(["Shift"]);
+  await browser.waitUntil(async () => (await video()).clips.length === before + 1, { timeoutMsg: "no freeze frame" });
+  const tl = (await project()).timeline;
+  assert.ok((await video()).clips.some((c) => tl.assets[c.asset].kind === "image"), "the held frame is a picture");
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo freeze frame");
+  // A marker with M, and a note on it.
+  await browser.keys("m");
+  await browser.waitUntil(async () => ((await project()).timeline.markers ?? []).length === 1, { timeoutMsg: "no marker" });
+  await browser.$('[data-testid="marker"]').click();
+  await browser.$('[data-testid="marker-note"]').setValue("hook");
+  await browser.keys("Enter");
+  await browser.waitUntil(async () => (await project()).timeline.markers[0].label === "hook", { timeoutMsg: "note not saved" });
+  // The shortcuts list.
+  await browser.keys("?");
+  await browser.$('[data-testid="shortcuts"]').waitForExist({ timeoutMsg: "no shortcuts list" });
+  await browser.pause(200);
+  await shot("shortcuts");
+  await browser.keys("Escape");
+  // The More menu shows the keys.
+  await browser.$('[data-testid="more"]').click();
+  await browser.$('[data-testid="more-pop"]').waitForExist();
+  await shot("more-menu");
+  await browser.$('[data-more="voice"]').click();
+  // Voice-over: 3-2-1, record about a second, stop.
+  await browser.$('[data-testid="voice-modal"]').waitForExist({ timeoutMsg: "no voice-over window" });
+  await browser.$('[data-testid="voice-button"]').click();
+  await browser.waitUntil(async () => (await browser.$$(".voice-button.rec")).length === 1, { timeout: 6000, timeoutMsg: "never started recording" });
+  await browser.pause(1300);
+  await shot("voice-over");
+  await browser.$('[data-testid="voice-button"]').click();
+  await browser.waitUntil(async () => (await project()).timeline.tracks.some((t) => t.name === "Voice-over" && t.clips.length === 1), { timeout: 8000, timeoutMsg: "no voice-over track" });
+  // Two pictures at once: Sard offers a slideshow.
+  const pics = ["orange", "purple"].map((c) => {
+    const p = join(work, `${c}.png`);
+    execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "lavfi", "-i", `color=c=${c}:size=640x360`, "-frames:v", "1", p]);
+    return p;
+  });
+  await browser.execute((paths) => { window.__sardPickFiles = () => paths; }, pics);
+  await browser.$(".controls .add-clips").click();
+  await browser.$('[data-testid="make-slideshow"]').waitForExist({ timeout: 8000, timeoutMsg: "no slideshow offer" });
+  await browser.$('[data-testid="make-slideshow"]').click();
+  await browser.waitUntil(async () => {
+    const t = (await project()).timeline;
+    const shown = (await video()).clips.filter((c) => pics.some((p) => t.assets[c.asset].path === p));
+    return shown.length === 2 && shown.every((c) => c.motion) && Boolean(shown[1].transition);
+  }, { timeoutMsg: "the pictures did not become a slideshow" });
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo slideshow");
+  await browser.execute(() => { window.__sardPickFiles = undefined; });
 });
 
 test("Arabic switches the whole interface to right-to-left", async () => {

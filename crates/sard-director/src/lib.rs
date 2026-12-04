@@ -10,6 +10,7 @@
 //!   llama.cpp, in the `sard-think` helper program) to choose, and checks
 //!   what it says against the transcript.
 
+pub mod chat;
 mod llm;
 mod remote;
 mod model;

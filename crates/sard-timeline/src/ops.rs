@@ -37,12 +37,14 @@ pub enum Op {
     SetClipBackdrop { clip: Id, backdrop: Option<Backdrop> },
     SetClipLook { clip: Id, look: Option<crate::graphics::Look> },
     SetClipMotion { clip: Id, motion: Option<crate::motion::Motion> },
+    SetClipPicture { clip: Id, picture: Option<crate::graphics::Picture> },
     SetClipTransition { clip: Id, transition: Option<crate::graphics::Transition> },
     SetTrackDuck { track: Id, duck: bool },
     /// Replace every title (kept in time order).
     SetTitles { titles: Vec<Title> },
     /// Replace every sticker (kept in time order).
     SetStickers { stickers: Vec<crate::graphics::Sticker> },
+    SetMarkers { markers: Vec<crate::graphics::Marker> },
     SetBrand { brand: Option<Brand> },
 }
 
@@ -230,6 +232,16 @@ impl Op {
                 let old = std::mem::replace(&mut tl.tracks[ti].clips[ci].motion, motion);
                 Ok(Op::SetClipMotion { clip, motion: old })
             }
+            Op::SetClipPicture { clip, picture } => {
+                if let Some(p) = &picture {
+                    p.validate().map_err(EditError::Invalid)?;
+                }
+                let picture = picture.filter(|p| !p.is_plain());
+                let (ti, ci) = tl.find_clip(&clip).ok_or_else(|| EditError::UnknownClip(clip.clone()))?;
+                check_unlocked(&tl.tracks[ti])?;
+                let old = std::mem::replace(&mut tl.tracks[ti].clips[ci].picture, picture);
+                Ok(Op::SetClipPicture { clip, picture: old })
+            }
             Op::SetClipTransition { clip, transition } => {
                 if let Some(x) = &transition {
                     x.validate().map_err(EditError::Invalid)?;
@@ -288,6 +300,19 @@ impl Op {
                 titles.sort_by_key(|t| t.start);
                 let old = std::mem::replace(&mut tl.titles, titles);
                 Ok(Op::SetTitles { titles: old })
+            }
+            Op::SetMarkers { mut markers } => {
+                for (i, m) in markers.iter().enumerate() {
+                    if m.at.is_negative() || m.label.chars().count() > 200 {
+                        return Err(EditError::Invalid("a marker is before the start or its note is too long".into()));
+                    }
+                    if markers[..i].iter().any(|o| o.id == m.id) {
+                        return Err(EditError::Invalid(format!("two markers share the id {}", m.id)));
+                    }
+                }
+                markers.sort_by_key(|m| m.at);
+                let old = std::mem::replace(&mut tl.markers, markers);
+                Ok(Op::SetMarkers { markers: old })
             }
             Op::SetStickers { mut stickers } => {
                 for (i, s) in stickers.iter().enumerate() {

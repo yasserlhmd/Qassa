@@ -1,0 +1,222 @@
+//! Everyday tools that make files of their own: freeze frames (a PNG of the
+//! held picture) and voice-overs (a WAV recorded from the microphone).
+
+use crate::{snapshot, Shared, Snapshot};
+use sard_timeline::Time;
+use std::path::PathBuf;
+use tauri::{AppHandle, Manager};
+
+/// Where made files live: `SARD_PROJECTS_DIR/.<name>` in tests, else the app's data folder.
+pub fn made_dir(app: &AppHandle, name: &str) -> Result<PathBuf, String> {
+    let dir = match std::env::var_os("SARD_PROJECTS_DIR") {
+        Some(d) => PathBuf::from(d).join(format!(".{name}")),
+        None => app.path().app_data_dir().map_err(|e| e.to_string())?.join(name),
+    };
+    std::fs::create_dir_all(&dir).map_err(|e| format!("could not create {}: {e}", dir.display()))?;
+    Ok(dir)
+}
+
+fn stamp() -> u128 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)
+}
+
+/// Holds the picture at `at` for `seconds` (2 by default).
+#[tauri::command]
+pub fn freeze_frame(app: AppHandle, engine: Shared, at: i64, seconds: Option<f64>) -> Result<Snapshot, String> {
+    let path = made_dir(&app, "stills")?.join(format!("freeze-{}.png", stamp()));
+    let mut engine = engine.lock().unwrap();
+    let length = Time::from_seconds(seconds.unwrap_or(2.0).clamp(0.5, 10.0));
+    engine.freeze_frame(Time(at), length, &path).map_err(|e| e.to_string())?;
+    Ok(snapshot(&engine))
+}
+
+use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
+
+/// The microphone while a voice-over is being recorded.
+#[derive(Default)]
+pub struct Recorder {
+    inner: Mutex<Option<Recording>>,
+}
+
+struct Recording {
+    stop: Arc<AtomicBool>,
+    samples: Arc<Mutex<Vec<f32>>>,
+    rate: Arc<AtomicU32>,
+    /// Loudest sample since the last look, as f32 bits.
+    peak: Arc<AtomicU32>,
+    thread: Option<std::thread::JoinHandle<()>>,
+    error: Arc<Mutex<Option<String>>>,
+}
+
+/// `SARD_FAKE_MIC=1` (tests) records a soft hum instead of a microphone.
+fn fake_mic() -> bool {
+    std::env::var_os("SARD_FAKE_MIC").is_some_and(|v| v == "1")
+}
+
+fn listen(stop: Arc<AtomicBool>, samples: Arc<Mutex<Vec<f32>>>, rate: Arc<AtomicU32>, peak: Arc<AtomicU32>) -> Result<(), String> {
+    let push = {
+        let (samples, peak) = (samples.clone(), peak.clone());
+        move |mono: &[f32]| {
+            let loud = mono.iter().fold(0f32, |m, s| m.max(s.abs()));
+            let old = f32::from_bits(peak.load(Ordering::Relaxed));
+            peak.store(old.max(loud).to_bits(), Ordering::Relaxed);
+            samples.lock().unwrap().extend_from_slice(mono);
+        }
+    };
+    if fake_mic() {
+        rate.store(48_000, Ordering::Relaxed);
+        let mut n = 0u64;
+        while !stop.load(Ordering::Acquire) {
+            let block: Vec<f32> = (0..4800).map(|i| ((n + i) as f32 * 220.0 * std::f32::consts::TAU / 48_000.0).sin() * 0.3).collect();
+            n += 4800;
+            push(&block);
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        return Ok(());
+    }
+    let device = cpal::default_host().default_input_device().ok_or("No microphone was found. Plug one in or check your sound settings.")?;
+    let supported = device.default_input_config().map_err(|e| format!("The microphone could not be opened: {e}"))?;
+    let format = supported.sample_format();
+    let config: cpal::StreamConfig = supported.into();
+    rate.store(config.sample_rate, Ordering::Relaxed);
+    let channels = config.channels as usize;
+    fn build<T: cpal::SizedSample>(device: &cpal::Device, config: &cpal::StreamConfig, channels: usize, push: impl Fn(&[f32]) + Send + 'static) -> Result<cpal::Stream, String>
+    where
+        f32: cpal::FromSample<T>,
+    {
+        device
+            .build_input_stream(
+                config.clone(),
+                move |data: &[T], _: &cpal::InputCallbackInfo| {
+                    let mono: Vec<f32> = data.chunks(channels).map(|f| f.iter().map(|s| f32::from_sample_(*s)).sum::<f32>() / channels as f32).collect();
+                    push(&mono);
+                },
+                |e| eprintln!("microphone: {e}"),
+                None,
+            )
+            .map_err(|e| format!("The microphone could not be opened: {e}"))
+    }
+    use cpal::FromSample;
+    let stream = match format {
+        cpal::SampleFormat::F32 => build::<f32>(&device, &config, channels, push),
+        cpal::SampleFormat::I16 => build::<i16>(&device, &config, channels, push),
+        cpal::SampleFormat::I32 => build::<i32>(&device, &config, channels, push),
+        cpal::SampleFormat::U16 => build::<u16>(&device, &config, channels, push),
+        other => return Err(format!("unsupported microphone format {other}")),
+    }?;
+    stream.play().map_err(|e| e.to_string())?;
+    while !stop.load(Ordering::Acquire) {
+        std::thread::sleep(std::time::Duration::from_millis(30));
+    }
+    drop(stream);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn voice_start(recorder: tauri::State<Recorder>) -> Result<(), String> {
+    let mut inner = recorder.inner.lock().unwrap();
+    if inner.is_some() {
+        return Ok(());
+    }
+    let r = Recording {
+        stop: Arc::new(AtomicBool::new(false)),
+        samples: Arc::new(Mutex::new(Vec::new())),
+        rate: Arc::new(AtomicU32::new(0)),
+        peak: Arc::new(AtomicU32::new(0)),
+        thread: None,
+        error: Arc::new(Mutex::new(None)),
+    };
+    let (stop, samples, rate, peak, error) = (r.stop.clone(), r.samples.clone(), r.rate.clone(), r.peak.clone(), r.error.clone());
+    let thread = std::thread::spawn(move || {
+        if let Err(e) = listen(stop, samples, rate, peak) {
+            *error.lock().unwrap() = Some(e);
+        }
+    });
+    *inner = Some(Recording { thread: Some(thread), ..r });
+    Ok(())
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Level {
+    /// Loudest since the last look, 0 to 1.
+    peak: f32,
+    seconds: f64,
+    error: Option<String>,
+}
+
+#[tauri::command]
+pub fn voice_level(recorder: tauri::State<Recorder>) -> Level {
+    let inner = recorder.inner.lock().unwrap();
+    let Some(r) = inner.as_ref() else { return Level { peak: 0.0, seconds: 0.0, error: None } };
+    let peak = f32::from_bits(r.peak.swap(0, Ordering::Relaxed));
+    let rate = r.rate.load(Ordering::Relaxed).max(1);
+    let len = r.samples.lock().unwrap().len();
+    let error = r.error.lock().unwrap().clone();
+    Level { peak: peak.min(1.0), seconds: len as f64 / rate as f64, error }
+}
+
+fn finish(recorder: &Recorder) -> Option<(Vec<f32>, u32, Option<String>)> {
+    let mut r = recorder.inner.lock().unwrap().take()?;
+    r.stop.store(true, Ordering::Release);
+    if let Some(t) = r.thread.take() {
+        let _ = t.join();
+    }
+    let samples = std::mem::take(&mut *r.samples.lock().unwrap());
+    let error = r.error.lock().unwrap().clone();
+    Some((samples, r.rate.load(Ordering::Relaxed), error))
+}
+
+/// 16-bit mono WAV.
+fn mono_wav(samples: &[f32], rate: u32) -> Vec<u8> {
+    let data = (samples.len() * 2) as u32;
+    let mut out = Vec::with_capacity(44 + data as usize);
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&(36 + data).to_le_bytes());
+    out.extend_from_slice(b"WAVEfmt ");
+    out.extend_from_slice(&16u32.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&rate.to_le_bytes());
+    out.extend_from_slice(&(rate * 2).to_le_bytes());
+    out.extend_from_slice(&2u16.to_le_bytes());
+    out.extend_from_slice(&16u16.to_le_bytes());
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&data.to_le_bytes());
+    for s in samples {
+        out.extend_from_slice(&((s.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes());
+    }
+    out
+}
+
+/// Stops recording and puts the voice-over on its own track at `at`.
+#[tauri::command]
+pub fn voice_stop(app: AppHandle, engine: Shared, recorder: tauri::State<Recorder>, at: i64) -> Result<Snapshot, String> {
+    let (samples, rate, error) = finish(&recorder).ok_or("Nothing is being recorded.")?;
+    if let Some(e) = error {
+        return Err(e);
+    }
+    if rate == 0 || samples.len() < rate as usize / 2 {
+        return Err("That was too short to keep. Hold the button a little longer.".into());
+    }
+    let path = made_dir(&app, "voice-overs")?.join(format!("voice-over-{}.wav", stamp()));
+    std::fs::write(&path, mono_wav(&samples, rate)).map_err(|e| format!("could not save the recording: {e}"))?;
+    let mut engine = engine.lock().unwrap();
+    engine.add_voice_over(&path, Time(at)).map_err(|e| e.to_string())?;
+    Ok(snapshot(&engine))
+}
+
+#[tauri::command]
+pub fn voice_cancel(recorder: tauri::State<Recorder>) {
+    finish(&recorder);
+}
+
+/// Turns the given pictures into a slideshow, `seconds` each.
+#[tauri::command]
+pub fn make_slideshow(engine: Shared, clips: Vec<sard_timeline::Id>, seconds: f64) -> Result<Snapshot, String> {
+    let mut engine = engine.lock().unwrap();
+    engine.make_slideshow(&clips, Time::from_seconds(seconds.clamp(1.0, 20.0))).map_err(|e| e.to_string())?;
+    Ok(snapshot(&engine))
+}
