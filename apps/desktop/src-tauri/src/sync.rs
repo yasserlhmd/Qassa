@@ -15,7 +15,22 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 #[derive(Default)]
-pub struct SyncState(Mutex<Option<Node>>);
+pub struct SyncState {
+    node: Mutex<Option<Node>>,
+    /// The project open in the editor, kept even before sync is up so it is
+    /// protected as soon as a node starts.
+    open: Mutex<Option<String>>,
+}
+
+impl SyncState {
+    /// Puts a freshly started node in place, holding the open project there too.
+    fn install(&self, node: Node) {
+        if let Some(open) = self.open.lock().unwrap_or_else(PoisonError::into_inner).clone() {
+            node.opened(Path::new(&open));
+        }
+        *self.node.lock().unwrap_or_else(PoisonError::into_inner) = Some(node);
+    }
+}
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -80,6 +95,7 @@ async fn start_node(app: AppHandle) -> Result<Node, String> {
         let _ = match &e {
             Event::Changed { applied, .. } => events.emit("sync-changed", applied),
             Event::JoinRequest { device } => events.emit("sync-join-request", device),
+            Event::JoinEnded => events.emit("sync-join-ended", ()),
             Event::Status => events.emit("sync-status", ()),
         };
     })
@@ -95,7 +111,7 @@ pub fn start(app: &AppHandle) {
     tauri::async_runtime::spawn(async move {
         match start_node(app.clone()).await {
             Ok(node) => {
-                *app.state::<SyncState>().0.lock().unwrap_or_else(PoisonError::into_inner) = Some(node);
+                app.state::<SyncState>().install(node);
                 let _ = app.emit("sync-status", ());
             }
             Err(e) => eprintln!("sync: {e}"),
@@ -104,7 +120,7 @@ pub fn start(app: &AppHandle) {
 }
 
 fn node(state: &State<SyncState>) -> Result<Node, String> {
-    state.0.lock().unwrap_or_else(PoisonError::into_inner).clone().ok_or_else(|| "Sync is still starting. Try again in a moment.".into())
+    state.node.lock().unwrap_or_else(PoisonError::into_inner).clone().ok_or_else(|| "Sync is still starting. Try again in a moment.".into())
 }
 
 #[derive(Serialize)]
@@ -179,25 +195,33 @@ pub async fn sync_set_local_only(app: AppHandle, state: State<'_, SyncState>, lo
     let mut s = load_settings(&dir);
     s.network = if local_only { "localOnly" } else { "everywhere" }.into();
     save_settings(&dir, &s)?;
-    let old = state.0.lock().unwrap_or_else(PoisonError::into_inner).take();
+    let old = state.node.lock().unwrap_or_else(PoisonError::into_inner).take();
     if let Some(old) = old {
+        // Waits until the old node has stopped scanning and saved its index.
         old.shutdown().await;
     }
     let fresh = start_node(app.clone()).await?;
-    *state.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(fresh);
+    state.install(fresh);
     let _ = app.emit("sync-status", ());
     Ok(())
 }
 
 /// A project was opened here (`opened`) and/or the previous one closed.
 #[tauri::command]
-pub fn sync_project(state: State<SyncState>, opened: Option<String>, closed: Option<String>) -> Applied {
-    let Ok(n) = node(&state) else { return Applied::default() };
-    let applied = closed.map(|c| n.closed(Path::new(&c))).unwrap_or_default();
-    if let Some(o) = opened {
-        n.opened(Path::new(&o));
-    }
-    applied
+pub async fn sync_project(state: State<'_, SyncState>, opened: Option<String>, closed: Option<String>) -> Result<Applied, String> {
+    *state.open.lock().unwrap_or_else(PoisonError::into_inner) = opened.clone();
+    let Ok(n) = node(&state) else { return Ok(Applied::default()) };
+    // Closing looks for the last edits, which may hash new media: off the main thread.
+    let applied = tauri::async_runtime::spawn_blocking(move || {
+        let applied = closed.map(|c| n.closed(Path::new(&c))).unwrap_or_default();
+        if let Some(o) = opened {
+            n.opened(Path::new(&o));
+        }
+        applied
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(applied)
 }
 
 /// Another device's name if it has this project open right now.

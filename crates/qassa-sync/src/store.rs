@@ -143,6 +143,11 @@ fn seen(path: &Path) -> Option<Seen> {
     meta.is_file().then(|| Seen { mtime: mtime_of(&meta), size: meta.len() })
 }
 
+/// A BLAKE3 hash as hex: the only thing allowed to name a blob file.
+pub fn is_hash(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 pub fn hash_file(path: &Path) -> io::Result<String> {
     let mut h = blake3::Hasher::new();
     let mut f = std::fs::File::open(path)?;
@@ -274,6 +279,28 @@ impl Store {
         self.saved.circle = None;
     }
 
+    /// Just joined a group: what this device had before counts as older than
+    /// anything the group has, so the group's brand kit and settings win and a
+    /// same-named project keeps the group's version under its name (ours is
+    /// kept as a copy). Things only this device had still go to the others.
+    pub fn yield_to_group(&mut self) {
+        self.scan();
+        let me = self.me.clone();
+        let dev = crate::stamp::device_tag(&me);
+        for (k, it) in self.saved.items.iter_mut() {
+            if it.by == me && !k.starts_with("devices/") && !k.starts_with("removed/") {
+                it.stamp = Stamp { ms: 1, n: 0, dev };
+                it.history.clear();
+            }
+        }
+    }
+
+    /// Drops items under a prefix from this device's index only, without
+    /// telling anyone (used when leaving, so a later join starts clean).
+    pub fn forget_prefix(&mut self, prefix: &str) {
+        self.saved.items.retain(|k, _| !k.starts_with(prefix));
+    }
+
     pub fn save(&self) -> io::Result<()> {
         let json = serde_json::to_vec(&self.saved).map_err(io::Error::other)?;
         write_atomically(&self.dir.join("index.json"), &json)
@@ -366,7 +393,9 @@ impl Store {
         Some((hash, now.size))
     }
 
-    fn list_files(c: &Collection) -> Vec<PathBuf> {
+    /// The collection's files, or None when its folder can't be read at all
+    /// (missing, renamed, on an unplugged drive): that is not "all deleted".
+    fn list_files(c: &Collection) -> Option<Vec<PathBuf>> {
         fn walk(dir: &Path, depth: usize, c: &Collection, out: &mut Vec<PathBuf>) {
             let Ok(rd) = std::fs::read_dir(dir) else { return };
             for e in rd.flatten() {
@@ -387,10 +416,11 @@ impl Store {
                 }
             }
         }
+        std::fs::read_dir(&c.dir).ok()?;
         let mut out = vec![];
         walk(&c.dir, c.depth, c, &mut out);
         out.sort();
-        out
+        Some(out)
     }
 
     /// Looks for files changed, added or deleted here since last time and
@@ -399,8 +429,22 @@ impl Store {
         let mut changed = vec![];
         let collections = self.collections.clone();
         let mut present = HashSet::new();
+        // Collections whose deletions are not trusted this time.
+        let mut hold = HashSet::new();
         for c in &collections {
-            for path in Self::list_files(c) {
+            let Some(files) = Self::list_files(c) else {
+                hold.insert(c.name.clone());
+                continue;
+            };
+            let live = |k: &String, it: &Item| k.starts_with(&format!("{}/", c.name)) && matches!(it.value, Value::File { .. });
+            let had = self.saved.items.iter().filter(|(k, it)| live(k, it)).count();
+            if files.is_empty() && had >= 2 {
+                // Every file vanished at once: more likely a swapped or
+                // emptied drive than a person deleting them all.
+                eprintln!("sync: {} looks empty; not sharing that as deletions", c.name);
+                hold.insert(c.name.clone());
+            }
+            for path in files {
                 let Some(key) = self.key_for_path(&path) else { continue };
                 present.insert(key.clone());
                 let Some(now) = seen(&path) else { continue };
@@ -433,6 +477,7 @@ impl Store {
             .items
             .iter()
             .filter(|(k, it)| matches!(it.value, Value::File { .. }) && self.path_for_key(k).is_some() && !present.contains(*k))
+            .filter(|(k, _)| !k.split_once('/').is_some_and(|(c, _)| hold.contains(c)))
             .map(|(k, _)| k.clone())
             .collect();
         for key in gone {
@@ -449,7 +494,7 @@ impl Store {
 
     /// Where a blob with this hash can be read here, if anywhere.
     pub fn blob_path(&self, hash: &str) -> Option<PathBuf> {
-        if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+        if !is_hash(hash) {
             return None;
         }
         let b = self.dir.join("blobs").join(hash);
@@ -479,6 +524,10 @@ impl Store {
 
     /// Files a downloaded (and already checked) blob where it belongs.
     pub fn accept_blob(&mut self, want: &Want, staged: &Path) -> io::Result<()> {
+        if !is_hash(&want.hash) {
+            let _ = std::fs::remove_file(staged);
+            return Err(io::Error::other("not a file hash"));
+        }
         let to = match &want.ext {
             Some(ext) => {
                 let p = self.dir.join("media").join(format!("{}.{ext}", want.hash));
@@ -498,8 +547,15 @@ impl Store {
         if self.blob_path(&m.hash).is_some() {
             return true;
         }
+        self.same_file_here(m)
+    }
+
+    /// The path another device names holds the same bytes here too (shared
+    /// disks, same user folders). Only files of the right size are hashed, so
+    /// a peer can't make this device read some big unrelated file.
+    fn same_file_here(&mut self, m: &MediaRef) -> bool {
         let p = Path::new(&m.path);
-        p.is_file() && self.media_hash(p).is_some_and(|(h, _)| h == m.hash)
+        p.metadata().is_ok_and(|md| md.is_file() && md.len() == m.size) && self.media_hash(p).is_some_and(|(h, _)| h == m.hash)
     }
 
     /// The blobs needed to bring in another device's versions.
@@ -512,7 +568,8 @@ impl Store {
         };
         for t in theirs {
             let Value::File { hash, size, media } = &t.value else { continue };
-            if self.path_for_key(&t.key).is_none() {
+            // Hashes become file names here: anything but 64 hex digits is refused.
+            if self.path_for_key(&t.key).is_none() || !is_hash(hash) || media.iter().any(|m| !is_hash(&m.hash)) {
                 continue;
             }
             let d = decide(self.saved.items.get(&t.key), t);
@@ -547,8 +604,7 @@ impl Store {
         let bytes = std::fs::read(&src)?;
         let mut swaps = HashMap::new();
         for m in media {
-            let here = Path::new(&m.path);
-            if here.is_file() && self.media_hash(here).is_some_and(|(h, _)| h == m.hash) {
+            if self.same_file_here(m) {
                 continue;
             }
             if let Some(p) = self.blob_path(&m.hash) {
@@ -672,7 +728,13 @@ impl Store {
                 let ours = ours.expect("a conflict needs our version");
                 match self.policy_of(&t.key) {
                     Policy::LastWins if theirs_wins => self.take(t, out),
-                    Policy::LastWins => Ok(()),
+                    Policy::LastWins => {
+                        self.clock.observe(t.stamp);
+                        if let Some(o) = self.saved.items.get_mut(&t.key) {
+                            o.learn(&t);
+                        }
+                        Ok(())
+                    }
                     Policy::KeepBoth => {
                         if self.locked.contains(&t.key) {
                             out.waiting.push(t.key.clone());
@@ -694,6 +756,9 @@ impl Store {
                             self.clock.observe(t.stamp);
                             if !t.value.is_gone() {
                                 self.keep_copy(&t, false, out)?;
+                            }
+                            if let Some(o) = self.saved.items.get_mut(&t.key) {
+                                o.learn(&t);
                             }
                             Ok(())
                         }

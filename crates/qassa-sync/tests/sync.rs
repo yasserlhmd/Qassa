@@ -232,3 +232,70 @@ async fn media_missing_here_is_downloaded_and_the_project_points_at_it() {
     assert_eq!(std::fs::read(&there).unwrap(), video);
     std::fs::remove_dir_all(&t).unwrap();
 }
+
+#[tokio::test]
+async fn a_missing_projects_folder_is_not_taken_as_deleting_everything() {
+    let t = temp("missing");
+    let (a, b) = (Device::new(&t, "a", "Desk"), Device::new(&t, "b", "Laptop"));
+    a.write("projects/One.qassa", r#"{"v":1}"#);
+    a.write("projects/Two.qassa", r#"{"v":2}"#);
+    sync(&a, &b).await;
+    assert!(b.path("projects/One.qassa").exists());
+    // The drive with the projects is unplugged on the desk.
+    std::fs::rename(a.path("projects"), a.path("unplugged")).unwrap();
+    sync(&a, &b).await;
+    assert!(b.path("projects/One.qassa").exists() && b.path("projects/Two.qassa").exists(), "nothing deleted on the laptop");
+    // Emptied in one go (a fresh drive mounted there): still not deletions.
+    std::fs::create_dir_all(a.path("projects")).unwrap();
+    sync(&a, &b).await;
+    assert!(b.path("projects/One.qassa").exists(), "an empty folder is not 'delete all'");
+    // Deleting one of several is a normal deletion.
+    std::fs::remove_dir(a.path("projects")).unwrap();
+    std::fs::rename(a.path("unplugged"), a.path("projects")).unwrap();
+    std::fs::remove_file(a.path("projects/Two.qassa")).unwrap();
+    sync(&a, &b).await;
+    assert!(b.path("projects/One.qassa").exists() && !b.path("projects/Two.qassa").exists());
+}
+
+#[test]
+fn hashes_from_another_device_must_be_real_hashes() {
+    use qassa_sync::{Item, Value};
+    let t = temp("hash");
+    let a = Device::new(&t, "a", "Desk");
+    let bad = |hash: &str| Item {
+        key: "projects/Evil.qassa".into(),
+        stamp: qassa_sync::stamp::Stamp { ms: u64::MAX / 2, n: 0, dev: 9 },
+        history: vec![],
+        by: "b".into(),
+        value: Value::File { hash: hash.into(), size: 1, media: vec![] },
+    };
+    let mut s = a.store.lock().unwrap();
+    assert!(s.wants(&[bad("../../../../etc/x")]).is_empty());
+    assert!(s.wants(&[bad("ABC")]).is_empty());
+    assert_eq!(s.wants(&[bad(&"a".repeat(64))]).len(), 1);
+}
+
+#[tokio::test]
+async fn a_newly_joined_device_takes_the_groups_brand_kit_and_settings() {
+    let t = temp("join");
+    let (a, b) = (Device::new(&t, "a", "Desk"), Device::new(&t, "b", "Laptop"));
+    names(&a, &b);
+    a.write("brand/brand.json", "desk kit");
+    a.scan();
+    a.store.lock().unwrap().put_data("prefs/qassa.lang", serde_json::json!("ar"));
+    // The laptop was set up later, with its own defaults.
+    b.write("brand/brand.json", "laptop default");
+    b.write("brand/only-laptop.png", "logo");
+    b.write("projects/Trip.qassa", r#"{"laptop":1}"#);
+    a.write("projects/Trip.qassa", r#"{"desk":1}"#);
+    b.store.lock().unwrap().put_data("prefs/qassa.lang", serde_json::json!("en"));
+    b.store.lock().unwrap().yield_to_group();
+    sync(&a, &b).await;
+    for d in [&a, &b] {
+        assert_eq!(d.read("brand/brand.json"), "desk kit");
+        assert_eq!(d.read("brand/only-laptop.png"), "logo", "what only the laptop had still travels");
+        assert_eq!(d.read("projects/Trip.qassa"), r#"{"desk":1}"#, "the group's video keeps its name");
+        assert_eq!(d.read("projects/Trip (Laptop).qassa"), r#"{"laptop":1}"#);
+        assert_eq!(d.store.lock().unwrap().data("prefs/qassa.lang"), Some(&serde_json::json!("ar")));
+    }
+}

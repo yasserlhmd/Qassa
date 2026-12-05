@@ -160,6 +160,8 @@ where
 
     let applied = {
         let mut s = lock(store);
+        // Edits made here while files were travelling count before theirs.
+        s.scan();
         let applied = s.apply(theirs);
         s.save()?;
         applied
@@ -204,6 +206,9 @@ async fn receive<R: AsyncRead + Unpin>(store: &Mutex<Store>, recv: &mut R, wants
             Msg::NoBlob { .. } => {}
             Msg::Blob { hash, size } => {
                 let want = wants.iter().find(|w| w.hash == hash).cloned().ok_or_else(|| SyncError::Protocol("a file nobody asked for".into()))?;
+                if size != want.size {
+                    return Err(SyncError::Protocol("a file of the wrong size".into()));
+                }
                 let staged = lock(store).staging_path(&hash);
                 let mut out = tokio::fs::File::create(&staged).await?;
                 let mut hasher = blake3::Hasher::new();

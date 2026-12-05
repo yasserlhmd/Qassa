@@ -45,6 +45,11 @@ describe("shared settings", () => {
     expect(r.take).toEqual({ "qassa.lang": "ar" });
     expect(r.share).toEqual({});
   });
+  it("a device that just joined takes the group's settings instead of pushing its defaults", () => {
+    const r = planPrefs({ "qassa.lang": "en" }, { "qassa.lang": "ar" }, {});
+    expect(r.share).toEqual({});
+    expect(r.take).toEqual({ "qassa.lang": "ar" });
+  });
   it("a first run shares local settings and leaves agreed ones alone", () => {
     expect(planPrefs({ "qassa.lang": "ar" }, {}, {}).share).toEqual({ "qassa.lang": "ar" });
     const same = planPrefs({ "qassa.lang": "ar" }, { "qassa.lang": "ar" }, { "qassa.lang": "ar" });

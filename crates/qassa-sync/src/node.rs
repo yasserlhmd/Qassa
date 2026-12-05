@@ -53,6 +53,9 @@ pub enum Event {
     Changed { from: String, applied: Applied },
     /// Someone typed this device's code on another device: answer with [`Node::answer`].
     JoinRequest { device: DeviceInfo },
+    /// The question from `JoinRequest` no longer needs an answer (answered,
+    /// timed out or the code was cancelled): close it.
+    JoinEnded,
     /// Devices, connections or progress changed.
     Status,
 }
@@ -122,11 +125,18 @@ struct Inner {
     invite: Mutex<Option<Invite>>,
     answer: Mutex<Option<oneshot::Sender<bool>>>,
     hints: Mutex<HashMap<String, EndpointAddr>>,
+    stopped: AtomicBool,
+    tasks: Mutex<Vec<tokio::task::JoinHandle<()>>>,
 }
 
 #[derive(Clone)]
 pub struct Node {
     inner: Arc<Inner>,
+}
+
+/// Removed from the circle (kept under its own key, see `Node::remove`).
+fn is_removed(s: &Store, id: &str) -> bool {
+    s.data(&format!("removed/{id}")).and_then(|v| v.as_bool()).unwrap_or(false)
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -237,11 +247,14 @@ impl Node {
             invite: Mutex::new(None),
             answer: Mutex::new(None),
             hints: Mutex::new(HashMap::new()),
+            stopped: AtomicBool::new(false),
+            tasks: Mutex::new(vec![]),
         });
         let node = Node { inner };
         node.refresh_me();
-        tokio::spawn(node.clone().accept_loop());
-        tokio::spawn(node.clone().sync_loop());
+        let a = tokio::spawn(node.clone().accept_loop());
+        let b = tokio::spawn(node.clone().sync_loop());
+        lock(&node.inner.tasks).extend([a, b]);
         Ok(node)
     }
 
@@ -279,8 +292,7 @@ impl Node {
             return;
         }
         let key = format!("devices/{}", info.id);
-        let removed = s.data(&key).and_then(|d| d.get("removed")).and_then(|r| r.as_bool()).unwrap_or(false);
-        if !removed && s.put_data(&key, serde_json::json!({"name": info.name, "platform": info.platform})) {
+        if !is_removed(&s, &info.id) && s.put_data(&key, serde_json::json!({"name": info.name, "platform": info.platform})) {
             let _ = s.save();
         }
     }
@@ -297,7 +309,8 @@ impl Node {
 
     /// Paired devices that have not been removed, this one included.
     fn members(&self) -> Vec<(String, serde_json::Value)> {
-        lock(&self.inner.store).data_under("devices/").into_iter().filter(|(_, v)| !v.get("removed").and_then(|r| r.as_bool()).unwrap_or(false)).collect()
+        let s = lock(&self.inner.store);
+        s.data_under("devices/").into_iter().filter(|(id, _)| !is_removed(&s, id)).collect()
     }
 
     fn is_member(&self, id: &str) -> bool {
@@ -391,10 +404,9 @@ impl Node {
     /// Removes a device from the circle. Removing this device stops syncing here.
     pub fn remove(&self, id: &str) {
         {
+            // Its own key, so a rename on that device can't undo the removal.
             let mut s = lock(&self.inner.store);
-            let key = format!("devices/{id}");
-            let name = s.device_name(id);
-            s.put_data(&key, serde_json::json!({"name": name, "removed": true}));
+            s.put_data(&format!("removed/{id}"), serde_json::json!(true));
             let _ = s.save();
         }
         if id == self.id() {
@@ -407,12 +419,9 @@ impl Node {
     /// Stops syncing on this device, keeping its files.
     fn leave(&self) {
         let mut s = lock(&self.inner.store);
-        let keys: Vec<String> = s.data_under("devices/").into_iter().map(|(k, _)| k).collect();
-        for k in keys {
-            if k != self.id() {
-                s.put_data(&format!("devices/{k}"), serde_json::json!({"removed": true}));
-            }
-        }
+        // Forget the old device list here, so joining again later starts fresh.
+        s.forget_prefix("devices/");
+        s.forget_prefix("removed/");
         s.set_circle_none();
         let _ = s.save();
         self.inner.enabled.store(false, Ordering::Relaxed);
@@ -490,7 +499,7 @@ impl Node {
         }
         // A newly learned device list may have removed this one.
         let me = self.id();
-        let removed = lock(&self.inner.store).data(&format!("devices/{me}")).and_then(|d| d.get("removed")).and_then(|r| r.as_bool()).unwrap_or(false);
+        let removed = is_removed(&lock(&self.inner.store), &me);
         if let Some(applied) = changed {
             self.emit(Event::Changed { from: remote.to_owned(), applied });
         }
@@ -525,6 +534,9 @@ impl Node {
                 _ = tokio::time::sleep(self.inner.cfg.interval) => {}
                 _ = self.inner.poke.notified() => {}
             }
+            if self.inner.stopped.load(Ordering::Relaxed) {
+                return;
+            }
             if !self.inner.enabled.load(Ordering::Relaxed) {
                 continue;
             }
@@ -533,6 +545,9 @@ impl Node {
             self.scan().await;
             let me = self.id();
             for (id, _) in self.members() {
+                if self.inner.stopped.load(Ordering::Relaxed) {
+                    return;
+                }
                 if id != me {
                     let _ = self.sync_with(&id).await;
                 }
@@ -583,7 +598,14 @@ impl Node {
             let ep = i.endpoint;
             tokio::spawn(async move { ep.close().await });
         }
-        lock(&self.inner.answer).take();
+        if lock(&self.inner.answer).take().is_some() {
+            self.emit(Event::JoinEnded);
+        }
+    }
+
+    /// Whether a device is waiting for "Add it?" to be answered.
+    pub fn answer_pending(&self) -> bool {
+        lock(&self.inner.answer).is_some()
     }
 
     /// The person's answer to "Add <device>?".
@@ -610,6 +632,8 @@ impl Node {
             *lock(&self.inner.answer) = Some(tx);
             self.emit(Event::JoinRequest { device: device.clone() });
             let allow = matches!(tokio::time::timeout(Duration::from_secs(180), rx).await, Ok(Ok(true)));
+            lock(&self.inner.answer).take();
+            self.emit(Event::JoinEnded);
             // Used up either way: the code disappears from the screen.
             if let Some(i) = lock(&self.inner.invite).as_mut() {
                 i.until = Instant::now();
@@ -628,8 +652,12 @@ impl Node {
                 let me = self.info();
                 s.put_data(&format!("devices/{}", me.id), serde_json::json!({"name": me.name, "platform": me.platform}));
                 s.put_data(&format!("devices/{}", device.id), serde_json::json!({"name": device.name, "platform": device.platform}));
+                // Added again after being removed: the person said yes just now.
+                if is_removed(&s, &device.id) {
+                    s.put_data(&format!("removed/{}", device.id), serde_json::json!(false));
+                }
                 let _ = s.save();
-                let devices: Vec<Item> = s.items().into_iter().filter(|i| i.key.starts_with("devices/")).collect();
+                let devices: Vec<Item> = s.items().into_iter().filter(|i| i.key.starts_with("devices/") || i.key.starts_with("removed/")).collect();
                 (s.circle().unwrap_or_default().to_owned(), devices)
             };
             self.inner.enabled.store(true, Ordering::Relaxed);
@@ -648,9 +676,6 @@ impl Node {
 
     pub async fn join_at(&self, code: &str, hint: Option<EndpointAddr>) -> Result<String, String> {
         let code = pair::normalize(code).ok_or("a code has nine digits")?;
-        if lock(&self.inner.store).circle().is_some() && self.members().len() > 1 {
-            return Err("this device already syncs with other devices: add the new device from here instead".into());
-        }
         let keys = tokio::task::spawn_blocking(move || pair::keys_for(&code)).await.map_err(|e| e.to_string())?;
         let target = keys.endpoint.public();
         let addr = hint.or_else(|| book_read(self.inner.cfg.network, &target)).unwrap_or_else(|| EndpointAddr::from(target));
@@ -665,9 +690,17 @@ impl Node {
         conn.close(0u32.into(), b"done");
         match reply {
             PairMsg::Welcome { circle, host, devices } => {
+                // Typing a code means "join that device's group": any old
+                // group here is left first (its files stay).
+                if lock(&self.inner.store).circle().is_some_and(|c| c != circle) {
+                    self.leave();
+                }
                 {
                     let mut s = lock(&self.inner.store);
+                    s.forget_prefix("devices/");
+                    s.forget_prefix("removed/");
                     s.set_circle(&circle);
+                    s.yield_to_group();
                     s.apply(devices);
                     let _ = s.save();
                 }
@@ -683,8 +716,19 @@ impl Node {
         }
     }
 
+    /// Stops for good: no more scans or syncs from this node, so a new one
+    /// can take over the same folder. Waits for its work to end.
     pub async fn shutdown(&self) {
+        self.inner.stopped.store(true, Ordering::Relaxed);
         self.cancel_invite();
+        self.inner.poke.notify_one();
         self.inner.endpoint.close().await;
+        let tasks: Vec<_> = lock(&self.inner.tasks).drain(..).collect();
+        for t in tasks {
+            if tokio::time::timeout(Duration::from_secs(10), t).await.is_err() {
+                eprintln!("sync: a task did not stop in time");
+            }
+        }
+        let _ = lock(&self.inner.store).save();
     }
 }

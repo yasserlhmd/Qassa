@@ -76,6 +76,7 @@ export function YourDevices(p: { onClose: () => void; onError: (e: unknown) => v
   const others = view?.devices.filter((d) => !d.me) ?? [];
   const paired = !!view?.enabled && others.length > 0;
   const progress = view ? percent(view.got, view.toGet) : null;
+  const allSynced = others.every((d) => deviceState(d) === "synced");
 
   const row = (d: SyncDevice) => {
     const s = deviceState(d);
@@ -137,7 +138,6 @@ export function YourDevices(p: { onClose: () => void; onError: (e: unknown) => v
             <bdi dir="ltr" className="sync-code" data-testid="sync-code">
               {view.invite.code}
             </bdi>
-            <div className="sync-qr" aria-label={t("syncQr")} dangerouslySetInnerHTML={{ __html: view.invite.qr }} />
             <p className="panel-note">{t("syncCodeLeft", { n: Math.max(1, Math.ceil(view.invite.secondsLeft / 60)) })}</p>
             <button className="ghost" onClick={() => api.syncCancelInvite().catch(onError)}>
               {t("cancel")}
@@ -176,7 +176,7 @@ export function YourDevices(p: { onClose: () => void; onError: (e: unknown) => v
 
         {view && paired && !view.invite && !typing && (
           <>
-            <p className="sync-lead">{view.syncing ? (progress !== null ? t("syncGetting", { n: progress }) : t("syncSyncing")) : t("syncPairedLead")}</p>
+            <p className="sync-lead">{view.syncing ? (progress !== null ? t("syncGetting", { n: progress }) : t("syncSyncing")) : allSynced ? t("syncPairedLead") : t("syncPairedLeadWaiting")}</p>
             <ul className="device-rows sync-rows" data-testid="sync-devices">
               {view.devices.map(row)}
             </ul>
@@ -223,8 +223,11 @@ export function JoinRequest() {
   const [asker, setAsker] = useState<string | null>(null);
   useEffect(() => {
     const off = listen<{ name: string }>("sync-join-request", (e) => setAsker(e.payload.name));
+    // Answered elsewhere, timed out or cancelled: the question is gone.
+    const ended = listen("sync-join-ended", () => setAsker(null));
     return () => {
       off.then((f) => f());
+      ended.then((f) => f());
     };
   }, []);
   if (!asker) return null;

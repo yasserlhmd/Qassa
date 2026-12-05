@@ -42,7 +42,9 @@ export const SHARED_PREFS = ["qassa.lang", "qassa.export", "qassa.prompter", "qa
 
 /** What to do with shared settings, given what this device last agreed on
  * (`seen`): a value changed here is shared; otherwise a value changed on
- * another device is taken. Returns the new `seen`. */
+ * another device is taken. A device that never agreed on a setting before
+ * (it just joined) takes the group's value instead of pushing its own
+ * default. Returns the new `seen`. */
 export function planPrefs(
   local: Record<string, string | null>,
   shared: Record<string, unknown>,
@@ -54,7 +56,8 @@ export function planPrefs(
   for (const k of SHARED_PREFS) {
     const here = local[k] ?? null;
     const there = typeof shared[k] === "string" ? (shared[k] as string) : null;
-    if (here !== null && here !== (seen[k] ?? null)) {
+    const fresh = !(k in seen);
+    if (here !== null && here !== (seen[k] ?? null) && !(fresh && there !== null)) {
       if (here !== there) share[k] = here;
       next[k] = here;
     } else if (there !== null && there !== here) {

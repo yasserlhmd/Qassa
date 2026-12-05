@@ -44,7 +44,7 @@ async fn main() {
             match e {
                 Event::JoinRequest { .. } => n.answer(true),
                 Event::Changed { applied, .. } => println!("CHANGED {}", applied.changed.join(",")),
-                Event::Status => {}
+                Event::Status | Event::JoinEnded => {}
             }
         }
     });

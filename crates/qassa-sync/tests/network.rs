@@ -93,10 +93,71 @@ async fn pair_with_a_code_then_sync() {
     // Removing the laptop stops it syncing.
     a.remove(&b.id());
     assert_eq!(a.status().devices.len(), 1);
+    assert!(b.sync_with(&a.id()).await.is_err(), "a removed device is turned away");
+    // A rename on the removed laptop does not bring it back.
+    b.rename("Laptop 2");
+    std::fs::write(rb.join("brand/after.txt"), "x").unwrap();
+    assert!(b.sync_with(&a.id()).await.is_err());
+    assert!(!ra.join("brand/after.txt").exists());
+
+    // Adding it again with a new code works.
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<()>();
+    let invite = a.invite().await.unwrap();
+    let a2 = a.clone();
+    let yes = tokio::spawn(async move {
+        for _ in 0..200 {
+            if a2.answer_pending() {
+                a2.answer(true);
+                let _ = tx.send(());
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    });
+    b.join_at(&invite.code, a.invite_addr()).await.unwrap();
+    yes.await.unwrap();
+    assert!(rx.recv().await.is_some());
+    assert_eq!(a.status().devices.len(), 2, "back in the list");
+    assert_eq!(b.status().devices.len(), 2);
+    b.sync_with(&a.id()).await.unwrap();
+    assert!(wait_for(&ra.join("brand/after.txt"), "x").await, "and syncing again");
     for n in [a, b, c] {
         n.shutdown().await;
     }
     for r in [ra, rb, rc] {
         let _ = std::fs::remove_dir_all(r);
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stopped_node_no_longer_scans_or_writes() {
+    let r = temp("stop");
+    let cfg = |interval| Config {
+        dir: r.join("sync"),
+        name: "Desk".into(),
+        platform: "linux".into(),
+        collections: vec![Collection::new("brand", r.join("brand"), Policy::LastWins)],
+        network: Network::Test,
+        interval,
+    };
+    // Already in a group, so the loop really scans.
+    {
+        let mut s = qassa_sync::Store::open(r.join("sync"), "x", vec![]).unwrap();
+        s.set_circle("c");
+        s.save().unwrap();
+    }
+    let old = Node::start(cfg(Duration::from_millis(50)), |_| {}).await.unwrap();
+    assert!(old.status().enabled);
+    let _ = old.invite().await;
+    old.shutdown().await;
+    let index = r.join("sync/index.json");
+    let before = std::fs::read(&index).ok();
+    std::fs::write(r.join("brand/new.txt"), "x").unwrap();
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(std::fs::read(&index).ok(), before, "the old node left the index alone");
+    // A new node on the same folder takes over.
+    let new = Node::start(cfg(Duration::from_secs(3600)), |_| {}).await.unwrap();
+    assert!(new.store().lock().unwrap().scan().contains(&"brand/new.txt".to_string()));
+    new.shutdown().await;
+    let _ = std::fs::remove_dir_all(r);
 }

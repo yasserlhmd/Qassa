@@ -4,10 +4,6 @@
 use crate::stamp::Stamp;
 use serde::{Deserialize, Serialize};
 
-/// How many earlier versions an item remembers, to tell "older" from
-/// "made at the same time somewhere else".
-pub const HISTORY: usize = 32;
-
 /// A media file a project points at, found by its content so a copy on
 /// another device can stand in for it whatever its path there.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -51,7 +47,8 @@ impl Value {
 pub struct Item {
     pub key: String,
     pub stamp: Stamp,
-    /// Earlier versions this one replaced, newest first.
+    /// The latest earlier version from each device that this one builds on
+    /// (a version vector: one stamp per device, so it never needs trimming).
     #[serde(default)]
     pub history: Vec<Stamp>,
     /// The device id that made this version.
@@ -59,32 +56,54 @@ pub struct Item {
     pub value: Value,
 }
 
+/// Adds a stamp to a version vector, keeping only the newest per device.
+fn note(v: &mut Vec<Stamp>, s: Stamp) {
+    match v.iter_mut().find(|x| x.dev == s.dev) {
+        Some(x) if s > *x => *x = s,
+        Some(_) => {}
+        None => v.push(s),
+    }
+}
+
 impl Item {
     /// The next version of this item, made by `by` at `stamp`.
     pub fn next(&self, stamp: Stamp, by: &str, value: Value) -> Item {
-        let mut history = Vec::with_capacity(HISTORY);
-        history.push(self.stamp);
-        history.extend(self.history.iter().copied().take(HISTORY - 1));
+        let mut history = self.history.clone();
+        note(&mut history, self.stamp);
+        history.sort_unstable_by(|a, b| b.cmp(a));
         Item { key: self.key.clone(), stamp, history, by: by.to_owned(), value }
     }
 
-    /// Knows `stamp` as itself or as one of its earlier versions.
+    /// Builds on `stamp`: it is this version, or a device's versions are
+    /// made in order and this one has seen that device's version or a later one.
     pub fn knows(&self, stamp: Stamp) -> bool {
-        self.stamp == stamp || self.history.contains(&stamp)
+        std::iter::once(&self.stamp).chain(self.history.iter()).any(|h| h.dev == stamp.dev && *h >= stamp)
+    }
+
+    /// Remembers that the other version was seen (and set aside), so it is
+    /// not news again; our own version stays as it is.
+    pub fn learn(&mut self, other: &Item) {
+        for s in other.history.iter().chain([&other.stamp]) {
+            if !self.knows(*s) {
+                note(&mut self.history, *s);
+            }
+        }
+        self.history.sort_unstable_by(|a, b| b.cmp(a));
     }
 
     /// The other version's past folded into ours, for two versions that hold the same thing.
     pub fn absorb(&mut self, other: &Item) {
-        let mut all: Vec<Stamp> = self.history.iter().chain(other.history.iter()).copied().chain([self.stamp.min(other.stamp)]).collect();
         let top = self.stamp.max(other.stamp);
         if other.stamp > self.stamp {
             self.by = other.by.clone();
         }
-        self.stamp = top;
+        let mut all = self.history.clone();
+        for s in other.history.iter().chain([&self.stamp, &other.stamp]) {
+            note(&mut all, *s);
+        }
         all.retain(|s| *s != top);
         all.sort_unstable_by(|a, b| b.cmp(a));
-        all.dedup();
-        all.truncate(HISTORY);
+        self.stamp = top;
         self.history = all;
     }
 }
@@ -161,12 +180,29 @@ mod tests {
     }
 
     #[test]
-    fn history_stays_short() {
-        let mut it = first(1, "0");
-        for i in 2..100 {
+    fn a_long_offline_editing_session_is_still_a_plain_update() {
+        // Hours of autosaves on one device while the other is away.
+        let base = first(1, "0");
+        let mut it = base.next(st(2, 2), "b", file("b"));
+        for i in 3..2000 {
             it = it.next(st(i, 1), "a", file(&i.to_string()));
         }
-        assert_eq!(it.history.len(), HISTORY);
-        assert!(it.knows(st(98, 1)) && !it.knows(st(2, 1)));
+        assert!(it.history.len() <= 2, "one stamp per device: {:?}", it.history);
+        assert_eq!(decide(Some(&base), &it), Decision::Take, "no false conflict copy");
+        assert!(it.knows(st(2, 2)) && it.knows(st(1500, 1)) && !it.knows(st(5000, 1)));
+    }
+
+    #[test]
+    fn the_winner_learns_the_loser_so_the_conflict_is_not_raised_again() {
+        let base = first(10, "x");
+        let mut a = base.next(st(20, 1), "a", file("a"));
+        let b = base.next(st(30, 2), "b", file("b"));
+        assert!(matches!(decide(Some(&b), &a), Decision::Conflict { .. }));
+        let mut b2 = b.clone();
+        b2.learn(&a);
+        assert_eq!(b2.stamp, b.stamp);
+        assert_eq!(decide(Some(&b2), &a), Decision::Ignore);
+        assert_eq!(decide(Some(&a), &b2), Decision::Take, "the loser's device takes the winner quietly");
+        a.learn(&b);
     }
 }

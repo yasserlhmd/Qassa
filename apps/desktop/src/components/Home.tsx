@@ -130,7 +130,7 @@ export function Home({ onOpen, onError }: Props) {
           </button>
           <button className="soft" onClick={() => setDevices(true)} data-testid="home-sync">
             {t("syncTitle")}
-            {syncedWith > 0 && <span className="sync-count" aria-label={t("syncCount", { n: syncedWith })}>{syncedWith + 1}</span>}
+            {syncedWith > 0 && <span className="sync-count" aria-label={t("syncCount", { n: syncedWith + 1 })}>{syncedWith + 1}</span>}
           </button>
           <button className="soft" onClick={() => setDevice(true)} data-testid="home-device">
             {t("devButton")}
