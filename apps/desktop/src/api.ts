@@ -100,7 +100,7 @@ export const api = {
   autosave: () => invoke<Snapshot>("autosave"),
   listProjects: () => invoke<ProjectSummary[]>("list_projects"),
   /** Saves a teleprompter recording as "Recording N.<ext>" in the library; gives its path. */
-  saveRecording: (bytes: Uint8Array, ext: string) => invoke<string>("save_recording", { bytes: Array.from(bytes), ext }),
+  saveRecording: (bytes: Uint8Array, ext: string) => invoke<string>("save_recording", bytes, { headers: { ext } }),
   createProject: (format: VideoFormat, name: string, captions?: CaptionStyle) =>
     invoke<Snapshot>("create_project", { format, name, captions: captions ?? null }),
   /** The frame at `time` in each look, as small pictures. */
@@ -190,6 +190,7 @@ export const api = {
   voiceStop: (at: Time) => invoke<Snapshot>("voice_stop", { at }),
   voiceCancel: () => invoke<void>("voice_cancel"),
   makeSlideshow: (clips: Id[], seconds: number) => invoke<Snapshot>("make_slideshow", { clips, seconds }),
+  switchCameras: (wide: Id | null) => invoke<{ snap: Snapshot; cameras: number; shots: number; unsure: boolean }>("switch_cameras", { wide }),
   cutToBeats: () => invoke<{ snap: Snapshot; bpm: number; clips: number }>("cut_to_beats"),
   /** Cuts words, named by file and word number, out of the video. */
   cutWords: (words: [string, number][]) => invoke<Snapshot>("cut_words", { words }),

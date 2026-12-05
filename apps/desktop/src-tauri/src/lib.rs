@@ -477,6 +477,7 @@ pub fn run() {
     tauri::Builder::default()
         .setup(move |app| {
             legacy::migrate(app.handle());
+            recording::allow_camera(app);
             // Cleaned voices are a cache: keep them with the app's other caches.
             if let Ok(dir) = app.path().app_cache_dir() {
                 qassa_engine::voice::set_cache_dir(dir.join("voice"));
@@ -544,6 +545,7 @@ pub fn run() {
             basics::voice_cancel,
             basics::make_slideshow,
             basics::cut_to_beats,
+            basics::switch_cameras,
             basics::add_on_top,
             chat::chat_plan,
             textedit::cut_words,

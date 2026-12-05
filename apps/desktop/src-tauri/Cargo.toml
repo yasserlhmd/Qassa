@@ -50,6 +50,8 @@ gpu-cuda = ["whisper", "qassa-speech/cuda"]
 # The own-key setting keeps the key in the system keychain.
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
+# The teleprompter's camera: WebKitGTK keeps camera access off unless asked.
+webkit2gtk = "=3.1.0"
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", features = ["apple-native"] }
 [target.'cfg(target_os = "windows")'.dependencies]
