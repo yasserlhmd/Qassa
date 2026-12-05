@@ -31,7 +31,7 @@ async function pickClip(name: string): Promise<string | null> {
 /** "Make a video from an idea": idea → questions → plan → make. Make is
  * filming (teleprompter or clips) or, with no filming, a text-and-voice
  * video. Either way it ends as a draft project on the timeline. */
-export function IdeaMaker(p: { onClose: () => void; onOpen: (snap: Snapshot) => void; onError: (e: unknown) => void }) {
+export function IdeaMaker(p: { onClose: () => void; onOpen: (snap: Snapshot) => void; onError: (e: unknown) => void; /** Starts with this idea typed in (from "Coming up"). */ topic?: string }) {
   const t = useT();
   const { lang } = useLang();
   const { onError: showError } = p;
@@ -43,7 +43,7 @@ export function IdeaMaker(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
     [showError, t],
   );
   const [step, setStep] = useState<Step>("idea");
-  const [brief, setBrief] = useState<IdeaBrief>(() => ideaBrief(lang));
+  const [brief, setBrief] = useState<IdeaBrief>(() => ({ ...ideaBrief(lang), topic: p.topic ?? "" }));
   const [busy, setBusy] = useState<string | null>(null);
   const fail = useCallback(
     (e: unknown) => {

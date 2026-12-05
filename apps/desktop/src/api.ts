@@ -407,3 +407,10 @@ export const ideaApi = {
   /** A text-and-voice draft on the open project, one undo step ("idea-voice-read" while reading). */
   textVideo: (video: { cards: IdeaCard[]; voice: string | null; speed: number; background: number; lang: AdLang }) => invoke<Snapshot>("idea_text_video", { video }),
 };
+
+// Coming up
+export const comingApi = {
+  /** Saves a calendar reminder for a moment; gives the file's path. */
+  remind: (reminder: { name: string; title: string; description: string; at: number; tzid: string | null; offsetMinutes: number | null }) =>
+    invoke<string>("moment_reminder", { reminder }),
+};

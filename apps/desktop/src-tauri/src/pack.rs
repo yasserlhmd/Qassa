@@ -189,6 +189,49 @@ pub fn post_pack(plan: PackPlan) -> Result<PackDone, String> {
     make_pack(&plan, now)
 }
 
+// Coming up
+/// "Remind me" for a moment on Home: when to remind and what to say.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MomentReminder {
+    /// The moment's name, for the file name ("Eid al-Fitr").
+    pub name: String,
+    pub title: String,
+    #[serde(default)]
+    pub description: String,
+    /// When to remind, seconds since 1970 (UTC).
+    pub at: i64,
+    #[serde(default)]
+    pub tzid: Option<String>,
+    #[serde(default)]
+    pub offset_minutes: Option<i32>,
+}
+
+/// Writes "<name>.ics" in `dir` (a newer reminder for the same moment
+/// replaces the older one) and gives its path.
+pub fn write_moment_reminder(dir: &Path, r: &MomentReminder, now: i64) -> Result<PathBuf, String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("could not create {}: {e}", dir.display()))?;
+    let clean: String = r.name.chars().map(|c| if "/\\:*?\"<>|".contains(c) || c.is_control() { ' ' } else { c }).collect();
+    let clean = clean.trim();
+    let path = dir.join(format!("{}.ics", if clean.is_empty() { "Reminder" } else { clean }));
+    let zone = match (&r.tzid, r.offset_minutes) {
+        (Some(tzid), Some(offset_minutes)) => Some(Zone { tzid: tzid.clone(), offset_minutes }),
+        _ => None,
+    };
+    let reminder = Reminder { title: r.title.clone(), description: r.description.clone(), at: r.at, minutes_before: 0, zone };
+    let uid = format!("moment-{now}-{}@qassa.app", std::process::id());
+    std::fs::write(&path, ics(&reminder, &uid, now)).map_err(|e| e.to_string())?;
+    Ok(path)
+}
+
+/// Saves the reminder in the videos folder, under "Reminders".
+#[tauri::command(async)]
+pub fn moment_reminder(app: AppHandle, reminder: MomentReminder) -> Result<String, String> {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    let dir = crate::projects::projects_dir(&app)?.join("Reminders");
+    write_moment_reminder(&dir, &reminder, now).map(|p| p.display().to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -226,6 +269,29 @@ mod tests {
         let again = make_pack(&PackPlan { reminder: None, lang: "ar".into(), ..plan }, 0).unwrap();
         assert!(again.folder.ends_with("Talk – حزمة النشر"), "{}", again.folder);
         assert!(!again.files.iter().any(|f| f.ends_with(".ics")));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_moment_reminder_is_a_calendar_file_named_after_the_moment() {
+        let dir = std::env::temp_dir().join(format!("qassa-moment-{}", std::process::id()));
+        let r = MomentReminder {
+            name: "Eid al-Fitr / 1451".into(),
+            title: "Make a video for Eid al-Fitr".into(),
+            description: "Eid al-Fitr is on 5 Feb (expected).".into(),
+            at: 1_896_000_000,
+            tzid: Some("Asia/Kuwait".into()),
+            offset_minutes: Some(180),
+        };
+        let path = write_moment_reminder(&dir, &r, 1_895_000_000).unwrap();
+        assert_eq!(path.file_name().unwrap(), "Eid al-Fitr   1451.ics");
+        let cal = std::fs::read_to_string(&path).unwrap();
+        assert!(cal.contains("SUMMARY:Make a video for Eid al-Fitr\r\n"), "{cal}");
+        assert!(cal.contains("TZID:Asia/Kuwait\r\n"));
+        assert!(cal.contains("TRIGGER:PT0S\r\n"));
+        // Again for the same moment: the same file, not a second one.
+        assert_eq!(write_moment_reminder(&dir, &MomentReminder { tzid: None, ..r }, 0).unwrap(), path);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

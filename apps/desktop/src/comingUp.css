@@ -1,0 +1,19 @@
+/* "Coming up" on Home: a compact row of the next few days to post about. */
+.coming { margin: 0 0 28px; max-width: 1100px; }
+.coming-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 12px; }
+.coming-title { font-size: 18px; font-weight: 600; margin: 0; }
+.coming-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; margin-bottom: 8px; }
+.coming-card {
+  display: flex; flex-direction: column; gap: 8px; padding: 12px 14px;
+  background: var(--surface); border-radius: var(--radius); border-inline-start: 3px solid var(--accent);
+}
+.coming-when { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 12px; color: var(--muted); }
+.coming-left { color: var(--accent); font-weight: 700; font-size: 13px; }
+.coming-tag { padding: 1px 8px; border-radius: 999px; background: var(--surface-2); color: var(--muted); font-size: 11px; cursor: help; }
+.coming-name { font-weight: 600; line-height: 1.35; flex: 1; }
+.coming-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+.coming-actions .soft { padding: 6px 10px; font-size: 13px; }
+.coming-actions .link { font-size: 12px; }
+.coming .more-options { max-width: 560px; }
+.coming-field { display: flex; align-items: center; gap: 10px; }
+.coming-groups { display: flex; flex-wrap: wrap; gap: 8px 18px; }
