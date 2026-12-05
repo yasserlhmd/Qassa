@@ -40,6 +40,8 @@ import { VerticalButton } from "./Vertical";
 import { BackgroundButton } from "./Background";
 import { LookButton } from "./Look";
 import { ClickTest } from "./ClickTest";
+// Try two hooks
+import { currentHook } from "../hookMath";
 
 const MEDIA_EXTENSIONS = [
   "mp4", "mov", "mkv", "webm", "avi", "m4v",
@@ -186,7 +188,10 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
       setExportProgress(null);
       const d = e.payload;
       const tooSmall = d.error?.match(/^too-small:(\d+)$/);
-      if (tooSmall) onError(Number(tooSmall[1]) > 100 ? t("targetTooSmallAny") : t("targetTooSmall", { n: tooSmall[1] }));
+      // Try two hooks: an opening clip that would not open.
+      const opening = d.error?.match(/^hook-opening:([^|]*)/);
+      if (opening) onError(t("hookOpeningFailed", { name: fileName(opening[1]) }));
+      else if (tooSmall) onError(Number(tooSmall[1]) > 100 ? t("targetTooSmallAny") : t("targetTooSmall", { n: tooSmall[1] }));
       else if (d.error) onError(t("exportFailed", { error: d.error }));
       else if (!d.cancelled) {
         setExported(d.path);
@@ -575,6 +580,9 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
           hasWords={Object.keys(tl.transcripts ?? {}).length > 0}
           onExport={(plan) => exportVideo(plan)}
           onError={onError}
+          // Try two hooks
+          hookText={currentHook(tl.titles)}
+          projectPath={snap.projectPath}
         />
       </header>
 

@@ -4,6 +4,18 @@ import { api, type ExportPlan } from "../api";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { ExportIcon } from "./Icons";
 import { useDismiss } from "../hooks";
+// Try two hooks
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { MAX_TRIES, hookLetter, savedTries, startTries, triesToMake, type HookTry } from "../hookMath";
+import { fileName } from "../types";
+
+/** End-to-end tests answer the file picker themselves. */
+async function pickClip(name: string): Promise<string | null> {
+  const hook = (window as { __qassaPickFiles?: () => string[] }).__qassaPickFiles;
+  if (hook) return hook()[0] ?? null;
+  const picked = await openDialog({ multiple: false, filters: [{ name, extensions: ["mp4", "mov", "m4v", "webm", "mkv", "jpg", "jpeg", "png", "webp"] }] });
+  return typeof picked === "string" ? picked : null;
+}
 
 type Where = "tiktok" | "reels" | "shorts" | "youtube" | "any";
 type Shape = "9:16" | "1:1" | "16:9";
@@ -81,6 +93,9 @@ export function ExportButton(p: {
   hasWords: boolean;
   onExport: (plan: Omit<ExportPlan, "at">) => void;
   onError?: (e: unknown) => void;
+  /** Try two hooks: the video's own hook words, and the project (for hooks saved by Make an ad). */
+  hookText?: string;
+  projectPath?: string | null;
 }) {
   const t = useT();
   const own = shapeOf(p.width, p.height);
@@ -100,7 +115,19 @@ export function ExportButton(p: {
   const set = (change: Partial<Choice>) => setC((o) => ({ ...o, ...change }));
   const toggleShape = (s: Shape) => set({ shapes: c.shapes.includes(s) ? c.shapes.filter((x) => x !== s) : [...c.shapes, s] });
   const shapes = c.shapes.filter((s) => s !== own);
-  const count = 1 + shapes.length + [c.audio, c.gif, c.cover, c.captions && p.hasWords].filter(Boolean).length;
+  // Try two hooks: one video per hook when on.
+  const [tries, setTries] = useState<HookTry[] | null>(null);
+  const hookVideos = tries ? Math.max(1, triesToMake(tries).length) : 1;
+  const count = hookVideos + shapes.length + [c.audio, c.gif, c.cover, c.captions && p.hasWords].filter(Boolean).length;
+  const setTry = (i: number, change: Partial<HookTry>) => setTries((all) => all && all.map((h, j) => (j === i ? { ...h, ...change } : h)));
+  async function pickOpening(i: number) {
+    try {
+      const path = await pickClip(t("hookOpening"));
+      if (path) setTry(i, { opening: path });
+    } catch (e) {
+      p.onError?.(e);
+    }
+  }
 
   function go() {
     try {
@@ -109,7 +136,7 @@ export function ExportButton(p: {
       /* storage unavailable */
     }
     setOpen(false);
-    p.onExport({ video: true, size: c.size, shapes, audio: c.audio, gif: c.gif, cover: c.cover, captions: c.captions && p.hasWords, targetMb: c.targetMb ?? null });
+    p.onExport({ video: true, size: c.size, shapes, audio: c.audio, gif: c.gif, cover: c.cover, captions: c.captions && p.hasWords, targetMb: c.targetMb ?? null, hooks: tries ? triesToMake(tries) : [] });
   }
 
   return (
@@ -194,6 +221,44 @@ export function ExportButton(p: {
               <span>{t("alsoCaptions")}</span>
             </label>
           </div>
+          <label className="switch">
+            <input type="checkbox" checked={tries !== null} onChange={(e) => setTries(e.target.checked ? startTries(p.hookText ?? "", savedTries(p.projectPath ?? null)) : null)} data-also="hooks" />
+            <span>{t("alsoHooks")}</span>
+          </label>
+          {tries && (
+            <div className="hook-tries" data-testid="hook-tries">
+              {tries.map((h, i) => (
+                <div key={i} className="hook-try">
+                  <span className="hook-letter" aria-hidden="true">
+                    {hookLetter(i)}
+                  </span>
+                  <input
+                    className="text-input grow"
+                    dir="auto"
+                    value={h.text}
+                    onChange={(e) => setTry(i, { text: e.target.value })}
+                    placeholder={i === 0 ? t("hookTryOwn") : t("hookTryOther")}
+                    aria-label={t("hookTryLabel", { letter: hookLetter(i) })}
+                    data-testid={`hook-text-${i}`}
+                  />
+                  <button className="chip mini" onClick={() => (h.opening ? setTry(i, { opening: null }) : pickOpening(i))} title={h.opening ?? t("hookOpeningHint")} data-testid={`hook-opening-${i}`}>
+                    {h.opening ? `${fileName(h.opening)} ✕` : t("hookOpening")}
+                  </button>
+                  {i >= 2 && (
+                    <button className="ghost mini-btn" onClick={() => setTries((all) => all && all.filter((_, j) => j !== i))} aria-label={t("adRemove")}>
+                      ✕
+                    </button>
+                  )}
+                </div>
+              ))}
+              {tries.length < MAX_TRIES && (
+                <button className="link hook-add" onClick={() => setTries((all) => all && [...all, { text: "", opening: null }])} data-testid="hook-add">
+                  {t("hookAdd")}
+                </button>
+              )}
+              <p className="panel-note">{triesToMake(tries).length >= 2 ? t("hooksNote") : t("hooksNeedTwo")}</p>
+            </div>
+          )}
           <details className="handoff" data-testid="handoff">
             <summary>{t("handoffTitle")}</summary>
             <div className="chips">

@@ -1002,3 +1002,9 @@ button.mini-btn { padding: 4px 8px; font-size: 12px; }
 .script-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; }
 .script-lines li { padding: 6px 8px; background: var(--surface); border-radius: 8px; }
 .script-lines .ad-check-row { align-items: flex-start; }
+/* Try two hooks */
+.hook-tries { display: grid; gap: 6px; padding: 6px 0 4px; }
+.hook-try { display: flex; align-items: center; gap: 6px; }
+.hook-try .text-input { min-width: 0; }
+.hook-letter { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: var(--accent-soft); color: var(--accent); }
+.hook-add { justify-self: start; }

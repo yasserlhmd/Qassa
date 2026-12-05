@@ -1122,6 +1122,17 @@ const en = {
   scriptErrTake: "The new take could not be opened.",
   scriptErrNoLines: "Pick at least one line.",
   "op:Re-record lines": "new take",
+  // Try two hooks
+  alsoHooks: "Try 2 hooks (one video per hook)",
+  hookTryOwn: "The video's own opening (no hook title)",
+  hookTryOther: "Another opening line",
+  hookTryLabel: "Hook {letter}",
+  hookOpening: "Other opening clip",
+  hookOpeningHint: "Shown over the first 2 seconds, silent, so your voice carries on",
+  hookAdd: "+ Another hook",
+  hooksNote: "Each video is the same after the first 2 seconds. Files end in “(Hook A)”, “(Hook B)”. Post both and keep the one people watch longer.",
+  hooksNeedTwo: "Give Hook B other words or another opening clip.",
+  hookOpeningFailed: "The opening clip “{name}” could not be opened.",
 };
 
 export type Key = keyof typeof en;
@@ -2243,6 +2254,17 @@ const ar: Record<Key, string> = {
   scriptErrTake: "تعذّر فتح اللقطة الجديدة.",
   scriptErrNoLines: "اختر سطرًا واحدًا على الأقل.",
   "op:Re-record lines": "اللقطة الجديدة",
+  // Try two hooks
+  alsoHooks: "جرّب افتتاحيتين (فيديو لكل افتتاحية)",
+  hookTryOwn: "افتتاحية الفيديو كما هي (بلا عنوان)",
+  hookTryOther: "جملة افتتاحية أخرى",
+  hookTryLabel: "الافتتاحية {letter}",
+  hookOpening: "مقطع افتتاحي آخر",
+  hookOpeningHint: "يظهر في أول ثانيتين بلا صوت، فيستمر صوتك",
+  hookAdd: "+ افتتاحية أخرى",
+  hooksNote: "كل فيديو مطابق بعد أول ثانيتين. تنتهي أسماء الملفات بـ «(Hook A)» و«(Hook B)». انشر الاثنين واحتفظ بالذي يشاهده الناس أطول.",
+  hooksNeedTwo: "أعطِ الافتتاحية B كلمات أخرى أو مقطعًا افتتاحيًا آخر.",
+  hookOpeningFailed: "تعذّر فتح المقطع الافتتاحي «{name}».",
 };
 
 const dictionaries: Record<Lang, Record<Key, string>> = { en, ar };

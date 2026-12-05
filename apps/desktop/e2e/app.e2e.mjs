@@ -1696,3 +1696,54 @@ test("script-true captions: the script's words, a skipped line found, a new take
   assert.equal(undone.timeline.tracks[0].clips.length, 1);
 });
 
+// Try two hooks
+const setInput = (sel, value) =>
+  browser.execute(
+    (sel, value) => {
+      const el = document.querySelector(sel);
+      const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(proto, "value").set.call(el, value);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    },
+    sel,
+    value,
+  );
+/** The colour of a video's frame at `at` seconds, shrunk to one pixel. */
+const pixelAt = (file, at) => [...execFileSync("ffmpeg", ["-v", "error", "-ss", String(at), "-i", file, "-frames:v", "1", "-vf", "scale=1:1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"])];
+
+test("try two hooks: two videos that differ only in the opening", async () => {
+  const blue = join(work, "blue.mp4");
+  const name = await text(".project-title");
+  await browser.$("button.primary=Export").click();
+  await browser.$('[data-testid="export-pop"]').waitForExist({ timeout: 5000 });
+  const files = Number((await browser.$('[data-testid="export-go"]').getText()).match(/\d+/)?.[0] ?? 1);
+  await browser.$('[data-also="hooks"]').click();
+  await browser.$('[data-testid="hook-tries"]').waitForExist();
+  // Hook A is the video as it is; Hook B has its own words and opens on another clip.
+  await setInput('[data-testid="hook-text-1"]', "Wait for the end");
+  await browser.execute((p) => { window.__qassaPickFiles = () => [p]; }, blue);
+  await browser.$('[data-testid="hook-opening-1"]').click();
+  await browser.waitUntil(async () => (await browser.$('[data-testid="hook-opening-1"]').getText()).includes("blue.mp4"));
+  await browser.execute(() => delete window.__qassaPickFiles);
+  // One more video: Hook A is the video itself, Hook B is the extra one.
+  assert.equal(await browser.$('[data-testid="export-go"]').getText(), `Export ${files + 1} files`);
+  await shot("hook-tries");
+  await browser.$('[data-testid="export-go"]').click();
+  await browser.$('[data-testid="exported"]').waitForExist({ timeout: 120000 });
+  const exports = join(library, "Exports");
+  const a = join(exports, `${name} (Hook A).mp4`);
+  const b = join(exports, `${name} (Hook B).mp4`);
+  assert.ok(existsSync(a) && existsSync(b), readdirSync(exports).join(", "));
+  // The openings differ: red against the blue opening clip.
+  const [ra, , ba] = pixelAt(a, 0.5);
+  const [rb, , bb] = pixelAt(b, 0.5);
+  // (A vertical video letterboxes the wide clips, so compare red with blue.)
+  assert.ok(ra > ba + 40, `A opens red: ${ra},${ba}`);
+  assert.ok(bb > rb + 40, `B opens blue: ${rb},${bb}`);
+  // After two seconds they are the same.
+  const late = [pixelAt(a, 3), pixelAt(b, 3)];
+  assert.ok(late[0].every((v, i) => Math.abs(v - late[1][i]) < 12), JSON.stringify(late));
+  const length = (f) => Number(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f]).toString());
+  assert.ok(Math.abs(length(a) - length(b)) < 0.1);
+});
+
