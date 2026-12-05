@@ -482,6 +482,7 @@ impl Node {
                     }
                 }
                 Err(e) => {
+                    eprintln!("sync: with {}: {e}", &remote[..8.min(remote.len())]);
                     r.online = false;
                     r.problem = Some(e);
                 }
