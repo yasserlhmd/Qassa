@@ -177,7 +177,7 @@ export function formatClock(t: Time): string {
 /** How a cleaned voice sounds. */
 export type VoicePreset = "studio" | "natural" | "podcast";
 
-// ---- v1.7: clip check (after import) ----
+// ---- v1.7: clip check (after import) and ready-to-post check (before export) ----
 
 /** The one-click fix for a clip problem, using a tool Qassa already has. */
 export type ClipFix =
@@ -190,3 +190,11 @@ export type ClipIssueCode = "dark" | "shaky" | "sideways" | "shape" | "quiet" | 
 export interface ClipIssue { code: ClipIssueCode; fix: ClipFix | null; filmAgain: boolean }
 export interface ClipReport { asset: Id; name: string; issues: ClipIssue[]; noFaces: boolean }
 
+export type PostCode = "safeArea" | "punctuation" | "direction" | "contrast" | "faces" | "loudness" | "length" | "aiLabel" | "licences";
+export interface PostFix { label: string; commands: Command[] }
+export interface PostItem {
+  code: PostCode; ok: boolean; reason: string; count: number;
+  value: number | null; sample: string | null; at: Time | null; fix: PostFix | null;
+}
+/** `safe` is left, top, width, height as parts of the frame (null for wide videos). */
+export interface PostReport { items: PostItem[]; safe: [number, number, number, number] | null }

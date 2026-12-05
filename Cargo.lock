@@ -5476,6 +5476,7 @@ dependencies = [
 name = "qassa-checks"
 version = "0.1.0-dev"
 dependencies = [
+ "qassa-ads",
  "qassa-engine",
  "qassa-media",
  "qassa-timeline",

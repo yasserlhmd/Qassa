@@ -513,8 +513,35 @@ test("export writes an MP4 without asking where, plus the extras picked", async 
   for (const x of ["audio", "gif", "cover"]) await browser.$(`[data-also="${x}"]`).click();
   await shot("export-choices");
   assert.equal(await browser.$('[data-testid="export-go"]').getText(), "Export 5 files");
+  // v1.7: an Arabic title with an English question mark, for the ready-to-post check.
+  await invoke("execute", { command: { command: "addTitle", title: { id: "ready1", text: "هل جربت هذا?", start: 0, duration: 3 * TICKS, look: "hook" } } });
   await browser.$('[data-testid="export-go"]').click();
+  // The ready-to-post check comes first, beside the preview, with the safe area drawn on it.
+  await browser.$('[data-testid="ready-check"]').waitForExist({ timeout: 5000, timeoutMsg: "no ready-to-post check" });
+  const punct = () => browser.$('[data-testid="ready-item"][data-code="punctuation"]');
+  await browser.waitUntil(async () => (await (await punct()).isExisting()) && (await (await punct()).getAttribute("data-ok")) === "no", {
+    timeout: 60000,
+    timeoutMsg: "the English question mark in Arabic was not flagged",
+  });
+  assert.ok(await browser.$('[data-testid="safe-area"]').isExisting(), "safe area over the preview");
+  for (const code of ["safeArea", "direction", "contrast", "faces", "loudness", "length", "aiLabel", "licences"]) {
+    assert.ok(await browser.$(`[data-testid="ready-item"][data-code="${code}"]`).isExisting(), `${code} line`);
+  }
+  assert.equal(await browser.$('[data-testid="ready-item"][data-code="loudness"]').getAttribute("data-ok"), "yes");
+  await shot("ready-check");
+  const titleText = async () => (await project()).timeline.titles?.find((x) => x.id === "ready1")?.text;
+  await (await punct()).$('[data-testid="ready-fix"]').click();
+  await browser.waitUntil(async () => (await titleText()) === "هل جربت هذا؟", { timeoutMsg: "punctuation was not fixed" });
+  // Checked again after the fix: that line passes now.
+  await browser.waitUntil(async () => (await (await punct()).getAttribute("data-ok")) === "yes", { timeout: 60000, timeoutMsg: "the check did not pass after the fix" });
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo punctuation");
+  await browser.$('[data-testid="undo"]').click();
+  await browser.waitUntil(async () => (await titleText()) === "هل جربت هذا?", { timeoutMsg: "undo did not bring the mark back" });
+  await invoke("execute", { command: { command: "removeTitle", id: "ready1" } });
+  // It is advice: export goes ahead from the check.
+  await browser.$('[data-testid="ready-export"]').click();
   await browser.$('[data-testid="exported"]').waitForExist({ timeout: 90000 });
+  assert.equal(await browser.$('[data-testid="ready-check"]').isExisting(), false);
   const exports = join(library, "Exports");
   const files = readdirSync(exports);
   for (const f of [`red (${extra.replace(":", "x")}).mp4`, "red.gif", "red (cover).png"]) assert.ok(files.includes(f), `${f} in ${files}`);
@@ -540,6 +567,10 @@ test("export can keep a video under a file size", async () => {
   // A second export of the same project gets the next free name.
   const out = join(library, "Exports", "red 2.mp4");
   await browser.$('[data-testid="export-go"]').click();
+  // v1.7: "Don't show again for this video" skips the check next time.
+  await browser.$('[data-testid="ready-check"]').waitForExist({ timeout: 5000 });
+  await browser.$('[data-testid="ready-dont-show"]').click();
+  await browser.$('[data-testid="ready-export"]').click();
   await browser.waitUntil(async () => existsSync(out) && (await browser.$('[data-testid="exported"]').isExisting()) && (await browser.$('[data-testid="exported"]').getText()).includes("red 2"), { timeout: 90000, timeoutMsg: "not exported again" });
   await browser.pause(500);
   const size = statSync(out).size;

@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { clipFixCommand, clipsOf, uncheckedVideos } from "../checkMath";
-import type { Timeline } from "../types";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { clipFixCommand, clipsOf, creditText, creditsNeeded, licenceItem, readyCheckOff, setReadyCheckOff, sortItems, uncheckedVideos } from "../checkMath";
+import { translate, undoText } from "../i18n";
+import type { LibraryItem, PostItem, Timeline } from "../types";
 import { TICKS_PER_SECOND } from "../types";
 
 const S = TICKS_PER_SECOND;
@@ -29,6 +30,10 @@ function timeline(): Timeline {
   } as unknown as Timeline;
 }
 
+const item = (id: string, licence: string, extra: Partial<LibraryItem> = {}): LibraryItem => ({
+  id, kind: "shape", name: { en: id, ar: id }, tags: { en: [], ar: [] }, file: `shapes/${id}.svg`, licence, author: "Someone", attribution: null, ...extra,
+} as LibraryItem);
+
 describe("clip check helpers", () => {
   it("finds video files that were not checked yet", () => {
     const tl = timeline();
@@ -47,5 +52,66 @@ describe("clip check helpers", () => {
     // Brighten and Vertical ask the engine first: the caller runs them.
     expect(clipFixCommand({ kind: "brighten" }, ["c1"], tl)).toBeNull();
     expect(clipFixCommand({ kind: "steady" }, [], tl)).toBeNull();
+  });
+});
+
+describe("ready-to-post helpers", () => {
+  beforeEach(() => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    });
+  });
+
+  it("asks for credits only for library items whose licence wants one", () => {
+    const tl = timeline();
+    const lib = [
+      item("shape-arrow", "CC-BY-4.0"),
+      item("shape-star", "CC-BY-4.0"),
+      item("rain", "CC-BY-4.0", { kind: "sound", file: "sounds/rain.ogg", attribution: "Rain by Ana (CC BY 4.0)" }),
+      item("free", "CC0-1.0"),
+    ];
+    expect(creditsNeeded(tl, lib).map((i) => i.id)).toEqual(["shape-arrow", "rain"]);
+    expect(creditText(creditsNeeded(tl, lib), "en")).toBe("shape-arrow by Someone (CC BY 4.0)\nRain by Ana (CC BY 4.0)");
+    const li = licenceItem(tl, lib);
+    expect(li).toMatchObject({ code: "licences", ok: false, reason: "credit", count: 2 });
+    expect(licenceItem(tl, [item("shape-arrow", "CC0-1.0")]).ok).toBe(true);
+    // Made for Qassa: nothing to credit.
+    expect(creditsNeeded(tl, [item("shape-arrow", "CC-BY-4.0", { author: "Qassa contributors" })])).toEqual([]);
+  });
+
+  it("remembers \"don't show again\" per video", () => {
+    expect(readyCheckOff("/v/a.qassa")).toBe(false);
+    setReadyCheckOff("/v/a.qassa", true);
+    expect(readyCheckOff("/v/a.qassa")).toBe(true);
+    expect(readyCheckOff("/v/b.qassa")).toBe(false);
+    expect(readyCheckOff(null)).toBe(false);
+    setReadyCheckOff("/v/a.qassa", false);
+    expect(readyCheckOff("/v/a.qassa")).toBe(false);
+  });
+
+  it("lists warnings first", () => {
+    const mk = (code: PostItem["code"], ok: boolean): PostItem => ({ code, ok, reason: "", count: 0, value: null, sample: null, at: null, fix: null });
+    expect(sortItems([mk("safeArea", true), mk("punctuation", false), mk("loudness", true), mk("faces", false)]).map((i) => i.code)).toEqual([
+      "punctuation", "faces", "safeArea", "loudness",
+    ]);
+  });
+
+  it("names the fixes' undo steps and every check line, in both languages", () => {
+    expect(undoText("en", "undo", "Fix punctuation")).toBe("Undo punctuation");
+    expect(undoText("ar", "undo", "Move inside safe area")).toBe("تراجع النقل إلى المنطقة الآمنة");
+    const lines = [
+      "safeArea_inside", "safeArea_notTall", "safeArea_outside", "punctuation_fine", "punctuation_latinMarks", "direction_fine", "direction_startsLatin",
+      "contrast_fine", "contrast_low", "faces_clear", "faces_noFaces", "faces_covered", "loudness_levelled", "loudness_silent", "loudness_quiet",
+      "length_fine", "length_titleLong", "length_titleFast", "length_captionWords", "length_videoLong", "aiLabel_none", "aiLabel_computerVoice",
+      "licences_fine", "licences_credit",
+    ];
+    for (const l of lines) {
+      for (const lang of ["en", "ar"] as const) expect(translate(lang, `ready_${l}` as never)).not.toBe(`ready_${l}`);
+    }
+    // Arabic strings write their own numbers in Arabic-Indic digits.
+    expect(translate("ar", "ready_loudness_quiet")).toContain("١٤");
   });
 });

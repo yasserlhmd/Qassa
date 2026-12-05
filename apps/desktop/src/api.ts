@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { AudioSetup, Brand, CaptionStyle, Command, Id, Library, Look, Snapshot, Time } from "./types";
-import type { ClipReport } from "./types";
+import type { ClipReport, PostReport } from "./types";
 import type { Moment } from "./shortsMath";
 import type { Outline } from "./outlineMath";
 import type { ChatPlan } from "./chatRun";
@@ -343,8 +343,14 @@ export const adsApi = {
   draft: (draft: Draft) => invoke<Snapshot>("ads_draft", { draft }),
 };
 
-// v1.7: clip check (after import).
+// v1.7: clip check (after import) and ready-to-post check (before export).
 export const checksApi = {
   /** What is worth fixing in these video files (all of them when empty); progress as "clip-check-progress". */
   clipCheck: (assets: Id[]) => invoke<ClipReport[]>("clip_check", { assets }),
+  /** The checklist before export; `whereTo` is tiktok, reels, shorts, youtube or any. Progress as "post-check-progress". */
+  postCheck: (whereTo: string) => invoke<PostReport>("post_check", { whereTo }),
+  /** The part of a tall frame no app button covers (left, top, width, height as parts), or null. */
+  safeArea: (whereTo: string, width: number, height: number) => invoke<[number, number, number, number] | null>("safe_area", { whereTo, width, height }),
+  /** Several commands as one undo step. */
+  executeAll: (label: string, commands: Command[]) => invoke<Snapshot>("execute_all", { label, commands }),
 };

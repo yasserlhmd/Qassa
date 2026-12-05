@@ -1,18 +1,22 @@
-//! The clip check (after import, or asked for). It copies what it needs
-//! under the engine lock and does the work after letting go of it, so
-//! editing never waits; progress comes as "clip-check-progress" events.
+//! The clip check (after import, or asked for) and the ready-to-post check
+//! (before export). Both copy what they need under the engine lock and do
+//! the work after letting go of it, so editing never waits; progress comes
+//! as "clip-check-progress" and "post-check-progress" events (0 to 1).
 
-use crate::Shared;
-use qassa_checks::{check_clip, ClipReport};
+use crate::{snapshot, Shared, Snapshot};
+use qassa_checks::post::{placement_for, post_check as run_post_check, safe_area as safe_frac, Frac, PostInput, PostReport};
+use qassa_checks::{check_clip, measure_post, ClipReport};
 use qassa_engine::EngineError;
-use qassa_timeline::{AssetKind, Id};
+use qassa_timeline::{AssetKind, Command, Id};
 use serde::Serialize;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::PoisonError;
 use tauri::{AppHandle, Emitter};
 
-/// Each new run stops the one before it (a newer import).
+/// Each new run of a check stops the one before it (a newer import, a newer
+/// change to the video).
 static CLIP_RUN: AtomicU64 = AtomicU64::new(0);
+static POST_RUN: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -48,4 +52,37 @@ pub fn clip_check(app: AppHandle, engine: Shared, assets: Vec<Id>) -> Result<Vec
         }
     }
     Ok(out)
+}
+
+/// The checklist before export. `where_to` is the export's "Where is it
+/// going?" choice (tiktok, reels, shorts, youtube or any).
+#[tauri::command(async)]
+pub fn post_check(app: AppHandle, engine: Shared, where_to: String) -> Result<PostReport, String> {
+    let run = POST_RUN.fetch_add(1, Ordering::SeqCst) + 1;
+    let tl = engine.lock().unwrap_or_else(PoisonError::into_inner).timeline().clone();
+    let facts = measure_post(&tl, &mut |p| {
+        let _ = app.emit("post-check-progress", p);
+        POST_RUN.load(Ordering::SeqCst) == run
+    })
+    .map_err(|e| e.to_string())?;
+    let input = PostInput { placement: placement_for(&where_to), wide_target: where_to == "youtube", loudness: facts.loudness, seen: facts.seen };
+    Ok(run_post_check(&tl, &input))
+}
+
+/// The part of the frame no app button covers, as shares of the frame
+/// (None for wide and square videos), for the preview's overlay.
+#[tauri::command]
+pub fn safe_area(where_to: String, width: u32, height: u32) -> Option<Frac> {
+    if where_to == "youtube" {
+        return None;
+    }
+    safe_frac(placement_for(&where_to), width, height)
+}
+
+/// Runs several commands as one undo step named `label` (a check's fix).
+#[tauri::command]
+pub(crate) fn execute_all(engine: Shared, label: String, commands: Vec<Command>) -> Result<Snapshot, String> {
+    let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
+    engine.execute_all(&label, &commands).map_err(|e| e.to_string())?;
+    Ok(snapshot(&engine))
 }

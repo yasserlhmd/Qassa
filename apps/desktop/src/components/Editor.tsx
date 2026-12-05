@@ -40,8 +40,11 @@ import { VerticalButton } from "./Vertical";
 import { BackgroundButton } from "./Background";
 import { LookButton } from "./Look";
 import { ClickTest } from "./ClickTest";
-// v1.7: clip check after import.
+// v1.7: clip check after import, ready-to-post check before export.
 import { ClipCheckCard, type ClipCheckAsk } from "./ClipCheck";
+import { ReadyCheckPanel, SafeAreaOverlay, useSafeArea } from "./ReadyCheck";
+import { readyCheckOff } from "../checkMath";
+import type { PostReport } from "../types";
 
 const MEDIA_EXTENSIONS = [
   "mp4", "mov", "mkv", "webm", "avi", "m4v",
@@ -70,7 +73,18 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
   const [dropping, setDropping] = useState(false);
   /** Export progress from 0 to 1, or null when no export is running. */
   const [exportProgress, setExportProgress] = useState<number | null>(null);
-  const [panel, setPanel] = useState<"captions" | "text" | "shorts" | "titles" | "music" | "library" | "style" | "chat" | null>(null);
+  const [panel, setPanel] = useState<"captions" | "text" | "shorts" | "titles" | "music" | "library" | "style" | "chat" | "ready" | null>(null);
+  // v1.7: the ready-to-post check waits with the export it was opened for.
+  const [pendingExport, setPendingExport] = useState<{ plan?: Omit<ExportPlan, "at"> } | null>(null);
+  const [whereTo, setWhereTo] = useState("any");
+  const [readyReport, setReadyReport] = useState<PostReport | null>(null);
+  const [safeOn, setSafeOn] = useState(() => {
+    try {
+      return localStorage.getItem("qassa.safeArea") === "1";
+    } catch {
+      return false;
+    }
+  });
   const [clipAsk, setClipAsk] = useState<ClipCheckAsk | null>(null);
   const [shortsFound, setShortsFound] = useState<ShortsFound | null>(null);
   // Suggestions belong to the video they were found in.
@@ -203,7 +217,17 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
     };
   }, [onError, t]);
 
-  async function exportVideo(plan?: Omit<ExportPlan, "at">) {
+  // v1.7: every export goes past the ready-to-post check first, unless the
+  // person turned it off for this video.
+  function exportVideo(plan?: Omit<ExportPlan, "at">, where = "any") {
+    setPlaying(false);
+    setWhereTo(where);
+    if (readyCheckOff(state.current.snap.projectPath)) return doExport(plan);
+    setPendingExport({ plan });
+    setPanel("ready");
+  }
+
+  async function doExport(plan?: Omit<ExportPlan, "at">) {
     setPlaying(false);
     try {
       const path = await api.exportPath();
@@ -430,6 +454,8 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
   }
 
   const tl = snap.timeline;
+  // v1.7: the safe area drawn over the preview (from the check's report while it is open).
+  const safe = useSafeArea(safeOn || panel === "ready", whereTo, tl.settings.width, tl.settings.height, panel === "ready" && readyReport ? readyReport.safe : undefined);
   const hasWords = Object.keys(tl.transcripts ?? {}).length > 0;
   const [cleanup, setCleanup] = useState<Cleanup | null>(null);
   useEffect(() => {
@@ -580,7 +606,7 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
           width={tl.settings.width}
           height={tl.settings.height}
           hasWords={Object.keys(tl.transcripts ?? {}).length > 0}
-          onExport={(plan) => exportVideo(plan)}
+          onExport={(plan, where) => exportVideo(plan, where)}
           onError={onError}
         />
       </header>
@@ -609,11 +635,36 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
             settings={tl.settings}
             empty={empty}
             playing={playing}
-            overlay={(rect) =>
-              (tl.stickers?.length ?? 0) > 0 && (
-                <StickerOverlay stickers={tl.stickers ?? []} playhead={playhead} rect={rect} selected={sticker} onSelect={setSticker} onRun={run} />
-              )
-            }
+            overlay={(rect) => (
+              <>
+                {(tl.stickers?.length ?? 0) > 0 && (
+                  <StickerOverlay stickers={tl.stickers ?? []} playhead={playhead} rect={rect} selected={sticker} onSelect={setSticker} onRun={run} />
+                )}
+                {/* v1.7: safe area over the preview, and its switch */}
+                {(safeOn || panel === "ready") && safe && <SafeAreaOverlay rect={rect} safe={safe} />}
+                {tl.settings.height > tl.settings.width && (
+                  <button
+                    className={safeOn ? "chip on safe-toggle" : "chip safe-toggle"}
+                    style={{ top: rect.top + 8, left: rect.left + rect.width - 8 }}
+                    onClick={() => {
+                      setSafeOn((o) => {
+                        try {
+                          localStorage.setItem("qassa.safeArea", o ? "0" : "1");
+                        } catch {
+                          /* storage unavailable */
+                        }
+                        return !o;
+                      });
+                    }}
+                    aria-pressed={safeOn}
+                    title={t("readySafeHint")}
+                    data-testid="safe-toggle"
+                  >
+                    {t("readySafeToggle")}
+                  </button>
+                )}
+              </>
+            )}
           />
         )}
         {captionsOpen && !empty && (
@@ -666,7 +717,7 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
               openPanel: (which) => setPanel(which),
               openPostKit: () => setPostKitOpen(true),
               openCover: () => setCoverOpen(true),
-              exportVideo,
+              exportVideo: async () => exportVideo(),
               freeze: () => more("freeze"),
               marker: () => more("marker"),
               onMasks,
@@ -674,7 +725,27 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
             onClose={() => setPanel(null)}
           />
         )}
-        {/* v1.7: clip check after import */}
+        {/* v1.7: ready-to-post check before export */}
+        {panel === "ready" && !empty && (
+          <ReadyCheckPanel
+            snap={snap}
+            whereTo={whereTo}
+            onSnap={update}
+            onSeek={seek}
+            onReport={setReadyReport}
+            onError={onError}
+            onClose={() => {
+              setPanel(null);
+              setPendingExport(null);
+            }}
+            onExport={() => {
+              const plan = pendingExport?.plan;
+              setPanel(null);
+              setPendingExport(null);
+              doExport(plan);
+            }}
+          />
+        )}
         {!empty && <ClipCheckCard snap={snap} ask={clipAsk} onSnap={update} onError={onError} />}
         {panel === "shorts" && !empty && (
           <ShortsPanel

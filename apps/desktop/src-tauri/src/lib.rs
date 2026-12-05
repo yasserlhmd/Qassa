@@ -9,7 +9,7 @@ mod basics;
 mod brand;
 mod captions;
 mod chat;
-// v1.7: clip check on import.
+// v1.7: clip check on import and ready-to-post check before export.
 mod checks;
 mod cover;
 mod crash;
@@ -708,8 +708,11 @@ pub fn run() {
             sync::sync_open_elsewhere,
             sync::sync_set_pref,
             sync::sync_prefs,
-            // v1.7: clip check
-            checks::clip_check
+            // v1.7: clip check and ready-to-post check
+            checks::clip_check,
+            checks::post_check,
+            checks::safe_area,
+            checks::execute_all
         ])
         .run(tauri::generate_context!())
         .expect("error while running Qassa");

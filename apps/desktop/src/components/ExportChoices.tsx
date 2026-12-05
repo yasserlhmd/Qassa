@@ -79,7 +79,8 @@ export function ExportButton(p: {
   width: number;
   height: number;
   hasWords: boolean;
-  onExport: (plan: Omit<ExportPlan, "at">) => void;
+  /** `where` is the "Where is it going?" choice (for the ready-to-post check). */
+  onExport: (plan: Omit<ExportPlan, "at">, where: Where) => void;
   onError?: (e: unknown) => void;
 }) {
   const t = useT();
@@ -109,7 +110,7 @@ export function ExportButton(p: {
       /* storage unavailable */
     }
     setOpen(false);
-    p.onExport({ video: true, size: c.size, shapes, audio: c.audio, gif: c.gif, cover: c.cover, captions: c.captions && p.hasWords, targetMb: c.targetMb ?? null });
+    p.onExport({ video: true, size: c.size, shapes, audio: c.audio, gif: c.gif, cover: c.cover, captions: c.captions && p.hasWords, targetMb: c.targetMb ?? null }, c.where);
   }
 
   return (
