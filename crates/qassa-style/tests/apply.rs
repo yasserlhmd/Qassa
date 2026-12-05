@@ -154,7 +154,8 @@ fn the_engine_applies_a_style_with_its_music_as_one_undo_step() {
     }
     let mut engine = Engine::new(tl.clone());
     let style = preset("fast-hype").unwrap();
-    let files = ApplyFiles { music: Some(music), whoosh: Some((whoosh, 0.3)) };
+    let beats = Some(qassa_engine::beats::file_beats(&music).unwrap());
+    let files = ApplyFiles { music: Some(music), whoosh: Some((whoosh, 0.3)), beats };
     let done = apply(&mut engine, &style, Strength::Strong, &all_parts(), &files).unwrap();
     assert!(done.commands >= 7 && done.music && done.on_beat, "{done:?}");
     assert!(done.whooshes >= 1, "{done:?}");

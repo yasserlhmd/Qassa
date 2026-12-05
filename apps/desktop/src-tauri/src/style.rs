@@ -46,7 +46,10 @@ pub struct Studying(Arc<AtomicBool>);
 #[tauri::command(async)]
 pub fn style_study(app: AppHandle, studying: State<Studying>, path: String, lang: String) -> Result<StyleCard, String> {
     let running = studying.0.clone();
-    running.store(true, Ordering::SeqCst);
+    // One study at a time (a second one would share the stop switch).
+    if running.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+        return Err("Qassa is already studying a video. Wait for it or press Stop.".into());
+    }
     let mut last = -1.0f32;
     let result = crate::crash::guard(|| {
         qassa_style::analyse(&path, |p| {
@@ -75,8 +78,8 @@ pub struct StyleApplied {
 }
 
 /// Applies a style with the parts that are switched on. Music and the
-/// whoosh are written first (outside the lock), then everything lands as one
-/// "Apply style" undo step.
+/// whoosh are written and the beat is found first (outside the lock), then
+/// everything lands as one "Apply style" undo step.
 #[tauri::command(async)]
 pub fn style_apply(app: AppHandle, recipe: StyleRecipe, strength: Strength, parts: Vec<String>) -> Result<StyleApplied, String> {
     recipe.validate()?;
@@ -93,6 +96,17 @@ pub fn style_apply(app: AppHandle, recipe: StyleRecipe, strength: Strength, part
     if on("sfx") && recipe.sfx_on_cuts {
         let e = qassa_music::sfx::Effect::Whoosh;
         files.whoosh = Some((crate::music::effect_file(&app, e)?, e.hit() as f64));
+    }
+    // Listening for the beat takes a few seconds: before taking the engine,
+    // so the preview keeps playing meanwhile.
+    if on("beat") && recipe.on_beat.on {
+        files.beats = match &files.music {
+            Some(music) => qassa_engine::beats::file_beats(music).ok(),
+            None => {
+                let tl = engine.lock().unwrap_or_else(PoisonError::into_inner).timeline().clone();
+                qassa_engine::beats::music_beats(&tl).ok()
+            }
+        };
     }
     let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
     let applied = crate::crash::guard(|| qassa_style::apply(&mut engine, &recipe, strength, &parts, &files).map_err(|e| e.to_string()))?;

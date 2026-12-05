@@ -269,6 +269,10 @@ pub struct ApplyFiles {
     pub music: Option<PathBuf>,
     /// A whoosh, and how far into it its hit is (seconds).
     pub whoosh: Option<(PathBuf, f64)>,
+    /// The beats to cut on, found beforehand without holding the engine:
+    /// those of `music` when it is given (it starts at the timeline's
+    /// start), otherwise those of the project's own music.
+    pub beats: Option<qassa_engine::beats::MusicBeats>,
 }
 
 /// What [`apply`] did.
@@ -298,18 +302,23 @@ pub fn apply(engine: &mut Engine, recipe: &StyleRecipe, strength: Strength, part
         Ok(())
     };
     let edit = |e: qassa_engine::EngineError| StyleError::Edit(e.to_string());
+    let mut music_length = None;
     if let (true, Some(_), Some(path)) = (on(parts, "music"), &recipe.music, &files.music) {
-        let (more, _) = engine.music_ops(&scratch, path).map_err(edit)?;
+        let (more, clip) = engine.music_ops(&scratch, path).map_err(edit)?;
         add(&mut scratch, more, &mut ops)?;
+        music_length = scratch.find_clip(&clip).map(|(t, c)| scratch.tracks[t].clips[c].duration.as_seconds());
         done.music = true;
     }
-    if on(parts, "beat") && recipe.on_beat.on {
-        // No music, no clear beat or a single clip: nothing to line up.
-        if let Ok(beats) = qassa_engine::beats::music_beats(&scratch) {
-            if let Ok((more, _)) = qassa_engine::beats::beat_cut_ops(&scratch, &beats) {
-                add(&mut scratch, more, &mut ops)?;
-                done.on_beat = true;
-            }
+    if let (true, true, Some(beats)) = (on(parts, "beat"), recipe.on_beat.on, &files.beats) {
+        // New music is cut to the video's length: only its beats that play.
+        let mut beats = beats.clone();
+        if let Some(most) = music_length {
+            beats.on_timeline.retain(|&t| t <= most);
+        }
+        // No clear beat or a single clip: nothing to line up.
+        if let Ok((more, _)) = qassa_engine::beats::beat_cut_ops(&scratch, &beats) {
+            add(&mut scratch, more, &mut ops)?;
+            done.on_beat = true;
         }
     }
     if let (true, true, Some((path, hit))) = (on(parts, "sfx"), recipe.sfx_on_cuts, &files.whoosh) {

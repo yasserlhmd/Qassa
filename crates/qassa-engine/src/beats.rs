@@ -247,7 +247,7 @@ pub fn beat_cut_ops(tl: &qassa_timeline::Timeline, beats: &MusicBeats) -> Engine
 }
 
 /// The beats of the project's music, in timeline seconds.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct MusicBeats {
     pub bpm: f64,
     pub on_timeline: Vec<f64>,
@@ -276,6 +276,16 @@ pub fn music_beats(tl: &qassa_timeline::Timeline) -> EngineResult<MusicBeats> {
         .map(Time::as_seconds)
         .collect();
     Ok(MusicBeats { bpm: beats.bpm, on_timeline })
+}
+
+/// The beats of a music file, as if it starts at the timeline's start. Slow
+/// like [`music_beats`]: run it before taking the engine.
+pub fn file_beats(path: &std::path::Path) -> EngineResult<MusicBeats> {
+    let asset = qassa_media::asset_from_file("beats", path)?;
+    let seconds = asset.duration.as_seconds().clamp(0.0, MOST_MUSIC);
+    let mono = read_mono(&asset, Time::ZERO, seconds)?;
+    let beats = find_beats(&mono, BEAT_RATE).ok_or_else(|| EngineError::Invalid("no clear beat in the music".into()))?;
+    Ok(MusicBeats { bpm: beats.bpm, on_timeline: beats.times })
 }
 
 /// `seconds` of a file's sound from `from`, as one channel at [`BEAT_RATE`].

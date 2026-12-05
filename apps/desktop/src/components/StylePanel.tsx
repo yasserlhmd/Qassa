@@ -18,12 +18,16 @@ export function StylePanel(p: { onSnap: (s: Snapshot) => void; onError: (e: unkn
   const { lang } = useLang();
   const [presets, setPresets] = useState<StyleCard[]>([]);
   const [picked, setPicked] = useState<StyleCard | null>(null);
+  // A copied or opened style, even one carrying a preset's id.
+  const [own, setOwn] = useState(false);
   const [off, setOff] = useState<Set<string>>(new Set());
   const [strength, setStrength] = useState<Strength>("match");
   const [study, setStudy] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const alive = useRef(true);
+  const ownRef = useRef(false);
+  ownRef.current = own;
 
   useEffect(() => {
     alive.current = true;
@@ -32,7 +36,7 @@ export function StylePanel(p: { onSnap: (s: Snapshot) => void; onError: (e: unkn
       .then((all) => {
         if (!alive.current) return;
         setPresets(all);
-        setPicked((old) => (old ? (all.find((c) => c.recipe.id === old.recipe.id) ?? old) : all[0] ?? null));
+        setPicked((old) => (!old ? (all[0] ?? null) : ownRef.current ? old : (all.find((c) => c.recipe.id === old.recipe.id) ?? old)));
       })
       .catch(p.onError);
     return () => {
@@ -43,7 +47,7 @@ export function StylePanel(p: { onSnap: (s: Snapshot) => void; onError: (e: unkn
 
   // A copied or opened style keeps its sentences in the app's language.
   useEffect(() => {
-    if (!picked || presets.some((c) => c.recipe.id === picked.recipe.id)) return;
+    if (!picked || !ownRef.current) return;
     api
       .styleDescribe(picked.recipe, lang)
       .then((lines) => alive.current && setPicked((c) => (c ? { ...c, lines } : c)))
@@ -54,8 +58,9 @@ export function StylePanel(p: { onSnap: (s: Snapshot) => void; onError: (e: unkn
   // Stop a study if the panel closes.
   useEffect(() => () => void api.styleStop().catch(() => {}), []);
 
-  function choose(card: StyleCard) {
+  function choose(card: StyleCard, mine = false) {
     setPicked(card);
+    setOwn(mine);
     setOff(new Set());
     setNote(null);
   }
@@ -69,7 +74,7 @@ export function StylePanel(p: { onSnap: (s: Snapshot) => void; onError: (e: unkn
     try {
       const card = await api.styleStudy(path, lang);
       if (alive.current) {
-        choose(card);
+        choose(card, true);
         setNote(t("styleLearnt"));
       }
     } catch (e) {
@@ -111,7 +116,7 @@ export function StylePanel(p: { onSnap: (s: Snapshot) => void; onError: (e: unkn
     const path = await open({ multiple: false, filters: [{ name: t("styleFiles"), extensions: [STYLE_EXTENSION] }] });
     if (typeof path !== "string") return;
     try {
-      choose(await api.styleOpen(path, lang));
+      choose(await api.styleOpen(path, lang), true);
     } catch (e) {
       p.onError(e);
     }
@@ -151,7 +156,7 @@ export function StylePanel(p: { onSnap: (s: Snapshot) => void; onError: (e: unkn
         <div className="field-label">{t("styleReady")}</div>
         <div className="style-list" role="list">
           {presets.map((c, i) => {
-            const on = picked?.recipe.id === c.recipe.id;
+            const on = !own && picked?.recipe.id === c.recipe.id;
             return (
               <button
                 key={c.recipe.id}
@@ -171,7 +176,7 @@ export function StylePanel(p: { onSnap: (s: Snapshot) => void; onError: (e: unkn
 
         {picked && (
           <div className="style-card" data-testid="style-card">
-            <div className="field-label">{presets.some((c) => c.recipe.id === picked.recipe.id) ? styleName(picked.recipe, lang) : t("styleCopied")}</div>
+            <div className="field-label">{own ? t("styleCopied") : styleName(picked.recipe, lang)}</div>
             <p className="panel-note">{t("styleCardNote")}</p>
             {picked.lines.map((l) => (
               <label key={l.id} className="switch style-line" data-part={l.id}>
