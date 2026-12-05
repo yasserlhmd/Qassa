@@ -658,7 +658,7 @@ test("the AI models screen picks a lighter model and deletes a download", async 
   writeFileSync(part, "x".repeat(50_000_000 / 1000));
   await browser.$('[data-testid="home-ai"]').click();
   await browser.$('[data-testid="ai-models"]').waitForExist();
-  assert.equal((await browser.$$('[data-testid="ai-pick"]')).length, 7);
+  assert.equal((await browser.$$('[data-testid="ai-pick"]')).length, 9, "captions, Qassa's helper and photo reading models");
   await browser.$('[data-model="whisper-small"] [data-testid="ai-pick"]').click();
   await browser.waitUntil(async () => (await invoke("captions_model", {})).bytes === 190085487, { timeoutMsg: "captions did not switch to the lighter model" });
   await browser.$('[data-model="whisper-small"] [data-testid="ai-delete"]').waitForExist();
@@ -1213,6 +1213,33 @@ test("music is written for the video's length and goes under it", async () => {
   await browser.pause(300);
   await shot("music");
   await browser.$('[data-testid="music"]').click();
+});
+
+test("Copy a style: a ready-made style applies in one undo step", async () => {
+  const cards = await invoke("style_presets", { lang: "en" });
+  assert.ok(!cards.error && cards.length === 12, "twelve ready-made styles");
+  const before = JSON.stringify((await project()).timeline.tracks);
+  await browser.$('[data-testid="style"]').click();
+  await browser.$('[data-testid="style-panel"]').waitForExist();
+  await browser.$('[data-style="calm-vlog"]').click();
+  await browser.waitUntil(async () => (await browser.$$('[data-testid="style-card"] .style-line')).length >= 3, { timeout: 5000, timeoutMsg: "no style card" });
+  // Keep it quick: leave out the music part.
+  const music = await browser.$('[data-part="music"] input');
+  if (await music.isExisting()) await music.click();
+  await browser.$('[data-strength="light"]').click();
+  await browser.$('[data-testid="style-apply"]').click();
+  await browser.$('[data-testid="style-note"]').waitForExist({ timeout: 30000, timeoutMsg: "no word on the style" });
+  const note = await browser.$('[data-testid="style-note"]').getText();
+  if (/Applied/.test(note)) {
+    assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo style");
+    await browser.pause(300);
+    await shot("style");
+    await browser.$('[data-testid="undo"]').click();
+    await browser.waitUntil(async () => JSON.stringify((await project()).timeline.tracks) === before, { timeout: 5000, timeoutMsg: "style not undone" });
+  } else {
+    assert.match(note, /already matches/, note);
+  }
+  await browser.$('[data-testid="style"]').click();
 });
 
 test("motion zooms a clip in one click and adds a moment at the playhead", async () => {

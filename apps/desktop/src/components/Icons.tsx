@@ -197,3 +197,11 @@ export const ChatIcon = (p: { size?: number }) => (
     <path d="M9 11h.01M12 11h.01M15 11h.01" />
   </Svg>
 );
+
+export const StyleIcon = (p: { size?: number }) => (
+  <Svg size={p.size}>
+    <path d="M15 4l5 5L9 20H4v-5z" />
+    <path d="M13 6l5 5" />
+    <path d="M4 4h.01M7 2h.01M2 7h.01" />
+  </Svg>
+);

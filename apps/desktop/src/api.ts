@@ -3,6 +3,7 @@ import type { AudioSetup, Brand, CaptionStyle, Command, Id, Library, Look, Snaps
 import type { Moment } from "./shortsMath";
 import type { Outline } from "./outlineMath";
 import type { ChatPlan } from "./chatRun";
+import type { Strength, StyleApplied, StyleCard, StyleLine, StyleRecipe } from "./styleMath";
 
 /** Engine frames: width and height as u32 little-endian, then RGBA. */
 function toImage(buf: ArrayBuffer): ImageData {
@@ -91,6 +92,15 @@ export interface ProjectSummary {
 }
 
 export const api = {
+  // Copy a style
+  stylePresets: (lang: string) => invoke<StyleCard[]>("style_presets", { lang }),
+  styleDescribe: (recipe: StyleRecipe, lang: string) => invoke<StyleLine[]>("style_describe", { recipe, lang }),
+  styleStudy: (path: string, lang: string) => invoke<StyleCard>("style_study", { path, lang }),
+  styleStop: () => invoke<void>("style_stop"),
+  styleApply: (recipe: StyleRecipe, strength: Strength, parts: string[]) =>
+    invoke<{ snap: Snapshot; applied: StyleApplied }>("style_apply", { recipe, strength, parts }),
+  styleSave: (recipe: StyleRecipe, path: string) => invoke<string>("style_save", { recipe, path }),
+  styleOpen: (path: string, lang: string) => invoke<StyleCard>("style_open", { path, lang }),
   getProject: () => invoke<Snapshot>("get_project"),
   importMedia: (paths: string[]) => invoke<Snapshot>("import_media", { paths }),
   execute: (command: Command) => invoke<Snapshot>("execute", { command }),

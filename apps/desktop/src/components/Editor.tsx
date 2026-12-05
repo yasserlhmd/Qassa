@@ -12,7 +12,8 @@ import { LangContext, undoText, useT } from "../i18n";
 import { splitTargets } from "../timelineMath";
 import type { Command, Id, Snapshot, Time } from "../types";
 import { TICKS_PER_SECOND, fileName, formatClock, frameTicks, timelineEnd } from "../types";
-import { BackIcon, CaptionsIcon, CheckIcon, FolderIcon, PauseIcon, PlayIcon, PlusIcon, RedoIcon, ScissorsIcon, SparkIcon, TextIcon, TrashIcon, UndoIcon, TitleIcon, MusicIcon, ChatIcon, LibraryIcon } from "./Icons";
+import { BackIcon, CaptionsIcon, CheckIcon, FolderIcon, PauseIcon, PlayIcon, PlusIcon, RedoIcon, ScissorsIcon, SparkIcon, TextIcon, TrashIcon, UndoIcon, TitleIcon, MusicIcon, ChatIcon, LibraryIcon, StyleIcon } from "./Icons";
+import { StylePanel } from "./StylePanel";
 import { ChatPanel } from "./Chat";
 import { Preview } from "./Preview";
 import { Timeline, type ClipChange } from "./Timeline";
@@ -67,12 +68,12 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
   const [dropping, setDropping] = useState(false);
   /** Export progress from 0 to 1, or null when no export is running. */
   const [exportProgress, setExportProgress] = useState<number | null>(null);
-  const [panel, setPanel] = useState<"captions" | "text" | "shorts" | "titles" | "music" | "library" | "chat" | null>(null);
+  const [panel, setPanel] = useState<"captions" | "text" | "shorts" | "titles" | "music" | "library" | "style" | "chat" | null>(null);
   const [shortsFound, setShortsFound] = useState<ShortsFound | null>(null);
   // Suggestions belong to the video they were found in.
   useEffect(() => setShortsFound(null), [snap.projectPath]);
   const captionsOpen = panel === "captions";
-  const togglePanel = (which: "captions" | "text" | "shorts" | "titles" | "music" | "library" | "chat") => setPanel((o) => (o === which ? null : which));
+  const togglePanel = (which: "captions" | "text" | "shorts" | "titles" | "music" | "library" | "style" | "chat") => setPanel((o) => (o === which ? null : which));
   const [exported, setExported] = useState<string | null>(null);
   const [exportedOnce, setExportedOnce] = useState(false);
   const [exportedFiles, setExportedFiles] = useState<string[]>([]);
@@ -647,6 +648,7 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
         {panel === "library" && !empty && (
           <LibraryPanel snap={snap} playhead={playhead} onRun={run} onSnap={update} onError={onError} onClose={() => setPanel(null)} />
         )}
+        {panel === "style" && !empty && <StylePanel onSnap={update} onError={onError} onClose={() => setPanel(null)} />}
         {!empty && (
           <ChatPanel
             hidden={panel !== "chat"}
@@ -738,6 +740,17 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
           >
             <LibraryIcon />
             <span>{t("library")}</span>
+          </button>
+          <button
+            className={panel === "style" ? "soft icon-text wide-label active" : "soft icon-text wide-label"}
+            onClick={() => togglePanel("style")}
+            disabled={empty}
+            title={t("styleHint")}
+            aria-pressed={panel === "style"}
+            data-testid="style"
+          >
+            <StyleIcon />
+            <span>{t("style")}</span>
           </button>
           <button
             className={panel === "shorts" ? "soft icon-text active" : "soft icon-text"}
