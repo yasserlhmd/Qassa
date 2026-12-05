@@ -187,7 +187,7 @@ pub struct Thinker {
     pub helper: PathBuf,
     /// The model file.
     pub model: PathBuf,
-    /// A helper built for graphics cards (Vulkan). Tried first; if it fails
+    /// A helper built for graphics cards (Vulkan, Metal or CUDA). Tried first; if it fails
     /// to start or to run, the plain helper takes over for the rest.
     pub gpu: Option<PathBuf>,
     gpu_failed: Cell<bool>,
@@ -302,7 +302,7 @@ impl Thinker {
         if let Some(gpu) = self.gpu.as_ref().filter(|_| !self.gpu_failed.get()) {
             match self.run_with(gpu, prompt, grammar, max_tokens, progress) {
                 Err(ThinkError::Model(_)) => {
-                    // No Vulkan driver, too little video memory, a driver
+                    // No graphics driver, too little video memory, a driver
                     // crash: the processor can always do it, only slower.
                     self.gpu_failed.set(true);
                     *self.device.borrow_mut() = None;

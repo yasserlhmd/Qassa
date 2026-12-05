@@ -94,6 +94,10 @@ To set up your graphics card, see [Graphics card on Linux](INSTALL.md#graphics-c
 
 > ⚠️ **Not yet verified:** these numbers are estimates. They will be updated after testing on real computers.
 
+### Which graphics path each download uses
+
+Captions and Shorts with AI use the graphics card in every download. **Windows** and **Linux** use **Vulkan**, which works with NVIDIA, AMD and Intel graphics. **Mac** uses **Metal**, built into every Apple silicon Mac. There is also a test build for Linux that uses **CUDA**, for NVIDIA cards only; it is not part of the normal downloads. If your graphics card can't be used, Qassa simply does the work on the processor instead.
+
 ## What this device can do
 
 *Coming soon.*

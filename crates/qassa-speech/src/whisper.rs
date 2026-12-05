@@ -10,13 +10,13 @@ use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextPar
 pub struct WhisperTranscriber {
     ctx: WhisperContext,
     path: String,
-    /// Loaded for the graphics card (builds with the `vulkan` feature).
+    /// Loaded for the graphics card (builds with `vulkan`, `metal` or `cuda`).
     gpu: bool,
 }
 
 /// `QASSA_NO_GPU=1` keeps all AI on the processor, for a troublesome driver.
 pub fn gpu_allowed() -> bool {
-    cfg!(feature = "vulkan") && std::env::var_os("QASSA_NO_GPU").is_none_or(|v| v != "1")
+    cfg!(any(feature = "vulkan", feature = "metal", feature = "cuda")) && std::env::var_os("QASSA_NO_GPU").is_none_or(|v| v != "1")
 }
 
 fn context(path: &str, gpu: bool) -> SpeechResult<WhisperContext> {

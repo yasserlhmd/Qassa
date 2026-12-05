@@ -123,6 +123,23 @@ jobs:
           New-Item -ItemType Directory -Force apps/desktop/src-tauri/ffmpeg | Out-Null
           Copy-Item "$dir\bin\*.dll" apps/desktop/src-tauri/ffmpeg/
       - uses: dtolnay/rust-toolchain@stable
+      # Graphics-card AI on Windows (Vulkan) needs LunarG's Vulkan SDK: headers,
+      # vulkan-1.lib and glslc, which ggml uses to compile its shaders. This action
+      # installs the real SDK (glslc included) and sets VULKAN_SDK; humbletim's
+      # builds parts from source and has no glslc. A failed download must not
+      # stop the build, so the next steps fall back to processor-only AI.
+      - name: Get the Vulkan SDK
+        id: vulkan
+        continue-on-error: true
+        uses: jakoch/install-vulkan-sdk-action@v1
+        with:
+          # Only building here; the graphics driver brings the runtime on users' PCs.
+          install_runtime: false
+          cache: true
+      - name: Put glslc on PATH
+        if: steps.vulkan.outcome == 'success'
+        shell: pwsh
+        run: '"$env:VULKAN_SDK\Bin" >> $env:GITHUB_PATH'
       - uses: Swatinem/rust-cache@v2
       - uses: pnpm/action-setup@v4
         with: { version: 10 }
@@ -131,9 +148,20 @@ jobs:
       - name: Build installers
         working-directory: apps/desktop
         shell: pwsh
+        env:
+          VULKAN_OK: ${{ steps.vulkan.outcome }}
         run: |
           pnpm install --frozen-lockfile
           # tauri.windows.conf.json puts the FFmpeg DLLs next to Qassa.exe.
+          # With the Vulkan SDK: graphics-card AI (--features gpu). If that build
+          # fails, build again without it so there is always an installer.
+          if ($env:VULKAN_OK -eq "success" -and $env:VULKAN_SDK) {
+            pnpm tauri build --bundles nsis,msi --features gpu
+            if ($LASTEXITCODE -eq 0) { exit 0 }
+            Write-Host "::warning::The Vulkan build failed: building with processor-only AI instead"
+          } else {
+            Write-Host "::warning::No Vulkan SDK: this build's AI runs on the processor only"
+          }
           pnpm tauri build --bundles nsis,msi
       - name: Sign the installer for the updater
         working-directory: apps/desktop
@@ -185,7 +213,8 @@ jobs:
         with: { version: 10 }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm, cache-dependency-path: apps/desktop/pnpm-lock.yaml }
-      - run: pnpm install --frozen-lockfile && pnpm tauri build --bundles app
+      # Graphics-card AI through Metal (Apple silicon).
+      - run: pnpm install --frozen-lockfile && pnpm tauri build --bundles app --features gpu-metal
         working-directory: apps/desktop
       - name: Put FFmpeg inside the app, make the disk image and the update file
         env:
