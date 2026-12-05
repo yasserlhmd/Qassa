@@ -89,6 +89,9 @@ pub trait Transcriber: Send {
     /// `language` is an ISO 639-1 code, or `None` to detect it. `progress`
     /// gets 0..1 and returns false to cancel. Returns the language heard.
     fn transcribe(&mut self, pcm: &[f32], language: Option<&str>, progress: &mut dyn FnMut(f32) -> bool) -> SpeechResult<(String, Vec<Word>)>;
+    /// Words to spell this way (names, the person's word notes), given to
+    /// the model as part of its prompt. Empty clears it.
+    fn set_hint(&mut self, _hint: &str) {}
 }
 
 /// The sound of a media file as Whisper wants it.
@@ -178,6 +181,19 @@ pub fn filler_prompt(language: Option<&str>) -> Option<&'static str> {
         Some("en") => Some("Umm, so, uh, I was like, hmm... Okay, um, let me think."),
         Some("ar") => Some("امم، يعني، آآ، كنت أقول... اه، خلني أفكر."),
         _ => None,
+    }
+}
+
+/// The prompt Whisper starts from: the hesitations for a known language
+/// (see [`filler_prompt`]) and then the spellings in `hint`, cut to about
+/// 220 characters since Whisper's prompt is short. None when both are empty.
+pub fn initial_prompt(language: Option<&str>, hint: &str) -> Option<String> {
+    let hint: String = hint.trim().chars().take(220).collect();
+    match (filler_prompt(language), hint.is_empty()) {
+        (None, true) => None,
+        (None, false) => Some(hint),
+        (Some(f), true) => Some(f.to_owned()),
+        (Some(f), false) => Some(format!("{f} {hint}")),
     }
 }
 

@@ -27,7 +27,28 @@ struct Request {
     images: Vec<String>,
     #[serde(default)]
     projector: Option<String>,
+    /// Sampling for this request (a voice model wants its own); the default
+    /// is tuned for steady JSON answers.
+    #[serde(default)]
+    sampling: Option<Sampling>,
+    /// Write special tokens out as text (a voice model's `<|speech_N|>`).
+    #[serde(default)]
+    special: bool,
+    /// Stop once the answer contains this text (it is left out).
+    #[serde(default)]
+    stop: Option<String>,
 }
+
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+struct Sampling {
+    temperature: f32,
+    top_k: i32,
+    top_p: f32,
+    repeat_penalty: f32,
+}
+
+const STEADY: Sampling = Sampling { temperature: 0.5, top_k: 20, top_p: 0.8, repeat_penalty: 1.0 };
 
 fn default_max() -> u32 {
     1024
@@ -62,6 +83,17 @@ fn main() {
             std::process::exit(1);
         }
     }
+}
+
+/// Where `stop` starts in `out`, looking only where the last piece (of
+/// `piece_len` bytes) could have finished it.
+fn stop_at(out: &[u8], stop: &str, piece_len: usize) -> Option<usize> {
+    let stop = stop.as_bytes();
+    if stop.is_empty() || out.len() < stop.len() {
+        return None;
+    }
+    let from = out.len().saturating_sub(piece_len + stop.len());
+    out[from..].windows(stop.len()).position(|w| w == stop).map(|p| from + p)
 }
 
 #[cfg(not(feature = "llama"))]
@@ -123,11 +155,14 @@ fn run(req: &Request, progress: &mut dyn FnMut(f32)) -> Result<String, String> {
     if let Some(g) = &req.grammar {
         chain.push(LlamaSampler::grammar(&model, g, "root").map_err(|e| format!("bad grammar: {e}"))?);
     }
-    // Qwen's advice for answers without thinking, a little cooler for steady JSON.
-    chain.push(LlamaSampler::penalties(model.n_vocab(), 64, 1.0, 0.0, 0.3));
-    chain.push(LlamaSampler::top_k(20));
-    chain.push(LlamaSampler::top_p(0.8, 1));
-    chain.push(LlamaSampler::temp(0.5));
+    // Qwen's advice for answers without thinking, a little cooler for steady
+    // JSON; a request can bring its own (the voice model does).
+    let s = req.sampling.unwrap_or(STEADY);
+    let presence = if req.sampling.is_some() { 0.0 } else { 0.3 };
+    chain.push(LlamaSampler::penalties(model.n_vocab(), 64, s.repeat_penalty, 0.0, presence));
+    chain.push(LlamaSampler::top_k(s.top_k));
+    chain.push(LlamaSampler::top_p(s.top_p, 1));
+    chain.push(LlamaSampler::temp(s.temperature));
     chain.push(LlamaSampler::dist(req.seed));
     let mut sampler = LlamaSampler::chain_simple(chain);
 
@@ -140,7 +175,13 @@ fn run(req: &Request, progress: &mut dyn FnMut(f32)) -> Result<String, String> {
         if vocab.is_eog(token) {
             break;
         }
-        out.extend(vocab.token_to_piece(token, false, None));
+        let piece = vocab.token_to_piece(token, req.special, None);
+        let piece_len = piece.len();
+        out.extend(piece);
+        if let Some(at) = req.stop.as_deref().and_then(|s| stop_at(&out, s, piece_len)) {
+            out.truncate(at);
+            break;
+        }
         batch.clear();
         batch.add(token, pos, &[0], true).map_err(|e| e.to_string())?;
         pos += 1;
@@ -199,4 +240,19 @@ fn see<'a>(
     let next = chunks.eval_chunks(&mut vision, &mut ctx, 0, 0, batch as i32, true).map_err(|e| format!("the model failed on the pictures: {e}"))?;
     progress(0.8);
     Ok((ctx, next as usize, -1))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::stop_at;
+
+    #[test]
+    fn the_answer_stops_where_the_stop_text_begins() {
+        let out = b"<|speech_1|><|speech_2|><|TARGET_CODES_END|>";
+        assert_eq!(stop_at(out, "<|TARGET_CODES_END|>", 20), Some(24));
+        assert_eq!(stop_at(b"<|speech_1|>", "<|TARGET_CODES_END|>", 12), None);
+        assert_eq!(stop_at(b"abc", "", 1), None);
+        // Split over two pieces: found when the second arrives.
+        assert_eq!(stop_at(b"xxENDyy", "END", 3), Some(2));
+    }
 }

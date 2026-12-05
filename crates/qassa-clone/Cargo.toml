@@ -1,0 +1,20 @@
+[package]
+name = "qassa-clone"
+description = "Qassa's own-voice tools: a consented copy of a voice, word notes, and changing a reading into another consented voice, on the user's own computer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+qassa-timeline = { path = "../qassa-timeline" }
+qassa-speech = { path = "../qassa-speech", default-features = false }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tract-onnx = "0.23"
+ureq = { version = "3", features = ["platform-verifier"] }
+
+[lints]
+workspace = true

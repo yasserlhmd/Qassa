@@ -180,6 +180,28 @@ fn thinker_talks_to_the_helper_program() {
     assert_eq!(t.run("p", "g", &mut |_| true).unwrap(), "cpu");
 }
 
+#[cfg(unix)]
+#[test]
+fn a_raw_request_sends_no_grammar_and_its_own_sampling() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("qassa-director-raw-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let seen = dir.join("request.json");
+    let path = dir.join("echo.sh");
+    std::fs::write(&path, format!("#!/bin/sh\ncat > '{}'\necho '{{\"text\":\"<|speech_1|>\"}}'\n", seen.display())).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let t = Thinker::new(path, "voice.gguf".into());
+    let extra = serde_json::json!({ "special": true, "stop": "<|END|>", "sampling": { "temperature": 0.7, "topK": 40, "topP": 0.9, "repeatPenalty": 1.1 } });
+    assert_eq!(t.run_raw("say it", 300, &extra, &mut |_| true).unwrap(), "<|speech_1|>");
+    let sent: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&seen).unwrap()).unwrap();
+    assert!(sent["grammar"].is_null());
+    assert_eq!(sent["maxTokens"], 300);
+    assert_eq!(sent["context"], 4096);
+    assert_eq!(sent["special"], true);
+    assert_eq!(sent["sampling"]["topK"], 40);
+    assert_eq!(sent["prompt"], "say it");
+}
+
 #[test]
 fn model_file_is_known() {
     assert!(QWEN3_4B.url.ends_with(QWEN3_4B.file));

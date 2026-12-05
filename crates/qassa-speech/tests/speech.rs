@@ -138,3 +138,14 @@ fn filler_prompts_only_for_known_languages() {
     assert_eq!(filler_prompt(None), None);
     assert_eq!(filler_prompt(Some("fr")), None);
 }
+
+#[test]
+fn word_notes_join_the_prompt_after_the_hesitations() {
+    use qassa_speech::initial_prompt;
+    assert_eq!(initial_prompt(None, "  "), None);
+    assert_eq!(initial_prompt(None, "Qassa, Al Ain").as_deref(), Some("Qassa, Al Ain"));
+    let en = initial_prompt(Some("en"), "Qassa").unwrap();
+    assert!(en.starts_with("Umm") && en.ends_with(" Qassa"));
+    assert_eq!(initial_prompt(Some("ar"), ""), Some(qassa_speech::filler_prompt(Some("ar")).unwrap().to_owned()));
+    assert!(initial_prompt(None, &"x".repeat(500)).unwrap().chars().count() <= 220);
+}

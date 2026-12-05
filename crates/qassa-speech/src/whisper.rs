@@ -12,6 +12,8 @@ pub struct WhisperTranscriber {
     path: String,
     /// Loaded for the graphics card (builds with `vulkan`, `metal` or `cuda`).
     gpu: bool,
+    /// Spellings to keep (see [`Transcriber::set_hint`]).
+    hint: String,
 }
 
 /// `QASSA_NO_GPU=1` keeps all AI on the processor, for a troublesome driver.
@@ -32,10 +34,10 @@ impl WhisperTranscriber {
         let path = model.as_ref().to_str().ok_or_else(|| SpeechError::Model("model path is not text".into()))?.to_owned();
         if gpu_allowed() {
             if let Ok(ctx) = context(&path, true) {
-                return Ok(WhisperTranscriber { ctx, path, gpu: true });
+                return Ok(WhisperTranscriber { ctx, path, gpu: true, hint: String::new() });
             }
         }
-        Ok(WhisperTranscriber { ctx: context(&path, false)?, path, gpu: false })
+        Ok(WhisperTranscriber { ctx: context(&path, false)?, path, gpu: false, hint: String::new() })
     }
 
     pub fn on_gpu(&self) -> bool {
@@ -56,6 +58,10 @@ impl Transcriber for WhisperTranscriber {
             other => other,
         }
     }
+
+    fn set_hint(&mut self, hint: &str) {
+        self.hint = hint.to_owned();
+    }
 }
 
 impl WhisperTranscriber {
@@ -68,7 +74,9 @@ impl WhisperTranscriber {
         params.set_translate(false);
         // Whisper leaves hesitations out unless its prompt has some; keep them
         // so "Remove filler words" can find them.
-        if let Some(prompt) = crate::filler_prompt(language) {
+        // The person's word notes go after it, so names are spelled their way.
+        let prompt = crate::initial_prompt(language, &self.hint);
+        if let Some(prompt) = &prompt {
             params.set_initial_prompt(prompt);
         }
         params.set_print_special(false);

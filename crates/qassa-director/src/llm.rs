@@ -354,6 +354,29 @@ impl Thinker {
         self.run_with_extra(&helper, &prompt, &grammar, 400, &extra, progress).map(|t| crate::see::parse_photo(&t))
     }
 
+    /// One request with no grammar and `extra` fields for the helper
+    /// (sampling, `special`, `stop`: see `qassa-think`), graphics card first
+    /// like [`Thinker::run_tokens`]. For models that write something other
+    /// than JSON, such as a voice model's speech codes.
+    pub fn run_raw(&self, prompt: &str, max_tokens: u32, extra: &serde_json::Value, progress: &mut dyn FnMut(f32) -> bool) -> Result<String, ThinkError> {
+        let mut extra = extra.clone();
+        if let Some(e) = extra.as_object_mut() {
+            e.insert("grammar".into(), serde_json::Value::Null);
+            e.entry("context").or_insert(serde_json::json!(4096));
+        }
+        if let Some(gpu) = self.gpu.as_ref().filter(|_| !self.gpu_failed.get()) {
+            match self.run_with_extra(gpu, prompt, "", max_tokens, &extra, progress) {
+                Err(ThinkError::Model(_)) => {
+                    self.gpu_failed.set(true);
+                    *self.device.borrow_mut() = None;
+                }
+                other => return other,
+            }
+        }
+        let helper = self.helper.clone();
+        self.run_with_extra(&helper, prompt, "", max_tokens, &extra, progress)
+    }
+
     fn run_with(&self, helper: &Path, prompt: &str, grammar: &str, max_tokens: u32, progress: &mut dyn FnMut(f32) -> bool) -> Result<String, ThinkError> {
         self.run_with_extra(helper, prompt, grammar, max_tokens, &serde_json::json!({}), progress)
     }
