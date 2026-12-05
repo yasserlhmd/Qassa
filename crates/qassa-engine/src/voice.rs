@@ -46,6 +46,9 @@ fn fnv(bytes: &[u8], mut h: u64) -> u64 {
 pub fn cleaned_path(asset: &Asset, preset: VoicePreset) -> PathBuf {
     let mut h = fnv(asset.path.as_bytes(), 0xcbf2_9ce4_8422_2325);
     h = fnv(preset.name().as_bytes(), h);
+    if !asset.audio.is_default_pick() {
+        h = fnv(format!("{}:{:?}", asset.audio.track, asset.audio.ears).as_bytes(), h);
+    }
     if let Ok(meta) = std::fs::metadata(&asset.path) {
         h = fnv(&meta.len().to_le_bytes(), h);
         if let Ok(m) = meta.modified().map(|m| m.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos()) {
@@ -89,7 +92,7 @@ pub fn prepare(asset: &Asset, preset: VoicePreset, progress: &mut dyn FnMut(f32)
 fn prepare_into(asset: &Asset, preset: VoicePreset, out: &Path, scratch: &Path, progress: &mut dyn FnMut(f32) -> bool) -> EngineResult<()> {
     use std::io::{BufReader, BufWriter, Read};
     let total = qassa_engine_samples(asset);
-    let mut decoder = AudioDecoder::open(&asset.path, VOICE_RATE)?;
+    let mut decoder = AudioDecoder::for_asset(asset, VOICE_RATE)?;
     let mut chain = Chain::new(preset);
     let mut meter =
         ebur128::EbuR128::new(1, VOICE_RATE, ebur128::Mode::I).map_err(|e| EngineError::File { path: asset.path.clone(), message: e.to_string() })?;

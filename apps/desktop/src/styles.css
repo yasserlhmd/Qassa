@@ -310,6 +310,9 @@ button.danger { color: #e5484d; }
 /* Sound extras under the volume slider. */
 .volume-pop { flex-wrap: wrap; width: 310px; }
 .volume-extras { flex-basis: 100%; display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--surface-3); margin-top: 4px; }
+.volume-pick { display: flex; flex-direction: column; gap: 6px; }
+.volume-label { font-size: 12px; color: var(--muted); }
+.volume-pick .hint { margin: 0; font-size: 12px; opacity: 0.75; max-width: 260px; }
 
 /* Shorts panel */
 .shorts-find { display: flex; gap: 8px; flex-wrap: wrap; }

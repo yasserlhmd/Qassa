@@ -111,6 +111,13 @@ pub enum Command {
         clips: Vec<Id>,
         key: Option<crate::graphics::GreenScreen>,
     },
+    /// Pick which sound track of the clips' files plays (OBS can record
+    /// several) and which ears it plays in. `None` leaves that part.
+    SetAudio {
+        clips: Vec<Id>,
+        track: Option<u32>,
+        ears: Option<crate::model::Ears>,
+    },
     /// Take the shake out of these clips, or leave them as filmed.
     SetSteady {
         clips: Vec<Id>,
@@ -234,6 +241,9 @@ impl Command {
             Command::SetBackdrop { .. } => "Remove background",
             Command::SetGreenScreen { key: None, .. } => "Put green screen back",
             Command::SetGreenScreen { .. } => "Green screen",
+            Command::SetAudio { track: Some(_), .. } => "Sound track",
+            Command::SetAudio { ears: Some(crate::model::Ears::Both), .. } => "Sound as recorded",
+            Command::SetAudio { .. } => "Sound in both ears",
             Command::SetSteady { steady: true, .. } => "Steady",
             Command::SetSteady { .. } => "Leave shake",
             Command::SetSpeed { .. } => "Change speed",
@@ -327,6 +337,25 @@ impl Command {
             }
             Command::SetGreenScreen { clips, key } => {
                 clips.iter().map(|c| get_clip(tl, c).map(|_| Op::SetClipGreenScreen { clip: c.clone(), key: key.clone() })).collect()
+            }
+            Command::SetAudio { clips, track, ears } => {
+                let mut ops: Vec<Op> = Vec::new();
+                for c in clips {
+                    let clip = get_clip(tl, c)?;
+                    let asset = tl.assets.get(&clip.asset).ok_or_else(|| EditError::UnknownAsset(clip.asset.clone()))?;
+                    if ops.iter().any(|o| matches!(o, Op::SetAssetAudio { asset: a, .. } if *a == asset.id)) {
+                        continue;
+                    }
+                    let mut audio = asset.audio;
+                    if let Some(t) = track {
+                        audio.track = *t;
+                    }
+                    if let Some(e) = ears {
+                        audio.ears = *e;
+                    }
+                    ops.push(Op::SetAssetAudio { asset: asset.id.clone(), audio });
+                }
+                Ok(ops)
             }
             Command::SetSteady { clips, steady } => {
                 clips.iter().map(|c| get_clip(tl, c).map(|_| Op::SetClipSteady { clip: c.clone(), steady: *steady })).collect()

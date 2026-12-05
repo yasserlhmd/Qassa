@@ -13,7 +13,7 @@ pub use download::{download_model, DownloadError};
 pub use whisper::{gpu_allowed, WhisperTranscriber};
 
 use qassa_media::AudioDecoder;
-use qassa_timeline::{Time, Transcript, Word, TICKS_PER_SECOND};
+use qassa_timeline::{AudioSetup, Time, Transcript, Word, TICKS_PER_SECOND};
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
@@ -82,7 +82,12 @@ pub trait Transcriber: Send {
 
 /// The sound of a media file as Whisper wants it.
 pub fn load_pcm(path: impl AsRef<Path>) -> SpeechResult<Vec<f32>> {
-    let mut dec = AudioDecoder::open(path, SAMPLE_RATE)?;
+    load_pcm_with(path, AudioSetup::default())
+}
+
+/// As [`load_pcm`], from the sound track `setup` picks.
+pub fn load_pcm_with(path: impl AsRef<Path>, setup: AudioSetup) -> SpeechResult<Vec<f32>> {
+    let mut dec = AudioDecoder::open_with(path, SAMPLE_RATE, setup)?;
     let mut out = Vec::new();
     let mut buf = vec![0.0f32; 8192 * 2];
     let mut pos = 0i64;
@@ -105,7 +110,18 @@ pub fn transcribe_file(
     language: Option<&str>,
     progress: &mut dyn FnMut(f32) -> bool,
 ) -> SpeechResult<Transcript> {
-    let pcm = load_pcm(path)?;
+    transcribe_file_with(path, AudioSetup::default(), transcriber, language, progress)
+}
+
+/// As [`transcribe_file`], listening to the sound track `setup` picks.
+pub fn transcribe_file_with(
+    path: impl AsRef<Path>,
+    setup: AudioSetup,
+    transcriber: &mut dyn Transcriber,
+    language: Option<&str>,
+    progress: &mut dyn FnMut(f32) -> bool,
+) -> SpeechResult<Transcript> {
+    let pcm = load_pcm_with(path, setup)?;
     if !progress(0.0) {
         return Err(SpeechError::Cancelled);
     }

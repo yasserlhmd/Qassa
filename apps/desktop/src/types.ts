@@ -7,9 +7,14 @@ export type Time = number;
 export interface Rational { num: number; den: number }
 export interface Settings { width: number; height: number; fps: Rational; sampleRate: number }
 export type AssetKind = "video" | "audio" | "image";
+/** Which side of a recording plays in both ears ("both" = as recorded). */
+export type Ears = "both" | "left" | "right";
+/** How many sound tracks a file has (OBS can record several), which one plays, and in which ears. */
+export interface AudioSetup { tracks?: number; track?: number; ears?: Ears }
 export interface Asset {
   id: Id; kind: AssetKind; path: string; duration: Time;
   width: number; height: number; hasAudio: boolean;
+  audio?: AudioSetup;
 }
 export type TrackKind = "video" | "audio";
 export interface FocusKey { at: Time; x: number; y: number }
@@ -96,6 +101,7 @@ export type Command =
   | { command: "setBackdrop"; clips: Id[]; backdrop: Backdrop | null }
   | { command: "setGreenScreen"; clips: Id[]; key: GreenScreen | null }
   | { command: "setSteady"; clips: Id[]; steady: boolean }
+  | { command: "setAudio"; clips: Id[]; track?: number; ears?: Ears }
   | { command: "setTransition"; clips: Id[]; transition: Transition | null }
   | { command: "setSpeed"; clips: Id[]; speed: number }
   | { command: "setMotion"; clip: Id; motion: Motion | null }

@@ -5,6 +5,7 @@ use ff::format::sample::Type as SampleType;
 use ff::format::Sample;
 use ff::ChannelLayout;
 use ffmpeg_next as ff;
+use qassa_timeline::{Asset, AudioSetup, Ears};
 use std::collections::VecDeque;
 use std::path::Path;
 
@@ -19,6 +20,7 @@ pub struct AudioDecoder {
     stream_index: usize,
     time_base: ff::Rational,
     rate: u32,
+    ears: Ears,
     resampler: Option<(ff::software::resampling::Context, (Sample, u64, u32))>,
     /// Interleaved stereo samples; `buf[0]` is at sample position `buf_start`.
     buf: VecDeque<f32>,
@@ -34,11 +36,28 @@ pub struct AudioDecoder {
 unsafe impl Send for AudioDecoder {}
 
 impl AudioDecoder {
+    /// The file's main sound, as recorded.
     pub fn open(path: impl AsRef<Path>, rate: u32) -> MediaResult<AudioDecoder> {
+        AudioDecoder::open_with(path, rate, AudioSetup::default())
+    }
+
+    /// The sound of an asset, with the track and ears it was set to.
+    pub fn for_asset(asset: &Asset, rate: u32) -> MediaResult<AudioDecoder> {
+        AudioDecoder::open_with(&asset.path, rate, asset.audio)
+    }
+
+    /// Sound track `setup.track` (counted among the sound tracks; the main
+    /// one when the file has a single track), played in `setup.ears`.
+    pub fn open_with(path: impl AsRef<Path>, rate: u32, setup: AudioSetup) -> MediaResult<AudioDecoder> {
         init();
         let path = path.as_ref();
         let input = ff::format::input(path)?;
-        let stream = input.streams().best(ff::media::Type::Audio).ok_or_else(|| MediaError::NoAudio(path.display().to_string()))?;
+        let no_audio = || MediaError::NoAudio(path.display().to_string());
+        let stream = if setup.track == 0 {
+            input.streams().best(ff::media::Type::Audio).ok_or_else(no_audio)?
+        } else {
+            input.streams().filter(|s| s.parameters().medium() == ff::media::Type::Audio).nth(setup.track as usize).ok_or_else(no_audio)?
+        };
         let stream_index = stream.index();
         let time_base = stream.time_base();
         let ctx = ff::codec::context::Context::from_parameters(stream.parameters())?;
@@ -49,6 +68,7 @@ impl AudioDecoder {
             stream_index,
             time_base,
             rate,
+            ears: setup.ears,
             resampler: None,
             buf: VecDeque::new(),
             buf_start: 0,
@@ -186,7 +206,15 @@ impl AudioDecoder {
         self.resampler.as_mut().unwrap().0.run(frame, &mut out)?;
         let n = out.samples() * 2;
         let bytes = &out.data(0)[..n * 4];
-        self.buf.extend(bytes.chunks_exact(4).map(|b| f32::from_ne_bytes([b[0], b[1], b[2], b[3]])));
+        let samples = bytes.chunks_exact(4).map(|b| f32::from_ne_bytes([b[0], b[1], b[2], b[3]]));
+        match self.ears {
+            Ears::Both => self.buf.extend(samples),
+            side => {
+                let pick = usize::from(side == Ears::Right);
+                let pairs: Vec<f32> = samples.collect();
+                self.buf.extend(pairs.chunks_exact(2).flat_map(|p| [p[pick], p[pick]]));
+            }
+        }
         Ok(())
     }
 }

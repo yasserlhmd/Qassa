@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Brand, CaptionStyle, Command, Id, Look, Snapshot, Time } from "./types";
+import type { AudioSetup, Brand, CaptionStyle, Command, Id, Look, Snapshot, Time } from "./types";
 import type { Moment } from "./shortsMath";
 import type { Outline } from "./outlineMath";
 import type { ChatPlan } from "./chatRun";
@@ -130,8 +130,8 @@ export const api = {
     return toThumbs(buf);
   },
   /** Loudness peaks, WAVE_PER_SECOND per second, 0 to 255. */
-  async mediaWaveform(path: string): Promise<Uint8Array> {
-    return new Uint8Array(await invoke<ArrayBuffer>("media_waveform", { path }));
+  async mediaWaveform(path: string, audio?: AudioSetup): Promise<Uint8Array> {
+    return new Uint8Array(await invoke<ArrayBuffer>("media_waveform", { path, track: audio?.track ?? 0, ears: audio?.ears ?? "both" }));
   },
   /** Timeline time being heard now, or null when no sound is playing. */
   playbackClock: () => invoke<number | null>("playback_clock"),

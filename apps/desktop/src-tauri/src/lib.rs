@@ -237,8 +237,9 @@ async fn media_thumbnails(path: String, duration: i64, height: u32) -> Result<Re
 
 /// Loudness peaks of a media file, 50 per second, 0 to 255.
 #[tauri::command]
-async fn media_waveform(path: String) -> Result<Response, String> {
-    qassa_media::waveform(&path, WAVEFORM_PER_SECOND).map(Response::new).map_err(|e| e.to_string())
+async fn media_waveform(path: String, track: Option<u32>, ears: Option<qassa_timeline::Ears>) -> Result<Response, String> {
+    let setup = qassa_timeline::AudioSetup { tracks: 0, track: track.unwrap_or(0), ears: ears.unwrap_or_default() };
+    qassa_media::waveform_with(&path, setup, WAVEFORM_PER_SECOND).map(Response::new).map_err(|e| e.to_string())
 }
 const WAVEFORM_PER_SECOND: u32 = 50;
 

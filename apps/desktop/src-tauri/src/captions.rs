@@ -4,7 +4,7 @@
 use crate::snapshot;
 use qassa_engine::Engine;
 use qassa_speech::{DownloadError, SpeechError, Transcriber};
-use qassa_timeline::{retime_line, AssetKind, Command, Id, TrackKind, Transcript};
+use qassa_timeline::{retime_line, AssetKind, AudioSetup, Command, Id, TrackKind, Transcript};
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -61,15 +61,15 @@ struct Done {
 }
 
 /// Media files on the timeline that can be heard and have no words yet.
-fn to_transcribe(engine: &Engine) -> Vec<(Id, String)> {
+fn to_transcribe(engine: &Engine) -> Vec<(Id, String, AudioSetup)> {
     let tl = engine.timeline();
-    let mut out: Vec<(Id, String)> = Vec::new();
+    let mut out: Vec<(Id, String, AudioSetup)> = Vec::new();
     for track in tl.tracks.iter().filter(|t| !t.muted) {
         for clip in &track.clips {
             let Some(a) = tl.assets.get(&clip.asset) else { continue };
             let audible = a.has_audio && (track.kind == TrackKind::Audio || a.kind == AssetKind::Video);
-            if audible && !tl.transcripts.contains_key(&a.id) && !out.iter().any(|(id, _)| id == &a.id) {
-                out.push((a.id.clone(), a.path.clone()));
+            if audible && !tl.transcripts.contains_key(&a.id) && !out.iter().any(|(id, ..)| id == &a.id) {
+                out.push((a.id.clone(), a.path.clone(), a.audio));
             }
         }
     }
@@ -130,7 +130,7 @@ fn make_captions(app: &AppHandle, running: &AtomicBool, language: Option<&str>) 
 
     let mut found = Vec::new();
     let n = files.len() as f32;
-    for (i, (asset, path)) in files.iter().enumerate() {
+    for (i, (asset, path, setup)) in files.iter().enumerate() {
         let mut last = -1.0f32;
         let mut report = |p: f32| {
             let overall = (i as f32 + p.clamp(0.0, 1.0)) / n;
@@ -140,7 +140,7 @@ fn make_captions(app: &AppHandle, running: &AtomicBool, language: Option<&str>) 
             }
             running.load(Ordering::SeqCst)
         };
-        let transcript = qassa_speech::transcribe_file(path, transcriber.as_mut(), language, &mut report)?;
+        let transcript = qassa_speech::transcribe_file_with(path, *setup, transcriber.as_mut(), language, &mut report)?;
         found.push((asset.clone(), transcript));
     }
     let words = found.iter().map(|(_, t): &(Id, Transcript)| t.words.len()).sum();

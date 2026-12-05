@@ -1,7 +1,7 @@
 //! Mixes the audio of a timeline into interleaved stereo `f32`.
 
 use qassa_media::AudioDecoder;
-use qassa_timeline::{AssetKind, Time, Timeline, TrackKind, TICKS_PER_SECOND};
+use qassa_timeline::{AssetKind, AudioSetup, Time, Timeline, TrackKind, TICKS_PER_SECOND};
 use std::collections::HashMap;
 
 /// Converts timeline time to a sample position at `rate`.
@@ -16,7 +16,7 @@ pub struct AudioMixer {
     rate: u32,
     /// One decoder per asset: clips cut from the same file read on
     /// without seeking across a split.
-    decoders: HashMap<String, Option<AudioDecoder>>,
+    decoders: HashMap<(String, AudioSetup), Option<AudioDecoder>>,
     scratch: Vec<f32>,
     /// Source sound kept for sped-up or slowed-down clips, by file.
     grain: HashMap<String, Window>,
@@ -134,7 +134,9 @@ impl AudioMixer {
                     continue;
                 }
                 let path = crate::voice::playback_path(asset, clip.clean_voice, clip.voice);
-                let decoder = self.decoders.entry(path.clone()).or_insert_with(|| AudioDecoder::open(&path, rate).ok());
+                // A cleaned copy already has the picked track and ears.
+                let setup = if path == asset.path { AudioSetup { tracks: 0, ..asset.audio } } else { AudioSetup::default() };
+                let decoder = self.decoders.entry((path.clone(), setup)).or_insert_with(|| AudioDecoder::open_with(&path, rate, setup).ok());
                 let Some(decoder) = decoder else { continue };
                 let n = ((hi - lo) * 2) as usize;
                 self.scratch.resize(n, 0.0);

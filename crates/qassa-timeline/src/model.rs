@@ -77,6 +77,9 @@ pub struct Asset {
     pub height: u32,
     #[serde(default)]
     pub has_audio: bool,
+    /// Which sound to use when the file has more than one, and which ears.
+    #[serde(default, skip_serializing_if = "AudioSetup::is_plain")]
+    pub audio: AudioSetup,
 }
 
 impl Asset {
@@ -337,6 +340,45 @@ impl Timeline {
     pub fn from_json(s: &str) -> Result<Timeline, serde_json::Error> {
         // Version 1 is the first format; future migrations go here.
         serde_json::from_str(s)
+    }
+}
+
+/// Which ears a sound plays in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Ears {
+    /// As recorded.
+    #[default]
+    Both,
+    /// The left side of the recording in both ears (the right was empty).
+    Left,
+    /// The right side of the recording in both ears.
+    Right,
+}
+
+/// The sound of a file: how many sound tracks it has (OBS can record
+/// several), which one plays, and in which ears.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudioSetup {
+    /// Number of sound tracks in the file; 0 or 1 means one.
+    #[serde(default)]
+    pub tracks: u32,
+    /// The track that plays, counted from 0.
+    #[serde(default)]
+    pub track: u32,
+    #[serde(default)]
+    pub ears: Ears,
+}
+
+impl AudioSetup {
+    /// The first track in both ears: nothing to remember.
+    pub fn is_plain(&self) -> bool {
+        self.track == 0 && self.ears == Ears::Both && self.tracks <= 1
+    }
+    /// What changes the sound itself (not the track count).
+    pub fn is_default_pick(&self) -> bool {
+        self.track == 0 && self.ears == Ears::Both
     }
 }
 

@@ -14,7 +14,7 @@ pub use audio::AudioDecoder;
 pub use audio_out::AudioWriter;
 pub use encode::{Mp4Writer, VideoQuality};
 use ffmpeg_next as ff;
-use qassa_timeline::{Asset, AssetKind, Id, Rational, Time, TICKS_PER_SECOND};
+use qassa_timeline::{Asset, AssetKind, AudioSetup, Ears, Id, Rational, Time, TICKS_PER_SECOND};
 use std::path::Path;
 use std::sync::Once;
 use thiserror::Error;
@@ -52,6 +52,8 @@ pub struct MediaInfo {
     pub height: u32,
     pub fps: Option<Rational>,
     pub has_audio: bool,
+    /// How many sound tracks the file has (OBS can record several).
+    pub audio_tracks: u32,
     pub video_codec: Option<String>,
 }
 
@@ -63,6 +65,7 @@ pub fn probe(path: impl AsRef<Path>) -> MediaResult<MediaInfo> {
     let ictx = ff::format::input(path)?;
     let video = ictx.streams().best(ff::media::Type::Video);
     let audio = ictx.streams().best(ff::media::Type::Audio);
+    let audio_tracks = ictx.streams().filter(|s| s.parameters().medium() == ff::media::Type::Audio).count() as u32;
     let is_image = path.extension().and_then(|e| e.to_str()).map(|e| IMAGE_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str())).unwrap_or(false);
 
     let (width, height, fps, video_codec) = match &video {
@@ -93,7 +96,7 @@ pub fn probe(path: impl AsRef<Path>) -> MediaResult<MediaInfo> {
     } else {
         Time((ictx.duration() as i128 * TICKS_PER_SECOND as i128 / ff::ffi::AV_TIME_BASE as i128) as i64)
     };
-    Ok(MediaInfo { kind, duration, width, height, fps, has_audio: audio.is_some(), video_codec })
+    Ok(MediaInfo { kind, duration, width, height, fps, has_audio: audio.is_some(), audio_tracks, video_codec })
 }
 
 /// Probes `path` and describes it as a timeline [`Asset`].
@@ -107,6 +110,40 @@ pub fn asset_from_file(id: impl Into<Id>, path: impl AsRef<Path>) -> MediaResult
         width: info.width,
         height: info.height,
         has_audio: info.has_audio,
+        audio: AudioSetup {
+            tracks: if info.audio_tracks > 1 { info.audio_tracks } else { 0 },
+            track: 0,
+            ears: if info.has_audio { lonely_ear(&path).unwrap_or_default() } else { Ears::Both },
+        },
+    })
+}
+
+/// When a recording has sound on one side only (a microphone plugged into
+/// one input), the side that has it, so it can play in both ears.
+/// Listens to the first 30 seconds.
+pub fn lonely_ear(path: impl AsRef<Path>) -> MediaResult<Ears> {
+    const RATE: u32 = 8_000;
+    let mut dec = AudioDecoder::open(path, RATE)?;
+    let mut buf = vec![0.0f32; RATE as usize * 2];
+    let (mut left, mut right, mut count) = (0.0f64, 0.0f64, 0usize);
+    for second in 0..30 {
+        if dec.at_end() {
+            break;
+        }
+        dec.read(second * RATE as i64, &mut buf)?;
+        for p in buf.chunks_exact(2) {
+            left += (p[0] as f64).powi(2);
+            right += (p[1] as f64).powi(2);
+        }
+        count += buf.len() / 2;
+    }
+    let (loud, quiet) = (left.max(right), left.min(right));
+    // Some sound (above about -60 dB), and the other side 40 dB quieter.
+    let heard = loud / count.max(1) as f64 > 1e-6;
+    Ok(match () {
+        _ if !heard || quiet > loud * 1e-4 => Ears::Both,
+        _ if left > right => Ears::Left,
+        _ => Ears::Right,
     })
 }
 
@@ -348,8 +385,13 @@ pub fn thumbnails(path: impl AsRef<Path>, times: &[Time], height: u32) -> MediaR
 /// Loudness outline of a file's audio: the peak level (0–255) of each
 /// 1/`per_second` of a second, from the start of the file.
 pub fn waveform(path: impl AsRef<Path>, per_second: u32) -> MediaResult<Vec<u8>> {
+    waveform_with(path, AudioSetup::default(), per_second)
+}
+
+/// As [`waveform`], of the sound track `setup` picks.
+pub fn waveform_with(path: impl AsRef<Path>, setup: AudioSetup, per_second: u32) -> MediaResult<Vec<u8>> {
     const RATE: u32 = 8_000;
-    let mut dec = AudioDecoder::open(path, RATE)?;
+    let mut dec = AudioDecoder::open_with(path, RATE, setup)?;
     let bucket = (RATE / per_second.max(1)) as usize;
     let mut buf = vec![0.0f32; bucket * 2 * 100];
     let mut out = Vec::new();

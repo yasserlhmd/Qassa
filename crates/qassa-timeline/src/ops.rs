@@ -104,6 +104,11 @@ pub enum Op {
         clip: Id,
         steady: bool,
     },
+    /// Which sound track of the file plays, and in which ears.
+    SetAssetAudio {
+        asset: Id,
+        audio: crate::model::AudioSetup,
+    },
     SetClipMotion {
         clip: Id,
         motion: Option<crate::motion::Motion>,
@@ -319,6 +324,14 @@ impl Op {
                 check_unlocked(&tl.tracks[ti])?;
                 let old = std::mem::replace(&mut tl.tracks[ti].clips[ci].steady, steady);
                 Ok(Op::SetClipSteady { clip, steady: old })
+            }
+            Op::SetAssetAudio { asset, audio } => {
+                let a = tl.assets.get_mut(&asset).ok_or_else(|| EditError::UnknownAsset(asset.clone()))?;
+                if a.audio.tracks > 1 && audio.track >= a.audio.tracks {
+                    return Err(EditError::Invalid("that sound track is not in the file".into()));
+                }
+                let old = std::mem::replace(&mut a.audio, audio);
+                Ok(Op::SetAssetAudio { asset, audio: old })
             }
             Op::SetClipLook { clip, look } => {
                 if let Some(l) = &look {

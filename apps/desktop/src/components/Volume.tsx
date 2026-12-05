@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../i18n";
-import type { Clip, VoicePreset } from "../types";
+import type { AudioSetup, Clip, Ears, VoicePreset } from "../types";
 
 const VOICES: { id: VoicePreset; label: "voiceStudio" | "voiceNatural" | "voicePodcast"; hint: "voiceStudioHint" | "voiceNaturalHint" | "voicePodcastHint" }[] = [
   { id: "studio", label: "voiceStudio", hint: "voiceStudioHint" },
   { id: "natural", label: "voiceNatural", hint: "voiceNaturalHint" },
   { id: "podcast", label: "voicePodcast", hint: "voicePodcastHint" },
+];
+const EARS: { id: Ears; label: "earsBoth" | "earsLeft" | "earsRight"; hint: "earsBothHint" | "earsLeftHint" | "earsRightHint" }[] = [
+  { id: "both", label: "earsBoth", hint: "earsBothHint" },
+  { id: "left", label: "earsLeft", hint: "earsLeftHint" },
+  { id: "right", label: "earsRight", hint: "earsRightHint" },
 ];
 import { VolumeIcon } from "./Icons";
 import { useDismiss } from "../hooks";
@@ -24,6 +29,9 @@ export function VolumeControl(props: {
   /** Ducking of the selected clips' tracks, or null when none is a music track. */
   duck: boolean | null;
   onDuck: (duck: boolean) => void;
+  /** The sound of the first selected clip's file, or null when it has none. */
+  audio: AudioSetup | null;
+  onAudio: (pick: { track?: number; ears?: Ears }) => void;
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -117,6 +125,38 @@ export function VolumeControl(props: {
                     </button>
                   );
                 })}
+              </div>
+            )}
+            {props.audio && (props.audio.tracks ?? 1) > 1 && (
+              <div className="volume-pick">
+                <span className="volume-label">{t("soundTrack")}</span>
+                <div className="chips" role="radiogroup" aria-label={t("soundTrack")}>
+                  {Array.from({ length: props.audio.tracks ?? 1 }, (_, i) => {
+                    const on = (props.audio?.track ?? 0) === i;
+                    return (
+                      <button key={i} className={on ? "chip on" : "chip"} role="radio" aria-checked={on} onClick={() => !on && props.onAudio({ track: i })} data-track={i}>
+                        {t("trackN", { n: i + 1 })}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="hint">{t("soundTrackHint")}</p>
+              </div>
+            )}
+            {props.audio && (
+              <div className="volume-pick">
+                <span className="volume-label">{t("ears")}</span>
+                <div className="chips" role="radiogroup" aria-label={t("ears")}>
+                  {EARS.map((e) => {
+                    const on = (props.audio?.ears ?? "both") === e.id;
+                    return (
+                      <button key={e.id} className={on ? "chip on" : "chip"} role="radio" aria-checked={on} title={t(e.hint)} onClick={() => !on && props.onAudio({ ears: e.id })} data-ears={e.id}>
+                        {t(e.label)}
+                      </button>
+                    );
+                  })}
+                </div>
+                {(props.audio.ears ?? "both") !== "both" && <p className="hint" data-testid="ears-note">{t("earsFixed")}</p>}
               </div>
             )}
             {props.duck !== null && (

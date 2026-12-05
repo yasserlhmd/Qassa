@@ -247,6 +247,7 @@ fn music_gets_quieter_while_someone_talks() {
         width: 0,
         height: 0,
         has_audio: true,
+        audio: Default::default(),
     };
     let mut ed = qassa_timeline::Editor::new(Timeline::default());
     ed.apply(

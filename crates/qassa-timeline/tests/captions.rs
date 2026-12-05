@@ -19,6 +19,7 @@ fn project() -> Editor {
                     width: 1080,
                     height: 1920,
                     has_audio: true,
+                    audio: Default::default(),
                 },
             },
             Op::AddTrack { index: 0, track: Track::new("v1", TrackKind::Video) },

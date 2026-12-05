@@ -437,6 +437,8 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
   const selectedClips = tl.tracks
     .flatMap((tr) => tr.clips)
     .filter((c) => selected.includes(c.id) && tl.assets[c.asset]?.hasAudio);
+  const firstSound = selectedClips[0] && tl.assets[selectedClips[0].asset];
+  const selectedAudio = firstSound ? (firstSound.audio ?? {}) : null;
   // Speed works on any selected clip that plays (not still pictures).
   const speedClips = tl.tracks
     .flatMap((tr) => tr.clips)
@@ -756,6 +758,15 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
             cleaning={cleaning}
             duck={musicTracks.length ? musicTracks.every((tr) => tr.duck) : null}
             onDuck={(duck) => run({ command: "duckTracks", tracks: musicTracks.map((tr) => tr.id), duck })}
+            audio={selectedAudio}
+            onAudio={async (pick) => {
+              await run({ command: "setAudio", clips: selectedClips.map((c) => c.id), ...pick });
+              // A cleaned voice is made again from the new sound.
+              if (selectedClips.some((c) => c.cleanVoice)) {
+                setCleaning(true);
+                api.prepareVoice().catch(onError);
+              }
+            }}
           />
           <button className="soft icon-text" onClick={cutHere} disabled={!canCut} title={t("cutHint")} data-tip="cut" data-testid="cut">
             <ScissorsIcon />

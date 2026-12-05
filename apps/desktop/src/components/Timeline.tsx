@@ -271,7 +271,7 @@ const ClipView = memo(function ClipView(props: {
   const { asset, kind } = props;
   const isVideo = kind === "video" && asset?.kind !== "audio";
   const thumbs = useThumbs(isVideo ? asset?.path : undefined, asset?.duration ?? 0);
-  const wave = useWaveform(asset?.hasAudio ? asset.path : undefined);
+  const wave = useWaveform(asset?.hasAudio ? asset.path : undefined, asset?.audio);
   const cls = ["clip", props.selected && "selected", props.dragging && "dragging", (thumbs || wave) && "has-media"]
     .filter(Boolean)
     .join(" ");

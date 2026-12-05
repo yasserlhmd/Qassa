@@ -24,6 +24,7 @@ fn project() -> Editor {
                     width: 1080,
                     height: 1920,
                     has_audio: true,
+                    audio: Default::default(),
                 },
             },
             Op::AddTrack { index: 0, track: Track::new("v1", TrackKind::Video) },
@@ -199,8 +200,19 @@ fn clean_up_is_planned_from_the_transcripts() {
 fn cuts_show_where_they_land_on_the_timeline() {
     let s = |x: f64| Time::from_seconds(x);
     let mut tl = Timeline::default();
-    tl.assets
-        .insert("v".into(), Asset { id: "v".into(), kind: AssetKind::Video, path: "/v".into(), duration: s(60.0), width: 1920, height: 1080, has_audio: true });
+    tl.assets.insert(
+        "v".into(),
+        Asset {
+            id: "v".into(),
+            kind: AssetKind::Video,
+            path: "/v".into(),
+            duration: s(60.0),
+            width: 1920,
+            height: 1080,
+            has_audio: true,
+            audio: Default::default(),
+        },
+    );
     let mut track = Track::new("t", TrackKind::Video);
     track.clips.push(Clip::new("a", "v", s(0.0), s(10.0), s(10.0))); // source 10..20 at 0..10
     track.clips.push(Clip::new("b", "v", s(10.0), s(30.0), s(10.0))); // source 30..40 at 10..20

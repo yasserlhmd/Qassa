@@ -21,7 +21,16 @@ fn click_track() -> PathBuf {
 }
 
 fn asset(id: &str, kind: AssetKind, path: String, seconds: f64) -> Asset {
-    Asset { id: id.into(), kind, path, duration: Time::from_seconds(seconds), width: 64, height: 64, has_audio: kind == AssetKind::Audio }
+    Asset {
+        id: id.into(),
+        kind,
+        path,
+        duration: Time::from_seconds(seconds),
+        width: 64,
+        height: 64,
+        has_audio: kind == AssetKind::Audio,
+        audio: Default::default(),
+    }
 }
 
 #[test]

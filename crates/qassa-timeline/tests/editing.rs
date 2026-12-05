@@ -19,6 +19,7 @@ fn project() -> Editor {
                     width: 1080,
                     height: 1920,
                     has_audio: true,
+                    audio: Default::default(),
                 },
             },
             Op::AddAsset {
@@ -30,6 +31,7 @@ fn project() -> Editor {
                     width: 0,
                     height: 0,
                     has_audio: true,
+                    audio: Default::default(),
                 },
             },
             Op::AddTrack { index: 0, track: Track::new("v1", TrackKind::Video) },
@@ -200,7 +202,10 @@ fn excerpt_is_a_moment_as_its_own_project() {
     let s = |x: f64| Time::from_seconds(x);
     let mut tl = Timeline::default();
     for (id, kind) in [("v", AssetKind::Video), ("m", AssetKind::Audio)] {
-        tl.assets.insert(id.into(), Asset { id: id.into(), kind, path: format!("/{id}"), duration: s(100.0), width: 1920, height: 1080, has_audio: true });
+        tl.assets.insert(
+            id.into(),
+            Asset { id: id.into(), kind, path: format!("/{id}"), duration: s(100.0), width: 1920, height: 1080, has_audio: true, audio: Default::default() },
+        );
     }
     let mut v = Track::new("v1", TrackKind::Video);
     v.clips.push(Clip::new("a", "v", s(0.0), s(10.0), s(20.0))); // 0..20 on the timeline
@@ -323,8 +328,19 @@ fn speed_shortens_or_lengthens_a_clip_and_moves_the_ones_after() {
     use qassa_timeline::{Command, Time};
     let s = Time::from_seconds;
     let mut tl = Timeline::default();
-    tl.assets
-        .insert("a".into(), Asset { id: "a".into(), kind: AssetKind::Video, path: "a.mp4".into(), duration: s(10.0), width: 64, height: 64, has_audio: true });
+    tl.assets.insert(
+        "a".into(),
+        Asset {
+            id: "a".into(),
+            kind: AssetKind::Video,
+            path: "a.mp4".into(),
+            duration: s(10.0),
+            width: 64,
+            height: 64,
+            has_audio: true,
+            audio: Default::default(),
+        },
+    );
     let mut v = Track::new("v", TrackKind::Video);
     v.clips.push(Clip::new("one", "a", s(0.0), s(0.0), s(4.0)));
     v.clips.push(Clip::new("two", "a", s(5.0), s(4.0), s(2.0)));
@@ -449,4 +465,23 @@ fn auto_zoom_pushes_in_on_numbers_and_questions_in_one_undo_step() {
     assert_eq!(ed.undo_depth(), depth + 1);
     assert!(ed.undo());
     assert!(ed.timeline().clip(&"c1".into()).unwrap().motion.is_none());
+}
+
+#[test]
+fn sound_track_and_ears_are_set_per_file_and_undone() {
+    let mut ed = project();
+    // An OBS file with two sound tracks.
+    ed.apply("tracks", vec![Op::SetAssetAudio { asset: "talk".into(), audio: AudioSetup { tracks: 2, track: 0, ears: Ears::Both } }]).unwrap();
+    // Both clips of the same file: one change to the file.
+    ed.execute(&Command::SetAudio { clips: vec!["c1".into(), "c2".into()], track: Some(1), ears: None }).unwrap();
+    assert_eq!(ed.timeline().assets[&Id::new("talk")].audio, AudioSetup { tracks: 2, track: 1, ears: Ears::Both });
+    ed.execute(&Command::SetAudio { clips: vec!["c1".into()], track: None, ears: Some(Ears::Right) }).unwrap();
+    assert_eq!(ed.timeline().assets[&Id::new("talk")].audio, AudioSetup { tracks: 2, track: 1, ears: Ears::Right });
+    assert!(ed.undo());
+    assert_eq!(ed.timeline().assets[&Id::new("talk")].audio.ears, Ears::Both);
+    // A track the file does not have is refused.
+    assert!(ed.execute(&Command::SetAudio { clips: vec!["c1".into()], track: Some(2), ears: None }).is_err());
+    // A single-track file keeps a plain setup out of the saved project.
+    let json = serde_json::to_string(&ed.timeline().assets[&Id::new("music")]).unwrap();
+    assert!(!json.contains("\"audio\":"), "{json}");
 }

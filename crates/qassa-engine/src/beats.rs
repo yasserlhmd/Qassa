@@ -209,7 +209,7 @@ impl Engine {
             .ok_or_else(|| EngineError::Invalid("add music first".into()))?;
         let asset = &tl.assets[&music.asset];
         let seconds = (music.source_out() - music.source_in).as_seconds().clamp(0.0, MOST_MUSIC);
-        let mono = read_mono(&asset.path, music.source_in, seconds)?;
+        let mono = read_mono(asset, music.source_in, seconds)?;
         let beats = find_beats(&mono, BEAT_RATE).ok_or_else(|| EngineError::Invalid("no clear beat in the music".into()))?;
         let on_timeline: Vec<f64> = beats
             .times
@@ -254,8 +254,8 @@ impl Engine {
 }
 
 /// `seconds` of a file's sound from `from`, as one channel at [`BEAT_RATE`].
-fn read_mono(path: &str, from: Time, seconds: f64) -> EngineResult<Vec<f32>> {
-    let mut decoder = qassa_media::AudioDecoder::open(path, BEAT_RATE)?;
+fn read_mono(asset: &qassa_timeline::Asset, from: Time, seconds: f64) -> EngineResult<Vec<f32>> {
+    let mut decoder = qassa_media::AudioDecoder::for_asset(asset, BEAT_RATE)?;
     let total = (seconds * BEAT_RATE as f64) as usize;
     let start = (from.as_seconds() * BEAT_RATE as f64).round() as i64;
     let mut mono = Vec::with_capacity(total);

@@ -210,6 +210,23 @@ test("volume turns a clip down as one undo step", async () => {
   await browser.waitUntil(async () => (await project()).timeline.tracks[0].clips[0].volume === 0.5);
 });
 
+test("sound on one side plays in both ears, and undoes", async () => {
+  await (await clips())[0].click();
+  await browser.$('[data-testid="volume"]').click();
+  const asset = async () => {
+    const p = await project();
+    return p.timeline.assets[p.timeline.tracks[0].clips[0].asset];
+  };
+  assert.equal((await asset()).audio?.ears ?? "both", "both");
+  await browser.$('[data-ears="left"]').click();
+  await browser.waitUntil(async () => (await asset()).audio?.ears === "left");
+  await browser.$('[data-testid="ears-note"]').waitForDisplayed();
+  await shot("ears");
+  await browser.keys("Escape");
+  await browser.keys(["Control", "z"]);
+  await browser.waitUntil(async () => ((await asset()).audio?.ears ?? "both") === "both");
+});
+
 test("captions are made, shown, fixed and restyled", async () => {
   await browser.$('[data-testid="captions"]').click();
   await browser.$("button=English").click();

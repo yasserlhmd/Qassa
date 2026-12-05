@@ -1,7 +1,7 @@
 // Thumbnails and waveforms per media file, loaded once and shared by every clip.
 import { useEffect, useState } from "react";
 import { api, type Thumbs } from "./api";
-import type { Time } from "./types";
+import type { AudioSetup, Time } from "./types";
 
 /** Height the engine renders timeline pictures at; drawn scaled. */
 const THUMB_HEIGHT = 96;
@@ -37,6 +37,7 @@ export function useThumbs(path: string | undefined, duration: Time): Thumbs | nu
   return usePromise(path ? () => load(thumbs, path, () => api.mediaThumbnails(path, duration, THUMB_HEIGHT)) : null, [path]);
 }
 
-export function useWaveform(path: string | undefined): Uint8Array | null {
-  return usePromise(path ? () => load(waves, path, () => api.mediaWaveform(path)) : null, [path]);
+export function useWaveform(path: string | undefined, audio?: AudioSetup): Uint8Array | null {
+  const key = `${path}|${audio?.track ?? 0}|${audio?.ears ?? "both"}`;
+  return usePromise(path ? () => load(waves, key, () => api.mediaWaveform(path, audio)) : null, [key]);
 }
