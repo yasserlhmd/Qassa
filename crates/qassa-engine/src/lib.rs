@@ -332,15 +332,21 @@ impl Engine {
     /// Puts a recorded voice-over at `at` on a "Voice-over" audio track,
     /// adding another such track when the first is busy then. One undo step.
     pub fn add_voice_over(&mut self, path: impl AsRef<Path>, at: Time) -> EngineResult<Id> {
-        self.add_voice_clip(path.as_ref(), at, "Record voice-over")
+        self.add_voice_clip(path.as_ref(), at, "Record voice-over", None)
     }
 
     /// Puts text read aloud at `at`, on the voice-over track. One undo step.
     pub fn add_spoken_text(&mut self, path: impl AsRef<Path>, at: Time) -> EngineResult<Id> {
-        self.add_voice_clip(path.as_ref(), at, "Read text aloud")
+        self.add_voice_clip(path.as_ref(), at, "Read text aloud", None)
     }
 
-    fn add_voice_clip(&mut self, path: &Path, at: Time, label: &str) -> EngineResult<Id> {
+    /// As [`Engine::add_spoken_text`], with the file marked as made by AI
+    /// (a copy of someone's voice) in the same undo step.
+    pub fn add_spoken_text_marked(&mut self, path: impl AsRef<Path>, at: Time, mark: Option<qassa_timeline::AiMade>) -> EngineResult<Id> {
+        self.add_voice_clip(path.as_ref(), at, "Read text aloud", mark)
+    }
+
+    fn add_voice_clip(&mut self, path: &Path, at: Time, label: &str, mark: Option<qassa_timeline::AiMade>) -> EngineResult<Id> {
         let asset_id = self.new_id("asset");
         let asset = qassa_media::asset_from_file(asset_id.clone(), path)?;
         let end = at + asset.duration;
@@ -364,7 +370,10 @@ impl Engine {
             }
         };
         let clip_id = self.new_id("clip");
-        ops.push(Op::InsertClip { track, clip: Clip::new(clip_id.clone(), asset_id, at, Time::ZERO, asset.duration) });
+        ops.push(Op::InsertClip { track, clip: Clip::new(clip_id.clone(), asset_id.clone(), at, Time::ZERO, asset.duration) });
+        if let Some(mark) = mark {
+            ops.push(Op::SetAiMade { asset: asset_id, mark: Some(mark) });
+        }
         self.editor.apply(label, ops)?;
         Ok(clip_id)
     }

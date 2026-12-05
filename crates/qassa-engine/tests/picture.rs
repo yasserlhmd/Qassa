@@ -110,6 +110,14 @@ fn voice_overs_go_on_their_own_track_and_stack_when_they_overlap() {
     engine.add_voice_over(&wav, s(3.0)).unwrap();
     let names: Vec<_> = engine.timeline().tracks.iter().map(|t| (t.name.clone(), t.clips.len())).collect();
     assert_eq!(names[1..], [("Voice-over".to_string(), 2), ("Voice-over 2".to_string(), 1)]);
+    // Text read by a copy of someone's voice is marked as AI in the same undo step.
+    let mark = qassa_timeline::AiMade { kind: qassa_timeline::AiKind::ClonedVoice, voice: "Mona".into() };
+    let clip = engine.add_spoken_text_marked(&wav, s(6.0), Some(mark.clone())).unwrap();
+    let (ti, ci) = engine.timeline().find_clip(&clip).unwrap();
+    let asset = engine.timeline().tracks[ti].clips[ci].asset.clone();
+    assert_eq!(engine.timeline().ai_made.get(&asset), Some(&mark));
+    assert!(engine.undo());
+    assert!(engine.timeline().ai_made.is_empty());
 }
 
 #[test]

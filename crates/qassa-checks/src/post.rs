@@ -555,9 +555,14 @@ pub fn is_computer_voice(path: &str) -> bool {
 
 fn ai_label_item(tl: &Timeline) -> PostItem {
     let used: Vec<&Id> = tl.tracks.iter().flat_map(|t| t.clips.iter()).map(|c| &c.asset).collect();
-    let voices = tl.assets.values().filter(|a| used.contains(&&a.id) && is_computer_voice(&a.path)).count();
+    let in_use = |a: &&qassa_timeline::Asset| used.contains(&&a.id);
+    // Marked in the project as made from a person's voice: the strongest case.
+    let copied = tl.assets.values().filter(in_use).filter(|a| tl.ai_made.contains_key(&a.id)).count();
+    let voices = tl.assets.values().filter(in_use).filter(|a| tl.ai_made.contains_key(&a.id) || is_computer_voice(&a.path)).count();
     if voices == 0 {
         PostItem::pass("aiLabel", "none")
+    } else if copied > 0 {
+        PostItem::warn("aiLabel", "aiVoice", voices)
     } else {
         PostItem::warn("aiLabel", "computerVoice", voices)
     }
@@ -791,5 +796,19 @@ mod tests {
         tl.assets.get_mut(&Id::from("a1")).unwrap().path = "/d/voice-overs/spoken-9.wav".into();
         let a = item(&post_check(&tl, &PostInput::default()), "aiLabel").clone();
         assert!(!a.ok && a.count == 1 && a.fix.is_none());
+    }
+
+    #[test]
+    fn a_copy_of_a_voice_is_flagged_by_its_mark_whatever_the_file_is_called() {
+        let mut tl = with_clip(1.0);
+        tl.assets.get_mut(&Id::from("a1")).unwrap().path = "/elsewhere/renamed.wav".into();
+        assert!(item(&post_check(&tl, &PostInput::default()), "aiLabel").ok);
+        tl.ai_made.insert(Id::from("a1"), qassa_timeline::AiMade { kind: qassa_timeline::AiKind::ClonedVoice, voice: "Me".into() });
+        let a = item(&post_check(&tl, &PostInput::default()), "aiLabel").clone();
+        assert!(!a.ok && a.count == 1);
+        assert_eq!(a.reason, "aiVoice");
+        // A mark on a file no clip uses does not count.
+        tl.tracks[0].clips.clear();
+        assert!(item(&post_check(&tl, &PostInput::default()), "aiLabel").ok);
     }
 }

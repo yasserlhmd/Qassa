@@ -300,6 +300,30 @@ pub struct Timeline {
     /// Which series this video is an episode of, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub episode: Option<crate::Episode>,
+    /// Files made by AI from a person's voice (a copy of a voice reading
+    /// text, or a reading changed into another voice), by asset id. The
+    /// ready-to-post check asks for the platforms' AI label when one is used.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub ai_made: BTreeMap<Id, AiMade>,
+}
+
+/// How a file was made with AI.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AiKind {
+    /// Text read by a copy of someone's voice.
+    ClonedVoice,
+    /// Someone's reading changed into another (consenting) person's voice.
+    ConvertedVoice,
+}
+
+/// The AI mark of one file: what made it and whose voice it is.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiMade {
+    pub kind: AiKind,
+    /// The name of the voice, as its owner gave it.
+    pub voice: String,
 }
 
 impl Default for Timeline {
@@ -319,6 +343,7 @@ impl Default for Timeline {
             brand: None,
             progress: None,
             episode: None,
+            ai_made: BTreeMap::new(),
         }
     }
 }

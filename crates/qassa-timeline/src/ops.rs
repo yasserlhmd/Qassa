@@ -149,6 +149,11 @@ pub enum Op {
     SetProgressBar {
         bar: Option<crate::graphics::ProgressBar>,
     },
+    /// Marks a file as made with AI (or takes the mark off with None).
+    SetAiMade {
+        asset: Id,
+        mark: Option<crate::model::AiMade>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Error)]
@@ -500,6 +505,16 @@ impl Op {
             Op::SetProgressBar { bar } => {
                 let old = std::mem::replace(&mut tl.progress, bar);
                 Ok(Op::SetProgressBar { bar: old })
+            }
+            Op::SetAiMade { asset, mark } => {
+                if !tl.assets.contains_key(&asset) {
+                    return Err(EditError::UnknownAsset(asset));
+                }
+                let old = match mark {
+                    Some(m) => tl.ai_made.insert(asset.clone(), m),
+                    None => tl.ai_made.remove(&asset),
+                };
+                Ok(Op::SetAiMade { asset, mark: old })
             }
         }
     }

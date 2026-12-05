@@ -43,7 +43,9 @@ pub use graphics::{
     is_library_path, Animate, Backdrop, BarPlace, Brand, Corner, GreenScreen, Layout, Look, Marker, Overlay, OverlayField, Picture, Place, ProgressBar,
     Sticker, Title, TitleLook, TitleMotion, Transition, TransitionKind, DEFAULT_ACCENT, MAX_TRANSITION,
 };
-pub use model::{Asset, AssetKind, AudioSetup, Clip, Ears, Id, Settings, Timeline, Track, TrackKind, VoicePreset, FORMAT_VERSION, MAX_SPEED, MIN_SPEED};
+pub use model::{
+    AiKind, AiMade, Asset, AssetKind, AudioSetup, Clip, Ears, Id, Settings, Timeline, Track, TrackKind, VoicePreset, FORMAT_VERSION, MAX_SPEED, MIN_SPEED,
+};
 pub use motion::{Motion, MotionKey, MAX_SCALE, MIN_SCALE};
 pub use ops::{EditError, EditResult, Op};
 pub use series::{arabic_digits, episode_title, Episode};
