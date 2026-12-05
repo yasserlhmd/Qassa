@@ -1,0 +1,428 @@
+{
+  "neutral": {
+    "product": "هذا المنتج",
+    "problem": "هالمشكلة اليومية",
+    "audience": "كل واحد يحتاجه",
+    "benefit": "هذا اللي يسويه"
+  },
+  "neutralMsa": {
+    "product": "هذا المنتج",
+    "problem": "هذه المشكلة اليومية",
+    "audience": "كل من يحتاجه",
+    "benefit": "هذا ما يفعله"
+  },
+  "shots": {
+    "problemMoment": "المشكلة وهي تصير على الطبيعة، صوّرها قريب بجوالك.",
+    "faceClose": "وجهك قريب من الكاميرا، الجوال طولي، وضوء الشباك قدامك.",
+    "productHero": "المنتج لحاله في يدك ومالي الكادر.",
+    "unboxing": "الكرتون أو الكيس مسكّر في يدك، على وشك تفتحه.",
+    "pageScreen": "صفحة المنتج على جوالك أو الشاشة، والمعلومة واضحة.",
+    "handsProduct": "يدينك والمنتج بس، لقطة قريبة.",
+    "midAction": "ابدأ من نص الموقف، وأنت تتحرك.",
+    "splitBeforeAfter": "مقطع قبل ومقطع بعد جنب بعض، بنفس الإضاءة.",
+    "resultFirst": "النتيجة النهائية أول شي، قبل أي شي ثاني.",
+    "phoneMessages": "جوالك وفيه المحادثة أو التعليق اللي تتكلم عنه."
+  },
+  "families": {
+    "problem": [
+      { "spoken": "تعبت من {problem}؟ حتى أنا. شوف هذا.", "msa": "هل تعبت من {problem}؟ وأنا كذلك. شاهد هذا.", "onScreen": "تعبت من {problem}؟", "shot": "problemMoment" },
+      { "spoken": "محد يتكلم عن قد إيش {problem} يقهر.", "msa": "لا أحد يتحدث عن مدى إزعاج {problem}.", "onScreen": "{problem} يقهر!", "shot": "problemMoment" },
+      { "spoken": "إذا {problem} كل يوم يخرب عليك، كمّل المقطع.", "msa": "إذا كان {problem} يفسد يومك، تابع المقطع.", "onScreen": "خلصنا من {problem}", "shot": "faceClose" },
+      { "spoken": "رجعنا لـ{problem}؟ خلني أوريك شي.", "msa": "عدنا إلى {problem}؟ دعني أريك شيئًا.", "onScreen": "{problem} مرة ثانية؟", "shot": "problemMoment" },
+      { "spoken": "هذا اللي خلصني من {problem}.", "msa": "هذا ما خلّصني من {problem}.", "onScreen": "أخيرًا ارتحت", "shot": "faceClose", "used": true },
+      { "spoken": "هالمشكلة اللي تتكرر كل يوم؟ فيه طريقة أسهل.", "msa": "هذه المشكلة التي تتكرر كل يوم؟ هناك طريقة أسهل.", "onScreen": "فيه طريقة أسهل", "shot": "problemMoment" }
+    ],
+    "directAddress": [
+      { "spoken": "إذا أنت من {audience}، اسمعني.", "msa": "إذا كنت من {audience}، استمع إلي.", "onScreen": "لكل {audience}", "shot": "faceClose" },
+      { "spoken": "إذا عندك {problem}، لازم تشوف هذا.", "msa": "إذا كنت تعاني من {problem}، يجب أن ترى هذا.", "onScreen": "عندك {problem}؟", "shot": "faceClose" },
+      { "spoken": "هذا الكلام لكل {audience}، شوفوا.", "msa": "هذا الكلام لكل {audience}، شاهدوا.", "onScreen": "لكل {audience}", "shot": "productHero" },
+      { "spoken": "إذا عينك على {product}، وقف ثانية.", "msa": "إذا كنت تفكر في {product}، توقف لحظة.", "onScreen": "عينك على {product}؟", "shot": "faceClose" },
+      { "spoken": "أنت، إيه أنت. قبل لا تشتري، عطني دقيقة.", "msa": "أنت، نعم أنت. قبل أن تشتري، امنحني دقيقة.", "onScreen": "قبل لا تشتري", "shot": "faceClose" }
+    ],
+    "curiosity": [
+      { "spoken": "السبب الحقيقي ورا {problem} مو اللي في بالك.", "msa": "السبب الحقيقي وراء {problem} ليس ما تظنه.", "onScreen": "مو اللي في بالك", "shot": "faceClose" },
+      { "spoken": "فيه شي عن {product} محد يقوله لك.", "msa": "هناك شيء عن {product} لا يخبرك به أحد.", "onScreen": "محد يقول لك هذا", "shot": "productHero" },
+      { "spoken": "فيه تفصيل صغير في {product} أغلب الناس ما ينتبهون له.", "msa": "هناك تفصيل صغير في {product} لا ينتبه له أغلب الناس.", "onScreen": "أغلب الناس ما ينتبهون", "shot": "handsProduct" },
+      { "spoken": "انتظر لين تشوف وش يسوي {product}.", "msa": "انتظر حتى ترى ما يفعله {product}.", "onScreen": "انتظر وشوف", "shot": "productHero" },
+      { "spoken": "كمّل للأخير، انتظر آخر جزء.", "msa": "تابع حتى النهاية، وانتظر الجزء الأخير.", "onScreen": "شوف للأخير", "shot": "midAction" }
+    ],
+    "scenario": [
+      { "spoken": "لا لا… {problem} مرة ثانية؟ لحظة.", "msa": "لا… {problem} مرة أخرى؟ لحظة.", "onScreen": "لحظة…", "shot": "problemMoment" },
+      { "spoken": "أنا قبل الطلعة بدقيقتين، ووسط {problem}.", "msa": "أنا قبل الخروج بدقيقتين، وفي وسط {problem}.", "onScreen": "قبل الطلعة بدقيقتين", "shot": "midAction" },
+      { "spoken": "شوفوا وش صار الحين…", "msa": "انظروا ماذا حدث الآن…", "onScreen": "شوفوا وش صار", "shot": "midAction" },
+      { "spoken": "نص اليوم، وطبعًا {problem}.", "msa": "في منتصف اليوم، وبالطبع {problem}.", "onScreen": "وطبعًا {problem}", "shot": "problemMoment" },
+      { "spoken": "الضيوف على وصول، وطبعًا {problem}.", "msa": "الضيوف على وشك الوصول، وبالطبع {problem}.", "onScreen": "الضيوف على وصول!", "shot": "midAction" }
+    ],
+    "reaction": [
+      { "spoken": "أول مرة أفتح {product}. يلا نشوف.", "msa": "أفتح {product} لأول مرة. لنرَ.", "onScreen": "أول نظرة: {product}", "shot": "unboxing" },
+      { "spoken": "أول تجربة، بدون إعادة. يلا.", "msa": "أول تجربة، بلا إعادة. هيا بنا.", "onScreen": "أول تجربة بدون إعادة", "shot": "unboxing" },
+      { "spoken": "من زمان ودي أجرب {product}. هذي ردة فعلي الصادقة.", "msa": "منذ مدة وأنا أريد تجربة {product}. هذه ردة فعلي الصادقة.", "onScreen": "ردة فعلي الصادقة", "shot": "unboxing" },
+      { "spoken": "انطباعي الأول عن {product}… الحين.", "msa": "انطباعي الأول عن {product}… الآن.", "onScreen": "الانطباع الأول", "shot": "faceClose" },
+      { "spoken": "بفتح الطلبية قدامكم، وبقول لكم رأيي بصراحة.", "msa": "سأفتح الطلب أمامكم، وأقول رأيي بصراحة.", "onScreen": "نفتح الطلبية", "shot": "unboxing" }
+    ],
+    "claim": [
+      { "spoken": "{fact}. هذا مكتوب في صفحة المنتج، خلني أوريكم.", "msa": "{fact}. هذا مذكور في صفحة المنتج، دعوني أريكم.", "onScreen": "{fact}", "shot": "pageScreen" },
+      { "spoken": "هل {product} يستاهل {price}؟ خلنا نشوف.", "msa": "هل يستحق {product} سعر {price}؟ لنرَ.", "onScreen": "يستاهل {price}؟", "shot": "productHero" },
+      { "spoken": "{product} بـ{price}. هذا اللي يجيك.", "msa": "{product} بسعر {price}. هذا ما تحصل عليه.", "onScreen": "بـ{price}", "shot": "productHero" },
+      { "spoken": "الصفحة تقول {fact}. خلنا نشوف وش يعني.", "msa": "الصفحة تقول {fact}. لنرَ ماذا يعني ذلك.", "onScreen": "{fact}؟", "shot": "pageScreen" }
+    ],
+    "contrarian": [
+      { "spoken": "رأي ما راح يعجب الكل: ما تحتاج عشر أغراض عشان {problem}.", "msa": "رأي لن يعجب الجميع: لا تحتاج عشرة منتجات من أجل {problem}.", "onScreen": "ما تحتاج عشر أغراض", "shot": "faceClose" },
+      { "spoken": "لا تشتري {product} قبل لا تشوف هذا.", "msa": "لا تشترِ {product} قبل أن تشاهد هذا.", "onScreen": "لا تشتريه قبل…", "shot": "faceClose" },
+      { "spoken": "الكل يتعامل مع {problem} غلط. وهذا السبب.", "msa": "الجميع يتعامل مع {problem} بطريقة خاطئة. وهذا هو السبب.", "onScreen": "الكل غلطان!", "shot": "faceClose" },
+      { "spoken": "خل عنك الهبّة، هذي النظرة الصادقة.", "msa": "دعك من الضجة، هذه نظرة صادقة.", "onScreen": "بدون مبالغة", "shot": "productHero" },
+      { "spoken": "وقف، لا تسحب على {product}. اسمعني.", "msa": "توقف، لا تتجاوز {product}. استمع إلي.", "onScreen": "لا تسحب!", "shot": "faceClose" }
+    ],
+    "thirdPerson": [
+      { "spoken": "أختي ما وقفت ترسل لي هذا.", "msa": "أختي لم تتوقف عن إرسال هذا لي.", "onScreen": "أختي ما وقفت ترسله لي", "shot": "phoneMessages" },
+      { "spoken": "ربعي يسألوني وش سالفة {product}، وهذا الجواب.", "msa": "أصدقائي يسألونني عن {product}، وهذا هو الجواب.", "onScreen": "وش سالفة {product}؟", "shot": "phoneMessages" },
+      { "spoken": "أمي شافته وقالت: جيب لي واحد.", "msa": "رأته أمي وطلبت مني واحدًا.", "onScreen": "أمي تبي واحد!", "shot": "productHero" },
+      { "spoken": "واحد بالتعليقات سأل عن {product}.", "msa": "سأل أحد المتابعين في التعليقات عن {product}.", "onScreen": "سألتوا، وهذا الجواب", "shot": "phoneMessages" },
+      { "spoken": "خويّي قال لي لازم تشوف هذا.", "msa": "قال لي صديقي إنه يجب أن أرى هذا.", "onScreen": "خويّي قال لازم أشوفه", "shot": "faceClose" }
+    ],
+    "beforeAfter": [
+      { "spoken": "قبل. بعد. وهذي الطريقة.", "msa": "قبل. بعد. وهذه هي الطريقة.", "onScreen": "قبل ← بعد", "shot": "splitBeforeAfter" },
+      { "spoken": "نفس المكان ونفس الإضاءة، شوف الفرق.", "msa": "المكان نفسه والإضاءة نفسها، لاحظ الفرق.", "onScreen": "شوف الفرق", "shot": "splitBeforeAfter" },
+      { "spoken": "على اليمين قبل، وعلى اليسار بعد. خلني أشرح.", "msa": "على اليمين قبل، وعلى اليسار بعد. دعني أشرح.", "onScreen": "قبل | بعد", "shot": "splitBeforeAfter" },
+      { "spoken": "هذي النتيجة… والحين أوريك كيف.", "msa": "هذه النتيجة… والآن أريك كيف.", "onScreen": "النتيجة أول", "shot": "resultFirst" }
+    ]
+  },
+  "formats": {
+    "honestReview": {
+      "name": "مراجعة صادقة للكاميرا",
+      "reasons": [
+        { "text": "استخدمته بنفسك، فرأيك الحقيقي هو أقوى إعلان عندك." }
+      ],
+      "families": ["reaction", "directAddress", "curiosity", "contrarian", "problem"],
+      "beats": {
+        "problem": [
+          { "spoken": "مراجعة بصراحة. أخذت {product} بسبب {problem}.", "msa": "مراجعة صريحة. اشتريت {product} بسبب {problem}.", "onScreen": "مراجعة بصراحة" },
+          { "spoken": "مراجعة بصراحة. هذا رأيي الحقيقي في {product}.", "msa": "مراجعة صريحة. هذا رأيي الحقيقي في {product}.", "onScreen": "مراجعة بصراحة" }
+        ],
+        "fix": [
+          { "spoken": "صار لي فترة أستخدمه، وأكثر شي عجبني: {benefit}.", "msa": "أستخدمه منذ فترة، وأكثر ما أعجبني: {benefit}.", "onScreen": "{benefit}" },
+          { "spoken": "صار لي فترة أستخدمه، ويسوي الشغل.", "msa": "أستخدمه منذ فترة، ويؤدي الغرض.", "onScreen": "يسوي الشغل" }
+        ],
+        "proof": [
+          { "spoken": "وشي ثاني: {benefit2}.", "msa": "وأمر آخر: {benefit2}.", "onScreen": "{benefit2}" },
+          { "spoken": "بسيط، وداخل في يومي.", "msa": "بسيط، ويناسب يومي.", "onScreen": "داخل في يومي" }
+        ]
+      },
+      "more": {
+        "problem": [{ "spoken": "بقول لكم الزين والشين.", "msa": "سأخبركم بالإيجابيات والسلبيات.", "onScreen": "الزين والشين" }],
+        "proof": [{ "spoken": "تفصيلة صغيرة، بس {benefit3}.", "msa": "تفصيل صغير، لكن {benefit3}.", "onScreen": "{benefit3}" }]
+      },
+      "shots": [
+        { "beat": "problem", "what": "أنت تتكلم للكاميرا بمستوى عينك، كأنك ترسل فويس لربعك.", "tip": "الجوال طولي بمستوى العين، وجهك للشباك، بدون رنق لايت." },
+        { "beat": "fix", "what": "المنتج في يدك وأنت تتكلم عنه.", "tip": "ثبّته ثانيتين عشان يكون فيه لقطة نظيفة للمونتاج." },
+        { "beat": "proof", "what": "لقطة قريبة للتفصيل اللي تذكره.", "tip": "حرّك الجوال، مو المنتج." },
+        { "beat": "cta", "what": "أنت مع المنتج تقول آخر جملة.", "tip": "طالع العدسة مباشرة في آخر جملة." }
+      ]
+    },
+    "problemFix": {
+      "name": "المشكلة ثم الحل",
+      "reasons": [
+        { "when": "problem", "text": "ذكرت مشكلة واضحة ({problem})، فنبدأ فيها ونوري الحل." },
+        { "text": "لما تبين المشكلة أول، الناس يكملون عشان يشوفون الحل." }
+      ],
+      "families": ["problem", "scenario", "directAddress", "curiosity", "contrarian"],
+      "beats": {
+        "problem": [
+          { "spoken": "{problem} كان مجنني.", "msa": "كان {problem} يزعجني كثيرًا.", "onScreen": "{problem}" },
+          { "spoken": "تعرف هالمشكلة اللي كل يوم تتكرر؟", "msa": "هل تعرف تلك المشكلة التي تتكرر كل يوم؟", "onScreen": "كل يوم نفس المشكلة" }
+        ],
+        "fix": [
+          { "spoken": "بعدين بديت أستخدم {product}. {benefit}.", "msa": "ثم بدأت أستخدم {product}. {benefit}.", "onScreen": "{benefit}" },
+          { "spoken": "بعدين بديت أستخدم {product}، وصارت أسهل.", "msa": "ثم بدأت أستخدم {product}، فأصبح الأمر أسهل.", "onScreen": "صارت أسهل" }
+        ],
+        "proof": [
+          { "spoken": "والحين صار هم أقل في بالي.", "msa": "والآن أصبح همًّا أقل في بالي.", "onScreen": "هم أقل" }
+        ]
+      },
+      "more": {
+        "problem": [{ "spoken": "جربت كذا شي وما نفع.", "msa": "جربت عدة أشياء ولم ينفع شيء.", "onScreen": "ولا شي نفع" }],
+        "fix": [{ "spoken": "اللي عجبني: {benefit2}.", "msa": "ما أعجبني: {benefit2}.", "onScreen": "{benefit2}" }],
+        "proof": [{ "spoken": "وفوق هذا، {benefit3}.", "msa": "وفوق ذلك، {benefit3}.", "onScreen": "{benefit3}" }]
+      },
+      "shots": [
+        { "beat": "problem", "what": "المشكلة وهي تصير فعلًا: الفوضى، الانسكاب، الدوّرة.", "tip": "صوّر اللحظة الحقيقية، ما تحتاج تمثيل." },
+        { "beat": "fix", "what": "يدك تجيب المنتج وتستخدمه.", "tip": "خل المنتج في نص الكادر." },
+        { "beat": "proof", "what": "الهدوء بعدها: النتيجة في نفس المكان.", "tip": "نفس زاوية لقطة المشكلة عشان يبان الفرق." },
+        { "beat": "cta", "what": "أنت أو المنتج، مع مساحة لكرت النهاية.", "tip": "اثبت ثانية في الأخير." }
+      ]
+    },
+    "firstTry": {
+      "name": "أول تجربة أو فتح الطلبية",
+      "reasons": [
+        { "when": "notUsed", "text": "لسا ما استخدمته، فأول نظرة حقيقية هي الطريقة الصادقة." },
+        { "when": "gift", "text": "يصلح هدية، وفتحه قدام الكاميرا يبين كل شي فيه." },
+        { "text": "فتحه قدام الكاميرا يوري الناس بالضبط وش بيوصلهم." }
+      ],
+      "families": ["reaction", "curiosity", "directAddress", "claim", "contrarian"],
+      "beats": {
+        "problem": [
+          { "spoken": "هذا هو {product}.", "msa": "هذا هو {product}.", "onScreen": "{product}" },
+          { "spoken": "الطلبية توها واصلة.", "msa": "وصل الطلب للتو.", "onScreen": "توها واصلة" }
+        ],
+        "fix": [
+          { "spoken": "أول نظرة. الصفحة تقول {benefit}. خلنا نشوف.", "msa": "نظرة أولى. الصفحة تقول {benefit}. لنرَ.", "onScreen": "{benefit}" },
+          { "spoken": "يلا نفتحه ونشوفه أول مرة.", "msa": "لنفتحه ونلقي نظرة أولى.", "onScreen": "أول نظرة" }
+        ],
+        "proof": [
+          { "spoken": "وتقول بعد {benefit2}. هذا هو من قريب.", "msa": "وتقول أيضًا {benefit2}. وهذا هو عن قرب.", "onScreen": "{benefit2}" },
+          { "spoken": "هذا هو من قريب.", "msa": "وهذا هو عن قرب.", "onScreen": "من قريب" }
+        ]
+      },
+      "more": {
+        "problem": [{ "spoken": "هذي أول نظرة حقيقية، بدون تحضير.", "msa": "هذه نظرة أولى حقيقية، بلا تحضير.", "onScreen": "أول نظرة حقيقية" }],
+        "proof": [{ "spoken": "و{benefit3}.", "msa": "و{benefit3}.", "onScreen": "{benefit3}" }]
+      },
+      "shots": [
+        { "beat": "problem", "what": "الطلبية مسكّرة في يدك.", "tip": "صوّر أول فتحة مرة وحدة بس؛ الإعادة ما تطلع طبيعية." },
+        { "beat": "fix", "what": "تفتحها وتطلّع المنتج.", "tip": "افتحها على مهل باتجاه الكاميرا." },
+        { "beat": "proof", "what": "لقطات قريبة للي تقوله الصفحة.", "tip": "لفّه قدام ضوء الشباك عشان تبان التفاصيل." },
+        { "beat": "cta", "what": "المنتج جنب الكرتون.", "tip": "اثبت في آخر جملة." }
+      ]
+    },
+    "showAndTell": {
+      "name": "عرض باليدين بس",
+      "reasons": [
+        { "when": "handsOnly", "text": "ما تبي تطلع بوجهك، ويدينك تقدر توري كل شي." },
+        { "when": "gadget", "text": "جهاز أو أداة، واللقطات القريبة لطريقة شغله هي اللي تبيعه." },
+        { "text": "لقطات قريبة واضحة توري وش هو بثواني، بدون ما تطلع بوجهك." }
+      ],
+      "families": ["curiosity", "directAddress", "claim", "problem", "reaction"],
+      "beats": {
+        "problem": [
+          { "spoken": "هذا {product}. خلني أوريك.", "msa": "هذا {product}. دعني أريك.", "onScreen": "{product}" },
+          { "spoken": "خلني أوريك هذا.", "msa": "دعني أريك هذا.", "onScreen": "شوف هذا" }
+        ],
+        "fix": [
+          { "spoken": "أول شي: {benefit}.", "msa": "أولًا: {benefit}.", "onScreen": "{benefit}" },
+          { "spoken": "هذي طريقة شغله.", "msa": "هذه طريقة عمله.", "onScreen": "طريقة شغله" }
+        ],
+        "proof": [
+          { "spoken": "ثاني شي: {benefit2}.", "msa": "ثانيًا: {benefit2}.", "onScreen": "{benefit2}" },
+          { "spoken": "شوف التفاصيل من قريب.", "msa": "انظر إلى التفاصيل عن قرب.", "onScreen": "التفاصيل" }
+        ]
+      },
+      "more": {
+        "fix": [{ "spoken": "بسيط وسريع وواضح.", "msa": "بسيط وسريع وواضح.", "onScreen": "بسيط" }],
+        "proof": [{ "spoken": "ثالث شي: {benefit3}.", "msa": "ثالثًا: {benefit3}.", "onScreen": "{benefit3}" }]
+      },
+      "shots": [
+        { "beat": "problem", "what": "المنتج على سطح سادة، ويدينك تدخل الكادر.", "tip": "خلفية سادة، وضوء الشباك من الجنب." },
+        { "beat": "fix", "what": "يدينك توري أول ميزة.", "tip": "حركات بطيئة وثابتة؛ المونتاج يسرّعها." },
+        { "beat": "proof", "what": "لقطة قريبة جدًا للميزة الثانية.", "tip": "اضغط على المنتج في الشاشة عشان يركّز قبل لا تبدأ." },
+        { "beat": "cta", "what": "المنتج محطوط في النص.", "tip": "خل مساحة تحت لكرت السعر." }
+      ]
+    },
+    "routine": {
+      "name": "روتيني اليومي",
+      "reasons": [
+        { "when": "daily", "text": "منتج يومي، والروتين الحقيقي يوري وين مكانه." },
+        { "text": "الروتين الحقيقي يوري الناس وين مكانه في يومهم." }
+      ],
+      "families": ["scenario", "directAddress", "curiosity", "reaction", "problem"],
+      "beats": {
+        "problem": [
+          { "spoken": "تعالوا معي، هذا صباحي مع {product}.", "msa": "تعالوا معي، هذا صباحي مع {product}.", "onScreen": "صباحي" },
+          { "spoken": "روتيني اليومي، خطوة خطوة.", "msa": "روتيني اليومي، خطوة بخطوة.", "onScreen": "روتيني" }
+        ],
+        "fix": [
+          { "spoken": "هنا يجي {product}. ليش؟ {benefit}.", "msa": "هنا يأتي دور {product}. لماذا؟ {benefit}.", "onScreen": "{benefit}" },
+          { "spoken": "هنا يجي {product}، دايم في روتيني.", "msa": "هنا يأتي دور {product}، فهو دائمًا في روتيني.", "onScreen": "دايم في روتيني" }
+        ],
+        "proof": [
+          { "spoken": "والزود: {benefit2}.", "msa": "والميزة الإضافية: {benefit2}.", "onScreen": "{benefit2}" },
+          { "spoken": "وبس، سهل أستمر عليه.", "msa": "هذا كل شيء، سهل الالتزام به.", "onScreen": "سهل أستمر عليه" }
+        ]
+      },
+      "more": {
+        "problem": [{ "spoken": "ولا شي متكلف، بس اللي أسويه فعلًا.", "msa": "لا شيء متكلف، فقط ما أفعله فعلًا.", "onScreen": "اللي أسويه فعلًا" }],
+        "proof": [{ "spoken": "وبعد، {benefit3}.", "msa": "وأيضًا، {benefit3}.", "onScreen": "{benefit3}" }]
+      },
+      "shots": [
+        { "beat": "problem", "what": "بداية روتينك الحقيقي: الكاونتر، المراية، المطبخ.", "tip": "صوّر في يوم عادي، مو يوم مرتب للتصوير." },
+        { "beat": "fix", "what": "أنت تستخدم المنتج كجزء من روتينك.", "tip": "سند الجوال عشان يدينك الثنتين فاضية." },
+        { "beat": "proof", "what": "لقطة قريبة للمنتج وهو يُستخدم.", "tip": "نفس إضاءة باقي اللقطات." },
+        { "beat": "cta", "what": "أنت تخلص الروتين.", "tip": "اختم بلحظة طبيعية، مو بوزة." }
+      ]
+    },
+    "threeReasons": {
+      "name": "ثلاث أسباب",
+      "reasons": [
+        { "when": "benefits", "text": "الصفحة فيها معلومات واضحة مثل «{benefit}»، فكل سبب ينقدر يتأكد منه." },
+        { "text": "أسباب قصيرة وواضحة تنفهم حتى والصوت مسكّر." }
+      ],
+      "families": ["claim", "curiosity", "contrarian", "directAddress", "problem"],
+      "beats": {
+        "problem": [
+          { "spoken": "ثلاث أشياء لازم تعرفها عن {product}.", "msa": "ثلاثة أشياء يجب أن تعرفها عن {product}.", "onScreen": "ثلاث أشياء لازم تعرفها" },
+          { "spoken": "ثلاث أشياء لازم تعرفها قبل لا تشتري.", "msa": "ثلاثة أشياء يجب أن تعرفها قبل الشراء.", "onScreen": "ثلاث أشياء لازم تعرفها" }
+        ],
+        "fix": [
+          { "spoken": "أولًا: {benefit}.", "msa": "أولًا: {benefit}.", "onScreen": "أولًا: {benefit}" },
+          { "spoken": "أولًا: هذا اللي داخل العلبة.", "msa": "أولًا: هذا ما بداخل العلبة.", "onScreen": "أولًا: داخل العلبة" }
+        ],
+        "proof": [
+          { "spoken": "ثانيًا: {benefit2}. وثالثًا: {benefit3}.", "msa": "ثانيًا: {benefit2}. وثالثًا: {benefit3}.", "onScreen": "ثانيًا: {benefit2} · ثالثًا: {benefit3}" },
+          { "spoken": "ثانيًا: {benefit2}. وثالثًا: شوفه من قريب.", "msa": "ثانيًا: {benefit2}. وثالثًا: انظر إليه عن قرب.", "onScreen": "ثانيًا: {benefit2}" },
+          { "spoken": "ثانيًا: شكله. وثالثًا: إحساسه في اليد.", "msa": "ثانيًا: شكله. وثالثًا: ملمسه في اليد.", "onScreen": "ثانيًا: الشكل · ثالثًا: الملمس" }
+        ]
+      },
+      "more": {
+        "problem": [{ "spoken": "والثلاثة كلها من صفحة المنتج نفسها.", "msa": "والثلاثة كلها من صفحة المنتج نفسها.", "onScreen": "من صفحة المنتج" }]
+      },
+      "shots": [
+        { "beat": "problem", "what": "أنت أو يدك ترفع ثلاث أصابع، والمنتج باين.", "tip": "الحركات الكبيرة البسيطة تنقرا زين بالجوال." },
+        { "beat": "fix", "what": "لقطة قريبة للسبب الأول.", "tip": "لقطة وحدة واضحة لكل سبب." },
+        { "beat": "proof", "what": "لقطات قريبة للسبب الثاني والثالث.", "tip": "كل لقطة أقل من ثلاث ثواني." },
+        { "beat": "cta", "what": "المنتج مع الصفحة أو السعر باين.", "tip": "خل مساحة لكرت السعر." }
+      ]
+    },
+    "beforeAfter": {
+      "name": "قبل وبعد",
+      "reasons": [
+        { "when": "clean", "text": "يغيّر شكل الشي، ولقطات قبل وبعد الحقيقية تثبت هذا." },
+        { "text": "قبل وبعد حقيقي، بنفس الإضاءة، يوري الفرق." }
+      ],
+      "families": ["beforeAfter", "problem", "curiosity", "scenario", "directAddress"],
+      "beats": {
+        "problem": [
+          { "spoken": "هذا قبل. {problem}.", "msa": "هذا قبل. {problem}.", "onScreen": "قبل" },
+          { "spoken": "هذا قبل.", "msa": "هذا قبل.", "onScreen": "قبل" }
+        ],
+        "fix": [
+          { "spoken": "بعدين استخدمت {product}.", "msa": "ثم استخدمت {product}.", "onScreen": "{product}" },
+          { "spoken": "بعدين استخدمت هذا.", "msa": "ثم استخدمت هذا.", "onScreen": "وبعدين هذا" }
+        ],
+        "proof": [
+          { "spoken": "وهذا بعد. نفس المكان ونفس الإضاءة.", "msa": "وهذا بعد. المكان نفسه والإضاءة نفسها.", "onScreen": "بعد" }
+        ]
+      },
+      "more": {
+        "fix": [{ "spoken": "وش يسوي: {benefit}.", "msa": "ماذا يفعل: {benefit}.", "onScreen": "{benefit}" }],
+        "proof": [{ "spoken": "بدون فلاتر، النتيجة مثل ما هي.", "msa": "بلا فلاتر، النتيجة كما هي.", "onScreen": "بدون فلاتر" }]
+      },
+      "shots": [
+        { "beat": "problem", "what": "قبل، مصوّر على الطبيعة.", "tip": "علّم مكان الجوال عشان لقطة بعد تطابق." },
+        { "beat": "fix", "what": "وأنت تستخدم المنتج.", "tip": "خلها حقيقية: وري الخطوات نفسها." },
+        { "beat": "proof", "what": "بعد، من نفس المكان وبنفس الإضاءة.", "tip": "لقطات حقيقية بس؛ الصور أو التعديل ما تنفع بدالها." },
+        { "beat": "cta", "what": "المنتج جنب النتيجة.", "tip": "اثبت في آخر جملة." }
+      ]
+    },
+    "pageReact": {
+      "name": "ردة فعل على صفحة المنتج",
+      "reasons": [
+        { "when": "url", "text": "ينباع أونلاين، والمرور على الصفحة الحقيقية يبني ثقة." },
+        { "text": "لما توري الصفحة الحقيقية، الناس يشوفون المعلومات بنفسهم." }
+      ],
+      "families": ["claim", "curiosity", "reaction", "directAddress", "contrarian"],
+      "beats": {
+        "problem": [
+          { "spoken": "خلنا نشوف صفحة {product} مع بعض.", "msa": "لنلقِ نظرة على صفحة {product} معًا.", "onScreen": "نشوفها مع بعض" },
+          { "spoken": "خلنا نشوف صفحة هالمنتج مع بعض.", "msa": "لنلقِ نظرة على صفحة هذا المنتج معًا.", "onScreen": "نشوفها مع بعض" }
+        ],
+        "fix": [
+          { "spoken": "هنا مكتوب {benefit}. حلو.", "msa": "مكتوب هنا {benefit}. جميل.", "onScreen": "{benefit}" },
+          { "spoken": "هذا اللي تقول الصفحة إنه يسويه.", "msa": "هذا ما تقول الصفحة إنه يفعله.", "onScreen": "وش يسوي" }
+        ],
+        "proof": [
+          { "spoken": "والسعر: {price}.", "msa": "والسعر: {price}.", "onScreen": "{price}" },
+          { "spoken": "وهذي الصور والتفاصيل.", "msa": "وهذه الصور والتفاصيل.", "onScreen": "التفاصيل" }
+        ]
+      },
+      "more": {
+        "fix": [{ "spoken": "ومكتوب بعد {benefit2}.", "msa": "ومكتوب أيضًا {benefit2}.", "onScreen": "{benefit2}" }],
+        "proof": [{ "spoken": "وفوق هذا، {benefit3}.", "msa": "وفوق ذلك، {benefit3}.", "onScreen": "{benefit3}" }]
+      },
+      "shots": [
+        { "beat": "problem", "what": "صورة الصفحة وراك (شكل الشاشة الخضراء).", "tip": "وقف على جنب عشان تبان الصفحة." },
+        { "beat": "fix", "what": "أشّر على المعلومة في الصفحة.", "tip": "انزل على مهل؛ الناس يقرون معك." },
+        { "beat": "proof", "what": "السعر والصور في الصفحة.", "tip": "وري بس اللي فعلًا موجود في الصفحة." },
+        { "beat": "cta", "what": "أنت تأشر تحت على الرابط.", "tip": "طالع العدسة في آخر جملة." }
+      ]
+    },
+    "founderStory": {
+      "name": "قصة صاحب المشروع",
+      "reasons": [
+        { "when": "mine", "text": "هذا متجرك، والناس تشتري من الناس: قل لهم ليش بديت." }
+      ],
+      "families": ["problem", "curiosity", "contrarian", "directAddress", "scenario"],
+      "beats": {
+        "problem": [
+          { "spoken": "بديت {product} بسبب {problem}.", "msa": "بدأت {product} بسبب {problem}.", "onScreen": "ليش بديت" },
+          { "spoken": "بديت هالمشروع لأني ما لقيت اللي أبيه.", "msa": "بدأت هذا المشروع لأنني لم أجد ما أريده.", "onScreen": "ليش بديت" }
+        ],
+        "fix": [
+          { "spoken": "فسويت حقي بنفسي. {benefit}.", "msa": "فصنعت منتجي بنفسي. {benefit}.", "onScreen": "{benefit}" },
+          { "spoken": "فسويته بنفسي، مثل ما أبيه.", "msa": "فصنعته بنفسي، كما أريده.", "onScreen": "سويته بنفسي" }
+        ],
+        "proof": [
+          { "spoken": "اللي أفتخر فيه: {benefit2}.", "msa": "ما أفخر به: {benefit2}.", "onScreen": "{benefit2}" },
+          { "spoken": "هذا اللي نسويه. شوفوه من قريب.", "msa": "هذا ما نصنعه. انظروا إليه عن قرب.", "onScreen": "من قريب" }
+        ]
+      },
+      "more": {
+        "problem": [{ "spoken": "أخذ مني محاولات كثيرة لين ضبط.", "msa": "احتاج مني محاولات كثيرة حتى نجح.", "onScreen": "محاولات كثيرة" }],
+        "proof": [{ "spoken": "و{benefit3}.", "msa": "و{benefit3}.", "onScreen": "{benefit3}" }]
+      },
+      "shots": [
+        { "beat": "problem", "what": "أنت في مكان شغلك: المكتب، المطبخ، الورشة.", "tip": "مكانك الحقيقي أحسن من مكان مثالي." },
+        { "beat": "fix", "what": "يدينك تسوي أو تغلّف المنتج.", "tip": "صوّر شغل حقيقي، مو بوزة." },
+        { "beat": "proof", "what": "المنتج النهائي من قريب.", "tip": "ضوء الشباك وخلفية سادة." },
+        { "beat": "cta", "what": "أنت ماسك المنتج وتكلم الكاميرا.", "tip": "ابتسم في آخر جملة؛ تبان في الصوت." }
+      ]
+    },
+    "questionAnswered": {
+      "name": "سؤال وجواب: يستاهل؟",
+      "reasons": [
+        { "when": "expensive", "text": "سعره مو قليل، فجاوب على سؤال «يستاهل؟» مباشرة." },
+        { "text": "لما تجاوب السؤال اللي في بال الناس، يكملون المقطع." }
+      ],
+      "families": ["curiosity", "contrarian", "claim", "directAddress", "problem"],
+      "beats": {
+        "problem": [
+          { "spoken": "هل {product} يستاهل {price}؟ خلنا نجاوب.", "msa": "هل يستحق {product} سعر {price}؟ لنُجب عن ذلك.", "onScreen": "يستاهل؟" },
+          { "spoken": "هل {product} يستاهل؟ خلنا نجاوب.", "msa": "هل يستحق {product} الشراء؟ لنُجب عن ذلك.", "onScreen": "يستاهل؟" }
+        ],
+        "fix": [
+          { "spoken": "هذا اللي يجيك: {benefit}.", "msa": "هذا ما تحصل عليه: {benefit}.", "onScreen": "{benefit}" },
+          { "spoken": "هذا اللي يجيك.", "msa": "هذا ما تحصل عليه.", "onScreen": "وش يجيك" }
+        ],
+        "proof": [
+          { "spoken": "وبعد، {benefit2}. والقرار لك.", "msa": "وأيضًا، {benefit2}. والقرار لك.", "onScreen": "{benefit2}" },
+          { "spoken": "شوف التفاصيل وقرر بنفسك.", "msa": "انظر إلى التفاصيل وقرر بنفسك.", "onScreen": "القرار لك" }
+        ]
+      },
+      "more": {
+        "fix": [{ "spoken": "وكل جواب هنا من صفحة المنتج.", "msa": "وكل إجابة هنا من صفحة المنتج.", "onScreen": "من صفحة المنتج" }],
+        "proof": [{ "spoken": "و{benefit3}.", "msa": "و{benefit3}.", "onScreen": "{benefit3}" }]
+      },
+      "shots": [
+        { "beat": "problem", "what": "أنت تسأل السؤال للكاميرا.", "tip": "قله كأن واحد من ربعك سألك." },
+        { "beat": "fix", "what": "المنتج واللي يجي معه.", "tip": "رتّب كل شي على سطح سادة." },
+        { "beat": "proof", "what": "لقطات قريبة للتفاصيل اللي تذكرها.", "tip": "وري بس اللي فعلًا مكتوب في الصفحة." },
+        { "beat": "cta", "what": "أنت مع المنتج تعطي جوابك.", "tip": "خل الجواب قصير وصادق." }
+      ]
+    }
+  },
+  "cta": [
+    { "spoken": "الحين فيه {offer}. اضغط الرابط واطلب {product}.", "msa": "يوجد الآن {offer}. اضغط الرابط واطلب {product}.", "onScreen": "{offer}" },
+    { "spoken": "سعره {price}. اضغط الرابط واطلبه.", "msa": "سعره {price}. اضغط الرابط واطلبه.", "onScreen": "{price}" },
+    { "spoken": "اضغط الرابط وشوف {product}.", "msa": "اضغط الرابط وشاهد {product}.", "onScreen": "الرابط تحت" },
+    { "spoken": "اضغط الرابط وشوفه بنفسك.", "msa": "اضغط الرابط وشاهده بنفسك.", "onScreen": "الرابط تحت" }
+  ],
+  "ctaLong": [
+    { "spoken": "{product} سعره {price}، والحين فيه {offer}. اضغط الرابط واطلب.", "msa": "سعر {product} هو {price}، ويوجد الآن {offer}. اضغط الرابط واطلب.", "onScreen": "{price} · {offer}" },
+    { "spoken": "الحين فيه {offer}. اضغط الرابط واطلب {product}.", "msa": "يوجد الآن {offer}. اضغط الرابط واطلب {product}.", "onScreen": "{offer}" },
+    { "spoken": "{product} سعره {price}. اضغط الرابط واطلب حقك.", "msa": "سعر {product} هو {price}. اضغط الرابط واطلبه.", "onScreen": "{price}" },
+    { "spoken": "اضغط الرابط وشوف {product} بنفسك.", "msa": "اضغط الرابط وشاهد {product} بنفسك.", "onScreen": "الرابط تحت" },
+    { "spoken": "اضغط الرابط وشوفه بنفسك.", "msa": "اضغط الرابط وشاهده بنفسك.", "onScreen": "الرابط تحت" }
+  ],
+  "caption": {
+    "order": "اطلبه من الرابط.",
+    "firstLook": "أول نظرة"
+  }
+}
