@@ -2054,7 +2054,7 @@ test("coming up: the next days to post about for the country, a calendar reminde
   assert.ok(cal.startsWith("BEGIN:VCALENDAR\r\n") && cal.endsWith("END:VCALENDAR\r\n"), cal);
   assert.match(cal, /\r\nDTSTART(;TZID=[^:]+)?:20300129T100000Z?\r\n/);
   assert.match(cal, /\r\nSUMMARY:Make a video for Eid al-Fitr\r\n/);
-  assert.match(cal, /moon/, "the reminder says the date depends on the moon");
+  assert.match(cal.replaceAll("\r\n ", ""), /depends on the moon/, "the reminder says the date depends on the moon");
 
   // In Arabic, the expected date says so.
   await browser.$("button=العربية").click();
