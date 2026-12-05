@@ -7,6 +7,7 @@ const JOBS: { job: string; title: Key; intro: Key }[] = [
   { job: "captions", title: "aiJobCaptions", intro: "aiJobCaptionsIntro" },
   { job: "shorts", title: "aiJobShorts", intro: "aiJobShortsIntro" },
   { job: "background", title: "aiJobBackground", intro: "aiJobBackgroundIntro" },
+  { job: "photos", title: "aiJobPhotos", intro: "aiJobPhotosIntro" },
 ];
 
 const NAMES: Record<string, { name: Key; note: Key }> = {
@@ -17,6 +18,8 @@ const NAMES: Record<string, { name: Key; note: Key }> = {
   "qwen3-1.7b": { name: "aiLighter", note: "aiQwen17Note" },
   "qwen3-0.6b": { name: "aiLightest", note: "aiQwen06Note" },
   rvm: { name: "aiOnly", note: "aiRvmNote" },
+  "qwen3-vl-4b": { name: "aiBest", note: "aiVl4Note" },
+  "qwen3-vl-2b": { name: "aiLighter", note: "aiVl2Note" },
 };
 
 export function size(bytes: number): string {

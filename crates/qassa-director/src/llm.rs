@@ -316,14 +316,52 @@ impl Thinker {
         self.run_with(&helper, prompt, grammar, max_tokens, progress)
     }
 
+    /// What a model that sees finds in product photos. `self.model` is the
+    /// language part; `projector` its vision file. Graphics card first, like
+    /// [`Thinker::run_tokens`].
+    pub fn see(&self, projector: &Path, photos: &[PathBuf], arabic: bool, progress: &mut dyn FnMut(f32) -> bool) -> Result<crate::see::PhotoFacts, ThinkError> {
+        if let Some(f) = crate::see::fake_see() {
+            return Ok(f);
+        }
+        let extra = serde_json::json!({ "images": photos, "projector": projector });
+        let prompt = crate::see::photo_prompt(photos.len(), arabic);
+        let grammar = crate::see::photo_grammar();
+        if let Some(gpu) = self.gpu.as_ref().filter(|_| !self.gpu_failed.get()) {
+            match self.run_with_extra(gpu, &prompt, &grammar, 400, &extra, progress) {
+                Err(ThinkError::Model(_)) => {
+                    self.gpu_failed.set(true);
+                    *self.device.borrow_mut() = None;
+                }
+                other => return other.map(|t| crate::see::parse_photo(&t)),
+            }
+        }
+        let helper = self.helper.clone();
+        self.run_with_extra(&helper, &prompt, &grammar, 400, &extra, progress).map(|t| crate::see::parse_photo(&t))
+    }
+
     fn run_with(&self, helper: &Path, prompt: &str, grammar: &str, max_tokens: u32, progress: &mut dyn FnMut(f32) -> bool) -> Result<String, ThinkError> {
-        let request = serde_json::json!({
+        self.run_with_extra(helper, prompt, grammar, max_tokens, &serde_json::json!({}), progress)
+    }
+
+    fn run_with_extra(
+        &self,
+        helper: &Path,
+        prompt: &str,
+        grammar: &str,
+        max_tokens: u32,
+        extra: &serde_json::Value,
+        progress: &mut dyn FnMut(f32) -> bool,
+    ) -> Result<String, ThinkError> {
+        let mut request = serde_json::json!({
             "model": self.model,
             "prompt": prompt,
             "grammar": grammar,
             "maxTokens": max_tokens,
             "context": 16384,
         });
+        if let (Some(r), Some(e)) = (request.as_object_mut(), extra.as_object()) {
+            r.extend(e.clone());
+        }
         let mut child = Command::new(helper)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

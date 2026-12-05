@@ -21,6 +21,12 @@ struct Request {
     context: u32,
     #[serde(default)]
     seed: u32,
+    /// Pictures for a model that sees (Qwen3-VL): their files, and the
+    /// model's vision projector. The prompt marks each with `<__media__>`.
+    #[serde(default)]
+    images: Vec<String>,
+    #[serde(default)]
+    projector: Option<String>,
 }
 
 fn default_max() -> u32 {
@@ -83,30 +89,35 @@ fn run(req: &Request, progress: &mut dyn FnMut(f32)) -> Result<String, String> {
         .find(|d| matches!(d.device_type, llama_cpp_2::LlamaBackendDeviceType::Gpu | llama_cpp_2::LlamaBackendDeviceType::IntegratedGpu));
     say(serde_json::json!({ "device": gpu.map(|d| if d.description.is_empty() { d.name } else { d.description }) }));
     let vocab = model.vocab();
-    let tokens = vocab.tokenize(req.prompt.as_bytes(), false, true);
-    let need = tokens.len() as u32 + req.max_tokens + 8;
-    let n_ctx = need.min(req.context.max(1024));
-    if tokens.len() as u32 + 16 > n_ctx {
-        return Err(format!("the text is too long for the model ({} tokens)", tokens.len()));
-    }
     let threads = std::thread::available_parallelism().map(|n| n.get() as i32).unwrap_or(4).clamp(1, 16);
     const BATCH: usize = 512;
-    let cparams =
-        LlamaContextParams::default().with_n_ctx(NonZeroU32::new(n_ctx)).with_n_batch(BATCH as u32).with_n_threads(threads).with_n_threads_batch(threads);
-    let mut ctx = model.new_context(&backend, cparams).map_err(|e| format!("could not start the model: {e}"))?;
-
-    // Reading the prompt is most of the work: 80 % of the progress bar.
     let mut batch = LlamaBatch::new(BATCH, 1);
-    let total = tokens.len();
-    for (ci, chunk) in tokens.chunks(BATCH).enumerate() {
-        batch.clear();
-        for (i, t) in chunk.iter().enumerate() {
-            let pos = ci * BATCH + i;
-            batch.add(*t, pos as i32, &[0], pos + 1 == total).map_err(|e| e.to_string())?;
+    // Where the next token goes, and which output to sample from.
+    let (mut ctx, total, mut last_logits) = if req.images.is_empty() {
+        let tokens = vocab.tokenize(req.prompt.as_bytes(), false, true);
+        let need = tokens.len() as u32 + req.max_tokens + 8;
+        let n_ctx = need.min(req.context.max(1024));
+        if tokens.len() as u32 + 16 > n_ctx {
+            return Err(format!("the text is too long for the model ({} tokens)", tokens.len()));
         }
-        ctx.decode(&mut batch).map_err(|e| format!("the model failed: {e}"))?;
-        progress(0.8 * ((ci + 1) * BATCH).min(total) as f32 / total as f32);
-    }
+        let cparams =
+            LlamaContextParams::default().with_n_ctx(NonZeroU32::new(n_ctx)).with_n_batch(BATCH as u32).with_n_threads(threads).with_n_threads_batch(threads);
+        let mut ctx = model.new_context(&backend, cparams).map_err(|e| format!("could not start the model: {e}"))?;
+        // Reading the prompt is most of the work: 80 % of the progress bar.
+        let total = tokens.len();
+        for (ci, chunk) in tokens.chunks(BATCH).enumerate() {
+            batch.clear();
+            for (i, t) in chunk.iter().enumerate() {
+                let pos = ci * BATCH + i;
+                batch.add(*t, pos as i32, &[0], pos + 1 == total).map_err(|e| e.to_string())?;
+            }
+            ctx.decode(&mut batch).map_err(|e| format!("the model failed: {e}"))?;
+            progress(0.8 * ((ci + 1) * BATCH).min(total) as f32 / total as f32);
+        }
+        (ctx, total, batch.n_tokens() - 1)
+    } else {
+        see(&backend, &model, req, threads, BATCH, progress)?
+    };
 
     let mut chain = Vec::new();
     if let Some(g) = &req.grammar {
@@ -125,7 +136,7 @@ fn run(req: &Request, progress: &mut dyn FnMut(f32)) -> Result<String, String> {
     let mut last = 0.0;
     for n in 0..req.max_tokens {
         // Samples and records the token (the grammar moves on with it).
-        let token = sampler.sample(&ctx, batch.n_tokens() - 1);
+        let token = sampler.sample(&ctx, last_logits);
         if vocab.is_eog(token) {
             break;
         }
@@ -134,6 +145,7 @@ fn run(req: &Request, progress: &mut dyn FnMut(f32)) -> Result<String, String> {
         batch.add(token, pos, &[0], true).map_err(|e| e.to_string())?;
         pos += 1;
         ctx.decode(&mut batch).map_err(|e| format!("the model failed: {e}"))?;
+        last_logits = batch.n_tokens() - 1;
         let p = 0.8 + 0.2 * n as f32 / req.max_tokens as f32;
         if p - last >= 0.01 {
             last = p;
@@ -141,4 +153,46 @@ fn run(req: &Request, progress: &mut dyn FnMut(f32)) -> Result<String, String> {
         }
     }
     Ok(String::from_utf8_lossy(&out).into_owned())
+}
+
+/// Reads the pictures and the prompt into a new context with the model's
+/// vision projector. Returns the context, the next position and the output
+/// to sample from.
+#[cfg(feature = "llama")]
+fn see<'a>(
+    backend: &llama_cpp_2::llama_backend::LlamaBackend,
+    model: &'a llama_cpp_2::model::LlamaModel,
+    req: &Request,
+    threads: i32,
+    batch: usize,
+    progress: &mut dyn FnMut(f32),
+) -> Result<(llama_cpp_2::context::LlamaContext<'a>, usize, i32), String> {
+    use llama_cpp_2::context::params::LlamaContextParams;
+    use llama_cpp_2::mtmd::{MtmdBitmap, MtmdContext, MtmdContextParams, MtmdInputText};
+    use std::num::NonZeroU32;
+
+    let projector = req.projector.as_deref().ok_or("this model can't see pictures (no vision projector)")?;
+    // Up to about 768 picture tokens each: enough to read a label, quick on a laptop.
+    let params = MtmdContextParams { use_gpu: true, print_timings: false, n_threads: threads, image_max_tokens: 768, ..MtmdContextParams::default() };
+    let mut vision = MtmdContext::init_from_file(projector, model, &params).map_err(|e| format!("could not load the vision part: {e}"))?;
+    if !vision.support_vision() {
+        return Err("this model can't see pictures".into());
+    }
+    let bitmaps = req
+        .images
+        .iter()
+        .map(|p| MtmdBitmap::from_file(&vision, p, false).map_err(|e| format!("could not read the picture {p}: {e}")))
+        .collect::<Result<Vec<_>, _>>()?;
+    let refs: Vec<&MtmdBitmap> = bitmaps.iter().collect();
+    let chunks = vision
+        .tokenize(MtmdInputText { text: req.prompt.clone(), add_special: false, parse_special: true }, &refs)
+        .map_err(|e| format!("could not read the pictures: {e}"))?;
+    let n_ctx = (chunks.total_tokens() as u32 + req.max_tokens + 64).min(req.context.max(4096));
+    let cparams =
+        LlamaContextParams::default().with_n_ctx(NonZeroU32::new(n_ctx)).with_n_batch(batch as u32).with_n_threads(threads).with_n_threads_batch(threads);
+    let mut ctx = model.new_context(backend, cparams).map_err(|e| format!("could not start the model: {e}"))?;
+    progress(0.1);
+    let next = chunks.eval_chunks(&mut vision, &mut ctx, 0, 0, batch as i32, true).map_err(|e| format!("the model failed on the pictures: {e}"))?;
+    progress(0.8);
+    Ok((ctx, next as usize, -1))
 }

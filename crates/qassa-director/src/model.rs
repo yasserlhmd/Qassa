@@ -44,14 +44,59 @@ pub const QWEN3_0_6B: LanguageModel = LanguageModel {
     sha256: "",
 };
 
+/// A model that sees pictures: its language part and its vision projector.
+#[derive(Clone, Debug, PartialEq)]
+pub struct VisionModel {
+    pub model: LanguageModel,
+    pub projector: LanguageModel,
+}
+
+/// Qwen3-VL-4B, 4-bit, with its 8-bit projector (about 3 GB together):
+/// reads product photos, the words on a pack and the setting. Apache-2.0.
+/// Hugging Face shows only rounded sizes, so the files are checked by
+/// SHA-256.
+pub const QWEN3_VL_4B: VisionModel = VisionModel {
+    model: LanguageModel {
+        file: "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+        url: "https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/main/Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+        bytes: 0,
+        sha256: "66358cb18bb6b3b1b6675aa412c7a88ef01d228f481184d13668e5201c730a0a",
+    },
+    projector: LanguageModel {
+        file: "mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf",
+        url: "https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/main/mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf",
+        bytes: 0,
+        sha256: "30ba2c7dd3127a4561b6cba9d13d0f711c91bdb38742e2f56d73c8cb596bd06d",
+    },
+};
+
+/// Qwen3-VL-2B, 4-bit, with its 8-bit projector (about 1.6 GB): the
+/// lighter choice for computers with 8 GB of memory. Apache-2.0.
+pub const QWEN3_VL_2B: VisionModel = VisionModel {
+    model: LanguageModel {
+        file: "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+        url: "https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct-GGUF/resolve/main/Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+        bytes: 0,
+        sha256: "089d75c52f4b7ffc56ba998ffc50aae89fcafc755f9e7208aacca281dca6c2ae",
+    },
+    projector: LanguageModel {
+        file: "mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf",
+        url: "https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct-GGUF/resolve/main/mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf",
+        bytes: 0,
+        sha256: "f9a68fabba69c3b81e153367b2c7521030b0fa8bb0de400c9599c8e6725f9c82",
+    },
+};
+
 impl LanguageModel {
     pub fn path_in(&self, dir: &Path) -> PathBuf {
         dir.join(self.file)
     }
 
     /// Whether a complete copy is in `dir` (checked when it was downloaded).
+    /// A model published without its exact size (`bytes` 0) is checked by
+    /// its SHA-256 before it gets its name, so being there is enough.
     pub fn is_ready_in(&self, dir: &Path) -> bool {
-        fs::metadata(self.path_in(dir)).is_ok_and(|m| m.len() == self.bytes)
+        fs::metadata(self.path_in(dir)).is_ok_and(|m| m.len() == self.bytes || (self.bytes == 0 && m.len() > 0))
     }
 }
 
@@ -65,38 +110,49 @@ pub fn download_model(model: &LanguageModel, url: &str, dir: &Path, progress: &m
     }
     let part = dir.join(format!("{}.part", model.file));
     let mut have = fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
-    if have > model.bytes {
+    if model.bytes > 0 && have > model.bytes {
         fs::remove_file(&part)?;
         have = 0;
     }
-    if have < model.bytes {
+    if model.bytes == 0 || have < model.bytes {
         let mut req = agent().get(url);
         if have > 0 {
             req = req.header("Range", &format!("bytes={have}-"));
         }
-        let mut resp = req.call().map_err(|e| ThinkError::Network(e.to_string()))?;
-        if have > 0 && resp.status().as_u16() != 206 {
-            have = 0;
-        }
-        let mut file = if have > 0 { OpenOptions::new().append(true).open(&part)? } else { File::create(&part)? };
-        let mut body = resp.body_mut().with_config().limit(model.bytes + 1).reader();
-        let mut buf = vec![0u8; 1 << 16];
-        let mut done = have;
-        loop {
-            let n = body.read(&mut buf).map_err(|e| ThinkError::Network(e.to_string()))?;
-            if n == 0 {
-                break;
+        let mut resp = match req.call() {
+            // Already whole (size not known beforehand): nothing more to send.
+            Err(ureq::Error::StatusCode(416)) if model.bytes == 0 && have > 0 => None,
+            Err(e) => return Err(ThinkError::Network(e.to_string())),
+            Ok(r) => Some(r),
+        };
+        if let Some(resp) = resp.as_mut() {
+            if have > 0 && resp.status().as_u16() != 206 {
+                have = 0;
             }
-            file.write_all(&buf[..n])?;
-            done += n as u64;
-            if !progress(done, model.bytes) {
-                file.flush()?;
-                return Err(ThinkError::Cancelled);
+            let left: u64 = resp.headers().get("content-length").and_then(|v| v.to_str().ok()?.parse().ok()).unwrap_or(0);
+            let total = if model.bytes > 0 { model.bytes } else { have + left };
+            let mut file = if have > 0 { OpenOptions::new().append(true).open(&part)? } else { File::create(&part)? };
+            let limit = if model.bytes > 0 { model.bytes + 1 } else { 64 << 30 };
+            let mut body = resp.body_mut().with_config().limit(limit).reader();
+            let mut buf = vec![0u8; 1 << 16];
+            let mut done = have;
+            loop {
+                let n = body.read(&mut buf).map_err(|e| ThinkError::Network(e.to_string()))?;
+                if n == 0 {
+                    break;
+                }
+                file.write_all(&buf[..n])?;
+                done += n as u64;
+                if !progress(done, total.max(done)) {
+                    file.flush()?;
+                    return Err(ThinkError::Cancelled);
+                }
             }
+            file.sync_all()?;
         }
-        file.sync_all()?;
     }
-    let good = fs::metadata(&part)?.len() == model.bytes && if model.sha256.is_empty() { is_gguf(&part)? } else { sha256_of(&part)? == model.sha256 };
+    let size_ok = model.bytes == 0 || fs::metadata(&part)?.len() == model.bytes;
+    let good = size_ok && if model.sha256.is_empty() { is_gguf(&part)? } else { sha256_of(&part)? == model.sha256 };
     if !good {
         fs::remove_file(&part)?;
         return Err(ThinkError::Damaged);

@@ -16,16 +16,87 @@ pub struct Choice {
     /// The size name the device tiers pick by ("base", "small", "turbo",
     /// "0.6b", "1.7b", "4b").
     pub size: &'static str,
+    /// A second file the model needs (a vision projector), or "".
+    pub projector: &'static str,
+    /// False when only a rounded size is published: the file is checked by
+    /// SHA-256 when it downloads, and `bytes` is only for showing.
+    pub exact: bool,
 }
 
 pub const CHOICES: &[Choice] = &[
-    Choice { id: "whisper-turbo", job: "captions", file: qassa_speech::TURBO.file, bytes: qassa_speech::TURBO.bytes, size: "turbo" },
-    Choice { id: "whisper-small", job: "captions", file: qassa_speech::SMALL.file, bytes: qassa_speech::SMALL.bytes, size: "small" },
-    Choice { id: "whisper-base", job: "captions", file: qassa_speech::BASE.file, bytes: qassa_speech::BASE.bytes, size: "base" },
-    Choice { id: "qwen3-4b", job: "shorts", file: qassa_director::QWEN3_4B.file, bytes: qassa_director::QWEN3_4B.bytes, size: "4b" },
-    Choice { id: "qwen3-1.7b", job: "shorts", file: qassa_director::QWEN3_1_7B.file, bytes: qassa_director::QWEN3_1_7B.bytes, size: "1.7b" },
-    Choice { id: "qwen3-0.6b", job: "shorts", file: qassa_director::QWEN3_0_6B.file, bytes: qassa_director::QWEN3_0_6B.bytes, size: "0.6b" },
-    Choice { id: "rvm", job: "background", file: qassa_matte::RVM_MOBILENET.file, bytes: qassa_matte::RVM_MOBILENET.bytes, size: "rvm" },
+    Choice {
+        id: "whisper-turbo",
+        job: "captions",
+        file: qassa_speech::TURBO.file,
+        bytes: qassa_speech::TURBO.bytes,
+        size: "turbo",
+        projector: "",
+        exact: true,
+    },
+    Choice {
+        id: "whisper-small",
+        job: "captions",
+        file: qassa_speech::SMALL.file,
+        bytes: qassa_speech::SMALL.bytes,
+        size: "small",
+        projector: "",
+        exact: true,
+    },
+    Choice { id: "whisper-base", job: "captions", file: qassa_speech::BASE.file, bytes: qassa_speech::BASE.bytes, size: "base", projector: "", exact: true },
+    Choice {
+        id: "qwen3-4b",
+        job: "shorts",
+        file: qassa_director::QWEN3_4B.file,
+        bytes: qassa_director::QWEN3_4B.bytes,
+        size: "4b",
+        projector: "",
+        exact: true,
+    },
+    Choice {
+        id: "qwen3-1.7b",
+        job: "shorts",
+        file: qassa_director::QWEN3_1_7B.file,
+        bytes: qassa_director::QWEN3_1_7B.bytes,
+        size: "1.7b",
+        projector: "",
+        exact: true,
+    },
+    Choice {
+        id: "qwen3-0.6b",
+        job: "shorts",
+        file: qassa_director::QWEN3_0_6B.file,
+        bytes: qassa_director::QWEN3_0_6B.bytes,
+        size: "0.6b",
+        projector: "",
+        exact: true,
+    },
+    Choice {
+        id: "qwen3-vl-4b",
+        job: "photos",
+        file: qassa_director::QWEN3_VL_4B.model.file,
+        bytes: 2_950_000_000,
+        size: "vl-4b",
+        projector: qassa_director::QWEN3_VL_4B.projector.file,
+        exact: false,
+    },
+    Choice {
+        id: "qwen3-vl-2b",
+        job: "photos",
+        file: qassa_director::QWEN3_VL_2B.model.file,
+        bytes: 1_560_000_000,
+        size: "vl-2b",
+        projector: qassa_director::QWEN3_VL_2B.projector.file,
+        exact: false,
+    },
+    Choice {
+        id: "rvm",
+        job: "background",
+        file: qassa_matte::RVM_MOBILENET.file,
+        bytes: qassa_matte::RVM_MOBILENET.bytes,
+        size: "rvm",
+        projector: "",
+        exact: true,
+    },
 ];
 
 /// The size the device's tier suggests for a job.
@@ -34,6 +105,14 @@ fn suggested_size(app: &AppHandle, job: &str) -> &'static str {
     match job {
         "captions" => qassa_engine::device::whisper_for(tier),
         "shorts" => qassa_engine::device::llm_for(tier),
+        // The bigger one reads labels better; only where the 4B writer fits.
+        "photos" => {
+            if qassa_engine::device::llm_for(tier) == "4b" {
+                "vl-4b"
+            } else {
+                "vl-2b"
+            }
+        }
         _ => "rvm",
     }
 }
@@ -64,6 +143,8 @@ pub struct AiSettings {
     pub captions: Option<String>,
     /// A model id, or "own" for the person's own AI service.
     pub shorts: Option<String>,
+    /// The model that reads product photos (ad maker).
+    pub photos: Option<String>,
     /// The own service's address and model (the key is in the keychain).
     pub service: Option<qassa_director::Remote>,
 }
@@ -101,6 +182,7 @@ fn chosen_id(app: &AppHandle, job: &str) -> &'static str {
     let pick = match job {
         "captions" => s.captions,
         "shorts" => s.shorts,
+        "photos" => s.photos,
         _ => None,
     };
     let fits = |c: &&Choice| c.job == job;
@@ -118,6 +200,22 @@ pub fn speech_model(app: &AppHandle) -> qassa_speech::SpeechModel {
         "whisper-small" => qassa_speech::SMALL,
         "whisper-base" => qassa_speech::BASE,
         _ => qassa_speech::TURBO,
+    }
+}
+
+pub fn vision_model(app: &AppHandle) -> qassa_director::VisionModel {
+    match chosen_id(app, "photos") {
+        "qwen3-vl-2b" => qassa_director::QWEN3_VL_2B,
+        _ => qassa_director::QWEN3_VL_4B,
+    }
+}
+
+/// Whether a model's files are all here and whole.
+fn is_ready(c: &Choice, size_of: &dyn Fn(&str) -> u64) -> bool {
+    if c.exact {
+        size_of(c.file) == c.bytes
+    } else {
+        size_of(c.file) > 0 && (c.projector.is_empty() || size_of(c.projector) > 0)
     }
 }
 
@@ -175,15 +273,15 @@ pub fn ai_models(app: AppHandle) -> ModelsState {
     let models = CHOICES
         .iter()
         .map(|c| {
-            let size = |name: String| dir.as_ref().and_then(|d| std::fs::metadata(d.join(name)).ok()).map(|m| m.len()).unwrap_or(0);
+            let size = |name: &str| dir.as_ref().and_then(|d| std::fs::metadata(d.join(name)).ok()).map(|m| m.len()).unwrap_or(0);
             ModelRow {
                 id: c.id,
                 job: c.job,
                 bytes: c.bytes,
                 size: c.size,
                 suggested: c.size == suggested_size(&app, c.job),
-                ready: size(c.file.to_owned()) == c.bytes,
-                partial: size(format!("{}.part", c.file)),
+                ready: is_ready(c, &size),
+                partial: size(&format!("{}.part", c.file)) + if c.projector.is_empty() { 0 } else { size(&format!("{}.part", c.projector)) },
                 chosen: c.job == "background" || chosen_id(&app, c.job) == c.id,
             }
         })
@@ -220,6 +318,7 @@ pub fn ai_use(app: AppHandle, id: String) -> Result<ModelsState, String> {
     match c.job {
         "captions" => s.captions = Some(id),
         "shorts" => s.shorts = Some(id),
+        "photos" => s.photos = Some(id),
         _ => {}
     }
     save(&app, &s)?;
@@ -232,7 +331,11 @@ pub fn ai_use(app: AppHandle, id: String) -> Result<ModelsState, String> {
 pub fn ai_delete(app: AppHandle, id: String) -> Result<ModelsState, String> {
     let c = CHOICES.iter().find(|c| c.id == id).ok_or_else(|| format!("unknown model {id}"))?;
     let dir = crate::captions::models_dir(&app).ok_or("no models folder")?;
-    for name in [c.file.to_owned(), format!("{}.part", c.file)] {
+    let mut names = vec![c.file.to_owned(), format!("{}.part", c.file)];
+    if !c.projector.is_empty() {
+        names.extend([c.projector.to_owned(), format!("{}.part", c.projector)]);
+    }
+    for name in names {
         let p = dir.join(name);
         if p.exists() {
             std::fs::remove_file(&p).map_err(|e| format!("could not delete {}: {e}", p.display()))?;

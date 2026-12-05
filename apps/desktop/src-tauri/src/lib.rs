@@ -4,6 +4,7 @@
 //! [`Command`]s the AI assistant will use; preview frames travel back as raw
 //! bytes (8-byte header: width and height as little-endian u32, then RGBA).
 
+mod ads;
 mod basics;
 mod brand;
 mod captions;
@@ -538,6 +539,7 @@ pub fn run() {
         .manage(Mutex::new(engine))
         .manage(AudioPlayer::new())
         .manage(Exporting::default())
+        .manage(ads::Seeing(Default::default()))
         .manage(captions::Captioning::default())
         .manage(reframe::Reframing::default())
         .manage(voice::Cleaning::default())
@@ -608,6 +610,9 @@ pub fn run() {
             recording::recording_append,
             recording::recording_finish,
             recording::recording_cancel,
+            ads::ads_fetch_page,
+            ads::ads_read_photos,
+            ads::ads_stop_photos,
             tts::tts_voices,
             tts::tts_speak,
             tts::tts_cancel,

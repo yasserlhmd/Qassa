@@ -15,7 +15,7 @@ path = "src/main.rs"
 
 [features]
 default = ["llama"]
-llama = ["dep:llama-cpp-2"]
+llama = ["dep:llama-cpp-2", "llama-cpp-2/mtmd"]
 # Graphics-card builds of the helper; scripts/helper.mjs picks one.
 vulkan = ["llama", "llama-cpp-2/vulkan"]
 # llama.cpp turns Metal on for Apple by itself; the feature says so out loud.
