@@ -1,0 +1,422 @@
+{
+  "neutral": {
+    "product": "this",
+    "problem": "that daily hassle",
+    "audience": "anyone who needs this",
+    "benefit": "here is what it does"
+  },
+  "shots": {
+    "problemMoment": "The problem happening for real, filmed close on your phone.",
+    "faceClose": "Your face close to the camera, phone upright, window light.",
+    "productHero": "The product alone in your hand, filling the frame.",
+    "unboxing": "The closed box or bag in your hands, about to open it.",
+    "pageScreen": "The product page on your phone or screen, the fact in view.",
+    "handsProduct": "Only your hands and the product, close up.",
+    "midAction": "Start in the middle of the moment, already moving.",
+    "splitBeforeAfter": "The before and after clips side by side, same light.",
+    "resultFirst": "The finished result first, before anything else.",
+    "phoneMessages": "Your phone showing the chat or comment you are talking about."
+  },
+  "families": {
+    "problem": [
+      { "spoken": "Tired of {problem}? Same. Watch this.", "onScreen": "Tired of {problem}?", "shot": "problemMoment" },
+      { "spoken": "Nobody talks about how annoying {problem} is.", "onScreen": "{problem} is the worst", "shot": "problemMoment" },
+      { "spoken": "If {problem} keeps ruining your day, keep watching.", "onScreen": "Done with {problem}", "shot": "faceClose" },
+      { "spoken": "{problem} again? Let me show you something.", "onScreen": "{problem} again?", "shot": "problemMoment" },
+      { "spoken": "This finally sorted out {problem} for me.", "onScreen": "Finally sorted", "shot": "faceClose", "used": true },
+      { "spoken": "That one daily hassle? There is an easier way.", "onScreen": "There's an easier way", "shot": "problemMoment" }
+    ],
+    "directAddress": [
+      { "spoken": "If you're one of the {audience}, listen up.", "onScreen": "For {audience}", "shot": "faceClose" },
+      { "spoken": "If you deal with {problem}, you need to see this.", "onScreen": "Deal with {problem}?", "shot": "faceClose" },
+      { "spoken": "Quick one for {audience}: look at this.", "onScreen": "Quick one for {audience}", "shot": "productHero" },
+      { "spoken": "If you've been looking at {product}, stop scrolling for a second.", "onScreen": "Looking at {product}?", "shot": "faceClose" },
+      { "spoken": "You, yes you. Before you buy another one, watch this.", "onScreen": "Before you buy", "shot": "faceClose" }
+    ],
+    "curiosity": [
+      { "spoken": "The reason {problem} keeps happening isn't what you think.", "onScreen": "It's not what you think", "shot": "faceClose" },
+      { "spoken": "Here's something nobody tells you about {product}.", "onScreen": "Nobody tells you this", "shot": "productHero" },
+      { "spoken": "There's a small detail in {product} most people miss.", "onScreen": "Most people miss this", "shot": "handsProduct" },
+      { "spoken": "Wait until you see what {product} actually does.", "onScreen": "Wait for it", "shot": "productHero" },
+      { "spoken": "Watch until the end, wait for the last part.", "onScreen": "Watch till the end", "shot": "midAction" }
+    ],
+    "scenario": [
+      { "spoken": "Okay, {problem} again... hang on.", "onScreen": "POV: {problem}", "shot": "problemMoment" },
+      { "spoken": "Me, two minutes before heading out, dealing with {problem}.", "onScreen": "Two minutes to go", "shot": "midAction" },
+      { "spoken": "So this just happened...", "onScreen": "So this happened", "shot": "midAction" },
+      { "spoken": "Middle of the day and, yep, {problem}.", "onScreen": "And yep, {problem}", "shot": "problemMoment" },
+      { "spoken": "Guests arriving any minute, and of course, {problem}.", "onScreen": "Guests on the way!", "shot": "midAction" }
+    ],
+    "reaction": [
+      { "spoken": "Opening {product} for the first time. Let's see.", "onScreen": "First look: {product}", "shot": "unboxing" },
+      { "spoken": "First try. No retakes. Here we go.", "onScreen": "First try, no retakes", "shot": "unboxing" },
+      { "spoken": "I've wanted to try {product} for ages. Honest first reaction.", "onScreen": "Honest first reaction", "shot": "unboxing" },
+      { "spoken": "My first impression of {product}... right now.", "onScreen": "First impression", "shot": "faceClose" },
+      { "spoken": "Opening my order on camera. You get my honest reaction.", "onScreen": "Opening it live", "shot": "unboxing" }
+    ],
+    "claim": [
+      { "spoken": "{fact}. That's from the product page, let me show you.", "onScreen": "{fact}", "shot": "pageScreen" },
+      { "spoken": "Is {product} worth {price}? Let's find out.", "onScreen": "Worth {price}?", "shot": "productHero" },
+      { "spoken": "{product} for {price}. Here's what you get.", "onScreen": "{price}", "shot": "productHero" },
+      { "spoken": "The page says {fact}. Let's see what that means.", "onScreen": "{fact}?", "shot": "pageScreen" }
+    ],
+    "contrarian": [
+      { "spoken": "Unpopular opinion: you don't need ten products for {problem}.", "onScreen": "You don't need ten", "shot": "faceClose" },
+      { "spoken": "Don't buy {product} until you watch this.", "onScreen": "Don't buy it yet", "shot": "faceClose" },
+      { "spoken": "Everyone gets {problem} wrong. Here's why.", "onScreen": "Everyone gets this wrong", "shot": "faceClose" },
+      { "spoken": "Skip the hype. Here's the honest look.", "onScreen": "No hype", "shot": "productHero" },
+      { "spoken": "Stop scrolling past {product}. Hear me out.", "onScreen": "Hear me out", "shot": "faceClose" }
+    ],
+    "thirdPerson": [
+      { "spoken": "My sister wouldn't stop sending me this.", "onScreen": "My sister kept sending me this", "shot": "phoneMessages" },
+      { "spoken": "My friends keep asking me about {product}, so here it is.", "onScreen": "You asked about {product}", "shot": "phoneMessages" },
+      { "spoken": "My mum saw this and asked me to get her one.", "onScreen": "Mum wants one", "shot": "productHero" },
+      { "spoken": "Someone in my comments asked about {product}.", "onScreen": "You asked, here it is", "shot": "phoneMessages" },
+      { "spoken": "My friend told me I had to see this.", "onScreen": "My friend made me look", "shot": "faceClose" }
+    ],
+    "beforeAfter": [
+      { "spoken": "Before. After. Here's how.", "onScreen": "Before → After", "shot": "splitBeforeAfter" },
+      { "spoken": "Same spot, same light. Look at the difference.", "onScreen": "Same light, look", "shot": "splitBeforeAfter" },
+      { "spoken": "Left is before, right is after. Let me explain.", "onScreen": "Before | After", "shot": "splitBeforeAfter" },
+      { "spoken": "This is the result. Now let me show you how.", "onScreen": "Result first", "shot": "resultFirst" }
+    ]
+  },
+  "formats": {
+    "honestReview": {
+      "name": "Honest review to camera",
+      "reasons": [
+        { "text": "You've used it, so your real opinion is the strongest ad you have." }
+      ],
+      "families": ["reaction", "directAddress", "curiosity", "contrarian", "problem"],
+      "beats": {
+        "problem": [
+          { "spoken": "Honest review. I got {product} because of {problem}.", "onScreen": "Honest review" },
+          { "spoken": "Honest review time. Here's what I really think of {product}.", "onScreen": "Honest review" }
+        ],
+        "fix": [
+          { "spoken": "I've been using it, and what I like most is this: {benefit}.", "onScreen": "{benefit}" },
+          { "spoken": "I've been using it, and it does the job.", "onScreen": "It does the job" }
+        ],
+        "proof": [
+          { "spoken": "Another thing: {benefit2}.", "onScreen": "{benefit2}" },
+          { "spoken": "It's simple, and it fits into my day.", "onScreen": "Fits my day" }
+        ]
+      },
+      "more": {
+        "problem": [{ "spoken": "I'll tell you the good and the not so good.", "onScreen": "The good and the bad" }],
+        "proof": [{ "spoken": "Small detail, but {benefit3}.", "onScreen": "{benefit3}" }]
+      },
+      "shots": [
+        { "beat": "problem", "what": "You talking to camera, eye level, like a voice note to a friend.", "tip": "Phone upright at eye level, face a window, no ring light." },
+        { "beat": "fix", "what": "The product in your hand while you talk about it.", "tip": "Hold it still for two seconds so the edit has a clean shot." },
+        { "beat": "proof", "what": "A close-up of the detail you mention.", "tip": "Move the phone, not the product." },
+        { "beat": "cta", "what": "You with the product, saying the last line.", "tip": "Look straight into the lens for the last line." }
+      ]
+    },
+    "problemFix": {
+      "name": "Problem, then the fix",
+      "reasons": [
+        { "when": "problem", "text": "You named a clear pain ({problem}), so open on it and show the fix." },
+        { "text": "Showing the pain first makes people stay for the fix." }
+      ],
+      "families": ["problem", "scenario", "directAddress", "curiosity", "contrarian"],
+      "beats": {
+        "problem": [
+          { "spoken": "{problem} was driving me crazy.", "onScreen": "{problem}" },
+          { "spoken": "You know that daily hassle that never goes away?", "onScreen": "That daily hassle" }
+        ],
+        "fix": [
+          { "spoken": "Then I started using {product}. {benefit}.", "onScreen": "{benefit}" },
+          { "spoken": "Then I started using {product}, and it got easier.", "onScreen": "It got easier" }
+        ],
+        "proof": [
+          { "spoken": "Now it's one less thing to think about.", "onScreen": "One less thing" }
+        ]
+      },
+      "more": {
+        "problem": [{ "spoken": "I tried a few things and nothing stuck.", "onScreen": "Nothing stuck" }],
+        "fix": [{ "spoken": "What I like: {benefit2}.", "onScreen": "{benefit2}" }],
+        "proof": [{ "spoken": "Plus, {benefit3}.", "onScreen": "{benefit3}" }]
+      },
+      "shots": [
+        { "beat": "problem", "what": "The problem happening for real: the mess, the spill, the search.", "tip": "Film the real moment, no acting needed." },
+        { "beat": "fix", "what": "Your hands bringing in the product and using it.", "tip": "Keep the product in the centre of the frame." },
+        { "beat": "proof", "what": "The calm after: the result in the same place.", "tip": "Same angle as the problem shot, so the change is clear." },
+        { "beat": "cta", "what": "You or the product, with room for the end card.", "tip": "Leave a second of stillness at the end." }
+      ]
+    },
+    "firstTry": {
+      "name": "First try or unboxing",
+      "reasons": [
+        { "when": "notUsed", "text": "You haven't used it yet, so a real first look is the honest way in." },
+        { "when": "gift", "text": "It makes a good gift, and opening it on camera shows the whole package." },
+        { "text": "Opening it on camera shows exactly what people get." }
+      ],
+      "families": ["reaction", "curiosity", "directAddress", "claim", "contrarian"],
+      "beats": {
+        "problem": [
+          { "spoken": "So this is {product}.", "onScreen": "{product}" },
+          { "spoken": "So this just arrived.", "onScreen": "Just arrived" }
+        ],
+        "fix": [
+          { "spoken": "First look. The page says {benefit}. Let's see.", "onScreen": "{benefit}" },
+          { "spoken": "Let's open it and take a first look.", "onScreen": "First look" }
+        ],
+        "proof": [
+          { "spoken": "It also says {benefit2}. Here it is up close.", "onScreen": "{benefit2}" },
+          { "spoken": "Here it is up close.", "onScreen": "Up close" }
+        ]
+      },
+      "more": {
+        "problem": [{ "spoken": "This is a real first look, nothing rehearsed.", "onScreen": "Real first look" }],
+        "proof": [{ "spoken": "And {benefit3}.", "onScreen": "{benefit3}" }]
+      },
+      "shots": [
+        { "beat": "problem", "what": "The closed package in your hands.", "tip": "Film the first open once; a second take never looks as real." },
+        { "beat": "fix", "what": "Opening it and lifting the product out.", "tip": "Open slowly, towards the camera." },
+        { "beat": "proof", "what": "Close-ups of what the page talks about.", "tip": "Turn it in the window light so the details show." },
+        { "beat": "cta", "what": "The product next to the box.", "tip": "Hold still for the last line." }
+      ]
+    },
+    "showAndTell": {
+      "name": "Show and tell, hands only",
+      "reasons": [
+        { "when": "handsOnly", "text": "You'd rather not be on camera, and your hands can show it all." },
+        { "when": "gadget", "text": "It's a gadget, and close-ups of how it works sell it best." },
+        { "text": "Clear close-ups show what it is in seconds, no face needed." }
+      ],
+      "families": ["curiosity", "directAddress", "claim", "problem", "reaction"],
+      "beats": {
+        "problem": [
+          { "spoken": "This is {product}. Let me show you.", "onScreen": "{product}" },
+          { "spoken": "Let me show you this.", "onScreen": "Look at this" }
+        ],
+        "fix": [
+          { "spoken": "First: {benefit}.", "onScreen": "{benefit}" },
+          { "spoken": "Here's how it works.", "onScreen": "How it works" }
+        ],
+        "proof": [
+          { "spoken": "Second: {benefit2}.", "onScreen": "{benefit2}" },
+          { "spoken": "Look at the details up close.", "onScreen": "The details" }
+        ]
+      },
+      "more": {
+        "fix": [{ "spoken": "Simple, quick, and easy to see.", "onScreen": "Simple" }],
+        "proof": [{ "spoken": "Third: {benefit3}.", "onScreen": "{benefit3}" }]
+      },
+      "shots": [
+        { "beat": "problem", "what": "The product on a plain surface, your hands coming in.", "tip": "Plain background, window light from the side." },
+        { "beat": "fix", "what": "Your hands showing the first feature.", "tip": "Slow, steady moves; the edit can speed them up." },
+        { "beat": "proof", "what": "A very close shot of the second feature.", "tip": "Tap to focus on the product before you start." },
+        { "beat": "cta", "what": "The product placed down, centred.", "tip": "Leave space at the bottom for the price card." }
+      ]
+    },
+    "routine": {
+      "name": "My routine with it",
+      "reasons": [
+        { "when": "daily", "text": "It's an everyday product, and a real routine shows where it fits." },
+        { "text": "A real routine shows people where it fits in their day." }
+      ],
+      "families": ["scenario", "directAddress", "curiosity", "reaction", "problem"],
+      "beats": {
+        "problem": [
+          { "spoken": "Come with me, this is my morning with {product}.", "onScreen": "My morning" },
+          { "spoken": "My daily routine, one step at a time.", "onScreen": "My routine" }
+        ],
+        "fix": [
+          { "spoken": "This part is {product}. Why? {benefit}.", "onScreen": "{benefit}" },
+          { "spoken": "This part is {product}, it's always in my routine.", "onScreen": "Always in my routine" }
+        ],
+        "proof": [
+          { "spoken": "And the bonus: {benefit2}.", "onScreen": "{benefit2}" },
+          { "spoken": "That's it, easy to keep up.", "onScreen": "Easy to keep up" }
+        ]
+      },
+      "more": {
+        "problem": [{ "spoken": "Nothing fancy, just what I really do.", "onScreen": "What I really do" }],
+        "proof": [{ "spoken": "Also, {benefit3}.", "onScreen": "{benefit3}" }]
+      },
+      "shots": [
+        { "beat": "problem", "what": "The start of your real routine: the counter, the mirror, the kitchen.", "tip": "Film on a normal day, not a staged one." },
+        { "beat": "fix", "what": "You using the product as part of it.", "tip": "Prop the phone up so both hands are free." },
+        { "beat": "proof", "what": "A close-up of the product in use.", "tip": "Same light as the other shots." },
+        { "beat": "cta", "what": "You finishing the routine.", "tip": "End on a natural moment, not a pose." }
+      ]
+    },
+    "threeReasons": {
+      "name": "Three reasons",
+      "reasons": [
+        { "when": "benefits", "text": "The page lists clear facts like \"{benefit}\", so every reason can be checked." },
+        { "text": "Short, clear reasons are easy to follow with the sound off." }
+      ],
+      "families": ["claim", "curiosity", "contrarian", "directAddress", "problem"],
+      "beats": {
+        "problem": [
+          { "spoken": "Three things to know about {product}.", "onScreen": "Three things to know" },
+          { "spoken": "Three things to know before you buy.", "onScreen": "Three things to know" }
+        ],
+        "fix": [
+          { "spoken": "One: {benefit}.", "onScreen": "One: {benefit}" },
+          { "spoken": "One: here's what's in the box.", "onScreen": "One: what's in the box" }
+        ],
+        "proof": [
+          { "spoken": "Two: {benefit2}. Three: {benefit3}.", "onScreen": "Two: {benefit2} · Three: {benefit3}" },
+          { "spoken": "Two: {benefit2}. Three: see it up close.", "onScreen": "Two: {benefit2}" },
+          { "spoken": "Two: how it looks. Three: how it feels in your hand.", "onScreen": "Two: the look · Three: the feel" }
+        ]
+      },
+      "more": {
+        "problem": [{ "spoken": "All three are straight from the product page.", "onScreen": "From the page" }]
+      },
+      "shots": [
+        { "beat": "problem", "what": "You or your hand holding up three fingers, product in view.", "tip": "Big, simple gestures read well on a phone." },
+        { "beat": "fix", "what": "A close-up for reason one.", "tip": "One clear shot per reason." },
+        { "beat": "proof", "what": "Close-ups for reasons two and three.", "tip": "Keep each shot under three seconds." },
+        { "beat": "cta", "what": "The product with the page or price in view.", "tip": "Leave room for the price card." }
+      ]
+    },
+    "beforeAfter": {
+      "name": "Before and after",
+      "reasons": [
+        { "when": "clean", "text": "It changes how something looks, and real before and after footage proves it." },
+        { "text": "A real before and after, filmed in the same light, shows the change." }
+      ],
+      "families": ["beforeAfter", "problem", "curiosity", "scenario", "directAddress"],
+      "beats": {
+        "problem": [
+          { "spoken": "Here's the before. {problem}.", "onScreen": "Before" },
+          { "spoken": "Here's the before.", "onScreen": "Before" }
+        ],
+        "fix": [
+          { "spoken": "Then I used {product}.", "onScreen": "{product}" },
+          { "spoken": "Then I used this.", "onScreen": "Then this" }
+        ],
+        "proof": [
+          { "spoken": "And here's the after. Same spot, same light.", "onScreen": "After" }
+        ]
+      },
+      "more": {
+        "fix": [{ "spoken": "What it does: {benefit}.", "onScreen": "{benefit}" }],
+        "proof": [{ "spoken": "No filters, just the real result.", "onScreen": "No filters" }]
+      },
+      "shots": [
+        { "beat": "problem", "what": "The before, filmed for real.", "tip": "Mark where the phone stands so the after matches." },
+        { "beat": "fix", "what": "Using the product.", "tip": "Keep it real: show the actual steps." },
+        { "beat": "proof", "what": "The after, from the same spot in the same light.", "tip": "Real footage only; photos or edits can't stand in." },
+        { "beat": "cta", "what": "The product next to the result.", "tip": "Hold still for the last line." }
+      ]
+    },
+    "pageReact": {
+      "name": "Reacting over the product page",
+      "reasons": [
+        { "when": "url", "text": "It sells online, so walking through the real page builds trust." },
+        { "text": "Showing the real page lets people see the facts for themselves." }
+      ],
+      "families": ["claim", "curiosity", "reaction", "directAddress", "contrarian"],
+      "beats": {
+        "problem": [
+          { "spoken": "Let's look at the page for {product} together.", "onScreen": "Let's look" },
+          { "spoken": "Let's look at this product page together.", "onScreen": "Let's look" }
+        ],
+        "fix": [
+          { "spoken": "Right here it says {benefit}. Nice.", "onScreen": "{benefit}" },
+          { "spoken": "Here's what the page says it does.", "onScreen": "What it does" }
+        ],
+        "proof": [
+          { "spoken": "And the price: {price}.", "onScreen": "{price}" },
+          { "spoken": "Here are the photos and the details.", "onScreen": "The details" }
+        ]
+      },
+      "more": {
+        "fix": [{ "spoken": "It also says {benefit2}.", "onScreen": "{benefit2}" }],
+        "proof": [{ "spoken": "Plus, {benefit3}.", "onScreen": "{benefit3}" }]
+      },
+      "shots": [
+        { "beat": "problem", "what": "A screenshot of the page behind you (green screen look).", "tip": "Stand to one side so the page shows." },
+        { "beat": "fix", "what": "Point at the fact on the page.", "tip": "Scroll slowly; people read along." },
+        { "beat": "proof", "what": "The price and photos on the page.", "tip": "Only show what is really on the page." },
+        { "beat": "cta", "what": "You pointing down to the link.", "tip": "Look into the lens for the last line." }
+      ]
+    },
+    "founderStory": {
+      "name": "Founder or maker story",
+      "reasons": [
+        { "when": "mine", "text": "It's your own shop, and people buy from people: tell them why you started." }
+      ],
+      "families": ["problem", "curiosity", "contrarian", "directAddress", "scenario"],
+      "beats": {
+        "problem": [
+          { "spoken": "I started {product} because of {problem}.", "onScreen": "Why I started" },
+          { "spoken": "I started this because I couldn't find what I wanted.", "onScreen": "Why I started" }
+        ],
+        "fix": [
+          { "spoken": "So I made my own. {benefit}.", "onScreen": "{benefit}" },
+          { "spoken": "So I made my own, the way I wanted it.", "onScreen": "Made my own" }
+        ],
+        "proof": [
+          { "spoken": "What I'm proud of: {benefit2}.", "onScreen": "{benefit2}" },
+          { "spoken": "This is what we make. Have a closer look.", "onScreen": "A closer look" }
+        ]
+      },
+      "more": {
+        "problem": [{ "spoken": "It took a lot of tries to get it right.", "onScreen": "Lots of tries" }],
+        "proof": [{ "spoken": "And {benefit3}.", "onScreen": "{benefit3}" }]
+      },
+      "shots": [
+        { "beat": "problem", "what": "You where you work: the desk, the kitchen, the workshop.", "tip": "Your real space beats a perfect one." },
+        { "beat": "fix", "what": "Your hands making or packing the product.", "tip": "Film real work, not a pose." },
+        { "beat": "proof", "what": "The finished product up close.", "tip": "Window light, plain background." },
+        { "beat": "cta", "what": "You holding the product, talking to camera.", "tip": "Smile on the last line; it shows in the voice." }
+      ]
+    },
+    "questionAnswered": {
+      "name": "Question answered: is it worth it?",
+      "reasons": [
+        { "when": "expensive", "text": "It's a bigger spend, so answer the \"is it worth it?\" question head on." },
+        { "text": "Answering the question people already have keeps them watching." }
+      ],
+      "families": ["curiosity", "contrarian", "claim", "directAddress", "problem"],
+      "beats": {
+        "problem": [
+          { "spoken": "Is {product} worth {price}? Let's answer that.", "onScreen": "Worth it?" },
+          { "spoken": "Is {product} worth it? Let's answer that.", "onScreen": "Worth it?" }
+        ],
+        "fix": [
+          { "spoken": "Here's what you get: {benefit}.", "onScreen": "{benefit}" },
+          { "spoken": "Here's what you get.", "onScreen": "What you get" }
+        ],
+        "proof": [
+          { "spoken": "Also, {benefit2}. Decide for yourself.", "onScreen": "{benefit2}" },
+          { "spoken": "Look at the details and decide for yourself.", "onScreen": "You decide" }
+        ]
+      },
+      "more": {
+        "fix": [{ "spoken": "Every answer here is from the product page.", "onScreen": "From the page" }],
+        "proof": [{ "spoken": "And {benefit3}.", "onScreen": "{benefit3}" }]
+      },
+      "shots": [
+        { "beat": "problem", "what": "You asking the question to camera.", "tip": "Say it like a friend asked you." },
+        { "beat": "fix", "what": "The product and what comes with it.", "tip": "Lay everything out on a plain surface." },
+        { "beat": "proof", "what": "Close-ups of the details you name.", "tip": "Only show what the page really says." },
+        { "beat": "cta", "what": "You with the product, giving your answer.", "tip": "Keep the answer short and honest." }
+      ]
+    }
+  },
+  "cta": [
+    { "spoken": "Right now: {offer}. Tap the link to get {product}.", "onScreen": "{offer}" },
+    { "spoken": "It's {price}. Tap the link to get yours.", "onScreen": "{price}" },
+    { "spoken": "Tap the link to see {product}.", "onScreen": "Link below" },
+    { "spoken": "Tap the link to check it out.", "onScreen": "Link below" }
+  ],
+  "ctaLong": [
+    { "spoken": "{product} is {price}, and right now: {offer}. Tap the link to order.", "onScreen": "{price} · {offer}" },
+    { "spoken": "Right now: {offer}. Tap the link to get {product}.", "onScreen": "{offer}" },
+    { "spoken": "{product} is {price}. Tap the link to order yours.", "onScreen": "{price}" },
+    { "spoken": "Tap the link to see {product} for yourself.", "onScreen": "Link below" },
+    { "spoken": "Tap the link to check it out for yourself.", "onScreen": "Link below" }
+  ],
+  "caption": {
+    "order": "Tap the link to order.",
+    "firstLook": "First look"
+  }
+}
