@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "../i18n";
+import { AnimateChips } from "./AnimateChips";
 import { clock } from "../shortsMath";
 import { STICKERS, moved, newSticker, resized, stickerUrl, stickersAt, suggest, wordsNear } from "../stickerMath";
 import type { Command, Sticker, Time, Timeline } from "../types";
@@ -148,6 +149,11 @@ export function StickerOverlay(p: {
                   ✕
                 </button>
                 <span className="sticker-size" onPointerDown={(e) => drag(e, orig, "size")} title={t("stickerSize")} data-testid="sticker-size" />
+                {!draft && (
+                  <div className={s.y > 0.7 ? "sticker-animate above" : "sticker-animate"}>
+                    <AnimateChips compact value={orig.animate} onPick={(animate) => p.onRun({ command: "editSticker", sticker: { ...orig, animate } })} testId="sticker-animate" />
+                  </div>
+                )}
               </>
             )}
           </div>

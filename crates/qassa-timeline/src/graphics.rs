@@ -182,6 +182,20 @@ pub struct Sticker {
     pub size: f32,
     pub start: Time,
     pub duration: Time,
+    /// Keeps moving while it is on screen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub animate: Option<Animate>,
+}
+
+/// A loop a sticker or a small library item keeps doing while it shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Animate {
+    Bounce,
+    Pulse,
+    Wiggle,
+    Spin,
+    Float,
 }
 
 impl Sticker {
@@ -236,6 +250,9 @@ pub struct Overlay {
     /// How each text field fits (from the library).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fields: Vec<OverlayField>,
+    /// Keeps moving while it is on screen (small items only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub animate: Option<Animate>,
 }
 
 /// How a text field of an overlay fits its box.

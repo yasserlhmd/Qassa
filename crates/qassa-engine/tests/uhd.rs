@@ -67,6 +67,7 @@ fn a_4k_phone_video_previews_and_exports_at_4k() {
             full: false,
             fixed_colours: false,
             fields: vec![],
+            animate: None,
         },
     })
     .unwrap();

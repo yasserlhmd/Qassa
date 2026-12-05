@@ -1135,6 +1135,12 @@ test("a sticker goes on the video, moves and comes off", async (t) => {
   await box.dragAndDrop({ x: -60, y: 30 });
   await browser.waitUntil(async () => (await stickers())[0].x < x0 - 0.05, { timeout: 5000, timeoutMsg: "drag did not move the sticker" });
   assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo sticker move");
+  // Picked, it can keep moving: spin.
+  const spin = browser.$('[data-testid="sticker-animate"] [data-animate="spin"]');
+  await spin.waitForExist({ timeoutMsg: "no moves under the picked sticker" });
+  await spin.click();
+  await browser.waitUntil(async () => (await stickers())[0].animate === "spin", { timeout: 5000, timeoutMsg: "the sticker does not spin" });
+  assert.equal(await spin.getAttribute("aria-checked"), "true");
   await browser.pause(400);
   await shot("sticker");
   await box.click();

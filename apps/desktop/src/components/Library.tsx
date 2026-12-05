@@ -1,3 +1,4 @@
+import { AnimateChips } from "./AnimateChips";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { useLang, useT, type Key } from "../i18n";
@@ -380,6 +381,12 @@ function OverlayEdit(p: { overlay: Overlay; item: LibraryItem | undefined; lang:
               </button>
             ))}
           </div>
+        </>
+      )}
+      {!o.full && !o.file.endsWith(".json") && (
+        <>
+          <div className="field-label">{t("animate")}</div>
+          <AnimateChips value={o.animate} onPick={(animate) => edit({ animate })} testId="overlay-animate" />
         </>
       )}
       <div className="field-label">{t("libDuration")}</div>

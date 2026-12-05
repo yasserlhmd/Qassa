@@ -5,6 +5,7 @@
 //! later the web and mobile apps, the AI assistant, tests) talk only to
 //! [`Engine`].
 
+pub mod animate;
 mod audio;
 mod backdrop;
 pub mod beats;
@@ -768,6 +769,7 @@ impl Renderer {
                             size,
                             start: page.start + Time::from_seconds(stickers::POP as f64),
                             duration: page.end - page.start - Time::from_seconds(stickers::POP as f64),
+                            animate: None,
                         };
                         if sticker.duration.0 > 0 && stickers::shows_at(&sticker, t) {
                             self.stickers.paint(&mut canvas, &sticker, t);

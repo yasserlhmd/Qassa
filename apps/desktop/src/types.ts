@@ -59,7 +59,10 @@ export type TitleMotion = "fade" | "pop" | "slide" | "type";
 export interface Title { id: Id; text: string; start: Time; duration: Time; look: TitleLook; motion?: TitleMotion }
 export interface ProgressBar { place: "top" | "bottom" }
 export interface Marker { id: Id; at: Time; label: string }
-export interface Sticker { id: Id; emoji: string; x: number; y: number; size: number; start: Time; duration: Time }
+/** A loop a sticker or a small library item keeps doing while it shows. */
+export type Animate = "bounce" | "pulse" | "wiggle" | "spin" | "float";
+export const ANIMATES: Animate[] = ["bounce", "pulse", "wiggle", "spin", "float"];
+export interface Sticker { id: Id; emoji: string; x: number; y: number; size: number; start: Time; duration: Time; animate?: Animate }
 export type Corner = "topLeft" | "topRight" | "bottomLeft" | "bottomRight";
 export interface Brand { logo: string | null; handle: string; corner: Corner; accent: string; show: boolean }
 export const DEFAULT_BRAND: Brand = { logo: null, handle: "", corner: "topRight", accent: "#ff7a45", show: true };
@@ -91,7 +94,7 @@ export interface OverlayField { id: string; maxLines: number; w: number; size: n
 /** A library item on the video: x and y are its middle and size its width, as parts of the frame. */
 export interface Overlay {
   id: Id; item: string; file: string; x: number; y: number; size: number; start: Time; duration: Time;
-  texts?: Record<string, string>; full?: boolean; fixedColours?: boolean; fields?: OverlayField[];
+  texts?: Record<string, string>; full?: boolean; fixedColours?: boolean; fields?: OverlayField[]; animate?: Animate;
 }
 
 export interface Snapshot {

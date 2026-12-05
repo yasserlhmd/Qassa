@@ -435,6 +435,18 @@ impl OverlayPainter {
         Some((w.max(1), h.max(1), pixmap.take()))
     }
 
+    /// Like `raster`, the picture `size` across turned by `angle` degrees
+    /// in the middle of a `bounds` box.
+    fn raster_turned(&self, svg: &str, bounds: (u32, u32), size: (u32, u32), k: f32, angle: f32) -> Option<(u32, u32, Vec<u8>)> {
+        let tree = usvg::Tree::from_str(svg, &self.options).ok()?;
+        let (bw, bh) = (bounds.0.max(1), bounds.1.max(1));
+        let mut pixmap = tiny_skia::Pixmap::new(bw, bh)?;
+        let (dx, dy) = ((bw as f32 - size.0 as f32) / 2.0, (bh as f32 - size.1 as f32) / 2.0);
+        let turn = tiny_skia::Transform::from_scale(k, k).post_translate(dx, dy).post_rotate_at(angle, bw as f32 / 2.0, bh as f32 / 2.0);
+        resvg::render(&tree, turn, &mut pixmap.as_mut());
+        Some((bw, bh, pixmap.take()))
+    }
+
     /// Draws an item; its words are in `font` (the project's font for
     /// words; None or missing: Cairo).
     pub(crate) fn paint(&mut self, canvas: &mut RgbaFrame, o: &Overlay, t: Time, brand_accent: Option<[u8; 3]>, font: Option<&str>) {
@@ -481,17 +493,30 @@ impl OverlayPainter {
             }
             return;
         }
-        let w = (o.size * cw as f32 * scale).round().clamp(2.0, 4096.0) as u32;
+        let m = crate::animate::motion(o.animate, (t - o.start).as_seconds() as f32);
+        let angle = crate::animate::step(m.angle);
+        let w = (o.size * cw as f32 * scale * m.scale).round().clamp(2.0, 4096.0) as u32;
         let h = (w as f32 * sh / sw).round().clamp(2.0, 4096.0) as u32;
-        let key = key_of(w, h);
+        // Turned, it sits in a box that holds its corners.
+        let (bw, bh) = if angle == 0 {
+            (w, h)
+        } else {
+            let (sin, cos) = (angle as f32).to_radians().sin_cos();
+            let (fw, fh) = (w as f32, h as f32);
+            ((fw * cos.abs() + fh * sin.abs()).ceil() as u32, (fw * sin.abs() + fh * cos.abs()).ceil() as u32)
+        };
+        let (k0, k1, _) = key_of(w, h);
+        let key = (k0 ^ (angle as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15), k1, bh);
         if !self.cache.contains_key(&key) {
-            let r = self.raster(&svg, w, h, w as f32 / sw, 0.0, 0.0);
+            let k = w as f32 / sw;
+            let r = if angle == 0 { self.raster(&svg, w, h, k, 0.0, 0.0) } else { self.raster_turned(&svg, (bw, bh), (w, h), k, angle as f32) };
             self.trim_cache();
             self.cache.insert(key, r);
         }
         if let Some(Some((w, h, px))) = self.cache.get(&key) {
-            let x0 = (o.x * cw as f32 - *w as f32 / 2.0).round() as i64;
-            let y0 = (o.y * ch as f32 - *h as f32 / 2.0).round() as i64;
+            let item = o.size * cw as f32;
+            let x0 = (o.x * cw as f32 + m.dx * item - *w as f32 / 2.0).round() as i64;
+            let y0 = (o.y * ch as f32 + m.dy * item - *h as f32 / 2.0).round() as i64;
             blend(canvas, x0, y0, *w, *h, px, alpha);
         }
     }
@@ -595,6 +620,7 @@ mod tests {
                 full,
                 fixed_colours: false,
                 fields: Vec::new(),
+                animate: None,
             };
             let mut canvas = RgbaFrame { width: 180, height: 320, data: vec![90; 180 * 320 * 4], time: Time::ZERO };
             // A font that is not there falls back to Cairo.

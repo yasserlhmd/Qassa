@@ -45,34 +45,45 @@ pub fn scale_and_alpha(s: &Sticker, t: Time) -> (f32, f32) {
 
 #[derive(Default)]
 pub(crate) struct StickerPainter {
-    /// Premultiplied RGBA squares by (emoji, side in pixels).
-    cache: HashMap<(String, u32), Option<(u32, Vec<u8>)>>,
+    /// Premultiplied RGBA squares by (emoji, size in pixels, turn in degrees).
+    cache: HashMap<(String, u32, i32), Option<(u32, Vec<u8>)>>,
 }
 
 impl StickerPainter {
-    fn raster(&mut self, name: &str, px: u32) -> Option<&(u32, Vec<u8>)> {
+    /// The emoji `px` pixels across, turned by `angle` degrees. A turned
+    /// emoji sits in a bigger square so its corners fit.
+    fn raster(&mut self, name: &str, px: u32, angle: i32) -> Option<&(u32, Vec<u8>)> {
+        if self.cache.len() > 256 {
+            self.cache.clear();
+        }
         self.cache
-            .entry((name.to_owned(), px))
+            .entry((name.to_owned(), px, angle))
             .or_insert_with(|| {
                 let tree = resvg::usvg::Tree::from_str(svg(name)?, &resvg::usvg::Options::default()).ok()?;
-                let mut pixmap = resvg::tiny_skia::Pixmap::new(px, px)?;
+                let side = if angle == 0 { px } else { (px as f32 * std::f32::consts::SQRT_2).ceil() as u32 };
+                let mut pixmap = resvg::tiny_skia::Pixmap::new(side, side)?;
                 let size = tree.size();
                 let k = px as f32 / size.width().max(size.height());
-                resvg::render(&tree, resvg::tiny_skia::Transform::from_scale(k, k), &mut pixmap.as_mut());
-                Some((px, pixmap.take()))
+                let half = (side as f32 - px as f32) / 2.0;
+                let at = side as f32 / 2.0;
+                let turn = resvg::tiny_skia::Transform::from_scale(k, k).post_translate(half, half).post_rotate_at(angle as f32, at, at);
+                resvg::render(&tree, turn, &mut pixmap.as_mut());
+                Some((side, pixmap.take()))
             })
             .as_ref()
     }
 
     pub(crate) fn paint(&mut self, canvas: &mut RgbaFrame, s: &Sticker, t: Time) {
         let (scale, alpha) = scale_and_alpha(s, t);
+        let m = crate::animate::motion(s.animate, (t - s.start).as_seconds() as f32);
         let short = canvas.width.min(canvas.height) as f32;
-        let px = (s.size * short * scale).round() as u32;
+        let px = (s.size * short * scale * m.scale).round() as u32;
         if px < 2 || alpha <= 0.0 {
             return;
         }
-        let (cx, cy) = (s.x * canvas.width as f32, s.y * canvas.height as f32);
-        let Some((side, data)) = self.raster(&s.emoji, px.min(2048)) else { return };
+        let item = s.size * short;
+        let (cx, cy) = (s.x * canvas.width as f32 + m.dx * item, s.y * canvas.height as f32 + m.dy * item);
+        let Some((side, data)) = self.raster(&s.emoji, px.min(2048), crate::animate::step(m.angle)) else { return };
         let side = *side as i64;
         let (x0, y0) = ((cx - side as f32 / 2.0).round() as i64, (cy - side as f32 / 2.0).round() as i64);
         let (w, h) = (canvas.width as i64, canvas.height as i64);
@@ -111,7 +122,7 @@ mod tests {
         let names: Vec<_> = names().collect();
         assert!(names.len() >= 40);
         for n in names {
-            let (_, data) = p.raster(n, 64).unwrap_or_else(|| panic!("{n} does not draw"));
+            let (_, data) = p.raster(n, 64, 0).unwrap_or_else(|| panic!("{n} does not draw"));
             assert!(data.chunks_exact(4).filter(|px| px[3] > 0).count() > 200, "{n} is empty");
         }
     }
@@ -126,6 +137,7 @@ mod tests {
             size: 0.3,
             start: Time::from_seconds(1.0),
             duration: Time::from_seconds(2.0),
+            animate: None,
         };
         assert!(!shows_at(&s, Time::from_seconds(0.7)) && shows_at(&s, Time::from_seconds(0.8)));
         let (s0, a0) = scale_and_alpha(&s, Time::from_seconds(0.75));
@@ -136,5 +148,33 @@ mod tests {
         assert_eq!(scale_and_alpha(&s, Time::from_seconds(2.0)), (1.0, 1.0));
         let (_, end) = scale_and_alpha(&s, Time::from_seconds(2.95));
         assert!(end < 0.5);
+    }
+
+    #[test]
+    fn an_animated_sticker_moves_and_turns() {
+        let s = Sticker {
+            id: qassa_timeline::Id("s".into()),
+            emoji: "1f525".into(),
+            x: 0.5,
+            y: 0.5,
+            size: 0.3,
+            start: Time::ZERO,
+            duration: Time::from_seconds(5.0),
+            animate: Some(qassa_timeline::Animate::Spin),
+        };
+        let draw = |s: &Sticker, secs: f64| {
+            let mut c = RgbaFrame { width: 120, height: 120, data: vec![0; 120 * 120 * 4], time: Time::ZERO };
+            StickerPainter::default().paint(&mut c, s, Time::from_seconds(secs));
+            c.data
+        };
+        assert_ne!(draw(&s, 0.5), draw(&s, 1.0), "it turns");
+        let still = Sticker { animate: None, ..s.clone() };
+        assert_eq!(draw(&s, 0.0), draw(&still, 0.0), "where it was placed on its first frame");
+        let up = Sticker { animate: Some(qassa_timeline::Animate::Bounce), ..s.clone() };
+        assert_ne!(draw(&up, 0.3), draw(&still, 0.3), "it hops");
+        // Turned a quarter, the drawn part is still about the same amount.
+        let ink = |d: &[u8]| d.chunks_exact(4).filter(|p| p.iter().take(3).any(|&c| c > 0)).count() as f32;
+        let (a, b) = (ink(&draw(&still, 0.5)), ink(&draw(&s, 0.5)));
+        assert!((a - b).abs() / a < 0.1, "{a} vs {b}");
     }
 }

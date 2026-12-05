@@ -602,6 +602,15 @@ button.danger { color: #e5484d; }
   position: absolute; right: -7px; bottom: -7px; width: 14px; height: 14px; border-radius: 4px;
   background: #fff; box-shadow: 0 0 0 2px var(--accent); cursor: nwse-resize; touch-action: none;
 }
+.sticker-animate {
+  position: absolute; top: calc(100% + 10px); left: 50%; transform: translateX(-50%); cursor: default;
+  padding: 3px; border-radius: 999px; background: rgb(20 20 24 / 0.82); backdrop-filter: blur(6px);
+}
+.sticker-animate.above { top: auto; bottom: calc(100% + 16px); }
+.animate-chips.compact { flex-wrap: nowrap; gap: 2px; }
+.animate-chips.compact .chip { min-width: 26px; height: 26px; padding: 0 6px; justify-content: center; color: #fff; }
+.animate-chips .chip span[aria-hidden] { font-size: 14px; line-height: 1; }
+.animate-chips:not(.compact) .chip { gap: 4px; }
 .ruler.tall { height: 44px; }
 .sticker-mark {
   position: absolute; top: 24px; height: 18px; z-index: 4; padding: 0 2px; border-radius: 6px;

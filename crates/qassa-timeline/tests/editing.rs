@@ -374,7 +374,7 @@ fn speed_shortens_or_lengthens_a_clip_and_moves_the_ones_after() {
 }
 
 fn sticker(id: &str, start: f64) -> Sticker {
-    Sticker { id: id.into(), emoji: "1f525".into(), x: 0.5, y: 0.4, size: 0.2, start: s(start), duration: s(3.0) }
+    Sticker { id: id.into(), emoji: "1f525".into(), x: 0.5, y: 0.4, size: 0.2, start: s(start), duration: s(3.0), animate: None }
 }
 
 #[test]

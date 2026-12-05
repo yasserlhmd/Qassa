@@ -38,8 +38,16 @@ fn a_sticker_is_drawn_where_it_is_put_and_pops_in_before_its_start() {
     let mut engine = Engine::new(qassa_timeline::Timeline { settings, ..Default::default() });
     engine.import(&[blue()]).unwrap();
     // A red heart in the middle from 1 s to 3 s.
-    let heart =
-        Sticker { id: Id("h".into()), emoji: "2764".into(), x: 0.5, y: 0.5, size: 0.5, start: Time::from_seconds(1.0), duration: Time::from_seconds(2.0) };
+    let heart = Sticker {
+        id: Id("h".into()),
+        emoji: "2764".into(),
+        x: 0.5,
+        y: 0.5,
+        size: 0.5,
+        start: Time::from_seconds(1.0),
+        duration: Time::from_seconds(2.0),
+        animate: None,
+    };
     engine.execute(&Command::AddSticker { sticker: heart.clone() }).unwrap();
     let frame = |e: &mut Engine, s: f64| e.render_frame(Time::from_seconds(s), 320, 240).unwrap();
     let on = at(&frame(&mut engine, 1.0), 0.5, 0.5);

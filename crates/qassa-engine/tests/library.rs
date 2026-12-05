@@ -17,6 +17,7 @@ fn overlay(id: &str, item: &str, file: &str, full: bool, words: &[(&str, &str)])
         full,
         fixed_colours: false,
         fields: vec![OverlayField { id: "text".into(), max_lines: 2, w: 800.0, size: 110.0 }],
+        animate: None,
     }
 }
 
@@ -75,4 +76,19 @@ fn a_card_shows_on_its_very_first_frame() {
     e.execute(&Command::AddOverlay { overlay: o }).unwrap();
     let f = e.render_frame(Time::from_seconds(1.0), 180, 320).unwrap();
     assert!(f.data[0] > 200 && f.data[1] > 150, "yellow at once: {:?}", &f.data[..3]);
+}
+
+#[test]
+fn a_small_item_can_keep_wiggling() {
+    let settings = qassa_timeline::Settings { width: 320, height: 180, ..Default::default() };
+    let mut e = Engine::new(qassa_timeline::Timeline { settings, ..Default::default() });
+    let mut o = overlay("w", "cta-follow", "ctas/follow.svg", false, &[]);
+    o.size = 0.4;
+    o.y = 0.5;
+    o.duration = Time::from_seconds(3.0);
+    o.animate = Some(qassa_timeline::Animate::Wiggle);
+    e.execute(&Command::AddOverlay { overlay: o }).unwrap();
+    let a = e.render_frame(Time::from_seconds(1.0), 320, 180).unwrap();
+    let b = e.render_frame(Time::from_seconds(1.125), 320, 180).unwrap();
+    assert_ne!(a.data, b.data, "it turns while it shows");
 }

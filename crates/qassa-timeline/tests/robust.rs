@@ -70,7 +70,16 @@ fn random_command(r: &mut Lcg, tl: &Timeline, n: usize) -> Command {
         7 => Command::MoveSpan { from: r.secs(10.0), to: r.secs(20.0), at: r.secs(25.0), tracks: vec![] },
         8 => Command::Place { clips: vec![pick(r)], place: if r.below(2) == 0 { Place::Full } else { Place::Corner { corner: Corner::TopLeft, size: 0.3 } } },
         9 => Command::AddSticker {
-            sticker: Sticker { id: Id::new(format!("s{n}")), emoji: "1f525".into(), x: 0.5, y: 0.5, size: 0.2, start: r.secs(20.0), duration: r.secs(3.0) },
+            sticker: Sticker {
+                id: Id::new(format!("s{n}")),
+                emoji: "1f525".into(),
+                x: 0.5,
+                y: 0.5,
+                size: 0.2,
+                start: r.secs(20.0),
+                duration: r.secs(3.0),
+                animate: None,
+            },
         },
         10 => Command::AddOverlay {
             overlay: Overlay {
@@ -86,6 +95,7 @@ fn random_command(r: &mut Lcg, tl: &Timeline, n: usize) -> Command {
                 full: false,
                 fixed_colours: false,
                 fields: vec![],
+                animate: None,
             },
         },
         11 => Command::KeepRanges {
