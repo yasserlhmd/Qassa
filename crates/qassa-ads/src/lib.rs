@@ -22,6 +22,8 @@
 pub mod brief;
 pub mod card;
 pub mod check;
+// Make a video from an idea
+pub mod idea;
 pub mod page;
 pub mod plan;
 mod text;
@@ -35,6 +37,8 @@ pub use check::{check, Bilingual, CheckContext, Issue};
 pub use page::{read_page, read_text};
 pub use plan::{more_hooks, plan, AdPlan, Angle, Beat, BeatKind, Format, Hook, HookFamily, Script, Shot};
 pub use variants::{caption, grid, safe_zone, Rect, Shape, Variant};
+// Make a video from an idea
+pub use idea::{idea_answer, idea_check, idea_plan, idea_questions, IdeaAngle, IdeaBrief, IdeaFormat, IdeaGoal, IdeaPlan, IdeaVoice};
 
 /// A language: the app's language for questions, names and tips, or the
 /// language a page is written in.

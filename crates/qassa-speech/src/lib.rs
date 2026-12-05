@@ -2,8 +2,10 @@
 //!
 //! Turns speech in a media file into timed words, entirely on the user's own
 //! computer with whisper.cpp. The model is downloaded once, on first use,
-//! and checked against its published checksum.
+//! and checked against its published checksum. [`align`] lines the heard
+//! words up with a script read from the teleprompter.
 
+pub mod align;
 mod download;
 #[cfg(feature = "whisper")]
 mod whisper;

@@ -1006,3 +1006,32 @@ button.mini-btn { padding: 4px 8px; font-size: 12px; }
 .sync-privacy { margin: 0; font-size: 12px; }
 .sync-count { margin-inline-start: 6px; padding: 0 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; }
 .sync-ask { width: min(440px, calc(100% - 32px)); display: grid; gap: 12px; }
+/* Script-true captions */
+.script-check { display: grid; gap: 8px; padding: 10px 0 6px; border-bottom: 1px solid var(--line, rgba(255,255,255,0.08)); margin-bottom: 8px; }
+.script-check summary { cursor: pointer; font-weight: 600; }
+.script-check[open] summary { margin-bottom: 4px; }
+.script-text { width: 100%; resize: vertical; min-height: 80px; line-height: 1.6; }
+.script-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; }
+.script-lines li { padding: 6px 8px; background: var(--surface); border-radius: 8px; }
+.script-lines .ad-check-row { align-items: flex-start; }
+/* Try two hooks */
+.hook-tries { display: grid; gap: 6px; padding: 6px 0 4px; }
+.hook-try { display: flex; align-items: center; gap: 6px; }
+.hook-try .text-input { min-width: 0; }
+.hook-letter { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: var(--accent-soft); color: var(--accent); }
+.hook-add { justify-self: start; }
+/* Post pack folder */
+.post-pack .pack-files { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 12px; opacity: 0.85; }
+.post-pack .pack-caption { display: grid; gap: 4px; }
+.post-pack input[type="datetime-local"] { color-scheme: dark; }
+
+/* Make a video from an idea */
+.make-idea-card .new-plus { color: var(--accent); }
+.idea-topic { width: 100%; font-size: 16px; }
+.idea-ways { margin-top: 12px; }
+.idea-bgs { display: flex; gap: 8px; flex-wrap: wrap; }
+.idea-bg { width: 44px; height: 64px; border-radius: 8px; border: 2px solid transparent; cursor: pointer; padding: 0; }
+.idea-bg.on { border-color: var(--accent); }
+.idea-bg:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.idea-cards { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px; overflow-x: auto; }
+.idea-card { flex: 0 0 auto; width: 108px; height: 192px; border-radius: 8px; color: #fff; display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px; font-size: 13px; font-weight: 600; line-height: 1.3; overflow: hidden; }

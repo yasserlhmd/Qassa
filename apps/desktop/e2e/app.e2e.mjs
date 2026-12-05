@@ -1652,3 +1652,230 @@ test("Make an ad: product text and photos, questions, a plan, clips, the check a
   const undone = (await project()).timeline;
   assert.equal(undone.tracks.flatMap((t) => t.clips).length + (undone.titles?.length ?? 0) + (undone.markers?.length ?? 0), 0, "the draft was more than one undo step");
 });
+
+// Script-true captions
+test("script-true captions: the script's words, a skipped line found, a new take put in its place", async () => {
+  const red = join(work, "red.mp4");
+  const blue = join(work, "blue.mp4");
+  // The stand-in transcriber hears "word1 word2 word3 um word5 word6" in the red clip.
+  const script = "Word1, word2!\nWord3 word5 word6.\nThis line was never said at all.";
+  // The teleprompter keeps each take's script beside it.
+  const kept = await invoke("script_remember", { path: red, script });
+  assert.ok(!kept?.error, kept?.error);
+  assert.equal(readFileSync(`${red}.script.txt`, "utf8"), script);
+  await browser.$('[data-testid="back"]').click();
+  await browser.$('[data-testid="new-video"]').click();
+  await browser.$('[data-format="vertical"]').click();
+  await browser.$(".empty").waitForExist();
+  const name = (await text(".project-title")) ?? "My video";
+  const imported = await invoke("import_media", { paths: [red] });
+  assert.ok(!imported.error, imported.error);
+  await browser.$('[data-testid="back"]').click();
+  await browser.$(`.project-card*=${name}`).click();
+  await browser.waitUntil(async () => (await clips()).length === 1, { timeout: 15000, timeoutMsg: "the take never opened" });
+  await browser.$('[data-testid="captions"]').click();
+  await browser.$("button=English").click();
+  await browser.$('[data-testid="add-captions"]').click();
+  await browser.$('[data-testid="script-check"]').waitForExist({ timeout: 20000, timeoutMsg: "no Match my script" });
+  // The teleprompter's script is filled in already.
+  await browser.waitUntil(async () => (await browser.$('[data-testid="script-text"]').getValue()) === script, { timeoutMsg: "the script was not filled in" });
+  await browser.$('[data-testid="script-apply"]').click();
+  await browser.$('[data-testid="script-problems"]').waitForExist({ timeoutMsg: "no lines to film again" });
+  const found = await browser.execute(() => [...document.querySelectorAll('[data-testid="script-line"]')].map((l) => [l.dataset.status, l.innerText.trim()]));
+  assert.equal(found.length, 1, JSON.stringify(found));
+  assert.equal(found[0][0], "skipped");
+  assert.ok(found[0][1].includes("This line was never said at all."));
+  const said = (await invoke("caption_lines", {})).map((l) => l.text).join(" ");
+  assert.ok(said.startsWith("Word1, word2! Word3"), said);
+  assert.ok(said.includes("word6."), said);
+  await shot("script-check");
+  // Film again: the teleprompter opens with just that line.
+  await browser.$('[data-testid="script-refilm"]').click();
+  await browser.$('[data-testid="prompter"]').waitForExist();
+  assert.equal(await browser.$('[data-testid="prompter-script"]').getValue(), "This line was never said at all.");
+  await browser.$('[data-testid="prompter-close"]').click();
+  await browser.$('[data-testid="prompter"]').waitForExist({ reverse: true });
+  // A new take (here the blue clip) goes in where the line belongs, as one undo step.
+  const before = (await project()).timeline;
+  const take = before.tracks[0].clips[0].asset;
+  const report = await invoke("script_captions", { asset: take, script });
+  const skipped = report.lines.find((l) => l.status === "skipped");
+  const spliced = await invoke("script_splice", { asset: take, lines: [{ text: skipped.text, from: skipped.from, to: skipped.to }], take: blue });
+  assert.ok(!spliced.error, spliced.error);
+  const parts = spliced.timeline.tracks[0].clips.map((c) => spliced.timeline.assets[c.asset].path);
+  assert.deepEqual(parts, [red, blue, red], JSON.stringify(parts));
+  const total = spliced.timeline.tracks[0].clips.reduce((n, c) => n + c.duration, 0) / TICKS;
+  assert.ok(Math.abs(total - 6) < 0.2, `4 s take + 2 s new take: ${total}`);
+  const newAsset = spliced.timeline.tracks[0].clips[1].asset;
+  // The new take gets its own captions (the stand-in hears "word1 word2…", not the line).
+  assert.ok(spliced.timeline.transcripts[newAsset]?.words.length > 0, "the new take has no captions");
+  assert.equal(spliced.undoLabel, "Re-record lines");
+  const undone = await invoke("undo", {});
+  assert.equal(undone.timeline.tracks[0].clips.length, 1);
+});
+
+// Try two hooks
+const setInput = (sel, value) =>
+  browser.execute(
+    (sel, value) => {
+      const el = document.querySelector(sel);
+      const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(proto, "value").set.call(el, value);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    },
+    sel,
+    value,
+  );
+/** The colour of a video's frame at `at` seconds, shrunk to one pixel. */
+const pixelAt = (file, at) => [...execFileSync("ffmpeg", ["-v", "error", "-ss", String(at), "-i", file, "-frames:v", "1", "-vf", "scale=1:1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"])];
+
+test("try two hooks: two videos that differ only in the opening", async () => {
+  const blue = join(work, "blue.mp4");
+  const name = await text(".project-title");
+  await browser.$("button.primary=Export").click();
+  await browser.$('[data-testid="export-pop"]').waitForExist({ timeout: 5000 });
+  const files = Number((await browser.$('[data-testid="export-go"]').getText()).match(/\d+/)?.[0] ?? 1);
+  await browser.$('[data-also="hooks"]').click();
+  await browser.$('[data-testid="hook-tries"]').waitForExist();
+  // Hook A is the video as it is; Hook B has its own words and opens on another clip.
+  await setInput('[data-testid="hook-text-1"]', "Wait for the end");
+  await browser.execute((p) => { window.__qassaPickFiles = () => [p]; }, blue);
+  await browser.$('[data-testid="hook-opening-1"]').click();
+  await browser.waitUntil(async () => (await browser.$('[data-testid="hook-opening-1"]').getText()).includes("blue.mp4"));
+  await browser.execute(() => delete window.__qassaPickFiles);
+  // One more video: Hook A is the video itself, Hook B is the extra one.
+  assert.equal(await browser.$('[data-testid="export-go"]').getText(), `Export ${files + 1} files`);
+  await shot("hook-tries");
+  await browser.$('[data-testid="export-go"]').click();
+  await browser.$('[data-testid="exported"]').waitForExist({ timeout: 120000 });
+  const exports = join(library, "Exports");
+  const a = join(exports, `${name} (Hook A).mp4`);
+  const b = join(exports, `${name} (Hook B).mp4`);
+  assert.ok(existsSync(a) && existsSync(b), readdirSync(exports).join(", "));
+  // The openings differ: red against the blue opening clip.
+  const [ra, , ba] = pixelAt(a, 0.5);
+  const [rb, , bb] = pixelAt(b, 0.5);
+  // (A vertical video letterboxes the wide clips, so compare red with blue.)
+  assert.ok(ra > ba + 40, `A opens red: ${ra},${ba}`);
+  assert.ok(bb > rb + 40, `B opens blue: ${rb},${bb}`);
+  // After two seconds they are the same.
+  const late = [pixelAt(a, 3), pixelAt(b, 3)];
+  assert.ok(late[0].every((v, i) => Math.abs(v - late[1][i]) < 12), JSON.stringify(late));
+  const length = (f) => Number(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f]).toString());
+  assert.ok(Math.abs(length(a) - length(b)) < 0.1);
+});
+
+// Post pack folder
+test("post pack: a folder with the videos, a caption per app, hashtags and a calendar reminder", async () => {
+  const name = await text(".project-title");
+  await browser.$('[data-testid="make-post-pack"]').click();
+  await browser.$('[data-testid="post-pack"]').waitForExist();
+  await browser.waitUntil(async () => (await browser.$$('[data-testid="pack-caption"]')).length === 4, { timeoutMsg: "no captions per platform" });
+  // The captions come from what is said (the script's words).
+  const tikTok = await browser.$('[data-platform="tikTok"] textarea').getValue();
+  assert.ok(tikTok.includes("Word1"), tikTok);
+  await setInput('[data-testid="pack-tags"]', "#Tips #تصوير");
+  await setInput('[data-testid="pack-when"]', "2030-01-02T18:30");
+  await browser.execute(() => { window.__qassaNoOpen = true; });
+  await shot("post-pack");
+  await browser.$('[data-testid="pack-make"]').click();
+  await browser.$('[data-testid="pack-done"]').waitForExist({ timeout: 15000, timeoutMsg: "the pack was not made" });
+  const folder = join(library, "Exports", `${name} – post pack`);
+  const inside = readdirSync(folder);
+  for (const f of [`${name} (Hook A).mp4`, `${name} (Hook B).mp4`, "Caption – TikTok.txt", "Caption – Instagram Reels.txt", "Caption – YouTube Shorts.txt", "Caption – YouTube.txt", "Hashtags.txt", "Post reminder.ics"]) {
+    assert.ok(inside.includes(f), `${f} in ${inside}`);
+  }
+  assert.equal(readFileSync(join(folder, "Hashtags.txt"), "utf8"), "#Tips #تصوير");
+  assert.ok(readFileSync(join(folder, "Caption – YouTube Shorts.txt"), "utf8").includes("#Shorts"));
+  const cal = readFileSync(join(folder, "Post reminder.ics"), "utf8");
+  assert.ok(cal.startsWith("BEGIN:VCALENDAR\r\n") && cal.endsWith("END:VCALENDAR\r\n"), cal);
+  assert.match(cal, /\r\nDTSTART(;TZID=[^:]+)?:20300102T183000Z?\r\n/);
+  assert.match(cal, /\r\nTRIGGER:-PT15M\r\n/);
+  assert.match(cal, /\r\nUID:[^\r]+@qassa\.app\r\n/);
+  assert.ok(cal.split("\r\n").every((l) => Buffer.byteLength(l) <= 75), "lines folded at 75 octets");
+  await browser.$('[data-testid="post-pack"] .ghost').click();
+  await browser.$('[data-testid="post-pack"]').waitForExist({ reverse: true });
+});
+
+// Make a video from an idea
+test("video from an idea: questions, a plan from the person's points, and a text-and-voice draft with no filming", async () => {
+  const step = () => browser.$('[data-testid="idea-maker"]').getAttribute("data-step");
+  const count = async (sel) => (await browser.$$(sel)).length;
+  await browser.$('[data-testid="back"]').click();
+  await browser.$('[data-testid="make-from-idea"]').click();
+  await browser.$('[data-testid="idea-maker"]').waitForExist();
+  await setInput('[data-testid="idea-topic"]', "Filming with a phone");
+  await browser.$('[data-testid="idea-voice-textOnly"]').click();
+  await browser.waitUntil(async () => (await browser.$('[data-testid="idea-voice-textOnly"]').getAttribute("aria-pressed")) === "true");
+  await shot("idea-start");
+
+  // Questions: only what is missing, the points in the person's own words.
+  await browser.$('[data-testid="idea-next"]').click();
+  await browser.waitUntil(async () => (await step()) === "questions");
+  const asked = await browser.execute(() => [...document.querySelectorAll('[data-testid="idea-question"]')].map((q) => q.dataset.question));
+  assert.ok(asked.length <= 5 && asked.includes("points") && !asked.includes("topic"), JSON.stringify(asked));
+  await browser.$('[data-question="goal"] [data-testid="idea-chip"]:nth-child(2)').click();
+  await browser.waitUntil(async () => (await count('[data-question="goal"] .chip.on')) === 1);
+  for (const q of ["audience", "ending"]) {
+    if (!asked.includes(q)) continue;
+    await browser.$(`[data-question="${q}"] [data-testid="idea-chip"]`).click();
+    await browser.waitUntil(async () => (await count(`[data-question="${q}"] .chip.on`)) === 1);
+  }
+  await setInput('[data-testid="idea-points"]', "Face the window\nHold the phone with two hands\nClean the lens first");
+  await shot("idea-questions");
+
+  // Plan: three angles, 15/30/60 s scripts, five hooks, built from those points.
+  await browser.$('[data-testid="idea-next"]').click();
+  await browser.waitUntil(async () => (await step()) === "plan", { timeoutMsg: "no plan" });
+  assert.equal(await count('[data-testid="idea-angle"]'), 3);
+  assert.equal(await count('[data-testid="idea-hook"]'), 5);
+  for (const s of [15, 30, 60]) assert.ok(await browser.$(`[data-testid="idea-length-${s}"]`).isExisting(), `${s} s script`);
+  await browser.$('[data-testid="idea-length-15"]').click();
+  const planText = await text(".ad-page");
+  assert.ok(planText.includes("Face the window"), planText);
+  assert.ok(!/\bmy followers\b|\bchanged my life\b|\bI tried\b/i.test(planText), "no made-up experience");
+  await shot("idea-plan");
+
+  // A part left to fill in stops the draft until it is fixed.
+  await setInput('[data-testid="idea-beat"]:last-child textarea', "Follow for [your next tip]");
+  await browser.$('[data-testid="idea-next"]').click();
+  await browser.waitUntil(async () => (await step()) === "make");
+  await browser.$('[data-testid="idea-issue"][data-code="fillIn"]').waitForExist({ timeoutMsg: "a [ ] part was not flagged" });
+  assert.equal(await browser.$('[data-testid="idea-draft"]').isEnabled(), false);
+  await browser.$('[data-testid="idea-back"]').click();
+  await setInput('[data-testid="idea-beat"]:last-child textarea', "Follow for more phone tips");
+  await browser.$('[data-testid="idea-next"]').click();
+  await browser.waitUntil(
+    async () => (await browser.$('[data-testid="idea-issues"]').getAttribute("data-blocking")) === "0" && (await count('[data-testid="idea-issue"][data-code="fillIn"]')) === 0 && !(await text('[data-testid="idea-issues"]')).includes("Checking"),
+    { timeoutMsg: "the check still blocks" },
+  );
+
+  // No filming: cards on a background, read by a voice on this computer.
+  assert.equal(await browser.$('[data-testid="idea-way-text"]').getAttribute("aria-checked"), "true");
+  await browser.waitUntil(async () => (await count('[data-testid="idea-tts-voice"]')) > 0, { timeoutMsg: "no voices offered" });
+  await browser.$('[data-testid="idea-tts-voice"]').click();
+  await browser.$$('[data-testid="idea-bg"]')[1].click();
+  const cards = await count('[data-testid="idea-card"]');
+  assert.ok(cards >= 3, `${cards} cards`);
+  await shot("idea-make");
+  await browser.$('[data-testid="idea-draft"]').click();
+  await browser.waitUntil(async () => (await browser.$('[data-testid="idea-maker"]').isExisting()) === false, { timeout: 60000, timeoutMsg: "the draft was not made" });
+  const snap = await project();
+  const tl = snap.timeline;
+  const pictures = tl.tracks.find((t) => t.kind === "video" && t.clips.length > 0);
+  const voices = tl.tracks.find((t) => t.name === "Voice-over");
+  assert.ok(pictures && voices, JSON.stringify(tl.tracks.map((t) => t.name)));
+  assert.equal(pictures.clips.length, cards, "a card picture per part");
+  assert.ok(pictures.clips.every((c) => tl.assets[c.asset].kind === "image"));
+  assert.equal(voices.clips.length, cards, "each card read aloud");
+  assert.equal(tl.titles.length, cards);
+  assert.equal(tl.titles[0].look, "hook");
+  assert.equal(tl.markers.length, cards);
+  // Each voice starts with its card.
+  assert.deepEqual(voices.clips.map((c) => c.start), pictures.clips.map((c) => c.start));
+  assert.equal(snap.undoLabel, "Idea draft");
+  assert.ok(readdirSync(library).some((f) => f.startsWith("Filming with a phone")), readdirSync(library).join(", "));
+  await shot("idea-draft");
+  const undone = await invoke("undo", {});
+  assert.equal(undone.timeline.tracks.flatMap((t) => t.clips).length + (undone.timeline.titles?.length ?? 0) + (undone.timeline.markers?.length ?? 0), 0, "the draft was more than one undo step");
+});

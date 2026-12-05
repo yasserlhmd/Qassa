@@ -12,6 +12,8 @@ import { CaptionsIcon } from "./Icons";
 import { ListenBox } from "./Listen";
 import { FontPicker } from "./FontPicker";
 import { projectIsArabic } from "../fontMath";
+// Script-true captions
+import { ScriptCheck } from "./ScriptCheck";
 
 interface Props {
   snap: Snapshot;
@@ -244,6 +246,7 @@ export function CaptionsPanel(p: Props) {
             <span>{t("showCaptions")}</span>
           </label>
           <Translate snap={p.snap} onSnap={onSnap} onRun={p.onRun} onError={onError} />
+          <ScriptCheck snap={p.snap} onSnap={onSnap} onError={onError} />
           <div className="field-label">{t("captionLook")}</div>
           <div className="chips">
             {LOOKS.map((l) => (

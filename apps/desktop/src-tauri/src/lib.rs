@@ -13,18 +13,24 @@ mod cover;
 mod crash;
 mod device;
 mod fonts;
+// Make a video from an idea
+mod idea;
 mod legacy;
 mod library;
 mod matte;
 mod models;
 mod music;
 mod outputs;
+// Post pack folder
+mod pack;
 mod player;
 mod postkit;
 mod projects;
 mod proxies;
 mod recording;
 mod reframe;
+// Script-true captions
+mod script;
 mod shorts;
 mod steady;
 mod style;
@@ -633,6 +639,11 @@ pub fn run() {
             ads::ads_variants,
             ads::ads_caption,
             ads::ads_draft,
+            // Script-true captions
+            script::script_remember,
+            script::script_takes,
+            script::script_captions,
+            script::script_splice,
             updater::update_check,
             brand::brand_profiles,
             brand::brand_profile_save,
@@ -692,6 +703,15 @@ pub fn run() {
             save_captions,
             export_handoff,
             outputs::export_many,
+            // Post pack folder
+            pack::post_pack_texts,
+            pack::post_pack,
+            // Make a video from an idea
+            idea::idea_questions_for,
+            idea::idea_answer_for,
+            idea::idea_plan_for,
+            idea::idea_check_for,
+            idea::idea_text_video,
             open_project,
             save_project,
             autosave,

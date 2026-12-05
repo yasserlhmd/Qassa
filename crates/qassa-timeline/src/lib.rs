@@ -14,6 +14,8 @@ mod editor;
 mod excerpt;
 mod framing;
 mod graphics;
+// Try two hooks
+pub mod hooks;
 mod model;
 mod ops;
 pub mod search;
