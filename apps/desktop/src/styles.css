@@ -1013,3 +1013,13 @@ button.mini-btn { padding: 4px 8px; font-size: 12px; }
 .post-pack .pack-caption { display: grid; gap: 4px; }
 .post-pack input[type="datetime-local"] { color-scheme: dark; }
 
+/* Make a video from an idea */
+.make-idea-card .new-plus { color: var(--accent); }
+.idea-topic { width: 100%; font-size: 16px; }
+.idea-ways { margin-top: 12px; }
+.idea-bgs { display: flex; gap: 8px; flex-wrap: wrap; }
+.idea-bg { width: 44px; height: 64px; border-radius: 8px; border: 2px solid transparent; cursor: pointer; padding: 0; }
+.idea-bg.on { border-color: var(--accent); }
+.idea-bg:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.idea-cards { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px; overflow-x: auto; }
+.idea-card { flex: 0 0 auto; width: 108px; height: 192px; border-radius: 8px; color: #fff; display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px; font-size: 13px; font-weight: 600; line-height: 1.3; overflow: hidden; }

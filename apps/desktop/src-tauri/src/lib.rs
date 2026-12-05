@@ -13,6 +13,8 @@ mod cover;
 mod crash;
 mod device;
 mod fonts;
+// Make a video from an idea
+mod idea;
 mod legacy;
 mod library;
 mod matte;
@@ -699,6 +701,12 @@ pub fn run() {
             // Post pack folder
             pack::post_pack_texts,
             pack::post_pack,
+            // Make a video from an idea
+            idea::idea_questions_for,
+            idea::idea_answer_for,
+            idea::idea_plan_for,
+            idea::idea_check_for,
+            idea::idea_text_video,
             open_project,
             save_project,
             autosave,

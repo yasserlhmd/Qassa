@@ -1779,3 +1779,85 @@ test("post pack: a folder with the videos, a caption per app, hashtags and a cal
   await browser.$('[data-testid="post-pack"]').waitForExist({ reverse: true });
 });
 
+// Make a video from an idea
+test("video from an idea: questions, a plan from the person's points, and a text-and-voice draft with no filming", async () => {
+  const step = () => browser.$('[data-testid="idea-maker"]').getAttribute("data-step");
+  const count = async (sel) => (await browser.$$(sel)).length;
+  await browser.$('[data-testid="back"]').click();
+  await browser.$('[data-testid="make-from-idea"]').click();
+  await browser.$('[data-testid="idea-maker"]').waitForExist();
+  await setInput('[data-testid="idea-topic"]', "Filming with a phone");
+  await browser.$('[data-testid="idea-voice-textOnly"]').click();
+  await browser.waitUntil(async () => (await browser.$('[data-testid="idea-voice-textOnly"]').getAttribute("aria-pressed")) === "true");
+  await shot("idea-start");
+
+  // Questions: only what is missing, the points in the person's own words.
+  await browser.$('[data-testid="idea-next"]').click();
+  await browser.waitUntil(async () => (await step()) === "questions");
+  const asked = await browser.execute(() => [...document.querySelectorAll('[data-testid="idea-question"]')].map((q) => q.dataset.question));
+  assert.ok(asked.length <= 5 && asked.includes("points") && !asked.includes("topic"), JSON.stringify(asked));
+  await browser.$('[data-question="goal"] [data-testid="idea-chip"]:nth-child(2)').click();
+  await browser.waitUntil(async () => (await count('[data-question="goal"] .chip.on')) === 1);
+  for (const q of ["audience", "ending"]) {
+    if (!asked.includes(q)) continue;
+    await browser.$(`[data-question="${q}"] [data-testid="idea-chip"]`).click();
+    await browser.waitUntil(async () => (await count(`[data-question="${q}"] .chip.on`)) === 1);
+  }
+  await setInput('[data-testid="idea-points"]', "Face the window\nHold the phone with two hands\nClean the lens first");
+  await shot("idea-questions");
+
+  // Plan: three angles, 15/30/60 s scripts, five hooks, built from those points.
+  await browser.$('[data-testid="idea-next"]').click();
+  await browser.waitUntil(async () => (await step()) === "plan", { timeoutMsg: "no plan" });
+  assert.equal(await count('[data-testid="idea-angle"]'), 3);
+  assert.equal(await count('[data-testid="idea-hook"]'), 5);
+  for (const s of [15, 30, 60]) assert.ok(await browser.$(`[data-testid="idea-length-${s}"]`).isExisting(), `${s} s script`);
+  await browser.$('[data-testid="idea-length-15"]').click();
+  const planText = await text(".ad-page");
+  assert.ok(planText.includes("Face the window"), planText);
+  assert.ok(!/\bmy followers\b|\bchanged my life\b|\bI tried\b/i.test(planText), "no made-up experience");
+  await shot("idea-plan");
+
+  // A part left to fill in stops the draft until it is fixed.
+  await setInput('[data-testid="idea-beat"]:last-child textarea', "Follow for [your next tip]");
+  await browser.$('[data-testid="idea-next"]').click();
+  await browser.waitUntil(async () => (await step()) === "make");
+  await browser.$('[data-testid="idea-issue"][data-code="fillIn"]').waitForExist({ timeoutMsg: "a [ ] part was not flagged" });
+  assert.equal(await browser.$('[data-testid="idea-draft"]').isEnabled(), false);
+  await browser.$('[data-testid="idea-back"]').click();
+  await setInput('[data-testid="idea-beat"]:last-child textarea', "Follow for more phone tips");
+  await browser.$('[data-testid="idea-next"]').click();
+  await browser.waitUntil(
+    async () => (await browser.$('[data-testid="idea-issues"]').getAttribute("data-blocking")) === "0" && (await count('[data-testid="idea-issue"][data-code="fillIn"]')) === 0 && !(await text('[data-testid="idea-issues"]')).includes("Checking"),
+    { timeoutMsg: "the check still blocks" },
+  );
+
+  // No filming: cards on a background, read by a voice on this computer.
+  assert.equal(await browser.$('[data-testid="idea-way-text"]').getAttribute("aria-checked"), "true");
+  await browser.waitUntil(async () => (await count('[data-testid="idea-tts-voice"]')) > 0, { timeoutMsg: "no voices offered" });
+  await browser.$('[data-testid="idea-tts-voice"]').click();
+  await browser.$$('[data-testid="idea-bg"]')[1].click();
+  const cards = await count('[data-testid="idea-card"]');
+  assert.ok(cards >= 3, `${cards} cards`);
+  await shot("idea-make");
+  await browser.$('[data-testid="idea-draft"]').click();
+  await browser.waitUntil(async () => (await browser.$('[data-testid="idea-maker"]').isExisting()) === false, { timeout: 60000, timeoutMsg: "the draft was not made" });
+  const snap = await project();
+  const tl = snap.timeline;
+  const pictures = tl.tracks.find((t) => t.kind === "video" && t.clips.length > 0);
+  const voices = tl.tracks.find((t) => t.name === "Voice-over");
+  assert.ok(pictures && voices, JSON.stringify(tl.tracks.map((t) => t.name)));
+  assert.equal(pictures.clips.length, cards, "a card picture per part");
+  assert.ok(pictures.clips.every((c) => tl.assets[c.asset].kind === "image"));
+  assert.equal(voices.clips.length, cards, "each card read aloud");
+  assert.equal(tl.titles.length, cards);
+  assert.equal(tl.titles[0].look, "hook");
+  assert.equal(tl.markers.length, cards);
+  // Each voice starts with its card.
+  assert.deepEqual(voices.clips.map((c) => c.start), pictures.clips.map((c) => c.start));
+  assert.equal(snap.undoLabel, "Idea draft");
+  assert.ok(readdirSync(library).some((f) => f.startsWith("Filming with a phone")), readdirSync(library).join(", "));
+  await shot("idea-draft");
+  const undone = await invoke("undo", {});
+  assert.equal(undone.timeline.tracks.flatMap((t) => t.clips).length + (undone.timeline.titles?.length ?? 0) + (undone.timeline.markers?.length ?? 0), 0, "the draft was more than one undo step");
+});

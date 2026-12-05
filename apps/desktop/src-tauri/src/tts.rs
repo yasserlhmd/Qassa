@@ -21,7 +21,7 @@ pub struct Speaking {
 
 /// `QASSA_FAKE_TTS=1` makes a tone as long as the words would take instead
 /// of downloading Piper. For tests.
-fn fake() -> bool {
+pub(crate) fn fake() -> bool {
     std::env::var_os("QASSA_FAKE_TTS").is_some_and(|v| v == "1")
 }
 
@@ -147,7 +147,7 @@ fn speak(app: &AppHandle, running: &AtomicBool, v: &'static qassa_voice::Voice, 
 
 /// A soft tone `seconds` long (16-bit mono WAV at 22.05 kHz), standing in
 /// for a voice in tests.
-fn tone(seconds: f32) -> Vec<u8> {
+pub(crate) fn tone(seconds: f32) -> Vec<u8> {
     let rate = 22_050u32;
     let n = (seconds * rate as f32) as usize;
     let samples: Vec<f32> = (0..n).map(|i| 0.2 * (i as f32 * 220.0 * std::f32::consts::TAU / rate as f32).sin()).collect();

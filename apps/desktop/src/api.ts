@@ -376,3 +376,13 @@ export const packApi = {
   make: (plan: PackPlan) => invoke<{ folder: string; files: string[] }>("post_pack", { plan }),
 };
 
+// Make a video from an idea
+import type { IdeaBrief, IdeaCard, IdeaPlan } from "./ideaMath";
+export const ideaApi = {
+  questions: (brief: IdeaBrief, lang: AdLang) => invoke<AdQuestion[]>("idea_questions_for", { brief, lang }),
+  answer: (brief: IdeaBrief, id: string, value: string) => invoke<IdeaBrief>("idea_answer_for", { brief, id, value }),
+  plan: (brief: IdeaBrief, lang: AdLang) => invoke<IdeaPlan>("idea_plan_for", { brief, lang }),
+  check: (brief: IdeaBrief, script: AdScript) => invoke<AdIssue[]>("idea_check_for", { brief, script }),
+  /** A text-and-voice draft on the open project, one undo step ("idea-voice-read" while reading). */
+  textVideo: (video: { cards: IdeaCard[]; voice: string | null; speed: number; background: number; lang: AdLang }) => invoke<Snapshot>("idea_text_video", { video }),
+};
