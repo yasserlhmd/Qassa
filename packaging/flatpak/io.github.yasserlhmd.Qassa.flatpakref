@@ -1,0 +1,11 @@
+[Flatpak Ref]
+Name=io.github.yasserlhmd.Qassa
+Branch=stable
+Title=Qassa
+IsRuntime=false
+Url=https://yasserlhmd.github.io/Qassa/flatpak/repo/
+SuggestRemoteName=qassa
+Homepage=https://yasserlhmd.github.io/Qassa/
+RuntimeRepo=https://dl.flathub.org/repo/flathub.flatpakrepo
+# Filled by .github/workflows/pages.yml with the public key (base64, one line).
+GPGKey={{GPG_KEY}}

@@ -1,0 +1,11 @@
+# winget version manifest for Qassa. Template: the {{...}} placeholders are
+# filled by scripts/release-assets.mjs (release.yml uploads the filled copies
+# as the "channel-manifests" workflow artifact). Submit the three filled files
+# to https://github.com/microsoft/winget-pkgs under
+# manifests/y/yasserlhmd/Qassa/<version>/ (see packaging/README.md).
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.version.1.9.0.schema.json
+PackageIdentifier: yasserlhmd.Qassa
+PackageVersion: "{{VERSION}}"
+DefaultLocale: en-US
+ManifestType: version
+ManifestVersion: 1.9.0

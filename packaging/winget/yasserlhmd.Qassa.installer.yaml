@@ -1,0 +1,25 @@
+# winget installer manifest for Qassa (template, see yasserlhmd.Qassa.yaml).
+# The .exe is Tauri's NSIS installer (installs for the current user);
+# the .msi installs for every user of the computer.
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.9.0.schema.json
+PackageIdentifier: yasserlhmd.Qassa
+PackageVersion: "{{VERSION}}"
+MinimumOSVersion: 10.0.17763.0
+ReleaseDate: "{{DATE}}"
+UpgradeBehavior: install
+Dependencies:
+  PackageDependencies:
+    - PackageIdentifier: Microsoft.EdgeWebView2Runtime
+Installers:
+  - Architecture: x64
+    InstallerType: nullsoft
+    Scope: user
+    InstallerUrl: https://github.com/yasserlhmd/Qassa/releases/download/{{TAG}}/Qassa_{{VERSION}}_x64-setup.exe
+    InstallerSha256: "{{SHA256_EXE}}"
+  - Architecture: x64
+    InstallerType: wix
+    Scope: machine
+    InstallerUrl: https://github.com/yasserlhmd/Qassa/releases/download/{{TAG}}/Qassa_{{VERSION}}_x64_en-US.msi
+    InstallerSha256: "{{SHA256_MSI}}"
+ManifestType: installer
+ManifestVersion: 1.9.0

@@ -1,0 +1,146 @@
+/* Qassa download page. Plain CSS, system fonts, light and dark. */
+:root {
+  --bg: #fffaf6;
+  --fg: #2b1a12;
+  --muted: #6e5a50;
+  --card: #ffffff;
+  --line: #f0dfd4;
+  --accent: #c2410c;
+  --accent-fg: #ffffff;
+  --code: #f7ece4;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1a1210;
+    --fg: #f5ebe5;
+    --muted: #bba79c;
+    --card: #241917;
+    --line: #3a2a25;
+    --accent: #f97316;
+    --accent-fg: #1a1210;
+    --code: #2e211d;
+  }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Arabic", Tahoma, sans-serif;
+}
+[dir="rtl"] body { font-family: "Noto Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif; }
+
+a { color: var(--accent); }
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 16px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 1.25rem;
+  text-decoration: none;
+}
+.lang {
+  font: inherit;
+  font-size: 0.95rem;
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--fg);
+  cursor: pointer;
+}
+
+main { max-width: 960px; margin: 0 auto; padding: 0 16px; }
+
+.hero { text-align: center; padding: 40px 0 32px; }
+.hero h1 { font-size: clamp(1.8rem, 5vw, 2.8rem); line-height: 1.2; margin: 0 0 12px; }
+.lead { color: var(--muted); max-width: 640px; margin: 0 auto 28px; }
+
+.button {
+  display: inline-block;
+  padding: 16px 32px;
+  border-radius: 14px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-size: 1.2rem;
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: 0 6px 20px rgba(194, 65, 12, 0.25);
+}
+.button:hover, .button:focus-visible { filter: brightness(1.08); }
+.note { color: var(--muted); max-width: 560px; margin: 14px auto 0; font-size: 0.95rem; }
+.version { color: var(--muted); font-size: 0.85rem; margin: 6px 0 0; }
+
+.options h2 { font-size: 1.3rem; text-align: center; margin: 24px 0 16px; }
+.os {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 8px 20px 12px;
+  margin-bottom: 16px;
+}
+.os h3 { margin: 10px 0 6px; }
+.os h3 small { color: var(--muted); font-weight: 400; font-size: 0.85rem; }
+.os ul { list-style: none; padding: 0; margin: 0; }
+.os li { padding: 10px 0; border-top: 1px solid var(--line); }
+.os li:first-child { border-top: 0; }
+.os li strong { margin-inline-end: 6px; }
+.hint { color: var(--muted); font-size: 0.9rem; }
+.os li .hint:last-child { display: block; }
+
+.cmd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  max-width: 100%;
+}
+code {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  white-space: nowrap;
+  direction: ltr;
+  text-align: left;
+  background: var(--code);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font: 0.88rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.copy {
+  flex: none;
+  font: inherit;
+  font-size: 0.8rem;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.updates { text-align: center; font-weight: 600; margin: 24px 0 4px; }
+.all { text-align: center; margin: 0 0 32px; }
+
+footer {
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.9rem;
+  padding: 24px 16px 40px;
+  border-top: 1px solid var(--line);
+}
+footer p { margin: 4px 0; }

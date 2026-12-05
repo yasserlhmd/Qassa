@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- No trackers, no outside fonts or scripts. The only outside request is to
+       GitHub's API, to find the newest release's download links. -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Download Qassa</title>
+  <meta name="description" content="Qassa: a free video editor for content creators, in Arabic and English. Download for Windows, macOS and Linux.">
+  <link rel="icon" href="qassa-icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="./">
+      <img src="qassa-icon.svg" alt="" width="36" height="36">
+      <span data-i18n="name">Qassa</span>
+    </a>
+    <button id="lang" class="lang" type="button" lang="ar">العربية</button>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1 data-i18n="tagline">A free video editor for content creators</h1>
+      <p class="lead" data-i18n="lead">Cut your videos, add captions, music and titles, and make them ready for TikTok, Reels, Shorts and YouTube. In Arabic and English. AI features run on your own computer.</p>
+
+      <div class="cta">
+        <a id="primary" class="button" href="https://github.com/yasserlhmd/Qassa/releases/latest">
+          <span id="primary-label" data-i18n="download">Download Qassa</span>
+        </a>
+        <p id="primary-note" class="note"></p>
+        <p id="version" class="version"></p>
+      </div>
+    </section>
+
+    <section class="options" aria-labelledby="other-title">
+      <h2 id="other-title" data-i18n="other">Other ways to get Qassa</h2>
+
+      <div class="os" id="os-windows">
+        <h3>Windows</h3>
+        <ul>
+          <li><strong data-i18n="installer">Installer</strong>
+            <a data-asset="exe" href="https://github.com/yasserlhmd/Qassa/releases/latest" dir="ltr">.exe</a> ·
+            <a data-asset="msi" href="https://github.com/yasserlhmd/Qassa/releases/latest" dir="ltr">.msi</a></li>
+          <li><strong dir="ltr">winget</strong> <span data-i18n="terminal">In Terminal:</span>
+            <code>winget install yasserlhmd.Qassa</code></li>
+          <li id="store-item" hidden><strong dir="ltr">Microsoft Store</strong>
+            <a id="store-link" href="#" data-i18n="store">Get it from the Microsoft Store</a></li>
+        </ul>
+      </div>
+
+      <div class="os" id="os-mac">
+        <h3>macOS <small data-i18n="macChip">(Apple M1 or newer)</small></h3>
+        <ul>
+          <li><strong data-i18n="diskImage">Disk image</strong>
+            <a data-asset="dmg" href="https://github.com/yasserlhmd/Qassa/releases/latest" dir="ltr">.dmg</a>
+            <span class="hint" data-i18n="macNote">First time: open Qassa, then System Settings → Privacy &amp; Security → Open Anyway. (Qassa is not signed by Apple yet.)</span></li>
+          <li><strong dir="ltr">Homebrew</strong> <span data-i18n="terminal">In Terminal:</span>
+            <code>brew tap yasserlhmd/qassa</code>
+            <code>brew install --cask qassa</code></li>
+        </ul>
+      </div>
+
+      <div class="os" id="os-linux">
+        <h3>Linux</h3>
+        <ul>
+          <li><strong dir="ltr">AppImage</strong> <span class="hint" data-i18n="anyLinux">any Linux</span>
+            <a data-asset="appimage" href="https://github.com/yasserlhmd/Qassa/releases/latest" data-i18n="download1">Download</a>
+            <span class="hint" data-i18n="appimageNote">Then right-click it → Properties → allow running as a program, and double-click it.</span></li>
+          <li><strong dir="ltr">Flatpak</strong>
+            <code>flatpak remote-add --user --if-not-exists qassa https://yasserlhmd.github.io/Qassa/flatpak/qassa.flatpakrepo</code>
+            <code>flatpak install --user qassa io.github.yasserlhmd.Qassa</code></li>
+          <li><strong dir="ltr">Snap</strong> <code>sudo snap install qassa</code></li>
+          <li><strong dir="ltr">.deb</strong> <span class="hint" dir="ltr">Ubuntu 24.04</span>
+            <a data-asset="deb" href="https://github.com/yasserlhmd/Qassa/releases/latest" data-i18n="download1">Download</a></li>
+          <li><strong dir="ltr">.rpm</strong> <span class="hint" dir="ltr">Fedora</span>
+            <a data-asset="rpm" href="https://github.com/yasserlhmd/Qassa/releases/latest" data-i18n="download1">Download</a></li>
+          <li><strong dir="ltr">Arch (AUR)</strong> <code>yay -S qassa-bin</code></li>
+        </ul>
+      </div>
+
+      <p class="updates" data-i18n="updates">Qassa updates itself when a new version is out.</p>
+      <p class="all"><a href="https://github.com/yasserlhmd/Qassa/releases" data-i18n="allReleases">All versions and checksums</a></p>
+    </section>
+  </main>
+
+  <footer>
+    <p><span data-i18n="free">Free and open source (GPL-3.0).</span>
+      <a href="https://github.com/yasserlhmd/Qassa" data-i18n="source">Source code</a> ·
+      <a href="https://github.com/yasserlhmd/Qassa/issues" data-i18n="help">Help and bug reports</a></p>
+    <p class="hint" data-i18n="privacy">This page has no ads, no cookies and no tracking.</p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+# winget default-locale manifest for Qassa (template, see yasserlhmd.Qassa.yaml).
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.9.0.schema.json
+PackageIdentifier: yasserlhmd.Qassa
+PackageVersion: "{{VERSION}}"
+PackageLocale: en-US
+Publisher: Yaser
+PublisherUrl: https://github.com/yasserlhmd
+PublisherSupportUrl: https://github.com/yasserlhmd/Qassa/issues
+PackageName: Qassa
+PackageUrl: https://yasserlhmd.github.io/Qassa/
+License: GPL-3.0-or-later
+LicenseUrl: https://github.com/yasserlhmd/Qassa/blob/main/LICENSE
+ShortDescription: Free AI video editor for content creators, in Arabic and English.
+Description: |-
+  Qassa is a free and open-source video editor for content creators, in Arabic and English.
+  Import your clips, cut them on a timeline, add captions, music and titles, and export a
+  video ready for TikTok, Reels, Shorts or YouTube. AI features run on your own computer.
+Moniker: qassa
+Tags:
+  - video
+  - video-editor
+  - captions
+  - reels
+  - shorts
+  - arabic
+ReleaseNotesUrl: https://github.com/yasserlhmd/Qassa/releases/tag/{{TAG}}
+ManifestType: defaultLocale
+ManifestVersion: 1.9.0

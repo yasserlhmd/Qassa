@@ -1,0 +1,64 @@
+# Snap of Qassa for the Snap Store (snapcraft.io/qassa).
+# It repackages the Ubuntu 24.04 .deb from the GitHub Release, so the snap runs
+# the same program as the .deb. core24 is Ubuntu 24.04, which has the same
+# FFmpeg 6.1 libraries the .deb is built against.
+#
+# Build (release.yml does this): put the release .deb next to this file as
+# qassa.deb and apps/desktop/src-tauri/icons/icon.png as qassa.png, fill {{VERSION}} (scripts/release-assets.mjs), then run
+# `snapcraft` in this folder. Upload: see packaging/README.md.
+name: qassa
+title: Qassa
+version: "{{VERSION}}"
+summary: Free AI video editor for content creators, in Arabic and English
+description: |
+  Qassa is a free and open-source video editor for content creators, in Arabic
+  and English. Import your clips, cut them on a timeline, add captions, music and
+  titles, and export a video ready for TikTok, Reels, Shorts or YouTube.
+  AI features run on your own computer.
+license: GPL-3.0-or-later
+website: https://yasserlhmd.github.io/Qassa/
+source-code: https://github.com/yasserlhmd/Qassa
+issues: https://github.com/yasserlhmd/Qassa/issues
+icon: qassa.png # copied from apps/desktop/src-tauri/icons/icon.png by release.yml
+base: core24
+grade: stable
+confinement: strict
+platforms:
+  amd64:
+
+apps:
+  qassa:
+    command: usr/bin/qassa-desktop
+    desktop: usr/share/applications/qassa.desktop
+    extensions: [gnome]
+    plugs:
+      - home
+      - removable-media
+      - audio-playback
+      - audio-record # voice-over recording
+      - network # downloads AI models and voices the first time
+      - opengl
+
+parts:
+  qassa:
+    plugin: dump
+    source: qassa.deb
+    source-type: deb
+    stage-packages:
+      - libwebkit2gtk-4.1-0
+      - libayatana-appindicator3-1
+      - libavcodec60
+      - libavformat60
+      - libavutil58
+      - libswscale7
+      - libswresample4
+      - libasound2t64
+      - libgomp1
+      - libvulkan1
+    override-prime: |
+      craftctl default
+      # One desktop file with a fixed name, pointing at the icon inside the snap.
+      desktop=$(ls usr/share/applications/*.desktop | head -n1)
+      if [ "$desktop" != usr/share/applications/qassa.desktop ]; then mv "$desktop" usr/share/applications/qassa.desktop; fi
+      icon=$(ls usr/share/icons/hicolor/128x128/apps/*.png | head -n1)
+      sed -i "s|^Icon=.*|Icon=\${SNAP}/$icon|" usr/share/applications/qassa.desktop

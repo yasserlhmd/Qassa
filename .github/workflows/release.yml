@@ -1,0 +1,289 @@
+# Makes a release: builds Qassa for Windows, macOS and Linux and puts everything
+# on a DRAFT GitHub Release with the notes from scripts/release-notes.mjs.
+# It never publishes: you read the draft and click "Publish release" yourself.
+# Publishing then runs pages.yml (download site + Qassa's own Flatpak repository).
+#
+# Start it by pushing a tag (the version in apps/desktop/src-tauri/tauri.conf.json
+# with a "v" in front):
+#     git tag v0.2.0 && git push origin v0.2.0
+# or by hand: Actions > Release > Run workflow.
+#
+# Build steps follow build.yml; keep the two in step.
+#
+# Optional repository settings (Settings > Secrets and variables > Actions):
+#   secret   TAURI_SIGNING_PRIVATE_KEY (+ TAURI_SIGNING_PRIVATE_KEY_PASSWORD)
+#            signs the update files, so the app can update itself (latest.json).
+#   variable QASSA_STORE_URL          Microsoft Store page, shown in the notes once set.
+#   variable RELEASE_SKIP_CHANNELS    channels not live yet, left out of the notes (e.g. "snap,aur").
+#   variables MSIX_IDENTITY_NAME, MSIX_PUBLISHER, MSIX_PUBLISHER_DISPLAY_NAME
+#            from Partner Center: also makes the .msix for the Microsoft Store.
+# See packaging/README.md.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to release, e.g. v0.2.0 (empty: v + the version in tauri.conf.json)"
+        required: false
+        default: ""
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  LINUX_DEPS: >-
+    libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev patchelf
+    libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev cmake libclang-dev
+    libavfilter-dev libavdevice-dev libasound2-dev clang pkg-config ffmpeg
+  LINUX_GPU_DEPS: libvulkan-dev glslc
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      tag: ${{ steps.v.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        name: Work out the version and check it matches the app
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          app=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")
+          if [ "$GITHUB_REF_TYPE" = tag ]; then tag="$GITHUB_REF_NAME"; else tag="${INPUT_TAG:-v$app}"; fi
+          version="${tag#v}"
+          if [ "$version" != "$app" ]; then
+            echo "::error::Tag $tag does not match the app version $app in tauri.conf.json. Change one of them."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          echo "Releasing Qassa $version"
+
+  linux:
+    needs: version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y $LINUX_DEPS $LINUX_GPU_DEPS
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm, cache-dependency-path: apps/desktop/pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile && pnpm tauri build --bundles deb,appimage,rpm --features gpu
+        working-directory: apps/desktop
+      - name: Sign the AppImage for the updater
+        working-directory: apps/desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then echo "::warning::No TAURI_SIGNING_PRIVATE_KEY: no self-update for this release"; exit 0; fi
+          for f in ../../target/release/bundle/appimage/*.AppImage; do pnpm tauri signer sign "$f"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qassa-linux
+          path: |
+            target/release/bundle/appimage/*.AppImage
+            target/release/bundle/appimage/*.AppImage.sig
+            target/release/bundle/deb/*.deb
+            target/release/bundle/rpm/*.rpm
+
+  windows:
+    needs: version
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get FFmpeg (shared, GPL)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Same as build.yml: pick 7.1 if offered, else the newest release build.
+          $rel = Invoke-RestMethod https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/tags/latest -Headers @{ Authorization = "Bearer $env:GH_TOKEN" }
+          $pick = $rel.assets | Where-Object name -match '^ffmpeg-n7\.1.*win64-gpl-shared.*\.zip$' | Select-Object -First 1
+          if (-not $pick) { $pick = $rel.assets | Where-Object name -match '^ffmpeg-n\d.*win64-gpl-shared.*\.zip$' | Sort-Object name | Select-Object -Last 1 }
+          Write-Host "Using $($pick.name)"
+          Invoke-WebRequest $pick.browser_download_url -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip -DestinationPath C:\ffmpeg-dl
+          $dir = (Get-ChildItem C:\ffmpeg-dl -Directory)[0].FullName
+          "FFMPEG_DIR=$dir" >> $env:GITHUB_ENV
+          "LIBCLANG_PATH=C:\Program Files\LLVM\bin" >> $env:GITHUB_ENV
+          New-Item -ItemType Directory -Force apps/desktop/src-tauri/ffmpeg | Out-Null
+          Copy-Item "$dir\bin\*.dll" apps/desktop/src-tauri/ffmpeg/
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm, cache-dependency-path: apps/desktop/pnpm-lock.yaml }
+      - name: Build installers
+        working-directory: apps/desktop
+        shell: pwsh
+        run: |
+          pnpm install --frozen-lockfile
+          # tauri.windows.conf.json puts the FFmpeg DLLs next to Qassa.exe.
+          pnpm tauri build --bundles nsis,msi
+      - name: Sign the installer for the updater
+        working-directory: apps/desktop
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if (-not $env:TAURI_SIGNING_PRIVATE_KEY) { Write-Host "::warning::No TAURI_SIGNING_PRIVATE_KEY: no self-update for this release"; exit 0 }
+          Get-ChildItem ../../target/release/bundle/nsis/*-setup.exe | ForEach-Object { pnpm tauri signer sign $_.FullName }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qassa-windows
+          path: |
+            target/release/bundle/nsis/*-setup.exe
+            target/release/bundle/nsis/*-setup.exe.sig
+            target/release/bundle/msi/*.msi
+      # Microsoft Store package: only once the Partner Center identity is set.
+      - name: Make the MSIX for the Microsoft Store
+        if: vars.MSIX_IDENTITY_NAME != ''
+        shell: pwsh
+        env:
+          MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
+        run: pwsh packaging/msix/build-msix.ps1 -Version "${{ needs.version.outputs.version }}" -OutDir msix-out
+      - uses: actions/upload-artifact@v4
+        if: vars.MSIX_IDENTITY_NAME != ''
+        with:
+          # A workflow artifact, not a release file: an unsigned MSIX is only for Partner Center.
+          name: qassa-msix-store
+          path: msix-out/*.msix
+
+  macos:
+    needs: version
+    runs-on: macos-latest
+    env:
+      # whisper.cpp uses std::filesystem, which needs macOS 10.15 or newer.
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install ffmpeg dylibbundler pkg-config
+      - uses: dtolnay/rust-toolchain@stable
+      - run: echo "RUSTFLAGS=-C link-arg=$(clang --print-resource-dir)/lib/darwin/libclang_rt.osx.a" >> "$GITHUB_ENV"
+      - run: echo "FFMPEG_VERSION=$(brew list --versions ffmpeg | tr ' ' '-')" >> "$GITHUB_ENV"
+      - uses: Swatinem/rust-cache@v2
+        with: { key: "${{ env.FFMPEG_VERSION }}" }
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm, cache-dependency-path: apps/desktop/pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile && pnpm tauri build --bundles app
+        working-directory: apps/desktop
+      - name: Put FFmpeg inside the app, make the disk image and the update file
+        env:
+          V: ${{ needs.version.outputs.version }}
+        run: |
+          APP=target/release/bundle/macos/Qassa.app
+          dylibbundler -od -b -x "$APP/Contents/MacOS/qassa-desktop" \
+            -d "$APP/Contents/Frameworks/" -p @executable_path/../Frameworks/
+          codesign --force --deep --sign - "$APP"
+          mkdir -p mac-out
+          hdiutil create -volname Qassa -srcfolder "$APP" -ov -format UDZO "mac-out/Qassa_${V}_aarch64.dmg"
+          # The updater downloads the app itself, packed (made after FFmpeg is inside).
+          tar -czf "mac-out/Qassa_${V}_aarch64.app.tar.gz" -C target/release/bundle/macos Qassa.app
+      - name: Sign the update file for the updater
+        working-directory: apps/desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then echo "::warning::No TAURI_SIGNING_PRIVATE_KEY: no self-update for this release"; exit 0; fi
+          for f in ../../mac-out/*.app.tar.gz; do pnpm tauri signer sign "$f"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qassa-macos
+          path: mac-out/*
+
+  snap:
+    needs: [version, linux]
+    runs-on: ubuntu-24.04
+    # The Snap Store upload is by hand (packaging/README.md); a failure here doesn't block the release.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: qassa-linux, path: linux }
+      - name: Prepare the snap folder
+        env:
+          V: ${{ needs.version.outputs.version }}
+        run: |
+          cp "$(find linux -name '*.deb' | head -n1)" packaging/snap/qassa.deb
+          cp apps/desktop/src-tauri/icons/icon.png packaging/snap/qassa.png
+          sed -i "s/{{VERSION}}/$V/g" packaging/snap/snapcraft.yaml
+      - id: snap
+        uses: snapcore/action-build@v1
+        with:
+          path: packaging/snap
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qassa-snap
+          path: ${{ steps.snap.outputs.snap }}
+
+  release:
+    needs: [version, linux, windows, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      V: ${{ needs.version.outputs.version }}
+      TAG: ${{ needs.version.outputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with:
+          path: bundles
+          pattern: qassa-{linux,windows,macos}
+      - name: Name the files, checksums, update info
+        run: |
+          node scripts/release-assets.mjs collect bundles dist "$V"
+          node scripts/release-assets.mjs updater dist "$V"
+          node scripts/release-assets.mjs checksums dist
+      - name: Release notes
+        env:
+          QASSA_STORE_URL: ${{ vars.QASSA_STORE_URL }}
+          RELEASE_SKIP_CHANNELS: ${{ vars.RELEASE_SKIP_CHANNELS }}
+        run: |
+          node scripts/release-notes.mjs "$TAG" --out notes.md
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Fill the store and package-manager files
+        run: node scripts/release-assets.mjs manifests dist "$V" channel-manifests
+      - uses: actions/upload-artifact@v4
+        with:
+          # winget, Homebrew, AUR, snap and Flatpak files with this version and checksums.
+          name: channel-manifests
+          path: channel-manifests
+      - name: Upload to a draft GitHub Release (never published here)
+        run: |
+          pre=""; case "$V" in *-*) pre="--prerelease";; esac
+          if gh release view "$TAG" --json isDraft -q .isDraft > draft.txt 2>/dev/null; then
+            if [ "$(cat draft.txt)" != true ]; then
+              echo "::error::Release $TAG is already published; not changing it."
+              exit 1
+            fi
+            gh release edit "$TAG" --notes-file notes.md
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --draft $pre --title "Qassa $V" --notes-file notes.md --target "$GITHUB_SHA"
+          fi
+          echo "Draft ready: https://github.com/$GITHUB_REPOSITORY/releases (check it, then click Publish)" >> "$GITHUB_STEP_SUMMARY"

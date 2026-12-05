@@ -1,0 +1,87 @@
+# Flatpak manifest for QASSA'S OWN FLATPAK REPOSITORY, hosted on GitHub Pages at
+# https://yasserlhmd.github.io/Qassa/flatpak/ and built by .github/workflows/pages.yml.
+# This is NOT a Flathub manifest and must not be submitted to Flathub. (It downloads
+# crates and npm packages during the build, which Flathub does not allow anyway.)
+#
+# Users only take the GNOME runtime from Flathub, through RuntimeRepo= in
+# qassa.flatpakrepo; the Qassa app itself comes from our repository.
+#
+# Build locally from the repository root:
+#   flatpak-builder --user --install --force-clean build-dir packaging/flatpak/io.github.yasserlhmd.Qassa.yml
+# FFmpeg (with x264 for H.264 export) is built in, so Qassa does not depend on the
+# codecs of the host system or the runtime. Kept in step with
+# apps/desktop/flatpak/org.qassa.editor.yml, the test build in build.yml.
+app-id: io.github.yasserlhmd.Qassa
+runtime: org.gnome.Platform
+runtime-version: "51"
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+  - org.freedesktop.Sdk.Extension.node22
+command: qassa-desktop
+finish-args:
+  - --share=ipc
+  # AI models and voices download the first time each feature is used.
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=dri
+  # Videos and projects live all over the home folder; an editor needs them.
+  - --filesystem=home
+  - --filesystem=xdg-videos
+  - --filesystem=/media
+  - --filesystem=/run/media
+
+modules:
+  - name: x264
+    config-opts: [--enable-shared, --disable-cli, --enable-pic]
+    sources:
+      - type: git
+        url: https://code.videolan.org/videolan/x264.git
+        branch: stable
+
+  - name: ffmpeg
+    config-opts:
+      - --enable-gpl
+      - --enable-shared
+      - --disable-static
+      - --enable-libx264
+      - --disable-programs
+      - --disable-doc
+      - --enable-pic
+    cleanup: [/share/ffmpeg]
+    sources:
+      - type: git
+        url: https://github.com/FFmpeg/FFmpeg.git
+        tag: n7.1.1
+
+  - name: qassa
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node22/bin
+      env:
+        CARGO_HOME: /run/build/qassa/cargo
+        PKG_CONFIG_PATH: /app/lib/pkgconfig
+        npm_config_cache: /run/build/qassa/npm-cache
+        # whisper-rs: use its bundled bindings rather than needing libclang.
+        WHISPER_DONT_GENERATE_BINDINGS: "1"
+      # Downloads crates and npm packages while building (our own repository only).
+      build-args: [--share=network]
+    build-commands:
+      - npm install -g --prefix /run/build/qassa/npm pnpm@10
+      - cd apps/desktop && /run/build/qassa/npm/bin/pnpm install --frozen-lockfile
+      - cd apps/desktop && /run/build/qassa/npm/bin/pnpm tauri build --no-bundle
+      - install -Dm755 target/release/qassa-desktop /app/bin/qassa-desktop
+      # The AI helper programs Tauri would put next to the app (helper.mjs builds them).
+      - for f in apps/desktop/src-tauri/binaries/qassa-think-*; do n=$(basename "$f" | sed -E 's/-x86_64-unknown-linux-gnu$//'); install -Dm755 "$f" "/app/bin/$n"; done
+      - install -Dm644 packaging/flatpak/io.github.yasserlhmd.Qassa.desktop /app/share/applications/io.github.yasserlhmd.Qassa.desktop
+      - install -Dm644 packaging/flatpak/io.github.yasserlhmd.Qassa.metainfo.xml /app/share/metainfo/io.github.yasserlhmd.Qassa.metainfo.xml
+      - install -Dm644 apps/desktop/flatpak/org.qassa.editor.mime.xml /app/share/mime/packages/io.github.yasserlhmd.Qassa.xml
+      - install -Dm644 apps/desktop/src-tauri/icons/128x128.png /app/share/icons/hicolor/128x128/apps/io.github.yasserlhmd.Qassa.png
+      - install -Dm644 apps/desktop/src-tauri/icons/icon.png /app/share/icons/hicolor/512x512/apps/io.github.yasserlhmd.Qassa.png
+      - install -Dm644 brand/qassa-icon.svg /app/share/icons/hicolor/scalable/apps/io.github.yasserlhmd.Qassa.svg
+    sources:
+      - type: dir
+        path: ../..
+        skip: [target, apps/desktop/node_modules, apps/desktop/dist, .flatpak-builder, build-dir, out, flatpak.tar]
