@@ -100,6 +100,17 @@ export async function runStep(step: ChatStep, ctx: RunContext): Promise<StepResu
         ctx.update(await (step.tool === "takes" ? api.removeTakes() : step.tool === "pauses" ? api.removePauses() : api.removeFillers()));
         return done(true, `found:${n}`);
       }
+      case "listen":
+        // Written down once for every step after it that needs the words.
+        if (hasWords(s)) return done(false, "alreadyThere");
+        return (await writeWords(ctx, v === "ar" || v === "en" ? v : null)) ?? done();
+      case "duck": {
+        const music = s.timeline.tracks.filter((t) => t.name === "Music" && t.clips.length > 0);
+        if (music.length === 0) return { ok: false, error: "needMusic" };
+        if (music.every((t) => t.duck)) return done(false, "alreadyThere");
+        await exec(ctx, { command: "duckTracks", tracks: music.map((t) => t.id), duck: true });
+        return done();
+      }
       case "captions": {
         if (hasWords(s) && s.timeline.captions) {
           if (s.timeline.captions.enabled) return done(false, "alreadyThere");

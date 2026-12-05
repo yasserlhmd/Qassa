@@ -1,39 +1,93 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import { runStep, type ChatPlan, type RunContext, type StepResult } from "../chatRun";
+import { type ChatPlan, type RunContext } from "../chatRun";
 import { stepName, resultText, SUGGESTIONS } from "../chatMath";
-import { LangContext, useT } from "../i18n";
+import { active, agentStatus, compile, merge, waitsFor, widestStep, AGENTS, type AgentId, type Blueprint, type Check, type Mode, type Status, MODES } from "../agents";
+import { runBlueprint } from "../agentRun";
+import { investigators, report, type Finding, type Report, type Topic } from "../investigate";
+import { LangContext, useT, type Key } from "../i18n";
 import type { Snapshot } from "../types";
 import { ChatIcon } from "./Icons";
+import "../chat.css";
 
-type Status = "wait" | "run" | "done" | "skip" | "fail";
-
-interface Turn {
+/** One request and what became of it: a plan to look at, a plan running, or
+ * an investigation. */
+interface PlanTurn {
+  kind: "plan";
   id: number;
   request: string;
-  plan: ChatPlan | null;
-  status: Status[];
-  notes: string[];
-  /** How many steps changed the video. */
+  bp: Blueprint | null;
+  /** True once "Do it" ran it (or it ran straight away in Action mode). */
+  ran: boolean;
+  status: Record<number, Status>;
+  notes: Record<number, string>;
+  checks: Record<number, Check | null>;
+  blockedBy: Record<number, number>;
   undoable: number;
-  /** Undo steps there were before the request: Undo all goes back to here. */
+  /** Undo steps there were before the run: Undo all goes back to here. */
   depth: number;
-  /** The project revision right after the last step, so Undo all only
-   * offers itself while nothing else changed since. */
+  /** The project revision right after the run, so Undo all only offers
+   * itself while nothing else changed since. */
   after: number | null;
   finished: boolean;
   stopped: boolean;
   undone: boolean;
+  error?: string;
 }
 
+interface DebugTurn {
+  kind: "debug";
+  id: number;
+  request: string;
+  topics: Topic[] | null;
+  by: string;
+  /** Per investigator: how far it got and what it found. */
+  looking: Partial<Record<Topic, { status: Status; checks: number; found: Finding[] }>>;
+  report: Report | null;
+}
+
+type Turn = PlanTurn | DebugTurn;
 type Ctx = Omit<RunContext, "snap" | "update">;
 
-/** Side panel: say what you want, Qassa shows the steps it understood and then
- * does them with the same edits the buttons make. Nothing is hidden: each
- * step says what happened, and one button undoes the lot. */
+const MODE_KEY = "qassa.chatMode";
+function savedMode(): Mode {
+  try {
+    const m = localStorage.getItem(MODE_KEY);
+    if (m === "plan" || m === "action" || m === "debug") return m;
+  } catch {
+    /* storage unavailable */
+  }
+  return "plan";
+}
+
+const newPlanTurn = (id: number, request: string, depth: number): PlanTurn => ({
+  kind: "plan",
+  id,
+  request,
+  bp: null,
+  ran: false,
+  status: {},
+  notes: {},
+  checks: {},
+  blockedBy: {},
+  undoable: 0,
+  depth,
+  after: null,
+  finished: false,
+  stopped: false,
+  undone: false,
+});
+
+/** Side panel: say what you want, in one of three modes. Plan lists the
+ * smallest steps and changes nothing; Action runs a plan exactly, with
+ * helpers that work side by side and a check after every step; Debug
+ * investigates a problem and finds its most likely cause. Nothing is
+ * hidden: a live checklist says what is done, what runs now and what is
+ * next, and one button undoes a whole run. */
 export function ChatPanel(p: { hidden: boolean; snap: Snapshot; onSnap: (s: Snapshot) => void; ctx: Ctx; onClose: () => void }) {
   const t = useT();
   const { lang } = useContext(LangContext);
+  const [mode, setModeState] = useState<Mode>(savedMode);
   const [text, setText] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
   const [working, setWorking] = useState(false);
@@ -42,74 +96,159 @@ export function ChatPanel(p: { hidden: boolean; snap: Snapshot; onSnap: (s: Snap
   const stop = useRef(false);
   const list = useRef<HTMLOListElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const turnsRef = useRef(turns);
+  turnsRef.current = turns;
+
+  const setMode = (m: Mode) => {
+    setModeState(m);
+    try {
+      localStorage.setItem(MODE_KEY, m);
+    } catch {
+      /* storage unavailable */
+    }
+  };
 
   useEffect(() => {
     if (!p.hidden) input.current?.focus();
-  }, [p.hidden]);
+  }, [p.hidden, mode]);
   useEffect(() => {
     list.current?.lastElementChild?.scrollIntoView({ block: "end" });
   }, [turns]);
 
-  const change = (id: number, f: (t: Turn) => Turn) => setTurns((all) => all.map((x) => (x.id === id ? f(x) : x)));
+  const change = <T extends Turn>(id: number, f: (t: T) => T) => setTurns((all) => all.map((x) => (x.id === id ? f(x as T) : x)));
 
-  async function ask(request: string, given?: ChatPlan) {
+  const runCtx = (): RunContext => ({
+    ...p.ctx,
+    snap: () => latest.current,
+    update: (s) => {
+      latest.current = s;
+      p.onSnap(s);
+    },
+  });
+
+  /** The last plan that hasn't run yet: Plan mode adds to it. */
+  const openPlan = (): PlanTurn | null => {
+    const last = turnsRef.current[turnsRef.current.length - 1];
+    return last && last.kind === "plan" && !last.ran && last.bp && !last.error ? last : null;
+  };
+
+  async function submit(request: string) {
     request = request.trim();
     if (!request || working) return;
     setText("");
+    if (mode === "debug") return investigate(request);
+    return plan(request, mode === "action");
+  }
+
+  async function plan(request: string, andRun: boolean, given?: ChatPlan) {
     setWorking(true);
-    stop.current = false;
-    const id = Date.now();
-    setTurns((all) => [...all, { id, request, plan: null, status: [], notes: [], undoable: 0, depth: latest.current.undoDepth, after: null, finished: false, stopped: false, undone: false }]);
+    const adding = !andRun && !given ? openPlan() : null;
+    const id = adding?.id ?? Date.now();
+    if (adding) change<PlanTurn>(id, (x) => ({ ...x, request: `${x.request}\n${request}` }));
+    else setTurns((all) => [...all, newPlanTurn(id, request, latest.current.undoDepth)]);
     try {
-      const plan = given ?? (await api.chatPlan(request));
-      change(id, (x) => ({ ...x, plan, status: plan.steps.map(() => "wait"), notes: plan.steps.map(() => "") }));
-      const ctx: RunContext = {
-        ...p.ctx,
-        snap: () => latest.current,
-        update: (s) => {
-          latest.current = s;
-          p.onSnap(s);
-        },
-      };
-      let undoable = 0;
-      for (let i = 0; i < plan.steps.length; i++) {
-        if (stop.current) {
-          change(id, (x) => ({ ...x, stopped: true, status: x.status.map((s, j) => (j >= i ? "skip" : s)) }));
-          break;
-        }
-        change(id, (x) => ({ ...x, status: x.status.map((s, j) => (j === i ? "run" : s)) }));
-        const r: StepResult = await runStep(plan.steps[i], ctx);
-        if (r.ok && r.undoable) undoable++;
-        const status: Status = !r.ok ? "fail" : r.note === "nothingFound" || r.note === "noCuts" ? "skip" : "done";
-        const note = resultText(t, r);
-        change(id, (x) => ({
-          ...x,
-          undoable,
-          after: latest.current.revision,
-          status: x.status.map((s, j) => (j === i ? status : s)),
-          notes: x.notes.map((n, j) => (j === i ? note : n)),
-        }));
-      }
+      const got = given ?? (await api.chatPlan(request));
+      const by = got.by === "ai" ? "ai" : "rules";
+      const bp = adding?.bp ? merge(adding.bp, got.steps, latest.current, got.unknown, by) : compile(got.steps, latest.current, got.unknown, by);
+      change<PlanTurn>(id, (x) => ({ ...x, bp, status: Object.fromEntries(bp.tasks.map((k) => [k.id, "wait" as Status])) }));
+      if (andRun) await execute(id, bp);
     } catch (e) {
-      change(id, (x) => ({ ...x, plan: x.plan ?? { steps: [], unknown: [request], by: "rules" }, notes: [String(e)] }));
+      change<PlanTurn>(id, (x) => ({ ...x, error: String(e), finished: true }));
     } finally {
-      change(id, (x) => ({ ...x, finished: true }));
       setWorking(false);
     }
   }
 
-  async function undoAll(turn: Turn) {
+  /** Action: runs exactly the plan shown. */
+  async function execute(id: number, bp: Blueprint) {
+    setWorking(true);
+    stop.current = false;
+    change<PlanTurn>(id, (x) => ({ ...x, ran: true, depth: latest.current.undoDepth }));
+    try {
+      const r = await runBlueprint(bp, runCtx(), {
+        shouldStop: () => stop.current,
+        onUpdate: (u) =>
+          change<PlanTurn>(id, (x) => ({
+            ...x,
+            after: latest.current.revision,
+            status: { ...x.status, [u.id]: u.status },
+            notes: u.result ? { ...x.notes, [u.id]: resultText(t, u.result) } : x.notes,
+            checks: u.check !== undefined ? { ...x.checks, [u.id]: u.check } : x.checks,
+            blockedBy: u.blockedBy !== undefined ? { ...x.blockedBy, [u.id]: u.blockedBy } : x.blockedBy,
+          })),
+      });
+      change<PlanTurn>(id, (x) => ({ ...x, undoable: r.undoable, stopped: r.stopped, after: latest.current.revision }));
+    } finally {
+      change<PlanTurn>(id, (x) => ({ ...x, finished: true }));
+      setWorking(false);
+    }
+  }
+
+  async function runPlan(turn: PlanTurn) {
+    if (!turn.bp || working) return;
+    setMode("action");
+    await execute(turn.id, turn.bp);
+  }
+
+  function toggle(turn: PlanTurn, taskId: number) {
+    if (!turn.bp || turn.ran) return;
+    const bp = { ...turn.bp, tasks: turn.bp.tasks.map((k) => (k.id === taskId ? { ...k, off: !k.off } : k)) };
+    change<PlanTurn>(turn.id, (x) => ({ ...x, bp }));
+  }
+
+  async function investigate(request: string) {
+    setWorking(true);
+    const id = Date.now();
+    setTurns((all) => [...all, { kind: "debug", id, request, topics: null, by: "rules", looking: {}, report: null }]);
+    try {
+      const found = await api.chatDiagnose(request);
+      const topics = found.topics.filter((x): x is Topic => ["sound", "captions", "picture", "size", "timing", "files", "export"].includes(x));
+      const teams = investigators(found.by === "all" ? [] : topics);
+      change<DebugTurn>(id, (x) => ({
+        ...x,
+        topics,
+        by: found.by,
+        looking: Object.fromEntries(teams.map((tm) => [tm.topic, { status: "run" as Status, checks: tm.probes.length, found: [] }])),
+      }));
+      const snap = latest.current;
+      // Every investigator only reads, so they all run at once.
+      const all = await Promise.all(
+        teams.map(async (tm) => {
+          const cleanup = tm.topic === "timing" && Object.keys(snap.timeline.transcripts ?? {}).length ? await api.cleanupSummary().catch(() => null) : null;
+          const got = tm.probes.flatMap((pr) => pr.run(snap, { cleanup }));
+          change<DebugTurn>(id, (x) => ({ ...x, looking: { ...x.looking, [tm.topic]: { status: "done", checks: tm.probes.length, found: got } } }));
+          return got;
+        }),
+      );
+      const rep = report(all.flat(), found.by === "all" ? [] : topics);
+      change<DebugTurn>(id, (x) => ({ ...x, report: rep }));
+    } catch (e) {
+      change<DebugTurn>(id, (x) => ({ ...x, report: { findings: [], cause: null, fix: [] }, by: String(e) }));
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function fix(turn: DebugTurn, andRun: boolean) {
+    if (!turn.report?.fix.length || working) return;
+    setMode(andRun ? "action" : "plan");
+    await plan(t("debugFixIt"), andRun, { steps: turn.report.fix, unknown: [], by: "rules" });
+  }
+
+  async function undoAll(turn: PlanTurn) {
     setWorking(true);
     try {
       let s = latest.current;
       while (s.undoDepth > turn.depth && s.canUndo) s = await api.undo();
       latest.current = s;
       p.onSnap(s);
-      change(turn.id, (x) => ({ ...x, undone: true }));
+      change<PlanTurn>(turn.id, (x) => ({ ...x, undone: true }));
     } finally {
       setWorking(false);
     }
   }
+
+  const debugSuggestions = t("debugSuggestions").split("|");
 
   return (
     <aside className="side-panel chat-panel" hidden={p.hidden} data-testid="chat-panel" aria-label={t("chat")}>
@@ -122,17 +261,42 @@ export function ChatPanel(p: { hidden: boolean; snap: Snapshot; onSnap: (s: Snap
           ✕
         </button>
       </div>
+      <div className="chat-modes" role="radiogroup" aria-label={t("chat")}>
+        {MODES.map((m) => (
+          <button
+            key={m}
+            role="radio"
+            aria-checked={mode === m}
+            className={mode === m ? "chat-mode active" : "chat-mode"}
+            onClick={() => setMode(m)}
+            disabled={working}
+            data-testid={`mode-${m}`}
+          >
+            {t(m === "plan" ? "modePlan" : m === "action" ? "modeAction" : "modeDebug")}
+            {m === "plan" && <span className="chat-mode-badge">{t("modeRecommended")}</span>}
+          </button>
+        ))}
+      </div>
+      <p className="chat-mode-hint" data-testid="mode-hint">
+        {t(`modeHint_${mode}` as Key)}
+      </p>
       <div className="panel-body chat-body">
-        <button className={turns.length ? "chat-ready small" : "chat-ready"} onClick={() => ask(t("readyRequest"))} disabled={working} data-testid="make-ready">
-          <span className="chat-ready-title">{t("ready")}</span>
-          {turns.length === 0 && <span className="chat-ready-sub">{t("readyHint")}</span>}
-        </button>
+        {mode !== "debug" && (
+          <button
+            className={turns.length ? "chat-ready small" : "chat-ready"}
+            onClick={() => plan(t("readyRequest"), mode === "action")}
+            disabled={working}
+            data-testid="make-ready"
+          >
+            <span className="chat-ready-title">{t("ready")}</span>
+            {turns.length === 0 && <span className="chat-ready-sub">{t("readyHint")}</span>}
+          </button>
+        )}
         {turns.length === 0 && (
           <>
-            <p className="panel-text">{t("chatIntro")}</p>
             <div className="chat-suggestions">
-              {SUGGESTIONS[lang].map((s) => (
-                <button key={s} className="chat-suggestion" onClick={() => ask(s)} disabled={working} data-testid="chat-suggestion">
+              {(mode === "debug" ? debugSuggestions : SUGGESTIONS[lang]).map((s) => (
+                <button key={s} className="chat-suggestion" onClick={() => submit(s)} disabled={working} data-testid="chat-suggestion">
                   {s}
                 </button>
               ))}
@@ -142,54 +306,24 @@ export function ChatPanel(p: { hidden: boolean; snap: Snapshot; onSnap: (s: Snap
         )}
         <ol className="chat-list" ref={list} aria-live="polite">
           {turns.map((turn) => (
-            <li key={turn.id} className="chat-turn">
-              <div className="chat-me" dir="auto">{turn.request}</div>
+            <li key={turn.id} className="chat-turn" data-kind={turn.kind}>
+              <div className="chat-me" dir="auto">
+                {turn.request}
+              </div>
               <div className="chat-qassa" data-testid="chat-answer">
-                {!turn.plan && <span className="chat-thinking">{t("chatThinking")}</span>}
-                {turn.plan && turn.plan.steps.length > 0 && (
-                  <>
-                    <span className="chat-by">{t(turn.plan.by === "ai" ? "chatByAi" : "chatByRules")}</span>
-                    <ol className="chat-steps">
-                      {turn.plan.steps.map((step, i) => (
-                        <li key={i} className={`chat-step ${turn.status[i]}`} data-testid="chat-step" data-tool={step.tool} data-status={turn.status[i]}>
-                          <span className="chat-step-mark" aria-hidden>
-                            {turn.status[i] === "done" ? "✓" : turn.status[i] === "fail" ? "!" : turn.status[i] === "skip" ? "–" : turn.status[i] === "run" ? "" : "○"}
-                          </span>
-                          <span className="chat-step-text">
-                            <span>{stepName(t, step)}</span>
-                            {turn.notes[i] && <span className="chat-step-note">{turn.notes[i]}</span>}
-                          </span>
-                        </li>
-                      ))}
-                    </ol>
-                  </>
+                {turn.kind === "plan" ? (
+                  <PlanView
+                    turn={turn}
+                    working={working}
+                    revision={p.snap.revision}
+                    onToggle={(k) => toggle(turn, k)}
+                    onRun={() => runPlan(turn)}
+                    onStop={() => (stop.current = true)}
+                    onUndo={() => undoAll(turn)}
+                  />
+                ) : (
+                  <DebugView turn={turn} working={working} onFix={(run) => fix(turn, run)} onAgain={() => investigate(turn.request)} />
                 )}
-                {turn.plan && turn.plan.steps.length === 0 && turn.finished && (
-                  <span className="chat-step-note">{turn.notes[0] || t("chatNothing")}</span>
-                )}
-                {turn.plan && turn.plan.unknown.length > 0 && (
-                  <span className="chat-unknown" data-testid="chat-unknown">
-                    {t("chatUnknown")} <q dir="auto">{turn.plan.unknown.join(", ")}</q>
-                  </span>
-                )}
-                {!turn.finished && turn.plan && turn.plan.steps.length > 0 && (
-                  <button className="ghost chat-stop" onClick={() => (stop.current = true)} data-testid="chat-stop">
-                    {t("chatStop")}
-                  </button>
-                )}
-                {turn.finished && turn.stopped && <span className="chat-step-note">{t("chatStopped")}</span>}
-                {turn.finished && turn.undoable > 0 && !turn.undone && (
-                  <button
-                    className="soft chat-undo"
-                    onClick={() => undoAll(turn)}
-                    disabled={working || p.snap.revision !== turn.after}
-                    title={p.snap.revision !== turn.after ? t("chatUndoLater") : undefined}
-                    data-testid="chat-undo-all"
-                  >
-                    {t("chatUndoAll", { n: turn.undoable })}
-                  </button>
-                )}
-                {turn.undone && <span className="chat-step-note">{t("chatUndone")}</span>}
               </div>
             </li>
           ))}
@@ -199,7 +333,7 @@ export function ChatPanel(p: { hidden: boolean; snap: Snapshot; onSnap: (s: Snap
         className="chat-input"
         onSubmit={(e) => {
           e.preventDefault();
-          ask(text);
+          submit(text);
         }}
       >
         <textarea
@@ -207,21 +341,313 @@ export function ChatPanel(p: { hidden: boolean; snap: Snapshot; onSnap: (s: Snap
           dir="auto"
           rows={2}
           value={text}
-          placeholder={t("chatPlaceholder")}
+          placeholder={t(`placeholder_${mode}` as Key)}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             e.stopPropagation();
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
-              ask(text);
+              submit(text);
             }
           }}
           data-testid="chat-input"
         />
         <button className="primary" type="submit" disabled={working || !text.trim()} data-testid="chat-send">
-          {t("chatSend")}
+          {t(`send_${mode}` as Key)}
         </button>
       </form>
     </aside>
+  );
+}
+
+const MARK: Record<Status, string> = { done: "✓", fail: "!", skip: "–", run: "", wait: "○" };
+
+/** A plan as a live checklist, grouped by the helper doing each step. */
+function PlanView(p: { turn: PlanTurn; working: boolean; revision: number; onToggle: (id: number) => void; onRun: () => void; onStop: () => void; onUndo: () => void }) {
+  const t = useT();
+  const { turn } = p;
+  if (turn.error) return <span className="chat-step-note">{turn.error}</span>;
+  if (!turn.bp) return <span className="chat-thinking">{t("chatThinking")}</span>;
+  const bp = turn.bp;
+  const live = active(bp);
+  const tasks = turn.ran ? bp.tasks.filter((k) => !k.off) : bp.tasks;
+  const name = (id: number) => stepName(t, bp.tasks[id].step);
+  const status = (id: number): Status => turn.status[id] ?? "wait";
+  const helpers = AGENTS.filter((a) => tasks.some((k) => k.agent === a));
+  const done = live.filter((k) => ["done", "skip", "fail"].includes(status(k.id))).length;
+  const now = live.filter((k) => status(k.id) === "run");
+  const next = live.find((k) => status(k.id) === "wait");
+  const together = widestStep(live);
+
+  if (bp.tasks.length === 0)
+    return (
+      <>
+        <span className="chat-step-note">{t("chatNothing")}</span>
+        <Unknown list={bp.unknown} />
+      </>
+    );
+
+  return (
+    <div className="board" data-testid="board" data-ran={turn.ran}>
+      <div className="board-head">
+        <span className="chat-by">{t(bp.by === "ai" ? "chatByAi" : "chatByRules")}</span>
+        <span className="board-helpers" title={t("boardHelpersHint")}>
+          {helpers.length === 1 ? t("boardHelperOne") : t("boardHelpers", { n: helpers.length })}
+          {together > 1 && ` · ${t("boardTogether", { n: together })}`}
+        </span>
+      </div>
+      {turn.ran && (
+        <div className="board-progress" data-testid="board-progress">
+          <div className="progress">
+            <div className="progress-bar" style={{ width: `${live.length ? Math.round((done / live.length) * 100) : 0}%` }} />
+          </div>
+          <span>{t("boardProgress", { done, n: live.length })}</span>
+        </div>
+      )}
+      {turn.ran && !turn.finished && (now.length > 0 || next) && (
+        <div className="board-now" data-testid="board-now">
+          {now.length > 0 && (
+            <span>
+              <b>{t("boardNow")}</b> {now.map((k) => name(k.id)).join(" · ")}
+            </span>
+          )}
+          {next && (
+            <span className="board-next">
+              <b>{t("boardNext")}</b> {name(next.id)}
+            </span>
+          )}
+        </div>
+      )}
+      {helpers.map((agent) => (
+        <Helper key={agent} agent={agent} turn={turn} tasks={tasks.filter((k) => k.agent === agent)} live={live} status={status} name={name} onToggle={p.onToggle} />
+      ))}
+      <Unknown list={bp.unknown} />
+      {!turn.ran && (
+        <div className="board-actions">
+          <span className="panel-note">{live.length ? t("planEditHint") : t("planEmpty")}</span>
+          <button className="primary" onClick={p.onRun} disabled={p.working || live.length === 0} data-testid="plan-run">
+            {live.length === 1 ? t("planRunOne") : t("planRun", { n: live.length })}
+          </button>
+        </div>
+      )}
+      {turn.ran && !turn.finished && (
+        <button className="ghost chat-stop" onClick={p.onStop} data-testid="chat-stop">
+          {t("chatStop")}
+        </button>
+      )}
+      {turn.finished && turn.stopped && <span className="chat-step-note">{t("chatStopped")}</span>}
+      {turn.finished && turn.undoable > 0 && !turn.undone && (
+        <button
+          className="soft chat-undo"
+          onClick={p.onUndo}
+          disabled={p.working || p.revision !== turn.after}
+          title={p.revision !== turn.after ? t("chatUndoLater") : undefined}
+          data-testid="chat-undo-all"
+        >
+          {t("chatUndoAll", { n: turn.undoable })}
+        </button>
+      )}
+      {turn.undone && <span className="chat-step-note">{t("chatUndone")}</span>}
+    </div>
+  );
+}
+
+const CHECK_OF: Record<string, Key> = {
+  listen: "checkWords",
+  takes: "checkShorter",
+  pauses: "checkShorter",
+  fillers: "checkShorter",
+  captions: "checkCaptions",
+  captionStyle: "checkCaptions",
+  translate: "checkTranslated",
+  vertical: "checkVertical",
+  cleanVoice: "checkVoice",
+  music: "checkMusic",
+  duck: "checkDuck",
+  title: "checkTitle",
+  look: "checkLook",
+  speed: "checkSpeed",
+  transitions: "checkTransitions",
+  fadeIn: "checkMotion",
+  fadeOut: "checkMotion",
+  zoomIn: "checkMotion",
+  punchIn: "checkMotion",
+  autoZoom: "checkMotion",
+  background: "checkBackground",
+  steady: "checkSteady",
+  greenScreen: "checkGreenScreen",
+  progressBar: "checkProgress",
+  sfx: "checkSfx",
+};
+
+function Helper(p: {
+  agent: AgentId;
+  turn: PlanTurn;
+  tasks: Blueprint["tasks"];
+  live: Blueprint["tasks"];
+  status: (id: number) => Status;
+  name: (id: number) => string;
+  onToggle: (id: number) => void;
+}) {
+  const t = useT();
+  const { turn } = p;
+  const mine = p.tasks.filter((k) => !k.off);
+  const st = mine.length ? agentStatus(mine.map((k) => p.status(k.id))) : "skip";
+  const after = waitsFor(p.live, p.agent).map((a) => t(`agent_${a}` as Key));
+  const label =
+    !turn.ran
+      ? after.length
+        ? t("agentAfter", { names: after.join(", ") })
+        : ""
+      : st === "run"
+        ? t("agentWorking")
+        : st === "done"
+          ? t("agentDone")
+          : st === "fail"
+            ? t("agentFailed")
+            : st === "skip"
+              ? t("agentSkipped")
+              : after.length
+                ? t("agentAfter", { names: after.join(", ") })
+                : t("agentWaiting");
+  return (
+    <section className={`helper ${turn.ran ? st : ""}`} data-testid="helper" data-agent={p.agent} data-status={turn.ran ? st : "plan"}>
+      <header className="helper-head">
+        <span className="helper-dot" aria-hidden />
+        <span className="helper-name">{t(`agent_${p.agent}` as Key)}</span>
+        {label && <span className="helper-state">{label}</span>}
+      </header>
+      <ol className="chat-steps">
+        {p.tasks.map((k) => {
+          const s = turn.ran ? p.status(k.id) : "wait";
+          const check = turn.checks[k.id];
+          const what = check ? t((check.key === "checkShorter" && Number(check.vars?.s) > 0 ? "checkShorterBy" : check.key) as Key, check.vars) : null;
+          const planned = CHECK_OF[k.step.tool];
+          const blocker = turn.blockedBy[k.id];
+          return (
+            <li key={k.id} className={`chat-step ${s}${k.off ? " off" : ""}`} data-testid="chat-step" data-tool={k.step.tool} data-status={s} data-auto={k.auto ? "" : undefined}>
+              {turn.ran ? (
+                <span className="chat-step-mark" aria-hidden>
+                  {MARK[s]}
+                </span>
+              ) : (
+                <input
+                  type="checkbox"
+                  className="chat-step-tick"
+                  checked={!k.off}
+                  onChange={() => p.onToggle(k.id)}
+                  aria-label={k.off ? t("planStepOn") : t("planStepOff")}
+                  title={k.off ? t("planStepOn") : t("planStepOff")}
+                  data-testid="plan-toggle"
+                />
+              )}
+              <span className="chat-step-text">
+                <span>
+                  {p.name(k.id)}
+                  {k.auto && <span className="chat-step-badge">{t("planNeeded")}</span>}
+                </span>
+                {turn.notes[k.id] && <span className="chat-step-note">{turn.notes[k.id]}</span>}
+                {blocker !== undefined && <span className="chat-step-note">{t("blockedBy", { name: p.name(blocker) })}</span>}
+                {what && (
+                  <span className={check?.ok ? "chat-step-check ok" : "chat-step-check bad"} data-testid="chat-check" data-ok={check?.ok}>
+                    {t(check?.ok ? "checkPassed" : "checkFailed", { what })}
+                  </span>
+                )}
+                {!turn.ran && !k.off && planned && <span className="chat-step-check">{t("checkWill", { what: t(planned, { n: Number(k.step.value) || 1.5 }) })}</span>}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+function Unknown({ list }: { list: string[] }) {
+  const t = useT();
+  if (!list.length) return null;
+  return (
+    <span className="chat-unknown" data-testid="chat-unknown">
+      {t("chatUnknown")} <q dir="auto">{list.join(", ")}</q>
+    </span>
+  );
+}
+
+/** An investigation: who looked where, what they found, the likely cause and the fix. */
+function DebugView(p: { turn: DebugTurn; working: boolean; onFix: (run: boolean) => void; onAgain: () => void }) {
+  const t = useT();
+  const { turn } = p;
+  if (!turn.topics) return <span className="chat-thinking">{t("debugThinking")}</span>;
+  const teams = Object.entries(turn.looking) as [Topic, { status: Status; checks: number; found: Finding[] }][];
+  const checks = teams.reduce((n, [, v]) => n + v.checks, 0);
+  const rep = turn.report;
+  const how = (f: Finding): string | null => {
+    const key = (f.key === "findShapeMismatch" ? "findShapeHow" : `${f.key}How`) as Key;
+    const s = t(key);
+    return s === key ? null : s;
+  };
+  const line = (f: Finding) => t(f.key as Key, f.vars);
+  return (
+    <div className="board debug" data-testid="debug-board">
+      <div className="board-head">
+        <span className="chat-by">{t(turn.by === "ai" ? "debugByAi" : turn.by === "all" ? "debugByAll" : "debugByRules")}</span>
+        <span className="board-helpers">{t("debugChecks", { n: checks })}</span>
+      </div>
+      {teams.map(([topic, v]) => (
+        <section key={topic} className={`helper ${v.status}`} data-testid="investigator" data-topic={topic} data-status={v.status}>
+          <header className="helper-head">
+            <span className="helper-dot" aria-hidden />
+            <span className="helper-name">{t(`topic_${topic}` as Key)}</span>
+            <span className="helper-state">
+              {v.status === "run" ? t("agentWorking") : v.found.length ? t("debugFoundSome", { n: v.found.length }) : t("debugFoundNone")}
+            </span>
+          </header>
+        </section>
+      ))}
+      {rep && rep.cause && (
+        <div className="debug-report" data-testid="debug-report">
+          <div className="debug-cause" data-testid="debug-cause" data-probe={rep.cause.probe}>
+            <span className="debug-label">{t("debugCause")}</span>
+            <span>{line(rep.cause)}</span>
+            {!rep.cause.fix.length && how(rep.cause) && <span className="chat-step-note">{t("debugByHand", { how: how(rep.cause) ?? "" })}</span>}
+          </div>
+          {rep.findings.length > 1 && (
+            <div className="debug-also">
+              <span className="debug-label">{t("debugAlso")}</span>
+              <ul>
+                {rep.findings.slice(1).map((f, i) => (
+                  <li key={i} data-testid="debug-finding" data-probe={f.probe}>
+                    {line(f)}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {rep.fix.length > 0 && (
+            <>
+              <span className="chat-step-note">{t("debugFixSteps", { steps: rep.fix.map((s) => stepName(t, s)).join(" · ") })}</span>
+              <div className="board-actions">
+                <button className="ghost" onClick={() => p.onFix(false)} disabled={p.working} data-testid="debug-plan">
+                  {t("debugPlanFix")}
+                </button>
+                <button className="primary" onClick={() => p.onFix(true)} disabled={p.working} data-testid="debug-fix">
+                  {t("debugFixIt")}
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+      {rep && !rep.cause && (
+        <span className="chat-step-note" data-testid="debug-none">
+          {t("debugNoCause", { n: checks })}
+        </span>
+      )}
+      {rep && (
+        <button className="ghost chat-stop" onClick={p.onAgain} disabled={p.working} data-testid="debug-again">
+          {t("debugRecheck")}
+        </button>
+      )}
+    </div>
   );
 }

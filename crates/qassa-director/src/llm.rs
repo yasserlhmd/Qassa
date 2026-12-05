@@ -292,6 +292,18 @@ impl Thinker {
         Ok(crate::chat::parse_plan(&text))
     }
 
+    /// Debug mode: which parts of the video a described problem is in (see [`crate::diagnose`]).
+    pub fn diagnose(&self, symptom: &str, progress: &mut dyn FnMut(f32) -> bool) -> Result<crate::diagnose::Topics, ThinkError> {
+        let text = match &self.remote {
+            Some(r) => {
+                let (system, user) = crate::diagnose::messages(symptom);
+                r.ask(&system, &user, 100)?
+            }
+            None => self.run_tokens(&crate::diagnose::prompt(symptom), &crate::diagnose::grammar(), 100, progress)?,
+        };
+        Ok(crate::diagnose::parse_topics(&text))
+    }
+
     /// The person's own AI service, if this thinker uses one.
     pub(crate) fn service(&self) -> Option<&crate::remote::Remote> {
         self.remote.as_ref()

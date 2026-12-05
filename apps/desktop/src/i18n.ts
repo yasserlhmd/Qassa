@@ -1,10 +1,12 @@
 // Interface text in English and Arabic. Arabic switches the layout to
 // right-to-left; the timeline itself always runs left to right.
 import { createContext, useContext } from "react";
+import { arChat, enChat } from "./i18nChat";
 
 export type Lang = "en" | "ar";
 
 const en = {
+  ...enChat,
   appTagline: "Make videos people want to watch",
   myVideos: "My videos",
   newVideo: "New video",
@@ -1105,6 +1107,7 @@ const en = {
 export type Key = keyof typeof en;
 
 const ar: Record<Key, string> = {
+  ...arChat,
   appTagline: "اصنع فيديوهات يحب الناس مشاهدتها",
   myVideos: "فيديوهاتي",
   newVideo: "فيديو جديد",

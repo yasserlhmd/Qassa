@@ -1,0 +1,58 @@
+/* Ask Qassa: modes, the live checklist and its helpers. */
+.chat-modes {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+  margin: 4px 16px 0; padding: 4px; border-radius: 12px; background: var(--surface-2);
+}
+.chat-mode {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px;
+  padding: 6px 4px; border-radius: 9px; background: transparent; color: var(--muted); font-weight: 600;
+}
+.chat-mode:not(:disabled):hover { color: var(--text); }
+.chat-mode.active { background: var(--surface-3); color: var(--text); box-shadow: 0 1px 0 rgb(0 0 0 / 0.25); }
+.chat-mode-badge { font-size: 10px; font-weight: 600; color: var(--accent); letter-spacing: 0.02em; }
+.chat-mode-hint { margin: 6px 16px 0; font-size: 12px; line-height: 1.45; color: var(--muted); min-height: 2.9em; }
+
+.board { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.board-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.board-helpers { font-size: 11px; color: var(--muted); cursor: help; }
+.board-progress { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+.board-progress .progress { flex: 1; height: 6px; }
+.board-progress .progress-bar { background: #2fbf8f; transition: width 0.3s; }
+.board-now {
+  display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 10px;
+  background: var(--accent-soft); font-size: 13px; line-height: 1.4;
+}
+.board-now b { color: var(--accent); margin-inline-end: 4px; font-weight: 700; }
+.board-next { color: var(--muted); }
+.board-next b { color: var(--muted); }
+.board-actions { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.board-actions .primary { align-self: stretch; }
+
+.helper { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 10px; background: var(--surface); }
+.helper-head { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.helper-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--surface-3); flex: none; }
+.helper.run .helper-dot { background: var(--accent); animation: chat-pulse 1.2s ease-in-out infinite; }
+.helper.done .helper-dot { background: #2fbf8f; }
+.helper.fail .helper-dot { background: #e5484d; }
+.helper-name { font-weight: 700; letter-spacing: 0.02em; }
+.helper-state { margin-inline-start: auto; color: var(--muted); }
+.helper.run .helper-state { color: var(--accent); }
+
+.board[data-ran="false"] .chat-step.wait .chat-step-text { color: var(--text); }
+.chat-step.off .chat-step-text { color: var(--muted); text-decoration: line-through; }
+.chat-step-tick { flex: 0 0 18px; width: 18px; height: 18px; margin: 1px 1px 0; accent-color: var(--accent); cursor: pointer; }
+.chat-step-badge {
+  margin-inline-start: 6px; padding: 1px 6px; border-radius: 6px; font-size: 10px;
+  background: var(--surface-3); color: var(--muted); vertical-align: 1px;
+}
+.chat-step-check { font-size: 11.5px; color: var(--muted); }
+.chat-step-check.ok { color: #5fd3a8; }
+.chat-step-check.bad { color: #ff8d8f; }
+
+.debug-report { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.debug-cause { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: 10px; background: var(--accent-soft); line-height: 1.45; }
+.debug-label { font-size: 11px; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: 0.04em; }
+.debug-also { display: flex; flex-direction: column; gap: 4px; }
+.debug-also .debug-label { color: var(--muted); }
+.debug-also ul { margin: 0; padding-inline-start: 18px; display: flex; flex-direction: column; gap: 3px; font-size: 13px; line-height: 1.45; }
+@media (prefers-reduced-motion: reduce) { .helper.run .helper-dot { animation: none; } }

@@ -268,6 +268,7 @@ export const api = {
   /** Starts in the background; see "reframe-progress" / "reframe-done" events. */
   makeVertical: () => invoke<void>("make_vertical"),
   chatPlan: (request: string) => invoke<ChatPlan>("chat_plan", { request }),
+  chatDiagnose: (symptom: string) => invoke<{ topics: string[]; by: string }>("chat_diagnose", { symptom }),
   shortsModel: () => invoke<ThinkState>("shorts_model"),
   /** Starts in the background; see ShortsProgress / ShortsDone events. */
   findShorts: (smart: boolean) => invoke<void>("find_shorts", { smart }),
