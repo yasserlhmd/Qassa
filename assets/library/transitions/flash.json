@@ -1,0 +1,11 @@
+{
+  "schema": "qassa.library.transition/1",
+  "id": "transition-flash",
+  "effect": "flash",
+  "durationSec": 0.3,
+  "params": {
+    "colour": "#ffffff",
+    "peak": 0.5
+  },
+  "sound": "sound-camera-shutter"
+}

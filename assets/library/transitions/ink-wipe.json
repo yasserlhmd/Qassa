@@ -1,0 +1,11 @@
+{
+  "schema": "qassa.library.transition/1",
+  "id": "transition-ink-wipe",
+  "effect": "ink-wipe",
+  "durationSec": 0.6,
+  "params": {
+    "colour": "accent",
+    "edge": "ragged"
+  },
+  "sound": "sound-swish-air"
+}

@@ -1,0 +1,101 @@
+{
+  "schema": "qassa.library.template/1",
+  "id": "intro-minimal-underline",
+  "durationSec": 3.0,
+  "note": "x and y are the centre of a layer as a share of the frame (0..1); size is its width as a share of the frame's short side. Keyframes are in seconds from the start; values ease between keyframes with the named curve.",
+  "background": {
+    "type": "colour",
+    "colour": "#ffffff"
+  },
+  "fields": [
+    {
+      "id": "title",
+      "label": {
+        "en": "Title",
+        "ar": "العنوان"
+      },
+      "default": {
+        "en": "Episode one",
+        "ar": "الحلقة الأولى"
+      }
+    },
+    {
+      "id": "sub",
+      "label": {
+        "en": "Small line",
+        "ar": "السطر الصغير"
+      },
+      "default": {
+        "en": "A short story",
+        "ar": "قصة قصيرة"
+      }
+    }
+  ],
+  "layers": [
+    {
+      "text": "title",
+      "x": 0.5,
+      "y": 0.46,
+      "fontSize": 0.1,
+      "colour": "#111111",
+      "keyframes": [
+        {
+          "t": 0,
+          "opacity": 0,
+          "y": 0.5
+        },
+        {
+          "t": 0.6,
+          "opacity": 1,
+          "y": 0.46,
+          "ease": "outCubic"
+        }
+      ]
+    },
+    {
+      "ref": "shape-underline-hand",
+      "x": 0.5,
+      "y": 0.55,
+      "size": 0.5,
+      "colour": "accent",
+      "keyframes": [
+        {
+          "t": 0.5,
+          "draw": 0
+        },
+        {
+          "t": 1.1,
+          "draw": 1,
+          "ease": "inOutCubic"
+        }
+      ]
+    },
+    {
+      "text": "sub",
+      "x": 0.5,
+      "y": 0.63,
+      "fontSize": 0.045,
+      "colour": "#555555",
+      "keyframes": [
+        {
+          "t": 1.0,
+          "opacity": 0
+        },
+        {
+          "t": 1.4,
+          "opacity": 1
+        }
+      ]
+    }
+  ],
+  "outro": {
+    "t": 2.6,
+    "fade": 0.4
+  },
+  "sounds": [
+    {
+      "ref": "sound-whoosh-soft",
+      "at": 0.45
+    }
+  ]
+}

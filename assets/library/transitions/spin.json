@@ -1,0 +1,11 @@
+{
+  "schema": "qassa.library.transition/1",
+  "id": "transition-spin",
+  "effect": "spin",
+  "durationSec": 0.5,
+  "params": {
+    "turns": 1,
+    "blur": 0.4
+  },
+  "sound": "sound-whoosh-soft"
+}

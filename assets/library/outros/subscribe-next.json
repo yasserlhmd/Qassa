@@ -1,0 +1,105 @@
+{
+  "schema": "qassa.library.template/1",
+  "id": "outro-subscribe-next",
+  "durationSec": 6.0,
+  "note": "x and y are the centre of a layer as a share of the frame (0..1); size is its width as a share of the frame's short side. Keyframes are in seconds from the start; values ease between keyframes with the named curve.",
+  "background": {
+    "type": "colour",
+    "colour": "accent"
+  },
+  "fields": [
+    {
+      "id": "next",
+      "label": {
+        "en": "Next video label",
+        "ar": "عنوان التالي"
+      },
+      "default": {
+        "en": "Watch next",
+        "ar": "شاهد التالي"
+      }
+    },
+    {
+      "id": "cta",
+      "label": {
+        "en": "Button",
+        "ar": "الزر"
+      },
+      "default": {
+        "en": "Subscribe",
+        "ar": "اشترك في القناة"
+      }
+    }
+  ],
+  "layers": [
+    {
+      "ref": "shape-rounded-box",
+      "x": 0.5,
+      "y": 0.42,
+      "size": 0.7,
+      "colour": "#111111",
+      "slot": "nextVideo",
+      "keyframes": [
+        {
+          "t": 0,
+          "scale": 0.8,
+          "opacity": 0
+        },
+        {
+          "t": 0.5,
+          "scale": 1,
+          "opacity": 1,
+          "ease": "outCubic"
+        }
+      ]
+    },
+    {
+      "text": "next",
+      "x": 0.5,
+      "y": 0.2,
+      "fontSize": 0.06,
+      "colour": "#ffffff",
+      "keyframes": [
+        {
+          "t": 0.3,
+          "opacity": 0
+        },
+        {
+          "t": 0.7,
+          "opacity": 1
+        }
+      ]
+    },
+    {
+      "ref": "cta-subscribe",
+      "x": 0.5,
+      "y": 0.78,
+      "size": 0.65,
+      "bind": {
+        "text": "cta"
+      },
+      "keyframes": [
+        {
+          "t": 0.8,
+          "y": 1.2
+        },
+        {
+          "t": 1.2,
+          "y": 0.78,
+          "ease": "outBack"
+        }
+      ]
+    }
+  ],
+  "notes": "slot nextVideo is where the creator may drop a clip or thumbnail.",
+  "sounds": [
+    {
+      "ref": "sound-swoosh-up",
+      "at": 0
+    },
+    {
+      "ref": "sound-ding",
+      "at": 1.15
+    }
+  ]
+}

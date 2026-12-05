@@ -1,0 +1,81 @@
+{
+  "schema": "qassa.library.template/1",
+  "id": "intro-name-handle",
+  "durationSec": 3.0,
+  "note": "x and y are the centre of a layer as a share of the frame (0..1); size is its width as a share of the frame's short side. Keyframes are in seconds from the start; values ease between keyframes with the named curve.",
+  "background": {
+    "type": "video"
+  },
+  "fields": [
+    {
+      "id": "name",
+      "label": {
+        "en": "Name",
+        "ar": "الاسم"
+      },
+      "default": {
+        "en": "Your name",
+        "ar": "اسمك"
+      },
+      "from": "brand.handle"
+    },
+    {
+      "id": "handle",
+      "label": {
+        "en": "Handle",
+        "ar": "الحساب"
+      },
+      "default": {
+        "en": "@yourhandle",
+        "ar": "@yourhandle"
+      },
+      "from": "brand.handle"
+    }
+  ],
+  "layers": [
+    {
+      "ref": "holder-lower-third-pill",
+      "x": 0.5,
+      "y": 0.78,
+      "size": 0.85,
+      "bind": {
+        "name": "name",
+        "handle": "handle"
+      },
+      "keyframes": [
+        {
+          "t": 0,
+          "x": -0.6,
+          "opacity": 0
+        },
+        {
+          "t": 0.45,
+          "x": 0.5,
+          "opacity": 1,
+          "ease": "outBack"
+        },
+        {
+          "t": 2.5,
+          "x": 0.5,
+          "opacity": 1
+        },
+        {
+          "t": 3.0,
+          "x": 1.6,
+          "opacity": 0,
+          "ease": "inCubic"
+        }
+      ]
+    }
+  ],
+  "sounds": [
+    {
+      "ref": "sound-whoosh-fast",
+      "at": 0.05
+    },
+    {
+      "ref": "sound-whoosh-soft",
+      "at": 2.55
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "schema": "qassa.library.transition/1",
+  "id": "transition-zoom-punch",
+  "effect": "zoom-punch",
+  "durationSec": 0.25,
+  "params": {
+    "scale": 1.35,
+    "curve": "outExpo"
+  },
+  "sound": "sound-hit-punch"
+}

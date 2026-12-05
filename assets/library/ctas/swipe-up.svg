@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 460" width="500" height="460" color="#ff7a45">
+<title>Swipe up</title>
+<path d="M 190 84 L 250 40 L 310 84" fill="none" stroke="currentColor" stroke-opacity="0.4" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/><path d="M 190 154 L 250 110 L 310 154" fill="none" stroke="currentColor" stroke-opacity="0.7" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/><path d="M 190 224 L 250 180 L 310 224" fill="none" stroke="currentColor" stroke-opacity="1" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/><rect x="30" y="290" width="440" height="140" rx="70" fill="currentColor"/><text id="field-text" data-field="text" x="250" y="362" font-family="Cairo, 'IBM Plex Sans Arabic', sans-serif" font-size="60" font-weight="800" text-anchor="middle" dominant-baseline="central" fill="#ffffff">Swipe up</text>
+</svg>

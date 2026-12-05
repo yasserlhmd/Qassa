@@ -1,0 +1,12 @@
+{
+  "schema": "qassa.library.transition/1",
+  "id": "transition-page-turn",
+  "effect": "page-turn",
+  "durationSec": 0.7,
+  "params": {
+    "direction": "left",
+    "shadow": 0.4
+  },
+  "sound": "sound-swish-air",
+  "rtl": "flip direction for Arabic videos"
+}

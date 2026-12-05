@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1920" width="1920" height="1920" color="#ff7a45">
+<title>Expectation vs reality</title>
+<rect width="1920" height="960" fill="currentColor"/><rect y="960" width="1920" height="960" fill="#111111"/><circle cx="960" cy="960" r="80" fill="#ffffff"/><text x="960" y="964" font-family="Cairo, sans-serif" font-size="70" font-weight="800" text-anchor="middle" dominant-baseline="central" fill="#111111">VS</text><text id="field-top" data-field="top" x="960" y="690" font-family="Cairo, 'IBM Plex Sans Arabic', sans-serif" font-size="110" font-weight="800" text-anchor="middle" dominant-baseline="central" fill="#ffffff">Expectation</text><text id="field-bottom" data-field="bottom" x="960" y="1230" font-family="Cairo, 'IBM Plex Sans Arabic', sans-serif" font-size="110" font-weight="800" text-anchor="middle" dominant-baseline="central" fill="#ffffff">Reality</text>
+</svg>

@@ -1,0 +1,145 @@
+{
+  "schema": "qassa.library.template/1",
+  "id": "outro-follow-card",
+  "durationSec": 4.0,
+  "note": "x and y are the centre of a layer as a share of the frame (0..1); size is its width as a share of the frame's short side. Keyframes are in seconds from the start; values ease between keyframes with the named curve.",
+  "background": {
+    "type": "colour",
+    "colour": "#111111"
+  },
+  "fields": [
+    {
+      "id": "thanks",
+      "label": {
+        "en": "Thanks line",
+        "ar": "سطر الشكر"
+      },
+      "default": {
+        "en": "Thanks for watching",
+        "ar": "شكراً على المشاهدة"
+      }
+    },
+    {
+      "id": "handle",
+      "label": {
+        "en": "Handle",
+        "ar": "الحساب"
+      },
+      "default": {
+        "en": "@yourhandle",
+        "ar": "@yourhandle"
+      },
+      "from": "brand.handle"
+    },
+    {
+      "id": "cta",
+      "label": {
+        "en": "Button",
+        "ar": "الزر"
+      },
+      "default": {
+        "en": "Follow",
+        "ar": "تابعني"
+      }
+    }
+  ],
+  "layers": [
+    {
+      "text": "thanks",
+      "x": 0.5,
+      "y": 0.32,
+      "fontSize": 0.075,
+      "colour": "#ffffff",
+      "keyframes": [
+        {
+          "t": 0,
+          "opacity": 0,
+          "y": 0.36
+        },
+        {
+          "t": 0.5,
+          "opacity": 1,
+          "y": 0.32,
+          "ease": "outCubic"
+        }
+      ]
+    },
+    {
+      "image": "brand.logo",
+      "x": 0.5,
+      "y": 0.5,
+      "size": 0.22,
+      "optional": true,
+      "keyframes": [
+        {
+          "t": 0.3,
+          "scale": 0
+        },
+        {
+          "t": 0.7,
+          "scale": 1,
+          "ease": "outBack"
+        }
+      ]
+    },
+    {
+      "text": "handle",
+      "x": 0.5,
+      "y": 0.64,
+      "fontSize": 0.05,
+      "colour": "accent",
+      "keyframes": [
+        {
+          "t": 0.6,
+          "opacity": 0
+        },
+        {
+          "t": 1.0,
+          "opacity": 1
+        }
+      ]
+    },
+    {
+      "ref": "cta-follow",
+      "x": 0.5,
+      "y": 0.78,
+      "size": 0.6,
+      "bind": {
+        "text": "cta"
+      },
+      "keyframes": [
+        {
+          "t": 1.0,
+          "scale": 0
+        },
+        {
+          "t": 1.35,
+          "scale": 1,
+          "ease": "outBack"
+        },
+        {
+          "t": 2.4,
+          "scale": 1
+        },
+        {
+          "t": 2.55,
+          "scale": 1.08
+        },
+        {
+          "t": 2.7,
+          "scale": 1
+        }
+      ]
+    }
+  ],
+  "sounds": [
+    {
+      "ref": "sound-whoosh-soft",
+      "at": 0
+    },
+    {
+      "ref": "sound-pop",
+      "at": 1.0
+    }
+  ]
+}

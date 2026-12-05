@@ -1,0 +1,11 @@
+{
+  "schema": "qassa.library.transition/1",
+  "id": "transition-shake",
+  "effect": "shake",
+  "durationSec": 0.4,
+  "params": {
+    "amount": 0.03,
+    "frequency": 18
+  },
+  "sound": "sound-impact"
+}

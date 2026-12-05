@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240">
+<title>Lantern (fanous)</title>
+<circle cx="120" cy="22" r="12" fill="none" stroke="#444444" stroke-width="6"/><polygon points="120,34 172,74 68,74" fill="#444444"/><polygon points="80,78 160,78 176,120 160,184 80,184 64,120" fill="#ffd166" stroke="#444444" stroke-width="8" stroke-linejoin="round"/><path d="M 120 78 V 184 M 64 120 H 176" stroke="#444444" stroke-width="5"/><circle cx="120" cy="134" r="16" fill="#ff9f1c"/><polygon points="76,188 164,188 148,214 92,214" fill="#444444"/>
+</svg>
