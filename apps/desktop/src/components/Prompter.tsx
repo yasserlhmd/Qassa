@@ -13,10 +13,14 @@ import {
   WPM_MIN,
   clamp,
   countWords,
+  escapeCloses,
   nextOffset,
   pixelsPerSecond,
   readClock,
   readSeconds,
+  recordingExt,
+  serialQueue,
+  shapeOf,
   wordsPerLine,
 } from "../prompterMath";
 
@@ -69,10 +73,22 @@ function recorderType(): string {
 
 type Phase = "edit" | "count" | "run";
 
+/** Opens a saved recording as a new video in the editor. */
+export async function openRecording(path: string, format: VideoFormat): Promise<Snapshot> {
+  await api.createProject(format, fileName(path).replace(/\.[^.]+$/, ""));
+  return api.importMedia([path]);
+}
+
 /** "Read from a script": a teleprompter that fills the window. The words
  * move up past a reading line at a chosen speed, over the camera if wanted,
- * and the camera can be recorded into the library. */
-export function Prompter(p: { onClose: () => void; onOpen: (snap: Snapshot) => void; onError: (e: unknown) => void }) {
+ * and the camera can be recorded into the library. Each saved recording is
+ * also given to `onSaved`, so it can still be found after closing. */
+export function Prompter(p: {
+  onClose: () => void;
+  onOpen: (snap: Snapshot) => void;
+  onError: (e: unknown) => void;
+  onSaved?: (path: string, format: VideoFormat) => void;
+}) {
   const t = useT();
   const [saved] = useState(load);
   const [script, setScript] = useState(saved.script);
@@ -91,12 +107,15 @@ export function Prompter(p: { onClose: () => void; onOpen: (snap: Snapshot) => v
   const [savingRec, setSavingRec] = useState(false);
   const [recPath, setRecPath] = useState<string | null>(null);
   const [recFailed, setRecFailed] = useState(false);
+  const [recFormat, setRecFormat] = useState<VideoFormat>("landscape");
 
   const textRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const offset = useRef(0);
   const wpmRef = useRef(wpm);
   const recorder = useRef<MediaRecorder | null>(null);
+  /** A recording is being set up (so a double click starts only one). */
+  const startingRec = useRef(false);
   const streamRef = useRef<MediaStream | null>(null);
 
   const words = countWords(script);
@@ -232,58 +251,76 @@ export function Prompter(p: { onClose: () => void; onOpen: (snap: Snapshot) => v
     [],
   );
 
-  function startRecording() {
+  // Each piece goes to the file about every second, so a long recording is
+  // never held in memory; stopping gives the file its name.
+  async function startRecording() {
     if (!stream) return;
     setRecFailed(false);
     setRecPath(null);
+    let rec: MediaRecorder;
+    let id: string;
+    const type = recorderType();
     try {
-      const type = recorderType();
-      const rec = type ? new MediaRecorder(stream, { mimeType: type }) : new MediaRecorder(stream);
-      const parts: Blob[] = [];
-      rec.ondataavailable = (e) => {
-        if (e.data.size > 0) parts.push(e.data);
-      };
-      rec.onstop = async () => {
-        setRecording(false);
-        recorder.current = null;
-        const blob = new Blob(parts, { type: rec.mimeType || type || "video/webm" });
-        if (blob.size === 0) {
-          setRecFailed(true);
-          return;
-        }
-        setSavingRec(true);
-        try {
-          const bytes = new Uint8Array(await blob.arrayBuffer());
-          setRecPath(await api.saveRecording(bytes, blob.type.includes("mp4") ? "mp4" : "webm"));
-        } catch (e) {
-          setRecFailed(true);
-          p.onError(e);
-        } finally {
-          setSavingRec(false);
-        }
-      };
-      rec.start(1000);
-      recorder.current = rec;
-      setRecording(true);
-      if (phase === "edit") start();
+      rec = type ? new MediaRecorder(stream, { mimeType: type }) : new MediaRecorder(stream);
+      id = await api.recordingStart(recordingExt(type || rec.mimeType || ""));
     } catch {
       setRecFailed(true);
+      return;
     }
+    const s = stream.getVideoTracks()[0]?.getSettings();
+    const format = shapeOf(s?.width, s?.height);
+    const pieces = serialQueue();
+    rec.ondataavailable = (e) => {
+      const blob = e.data;
+      if (blob.size > 0) pieces.push(async () => api.recordingAppend(id, new Uint8Array(await blob.arrayBuffer())));
+    };
+    rec.onstop = async () => {
+      setRecording(false);
+      recorder.current = null;
+      setSavingRec(true);
+      try {
+        const sent = await pieces.end();
+        if (!sent.ok) {
+          await api.recordingCancel(id).catch(() => {});
+          throw sent.error;
+        }
+        const path = await api.recordingFinish(id);
+        setRecPath(path);
+        setRecFormat(format);
+        p.onSaved?.(path, format);
+      } catch (e) {
+        setRecFailed(true);
+        p.onError(e);
+      } finally {
+        setSavingRec(false);
+      }
+    };
+    try {
+      rec.start(1000);
+    } catch {
+      await api.recordingCancel(id).catch(() => {});
+      setRecFailed(true);
+      return;
+    }
+    recorder.current = rec;
+    setRecording(true);
+    if (phase === "edit") start();
   }
 
   function toggleRecording() {
     if (recorder.current?.state === "recording") recorder.current.stop();
-    else startRecording();
+    else if (!startingRec.current) {
+      startingRec.current = true;
+      void startRecording().finally(() => {
+        startingRec.current = false;
+      });
+    }
   }
 
   async function openInEditor() {
     if (!recPath) return;
     try {
-      const s = stream?.getVideoTracks()[0]?.getSettings();
-      const format: VideoFormat = s?.width && s?.height ? (s.width > s.height ? "landscape" : s.width < s.height ? "vertical" : "square") : "landscape";
-      const name = fileName(recPath).replace(/\.[^.]+$/, "");
-      await api.createProject(format, name);
-      p.onOpen(await api.importMedia([recPath]));
+      p.onOpen(await openRecording(recPath, recFormat));
     } catch (e) {
       p.onError(e);
     }
@@ -292,11 +329,13 @@ export function Prompter(p: { onClose: () => void; onOpen: (snap: Snapshot) => v
   // Leaving stops the recorder; what was recorded is still saved.
   const close = p.onClose;
 
-  // Space pauses and goes on; Escape closes.
+  // Space pauses and goes on; Escape closes (not while typing or recording).
   useEffect(() => {
     const typing = (e: KeyboardEvent) => e.target instanceof HTMLTextAreaElement;
     const down = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        const tag = e.target instanceof Element ? e.target.tagName : undefined;
+        if (!escapeCloses(tag, recording)) return;
         e.preventDefault();
         close();
       } else if (e.key === " " && phase !== "edit" && !typing(e)) {
@@ -313,7 +352,7 @@ export function Prompter(p: { onClose: () => void; onOpen: (snap: Snapshot) => v
       window.removeEventListener("keydown", down, true);
       window.removeEventListener("keyup", up, true);
     };
-  }, [phase, togglePause, close]);
+  }, [phase, togglePause, close, recording]);
 
   const seconds = readSeconds(words, wpm);
   const style = { "--prompter-size": `${size}px`, "--prompter-line": LINE } as CSSProperties;

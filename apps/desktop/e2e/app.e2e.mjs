@@ -677,6 +677,8 @@ test("the device screen says what this computer can do", async () => {
   const tier = await browser.$('[data-testid="device-verdict"]').getAttribute("data-tier");
   assert.ok(["basic", "light", "standard", "strong", "workstation"].includes(tier), tier);
   assert.equal((await browser.$$('[data-testid="device-screen"] li[data-feature]')).length, 11);
+  // The crash log: a way to show it, or word that nothing has crashed.
+  await browser.$('[data-testid="crash-log"]').waitForExist({ timeoutMsg: "no crash log line" });
   await browser.pause(200);
   await shot("device-screen");
   await browser.$('[data-testid="device-done"]').click();
@@ -696,6 +698,11 @@ test("the teleprompter scrolls a script, mirrors it, and goes back home", async 
     speed.dispatchEvent(new Event("input", { bubbles: true }));
   }, script);
   await browser.waitUntil(async () => (await text('[data-testid="prompter-estimate"]'))?.includes("96 words"), { timeoutMsg: "no read time for the script" });
+  // Escape while typing in the script keeps the teleprompter open.
+  await browser.$('[data-testid="prompter-script"]').click();
+  await browser.keys("Escape");
+  await browser.pause(200);
+  assert.ok(await browser.$('[data-testid="prompter"]').isExisting(), "Escape in the script box closed the teleprompter");
   assert.ok((await text(".prompter-slider .field-label")).includes("260"));
   await browser.$('[data-testid="prompter-start"]').click();
   await browser.$('[data-testid="prompter-countdown"]').waitForExist({ timeoutMsg: "no countdown" });

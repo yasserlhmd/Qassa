@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type DeviceView, type Level } from "../api";
 import { useT, type Key } from "../i18n";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 
 const LEVEL: Record<Level, { label: Key; cls: string }> = {
   fast: { label: "devFast", cls: "fast" },
@@ -112,6 +113,7 @@ export function DeviceScreen(p: { onClose: () => void; onError: (e: unknown) => 
             </details>
           </>
         )}
+        <CrashLog onError={onError} />
         <div className="modal-row">
           <span className="device-actions">
             <button className="soft" disabled={busy} onClick={() => load(true)} data-testid="device-again">
@@ -131,6 +133,30 @@ export function DeviceScreen(p: { onClose: () => void; onError: (e: unknown) => 
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** "Show crash log": shows the crash log in its folder, or says nothing has crashed. */
+function CrashLog(p: { onError: (e: unknown) => void }) {
+  const t = useT();
+  // undefined: still asking; null: no crashes recorded.
+  const [log, setLog] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    api.crashLog().then(setLog, () => setLog(null));
+  }, []);
+  if (log === undefined) return null;
+  return (
+    <div className="crash-log" data-testid="crash-log">
+      {log ? (
+        <button className="link" onClick={() => revealItemInDir(log).catch(p.onError)} title={t("crashLogHint")} data-testid="crash-log-show">
+          {t("crashLogShow")}
+        </button>
+      ) : (
+        <span className="panel-note" title={t("crashLogHint")} data-testid="crash-log-none">
+          {t("crashLogNone")}
+        </span>
+      )}
     </div>
   );
 }

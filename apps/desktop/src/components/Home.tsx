@@ -3,12 +3,13 @@ import { api, type FoundVideo, type ProjectSummary, type VideoFormat } from "../
 import { LangContext, ago, useT } from "../i18n";
 import { useContext } from "react";
 import type { Snapshot } from "../types";
-import { formatClock } from "../types";
+import { fileName, formatClock } from "../types";
 import { PlusIcon } from "./Icons";
 import { BrandForm } from "./BrandForm";
 import { AiModels } from "./AiModels";
 import { DeviceScreen } from "./DeviceScreen";
-import { Prompter } from "./Prompter";
+import { Prompter, openRecording } from "./Prompter";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { TEMPLATES, type Template } from "../titlesMath";
 import { DEFAULT_BRAND, type Brand } from "../types";
 import { Logo } from "./Logo";
@@ -29,6 +30,8 @@ export function Home({ onOpen, onError }: Props) {
   const [models, setModels] = useState(false);
   const [device, setDevice] = useState(false);
   const [prompter, setPrompter] = useState(false);
+  /** The last recording the teleprompter saved, still shown after it closes. */
+  const [recording, setRecording] = useState<{ path: string; format: VideoFormat } | null>(null);
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<FoundVideo[] | null>(null);
 
@@ -123,6 +126,25 @@ export function Home({ onOpen, onError }: Props) {
         </span>
       </header>
 
+      {recording && !prompter && (
+        <p className="panel-note home-recording" data-testid="home-recording" aria-live="polite">
+          <span>{t("prompterSavedAfter", { name: fileName(recording.path) })}</span>
+          <button
+            className="soft"
+            onClick={() => openRecording(recording.path, recording.format).then((snap) => onOpen(snap), onError)}
+            data-testid="home-recording-open"
+          >
+            {t("prompterOpenEditor")}
+          </button>
+          <button className="link" onClick={() => revealItemInDir(recording.path).catch(onError)}>
+            {t("showInFolder")}
+          </button>
+          <button className="ghost" onClick={() => setRecording(null)} aria-label={t("close")} title={t("close")}>
+            ✕
+          </button>
+        </p>
+      )}
+
       <input
         className="home-search"
         type="search"
@@ -194,7 +216,9 @@ export function Home({ onOpen, onError }: Props) {
           }}
         />
       )}
-      {prompter && <Prompter onClose={() => setPrompter(false)} onOpen={(snap) => onOpen(snap)} onError={onError} />}
+      {prompter && (
+        <Prompter onClose={() => setPrompter(false)} onOpen={(snap) => onOpen(snap)} onError={onError} onSaved={(path, format) => setRecording({ path, format })} />
+      )}
       {branding && (
         <div className="modal-backdrop" onClick={() => setBranding(null)}>
           <div className="modal brand-modal" onClick={(e) => e.stopPropagation()} data-testid="brand-modal">

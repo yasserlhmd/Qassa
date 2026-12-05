@@ -45,6 +45,8 @@ export function FontPicker(p: Props) {
   const [fonts, setFonts] = useState<FontInfo[]>([]);
   const [shown, setShown] = useState<Set<string>>(new Set());
   const [downloading, setDownloading] = useState<Record<string, number>>({});
+  /** Fonts whose last download failed: picking them again retries. */
+  const [failed, setFailed] = useState<Set<string>>(new Set());
   const { onError } = p;
 
   useEffect(() => {
@@ -70,10 +72,12 @@ export function FontPicker(p: Props) {
     if (f.id in downloading) return;
     if (!f.builtIn && !f.downloaded) {
       setDownloading((d) => ({ ...d, [f.id]: 0 }));
+      setFailed((s) => (s.has(f.id) ? new Set([...s].filter((x) => x !== f.id)) : s));
       try {
         const got = await api.fontDownload(f.id);
         setFonts((all) => all.map((x) => (x.id === got.id ? got : x)));
       } catch (e) {
+        setFailed((s) => new Set(s).add(f.id));
         onError(e);
         return;
       } finally {
@@ -95,7 +99,7 @@ export function FontPicker(p: Props) {
         {list.map((f) => {
           const progress = downloading[f.id];
           const busy = progress !== undefined;
-          const state = busy ? "downloading" : f.builtIn ? "builtIn" : f.downloaded ? "downloaded" : "download";
+          const state = busy ? "downloading" : f.builtIn ? "builtIn" : f.downloaded ? "downloaded" : failed.has(f.id) ? "retry" : "download";
           const on = isPicked(f, p.font);
           return (
             <button
@@ -106,7 +110,7 @@ export function FontPicker(p: Props) {
               aria-pressed={on}
               data-font={f.id}
               data-state={state}
-              title={state === "download" ? t("fontDownloadHint") : undefined}
+              title={state === "download" ? t("fontDownloadHint") : state === "retry" ? t("fontRetryHint") : undefined}
             >
               <span className="font-name" style={shown.has(f.id) ? { fontFamily: `"${faceName(f.id)}", sans-serif` } : undefined}>
                 {lang === "ar" ? f.name.ar : f.name.en}
@@ -117,6 +121,8 @@ export function FontPicker(p: Props) {
                 <span className="font-download" data-state={state}>{t("fontDownloading", { n: Math.round(progress * 100) })}</span>
               ) : state === "download" ? (
                 <span className="font-download" data-state={state} aria-label={t("fontDownloadHint")}>↓</span>
+              ) : state === "retry" ? (
+                <span className="font-download" data-state={state}>{t("fontRetry")}</span>
               ) : null}
               {!f.arabic && <span className="font-download">{t("fontEnglishOnly")}</span>}
             </button>

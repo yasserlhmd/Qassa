@@ -110,8 +110,16 @@ export const api = {
   saveProject: (path: string) => invoke<Snapshot>("save_project", { path }),
   autosave: () => invoke<Snapshot>("autosave"),
   listProjects: () => invoke<ProjectSummary[]>("list_projects"),
-  /** Saves a teleprompter recording as "Recording N.<ext>" in the library; gives its path. */
-  saveRecording: (bytes: Uint8Array, ext: string) => invoke<string>("save_recording", bytes, { headers: { ext } }),
+  /** Starts saving a teleprompter recording ("webm" or "mp4"); gives the id its pieces go with. */
+  recordingStart: (ext: string) => invoke<string>("recording_start", { ext }),
+  /** Adds the next piece of a recording to its file (send them one after another, in order). */
+  recordingAppend: (id: string, bytes: Uint8Array) => invoke<void>("recording_append", bytes, { headers: { id } }),
+  /** Ends a recording; gives where it was saved ("Recording N.<ext>" in the library). */
+  recordingFinish: (id: string) => invoke<string>("recording_finish", { id }),
+  /** Throws an unfinished recording away. */
+  recordingCancel: (id: string) => invoke<void>("recording_cancel", { id }),
+  /** Where the crash log is, or null when nothing has crashed. */
+  crashLog: () => invoke<string | null>("crash_log"),
   createProject: (format: VideoFormat, name: string, captions?: CaptionStyle) =>
     invoke<Snapshot>("create_project", { format, name, captions: captions ?? null }),
   /** The frame at `time` in each look, as small pictures. */

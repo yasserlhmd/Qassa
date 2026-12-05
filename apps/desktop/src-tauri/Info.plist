@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSCameraUsageDescription</key>
+	<string>Qassa uses your camera only when you turn it on in "Read from a script", so you can see yourself and record while you read. Nothing is sent anywhere.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Qassa uses your microphone only when you record in "Read from a script" or record your voice, so your words are saved with the video. Nothing is sent anywhere.</string>
+</dict>
+</plist>
