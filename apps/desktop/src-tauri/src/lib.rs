@@ -491,6 +491,7 @@ pub fn run() {
             basics::voice_stop,
             basics::voice_cancel,
             basics::make_slideshow,
+            basics::cut_to_beats,
             chat::chat_plan,
             textedit::cut_words,
             reframe::make_vertical,

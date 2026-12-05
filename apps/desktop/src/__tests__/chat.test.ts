@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resultText, stepName, SUGGESTIONS } from "../chatMath";
+import { beatError, resultText, stepName, SUGGESTIONS } from "../chatMath";
 import { translate, type Key } from "../i18n";
 
 const en = (key: Key, vars?: Record<string, string | number>) => translate("en", key, vars);
@@ -21,6 +21,15 @@ describe("chat steps in plain words", () => {
     expect(resultText(en, { ok: true, undoable: true })).toBe("");
     expect(resultText(en, { ok: false, error: "needWords" })).toMatch(/listen first/);
     expect(resultText(en, { ok: false, error: "disk full" })).toBe("disk full");
+    expect(resultText(en, { ok: true, undoable: true, note: "bpm:120" })).toMatch(/beat \(120 beats a minute\)/);
+    expect(resultText(en, { ok: false, error: "needMusic" })).toBe("Add music first");
+  });
+
+  it("turns beat-cut failures into words both languages have", () => {
+    expect(beatError("add music first")).toBe("needMusic");
+    expect(beatError("Error: no clear beat in the music")).toBe("noBeat");
+    expect(beatError("add two or more clips first")).toBe("needClips");
+    expect(beatError("disk full")).toBeNull();
   });
 
   it("offers suggestions in both languages", () => {

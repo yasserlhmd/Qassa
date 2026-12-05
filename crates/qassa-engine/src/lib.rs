@@ -7,6 +7,7 @@
 
 mod audio;
 mod backdrop;
+pub mod beats;
 mod captions;
 pub mod colour;
 pub mod cover;

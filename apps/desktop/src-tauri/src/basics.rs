@@ -219,6 +219,22 @@ pub fn voice_cancel(recorder: tauri::State<Recorder>) {
     finish(&recorder);
 }
 
+#[derive(serde::Serialize)]
+pub struct BeatCut {
+    snap: Snapshot,
+    bpm: f64,
+    clips: usize,
+}
+
+/// Lays the main track's clips end to end with every cut on a beat of the
+/// music. One undo step.
+#[tauri::command(async)]
+pub fn cut_to_beats(engine: Shared) -> Result<BeatCut, String> {
+    let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
+    let done = engine.cut_to_beats().map_err(|e| e.to_string())?;
+    Ok(BeatCut { snap: snapshot(&engine), bpm: done.bpm, clips: done.clips })
+}
+
 /// Turns the given pictures into a slideshow, `seconds` each.
 #[tauri::command(async)]
 pub fn make_slideshow(engine: Shared, clips: Vec<qassa_timeline::Id>, seconds: f64) -> Result<Snapshot, String> {

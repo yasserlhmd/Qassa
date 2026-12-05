@@ -1,5 +1,9 @@
 //! Finding the beat of a song: where the hits are (rises in loudness), the
 //! steady pulse they share (tempo), and where that pulse falls in time.
+//! Then cutting a video so its cuts land on that pulse.
+
+use crate::{Engine, EngineError, EngineResult};
+use qassa_timeline::{AssetKind, Clip, Op, Time, TrackKind};
 
 /// Onsets are looked at 100 times a second.
 const FPS: f64 = 100.0;
@@ -96,25 +100,32 @@ pub fn find_beats(mono: &[f32], rate: u32) -> Option<Beats> {
     } else {
         0.0
     };
-    let period = lag as f64 + refine;
-    // Where the pulse sits: the offset whose grid catches the most hits.
+    let coarse = lag as f64 + refine;
+    // Where the pulse sits: the period (within 2% of the guess) and offset
+    // whose grid catches the most hits. Searching both together keeps a
+    // tempo a hair off from sliding the grid away from the hits.
     let near = |pos: f64| -> f32 {
         let i = pos.round() as isize;
         (i - 1..=i + 1).filter(|&k| k >= 0 && (k as usize) < n).map(|k| env[k as usize]).fold(0.0, f32::max)
     };
-    let steps = (period * 4.0).ceil() as usize;
-    let (offset, _) = (0..steps)
-        .map(|s| {
-            let o = s as f64 * period / steps as f64;
+    let mut best_fit = (coarse, 0.0, f32::MIN);
+    for step in -20..=20 {
+        let period = coarse * (1.0 + step as f64 * 0.001);
+        let offsets = (period * 4.0).ceil() as usize;
+        for s in 0..offsets {
+            let o = s as f64 * period / offsets as f64;
             let mut sum = 0.0;
             let mut pos = o;
             while pos < n as f64 {
                 sum += near(pos);
                 pos += period;
             }
-            (o, sum)
-        })
-        .max_by(|a, b| a.1.total_cmp(&b.1))?;
+            if sum > best_fit.2 {
+                best_fit = (period, o, sum);
+            }
+        }
+    }
+    let (period, offset, _) = best_fit;
     let mut times = Vec::new();
     let mut pos = offset;
     while pos < n as f64 {
@@ -131,6 +142,131 @@ pub fn find_beats(mono: &[f32], rate: u32) -> Option<Beats> {
         pos = at + period;
     }
     Some(Beats { bpm: 60.0 * fps / period, times })
+}
+
+/// One clip to fit: how long it is now, and the longest it can be (`None`
+/// for a picture, which can be any length). Times in seconds.
+#[derive(Clone, Copy, Debug)]
+pub struct Piece {
+    pub length: f64,
+    pub longest: Option<f64>,
+}
+
+/// New lengths for clips laid end to end from `start`, so every cut lands on
+/// a beat. Each clip ends on the beat nearest its own end, at least `shortest`
+/// long and never longer than it can be; a clip that can't reach any beat
+/// keeps its length (cut down to the longest it can be).
+pub fn fit_to_beats(start: f64, pieces: &[Piece], beats: &[f64], shortest: f64) -> Vec<f64> {
+    let mut at = start;
+    pieces
+        .iter()
+        .map(|p| {
+            let wanted = at + p.length;
+            let fits = |b: f64| b - at >= shortest - 1e-9 && p.longest.is_none_or(|l| b - at <= l + 1e-9);
+            let end = beats
+                .iter()
+                .copied()
+                .filter(|&b| fits(b))
+                .min_by(|a, b| (a - wanted).abs().total_cmp(&(b - wanted).abs()))
+                .unwrap_or_else(|| p.longest.map_or(wanted, |l| wanted.min(at + l)));
+            let length = end - at;
+            at = end;
+            length
+        })
+        .collect()
+}
+
+/// What [`Engine::cut_to_beats`] did.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
+pub struct BeatCut {
+    pub bpm: f64,
+    /// How many clips were fitted to the beat.
+    pub clips: usize,
+}
+
+/// Music is read at this rate to find its beat: plenty for drums and bass.
+const BEAT_RATE: u32 = 22_050;
+/// Clips are never cut shorter than this.
+const SHORTEST: f64 = 0.5;
+/// Only this much music is read: beats keep their pace, and longer songs
+/// would cost time for nothing.
+const MOST_MUSIC: f64 = 600.0;
+
+impl Engine {
+    /// Lays the clips of the main video track end to end so every cut falls
+    /// on a beat of the music. Each clip ends on the beat nearest its own end,
+    /// never shorter than half a second and never longer than its recording.
+    /// One undo step.
+    pub fn cut_to_beats(&mut self) -> EngineResult<BeatCut> {
+        let tl = self.timeline().clone();
+        let music = tl
+            .tracks
+            .iter()
+            .filter(|t| t.kind == TrackKind::Audio)
+            .flat_map(|t| &t.clips)
+            .filter(|c| tl.assets.get(&c.asset).is_some_and(|a| a.kind == AssetKind::Audio))
+            .max_by_key(|c| c.duration)
+            .ok_or_else(|| EngineError::Invalid("add music first".into()))?;
+        let asset = &tl.assets[&music.asset];
+        let seconds = (music.source_out() - music.source_in).as_seconds().clamp(0.0, MOST_MUSIC);
+        let mono = read_mono(&asset.path, music.source_in, seconds)?;
+        let beats = find_beats(&mono, BEAT_RATE).ok_or_else(|| EngineError::Invalid("no clear beat in the music".into()))?;
+        let on_timeline: Vec<f64> = beats
+            .times
+            .iter()
+            .map(|&t| music.timeline_at(music.source_in + Time::from_seconds(t)))
+            .filter(|&t| t >= music.start && t <= music.end())
+            .map(Time::as_seconds)
+            .collect();
+
+        let track = tl
+            .tracks
+            .iter()
+            .filter(|t| t.kind == TrackKind::Video && !t.locked)
+            .max_by_key(|t| t.clips.len())
+            .filter(|t| t.clips.len() >= 2)
+            .ok_or_else(|| EngineError::Invalid("add two or more clips first".into()))?;
+        let room = |c: &Clip| -> Option<Time> {
+            let a = tl.assets.get(&c.asset)?;
+            a.is_bounded().then(|| c.unscaled(a.duration - c.source_in).max(c.duration))
+        };
+        let pieces: Vec<Piece> = track.clips.iter().map(|c| Piece { length: c.duration.as_seconds(), longest: room(c).map(Time::as_seconds) }).collect();
+        let first = track.clips[0].start;
+        let lengths = fit_to_beats(first.as_seconds(), &pieces, &on_timeline, SHORTEST);
+
+        let mut ops: Vec<Op> = track.clips.iter().map(|c| Op::RemoveClip { clip: c.id.clone() }).collect();
+        let mut end = first.as_seconds();
+        let mut at = first;
+        for (c, len) in track.clips.iter().zip(lengths) {
+            end += len;
+            let mut n = c.clone();
+            n.start = at;
+            n.duration = (Time::from_seconds(end) - at).max(Time(1));
+            if let Some(most) = room(c) {
+                n.duration = n.duration.min(most);
+            }
+            at = n.end();
+            ops.push(Op::InsertClip { track: track.id.clone(), clip: n });
+        }
+        self.editor.apply("Cut to the beat", ops)?;
+        Ok(BeatCut { bpm: beats.bpm, clips: track.clips.len() })
+    }
+}
+
+/// `seconds` of a file's sound from `from`, as one channel at [`BEAT_RATE`].
+fn read_mono(path: &str, from: Time, seconds: f64) -> EngineResult<Vec<f32>> {
+    let mut decoder = qassa_media::AudioDecoder::open(path, BEAT_RATE)?;
+    let total = (seconds * BEAT_RATE as f64) as usize;
+    let start = (from.as_seconds() * BEAT_RATE as f64).round() as i64;
+    let mut mono = Vec::with_capacity(total);
+    let mut chunk = vec![0.0f32; BEAT_RATE as usize * 2];
+    while mono.len() < total {
+        let frames = (total - mono.len()).min(BEAT_RATE as usize);
+        let buf = &mut chunk[..frames * 2];
+        decoder.read(start + mono.len() as i64, buf)?;
+        mono.extend(buf.chunks_exact(2).map(|s| (s[0] + s[1]) * 0.5));
+    }
+    Ok(mono)
 }
 
 #[cfg(test)]
@@ -171,6 +307,20 @@ mod tests {
             }
             assert!(b.times.len() as f64 >= 20.0 / period - 2.0);
         }
+    }
+
+    #[test]
+    fn cuts_land_on_the_nearest_beat_that_fits() {
+        let beats: Vec<f64> = (0..40).map(|i| i as f64 * 0.5).collect();
+        let pieces = [
+            Piece { length: 1.2, longest: None },       // 1.0 is nearer than 1.5
+            Piece { length: 2.3, longest: Some(10.0) }, // 1.0 + 2.3 = 3.3, nearest beat 3.5
+            Piece { length: 0.1, longest: None },       // at least 0.5 long, so 4.0
+            Piece { length: 3.0, longest: Some(0.3) },  // no beat within 0.3: as long as it can be
+        ];
+        let got = fit_to_beats(0.0, &pieces, &beats, 0.5);
+        assert_eq!(&got[..3], &[1.0, 2.5, 0.5]);
+        assert!((got[3] - 0.3).abs() < 1e-9, "{got:?}");
     }
 
     #[test]

@@ -3,6 +3,7 @@ import { api } from "../api";
 import { useT, type Key } from "../i18n";
 import type { Snapshot, Time } from "../types";
 import { MusicIcon } from "./Icons";
+import { beatError } from "../chatMath";
 
 export type Mood = "chill" | "upbeat" | "inspiring" | "arabic" | "calm" | "drums";
 
@@ -93,6 +94,22 @@ export function MusicPanel(p: { snap: Snapshot; playhead: Time; onSnap: (s: Snap
     }
   }
 
+  const [beatNote, setBeatNote] = useState<string | null>(null);
+  async function cutToBeats() {
+    setBusy(true);
+    try {
+      const r = await api.cutToBeats();
+      p.onSnap(r.snap);
+      setBeatNote(t("beatCutDone", { n: r.clips, bpm: Math.round(r.bpm) }));
+    } catch (err) {
+      const why = beatError(err);
+      if (why) setBeatNote(t(`chatErr:${why}`));
+      else p.onError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function add() {
     audio.current?.pause();
     setPlaying(null);
@@ -155,6 +172,16 @@ export function MusicPanel(p: { snap: Snapshot; playhead: Time; onSnap: (s: Snap
           {busy ? t("musicWriting") : added ? t("musicReplace") : t("musicAdd")}
         </button>
         <p className="panel-note">{t("musicFits")}</p>
+        <div className="field-label">{t("beatCut")}</div>
+        <p className="panel-note">{t("beatCutNote")}</p>
+        <button onClick={cutToBeats} disabled={busy} data-testid="beat-cut">
+          {t("beatCut")}
+        </button>
+        {beatNote && (
+          <p className="panel-note" data-testid="beat-note">
+            {beatNote}
+          </p>
+        )}
         <div className="field-label">{t("sfx")}</div>
         <p className="panel-note">{t("sfxIntro")}</p>
         <div className="sfx-grid">

@@ -8,8 +8,6 @@ The milestone names (v0.1 to v1.x) below are the steps on the [roadmap](https://
 
 ### Changed
 - The app is now called **Qassa** (قصّة, "story"). Your videos, music and settings move over by themselves on first start, and old .sard project files still open.
-
-### Changed
 - Smoother playback: the preview draws at screen size while playing (sharp again on pause), and the timeline no longer redraws every clip as the playhead moves.
 - Faster export: pictures are drawn on one thread while the previous ones are encoded on another.
 - New look: the Qassa mark, app icon and logo.
@@ -29,6 +27,7 @@ The milestone names (v0.1 to v1.x) below are the steps on the [roadmap](https://
 - Downloads (AI models, voices) also trust the computer's own certificates, so they work behind company networks and antivirus that check HTTPS.
 
 ### Added
+- **Cut to the beat** (Music panel, or ask the chat "cut it to the beat" / «قص على الإيقاع»): Qassa finds the beat of your music and moves every cut between clips onto the nearest beat. No clip gets shorter than half a second or longer than its recording; one Undo puts it all back.
 - **Search what you said** in all your videos, from the start screen: Arabic letter forms and short vowels don't matter. Pick a result to open the video at that moment.
 - **Cover maker** (K, or ask the chat for a thumbnail): Qassa picks sharp, well-lit frames with a face, crops around the face for YouTube (16:9), Reels (9:16) or square, puts big words on it in your brand colour, and saves a picture in Exports.
 - **Post kit** (P, or ask the chat "write a description and hashtags"): a title, a description, YouTube chapters and hashtags from what is said in the video, ready to copy. Made by rules right away, or written by the AI on your computer. Arabic and English.

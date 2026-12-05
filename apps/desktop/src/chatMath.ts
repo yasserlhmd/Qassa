@@ -55,13 +55,23 @@ export function stepName(t: T, step: ChatStep): string {
   }
 }
 
-const ERRORS = ["needSpeakWords", "needWords", "noSound", "noPicture", "needTitleWords", "stopped", "unknownTool"];
+const ERRORS = ["needSpeakWords", "needWords", "noSound", "noPicture", "needTitleWords", "stopped", "unknownTool", "needMusic", "noBeat", "needClips"];
+
+/** The engine's reason a beat cut could not run, as a word the app can say in either language. */
+export function beatError(e: unknown): "needMusic" | "noBeat" | "needClips" | null {
+  const m = String(e);
+  if (m.includes("add music first")) return "needMusic";
+  if (m.includes("no clear beat")) return "noBeat";
+  if (m.includes("two or more clips")) return "needClips";
+  return null;
+}
 
 /** What a finished step says under its name. Empty when "done" says it all. */
 export function resultText(t: T, r: StepResult): string {
   if (!r.ok) return ERRORS.includes(r.error) ? t(`chatErr:${r.error}` as Key) : r.error;
   if (!r.note) return "";
   if (r.note.startsWith("found:")) return t("chatFound", { n: Number(r.note.slice(6)) });
+  if (r.note.startsWith("bpm:")) return t("chatBeat", { n: Number(r.note.slice(4)) });
   const key = `chatNote:${r.note}` as Key;
   return t(key) === key ? "" : t(key);
 }

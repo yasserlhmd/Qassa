@@ -1,5 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { api } from "./api";
+import { beatError } from "./chatMath";
 import { PRESETS as LOOKS } from "./lookMath";
 import { preset } from "./motionMath";
 import { newTitle } from "./titlesMath";
@@ -162,6 +163,17 @@ export async function runStep(step: ChatStep, ctx: RunContext): Promise<StepResu
         const r = await api.addSoundEffects();
         ctx.update(r.snap);
         return r.placed > 0 ? done(true, `found:${r.placed}`) : done(false, "nothingFound");
+      }
+      case "beatCut": {
+        try {
+          const r = await api.cutToBeats();
+          ctx.update(r.snap);
+          return done(true, `bpm:${Math.round(r.bpm)}`);
+        } catch (e) {
+          const why = beatError(e);
+          if (why) return { ok: false, error: why };
+          throw e;
+        }
       }
       case "music": {
         ctx.update(await api.addMusic(v || "calm", 1));

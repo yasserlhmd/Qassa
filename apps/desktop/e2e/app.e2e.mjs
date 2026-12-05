@@ -955,6 +955,21 @@ test("music is written for the video's length and goes under it", async () => {
   for (let i = 0; i < (auto > 1 ? 2 : 1); i++) await browser.$('[data-testid="undo"]').click();
   await browser.waitUntil(async () => (await sfx()).length === 0, { timeout: 5000, timeoutMsg: "sound effects not undone" });
   assert.equal((await music()).clips.length, 1, "the music stays");
+  // Cut to the beat: the cuts move onto the music's beat, and one undo puts them back.
+  const cuts = async () => (await project()).timeline.tracks.find((t) => t.kind === "video").clips.map((c) => [c.start, c.duration].join());
+  const before = await cuts();
+  await browser.$('[data-testid="beat-cut"]').click();
+  await browser.$('[data-testid="beat-note"]').waitForExist({ timeout: 20000, timeoutMsg: "no word on the beat cut" });
+  const note = await browser.$('[data-testid="beat-note"]').getText();
+  if (/on the beat/.test(note)) {
+    assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo cut to the beat");
+    await browser.pause(300);
+    await shot("beat-cut");
+    await browser.$('[data-testid="undo"]').click();
+    await browser.waitUntil(async () => (await cuts()).join("|") === before.join("|"), { timeout: 5000, timeoutMsg: "beat cut not undone" });
+  } else {
+    assert.match(note, /no clear beat|two or more clips/, note);
+  }
   await browser.pause(300);
   await shot("music");
   await browser.$('[data-testid="music"]').click();

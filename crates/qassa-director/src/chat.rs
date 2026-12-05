@@ -52,6 +52,7 @@ pub const TOOLS: &[(&str, &str, &str)] = &[
     ("title", "the words", "put a hook title on screen at the start"),
     ("speak", "the words", "a voice reads these words aloud at the playhead (text to speech, Arabic or English)"),
     ("sfx", "", "add sound effects: a whoosh on each cut and a pop on each title"),
+    ("beatCut", "", "move the cuts between clips onto the beat of the music"),
     ("progressBar", "bottom|top", "a bar in the brand colour that fills as the video plays"),
     ("look", "warm|cool|vivid|soft|film|mono|auto|original", "change the colours"),
     ("speed", "0.5|0.75|1.25|1.5|2", "play the video faster or slower"),
@@ -263,7 +264,25 @@ fn rule(c: &str, original: &str) -> Vec<Step> {
     {
         push("cleanVoice", None);
     }
-    if has(c, &["music", "song", "soundtrack", "موسيق", "اغنيه", "لحن"]) {
+    let beat_cut = has(
+        c,
+        &[
+            "to the beat",
+            "on the beat",
+            "with the beat",
+            "beat sync",
+            "sync to the music",
+            "cuts to the music",
+            "cut to the music",
+            "علي الايقاع",
+            "مع الايقاع",
+            "علي الموسيقي",
+            "مع الموسيقي",
+            "علي النبض",
+        ],
+    );
+    let add_music = has(c, &["add music", "add some music", "put music", "with music", "ضيف موسيق", "اضف موسيق", "حط موسيق", "ضع موسيق"]);
+    if has(c, &["music", "song", "soundtrack", "موسيق", "اغنيه", "لحن"]) && (!beat_cut || add_music) {
         let moods = [
             ("calm", &["calm", "hadi", "هادي", "هاديه"][..]),
             ("chill", &["chill", "relax", "lofi", "lo-fi", "رايق", "استرخاء"][..]),
@@ -280,6 +299,9 @@ fn rule(c: &str, original: &str) -> Vec<Step> {
     }
     if has(c, &["sound effect", "sfx", "whoosh", "swoosh", "مؤثرات صوت", "مؤثر صوت", "مؤثرات"]) {
         push("sfx", None);
+    }
+    if beat_cut {
+        push("beatCut", None);
     }
     let speak = has(
         c,
@@ -488,6 +510,7 @@ pub fn order(steps: &mut [Step]) {
         "captionStyle" => 11,
         "title" => 12,
         "sfx" | "music" | "speak" => 13,
+        "beatCut" => 14,
         "shorts" => 14,
         "postKit" | "cover" => 19,
         "export" => 20,
@@ -590,6 +613,10 @@ mod tests {
         assert_eq!(tools("export it, then make it 2x faster"), vec![t("speed", Some("2")), t("export", None)]);
         assert_eq!(tools("add a title and sound effects"), vec![t("title", None), t("sfx", None)]);
         assert_eq!(tools("ضيف مؤثرات صوتية"), vec![t("sfx", None)]);
+        assert_eq!(tools("cut it to the beat"), vec![t("beatCut", None)]);
+        assert_eq!(tools("sync the cuts to the music"), vec![t("beatCut", None)]);
+        assert_eq!(tools("قص الفيديو على الإيقاع"), vec![t("beatCut", None)]);
+        assert_eq!(tools("add music and cut on the beat"), vec![t("music", Some("calm")), t("beatCut", None)]);
         assert_eq!(tools("add a progress bar at the top"), vec![t("progressBar", Some("top"))]);
         assert_eq!(tools("حط شريط التقدم"), vec![t("progressBar", Some("bottom"))]);
         assert_eq!(tools("read aloud \"Welcome to my kitchen\""), vec![t("speak", Some("Welcome to my kitchen"))]);
