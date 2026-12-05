@@ -48,7 +48,8 @@ modules:
   - name: qassa
     buildsystem: simple
     build-options:
-      append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node22/bin
+      # pnpm is installed into the build folder below; tauri runs "pnpm build" itself.
+      append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node22/bin:/run/build/qassa/npm/bin
       env:
         CARGO_HOME: /run/build/qassa/cargo
         PKG_CONFIG_PATH: /app/lib/pkgconfig
