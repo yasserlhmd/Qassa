@@ -361,3 +361,18 @@ export const scriptApi = {
   splice: (asset: Id, lines: { text: string; from: Time; to: Time }[], take: string) => invoke<Snapshot>("script_splice", { asset, lines, take }),
 };
 
+// Post pack folder
+export type PackPlatform = "tikTok" | "reels" | "shorts" | "youTube";
+export interface PackCaption { platform: PackPlatform; text: string }
+export interface PackPlan {
+  files: string[]; title: string; captions: PackCaption[]; hashtags: string[];
+  reminder: { at: number; minutesBefore: number; tzid: string | null; offsetMinutes: number | null } | null;
+  lang: string;
+}
+export const packApi = {
+  /** A caption per platform, a YouTube title and hashtags for the open video. */
+  texts: () => invoke<{ title: string; hashtags: string[]; captions: PackCaption[] }>("post_pack_texts"),
+  /** Makes the folder beside the exported files; gives where and what is in it. */
+  make: (plan: PackPlan) => invoke<{ folder: string; files: string[] }>("post_pack", { plan }),
+};
+

@@ -1133,6 +1133,26 @@ const en = {
   hooksNote: "Each video is the same after the first 2 seconds. Files end in “(Hook A)”, “(Hook B)”. Post both and keep the one people watch longer.",
   hooksNeedTwo: "Give Hook B other words or another opening clip.",
   hookOpeningFailed: "The opening clip “{name}” could not be opened.",
+  // Post pack folder
+  packOffer: "Make a post pack",
+  packTitle: "Post pack",
+  packIntro: "One folder with your video, a caption for each app, the hashtags and a reminder in your calendar to post. Everything stays on this computer.",
+  packFiles: "In the folder",
+  packTikTok: "TikTok",
+  packReels: "Instagram Reels",
+  packShorts: "YouTube Shorts",
+  packYouTube: "YouTube",
+  packYouTubeTitle: "YouTube title",
+  packHashtags: "Hashtags",
+  packRemind: "Remind me to post",
+  packWhen: "When to post",
+  packAtTime: "At that time",
+  pack15: "15 min before",
+  pack60: "1 hour before",
+  packRemindNote: "Open the reminder file in the folder to add it to your calendar.",
+  packDone: "Saved in “{name}”.",
+  packMake: "Make the post pack",
+  packNoFiles: "The exported files are gone. Export again, then make the post pack.",
 };
 
 export type Key = keyof typeof en;
@@ -2265,6 +2285,26 @@ const ar: Record<Key, string> = {
   hooksNote: "كل فيديو مطابق بعد أول ثانيتين. تنتهي أسماء الملفات بـ «(Hook A)» و«(Hook B)». انشر الاثنين واحتفظ بالذي يشاهده الناس أطول.",
   hooksNeedTwo: "أعطِ الافتتاحية B كلمات أخرى أو مقطعًا افتتاحيًا آخر.",
   hookOpeningFailed: "تعذّر فتح المقطع الافتتاحي «{name}».",
+  // Post pack folder
+  packOffer: "اصنع حزمة النشر",
+  packTitle: "حزمة النشر",
+  packIntro: "مجلد واحد فيه الفيديو، وتعليق لكل تطبيق، والوسوم، وتذكير في تقويمك لتنشر. كل شيء يبقى على هذا الجهاز.",
+  packFiles: "في المجلد",
+  packTikTok: "تيك توك",
+  packReels: "ريلز إنستغرام",
+  packShorts: "يوتيوب شورتس",
+  packYouTube: "يوتيوب",
+  packYouTubeTitle: "عنوان يوتيوب",
+  packHashtags: "الوسوم",
+  packRemind: "ذكّرني بالنشر",
+  packWhen: "متى تنشر",
+  packAtTime: "في الوقت نفسه",
+  pack15: "قبلها بـ ١٥ دقيقة",
+  pack60: "قبلها بساعة",
+  packRemindNote: "افتح ملف التذكير في المجلد لتضيفه إلى تقويمك.",
+  packDone: "حُفظت في «{name}».",
+  packMake: "اصنع حزمة النشر",
+  packNoFiles: "الملفات المصدَّرة لم تعد موجودة. صدّر من جديد ثم اصنع حزمة النشر.",
 };
 
 const dictionaries: Record<Lang, Record<Key, string>> = { en, ar };

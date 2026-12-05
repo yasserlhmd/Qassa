@@ -19,6 +19,8 @@ mod matte;
 mod models;
 mod music;
 mod outputs;
+// Post pack folder
+mod pack;
 mod player;
 mod postkit;
 mod projects;
@@ -694,6 +696,9 @@ pub fn run() {
             save_captions,
             export_handoff,
             outputs::export_many,
+            // Post pack folder
+            pack::post_pack_texts,
+            pack::post_pack,
             open_project,
             save_project,
             autosave,

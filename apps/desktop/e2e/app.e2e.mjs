@@ -1747,3 +1747,35 @@ test("try two hooks: two videos that differ only in the opening", async () => {
   assert.ok(Math.abs(length(a) - length(b)) < 0.1);
 });
 
+// Post pack folder
+test("post pack: a folder with the videos, a caption per app, hashtags and a calendar reminder", async () => {
+  const name = await text(".project-title");
+  await browser.$('[data-testid="make-post-pack"]').click();
+  await browser.$('[data-testid="post-pack"]').waitForExist();
+  await browser.waitUntil(async () => (await browser.$$('[data-testid="pack-caption"]')).length === 4, { timeoutMsg: "no captions per platform" });
+  // The captions come from what is said (the script's words).
+  const tikTok = await browser.$('[data-platform="tikTok"] textarea').getValue();
+  assert.ok(tikTok.includes("Word1"), tikTok);
+  await setInput('[data-testid="pack-tags"]', "#Tips #تصوير");
+  await setInput('[data-testid="pack-when"]', "2030-01-02T18:30");
+  await browser.execute(() => { window.__qassaNoOpen = true; });
+  await shot("post-pack");
+  await browser.$('[data-testid="pack-make"]').click();
+  await browser.$('[data-testid="pack-done"]').waitForExist({ timeout: 15000, timeoutMsg: "the pack was not made" });
+  const folder = join(library, "Exports", `${name} – post pack`);
+  const inside = readdirSync(folder);
+  for (const f of [`${name} (Hook A).mp4`, `${name} (Hook B).mp4`, "Caption – TikTok.txt", "Caption – Instagram Reels.txt", "Caption – YouTube Shorts.txt", "Caption – YouTube.txt", "Hashtags.txt", "Post reminder.ics"]) {
+    assert.ok(inside.includes(f), `${f} in ${inside}`);
+  }
+  assert.equal(readFileSync(join(folder, "Hashtags.txt"), "utf8"), "#Tips #تصوير");
+  assert.ok(readFileSync(join(folder, "Caption – YouTube Shorts.txt"), "utf8").includes("#Shorts"));
+  const cal = readFileSync(join(folder, "Post reminder.ics"), "utf8");
+  assert.ok(cal.startsWith("BEGIN:VCALENDAR\r\n") && cal.endsWith("END:VCALENDAR\r\n"), cal);
+  assert.match(cal, /\r\nDTSTART(;TZID=[^:]+)?:20300102T183000Z?\r\n/);
+  assert.match(cal, /\r\nTRIGGER:-PT15M\r\n/);
+  assert.match(cal, /\r\nUID:[^\r]+@qassa\.app\r\n/);
+  assert.ok(cal.split("\r\n").every((l) => Buffer.byteLength(l) <= 75), "lines folded at 75 octets");
+  await browser.$('[data-testid="post-pack"] .ghost').click();
+  await browser.$('[data-testid="post-pack"]').waitForExist({ reverse: true });
+});
+

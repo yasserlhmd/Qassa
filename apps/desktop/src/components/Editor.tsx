@@ -42,6 +42,8 @@ import { LookButton } from "./Look";
 import { ClickTest } from "./ClickTest";
 // Try two hooks
 import { currentHook } from "../hookMath";
+// Post pack folder
+import { PostPack } from "./PostPack";
 
 const MEDIA_EXTENSIONS = [
   "mp4", "mov", "mkv", "webm", "avi", "m4v",
@@ -79,6 +81,8 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
   const [exported, setExported] = useState<string | null>(null);
   const [exportedOnce, setExportedOnce] = useState(false);
   const [exportedFiles, setExportedFiles] = useState<string[]>([]);
+  // Post pack folder
+  const [packing, setPacking] = useState<string[] | null>(null);
   const [clickTest, setClickTest] = useState(false);
   const [voiceAt, setVoiceAt] = useState<Time | null>(null);
   const [speakAt, setSpeakAt] = useState<Time | null>(null);
@@ -966,6 +970,7 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
           </button>
         </div>
       )}
+      {packing && <PostPack files={packing} onClose={() => setPacking(null)} onError={onError} />}
       {exported && !receipt && (
         <div className="toast toast-ok" data-testid="exported">
           <div>
@@ -976,6 +981,10 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
           </div>
           <button className="soft icon-text" onClick={() => revealItemInDir(exported).catch(onError)}>
             <FolderIcon />
+          </button>
+          {/* Post pack folder */}
+          <button className="soft" onClick={() => setPacking(exportedFiles.length ? exportedFiles : [exported])} data-testid="make-post-pack">
+            {t("packOffer")}
           </button>
           <button className="ghost" onClick={() => setExported(null)}>
             ✕
