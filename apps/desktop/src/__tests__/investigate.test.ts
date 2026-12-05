@@ -44,6 +44,20 @@ describe("debug investigators", () => {
     expect(loud?.fix).toEqual([{ tool: "duck" }]);
   });
 
+  it("still blame music that dips under the voice but sits high, and rank it first for a sound complaint", () => {
+    const s = snap({
+      tracks: [
+        track("v", "Video", "video", [clip("c1", 0, 10)]),
+        track("mu", "Music", "audio", [clip("m1", 0, 10, { asset: "m", volume: 0.35 })], { duck: true }),
+      ],
+    });
+    const found = run(s);
+    expect(found.find((f) => f.probe === "musicLoud")).toMatchObject({ severity: 1, fix: [{ tool: "duck" }] });
+    expect(report(found, ["sound"]).cause?.probe).toBe("musicLoud");
+    const low = snap({ tracks: [track("v", "Video", "video", [clip("c1", 0, 10, { cleanVoice: true })]), track("mu", "Music", "audio", [clip("m1", 0, 10, { asset: "m", volume: 0.2 })], { duck: true })] });
+    expect(probes(low)).not.toContain("musicLoud");
+  });
+
   it("see captions that are off or missing", () => {
     expect(run(snap({ captions: { enabled: false, look: "pop", place: "bottom", size: 1, maxWords: 5 } }))[0]).toMatchObject({ probe: "noCaptions", severity: 3 });
     expect(run(snap({ transcripts: {} }))[0]).toMatchObject({ key: "findNoWords", fix: [{ tool: "captions", value: "auto" }] });

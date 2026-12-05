@@ -245,7 +245,9 @@ export function inspect(step: ChatStep, before: Snapshot, after: Snapshot, r: St
     case "takes":
     case "pauses":
     case "fillers": {
-      const saved = (mainEnd(before.timeline) - mainEnd(tl)) / 705_600_000;
+      // Every clip's length added up: a cut shortens whichever track it was on.
+      const length = (t: Timeline) => t.tracks.flatMap((k) => k.clips).reduce((n, c) => n + c.duration, 0);
+      const saved = Math.max(mainEnd(before.timeline) - mainEnd(tl), length(before.timeline) - length(tl)) / 705_600_000;
       return { ok: saved > 0, key: "checkShorter", vars: { s: Math.round(saved * 10) / 10 } };
     }
     case "captions":

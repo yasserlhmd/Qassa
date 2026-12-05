@@ -285,7 +285,21 @@ fn rule(c: &str, original: &str) -> Vec<Step> {
         ],
     );
     let add_music = has(c, &["add music", "add some music", "put music", "with music", "ضيف موسيق", "اضف موسيق", "حط موسيق", "ضع موسيق"]);
-    let duck_only = has(c, &["duck", "music down", "lower the music", "music quieter", "music too loud", "music is too loud", "وطي الموسيق", "خفض الموسيق", "الموسيقي عاليه", "الموسيقي عالي"]) && !add_music;
+    let duck_only = has(
+        c,
+        &[
+            "duck",
+            "music down",
+            "lower the music",
+            "music quieter",
+            "music too loud",
+            "music is too loud",
+            "وطي الموسيق",
+            "خفض الموسيق",
+            "الموسيقي عاليه",
+            "الموسيقي عالي",
+        ],
+    ) && !add_music;
     if has(c, &["music", "song", "soundtrack", "موسيق", "اغنيه", "لحن"]) && (!beat_cut || add_music) && !duck_only {
         let moods = [
             ("calm", &["calm", "hadi", "هادي", "هاديه"][..]),
@@ -298,7 +312,21 @@ fn rule(c: &str, original: &str) -> Vec<Step> {
         let mood = moods.iter().find(|(_, w)| has(c, w)).map(|(m, _)| *m).unwrap_or("calm");
         push("music", Some(mood));
     }
-    if has(c, &["duck", "music down", "lower the music", "music quieter", "music too loud", "music is too loud", "وطي الموسيق", "خفض الموسيق", "الموسيقي عاليه", "الموسيقي عالي"]) {
+    if has(
+        c,
+        &[
+            "duck",
+            "music down",
+            "lower the music",
+            "music quieter",
+            "music too loud",
+            "music is too loud",
+            "وطي الموسيق",
+            "خفض الموسيق",
+            "الموسيقي عاليه",
+            "الموسيقي عالي",
+        ],
+    ) {
         push("duck", None);
     }
     if has(c, &["progress bar", "progress line", "شريط التقدم", "شريط تقدم"]) {

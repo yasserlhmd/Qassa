@@ -1484,7 +1484,7 @@ test("Ask Qassa: Plan lists the steps, Action runs them with checks, and they un
   await browser.waitUntil(async () => (await browser.$$('.chat-turn:last-child [data-testid="chat-undo-all"]')).length === 1, { timeout: 90000, timeoutMsg: "Make it ready did not finish" });
   const ready = await browser.$$('.chat-turn:last-child [data-testid="chat-step"]');
   assert.ok(ready.length >= 9, `${ready.length} steps`);
-  for (const s of ready) assert.notEqual(await s.getAttribute("data-status"), "fail", `${await s.getAttribute("data-tool")} failed`);
+  for (const s of ready) assert.notEqual(await s.getAttribute("data-status"), "fail", `${await s.getAttribute("data-tool")} failed: ${await s.getText()}`);
   const made = (await project()).timeline;
   assert.equal(made.titles.length, titles + 1, "a hook title");
   assert.equal(made.progress?.place, "bottom", "a progress bar");

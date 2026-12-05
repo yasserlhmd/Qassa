@@ -1,6 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { api } from "./api";
-import { beatError } from "./chatMath";
+import { beatError, MUSIC_LOW } from "./chatMath";
 import { PRESETS as LOOKS } from "./lookMath";
 import { preset } from "./motionMath";
 import { newTitle } from "./titlesMath";
@@ -107,8 +107,14 @@ export async function runStep(step: ChatStep, ctx: RunContext): Promise<StepResu
       case "duck": {
         const music = s.timeline.tracks.filter((t) => t.name === "Music" && t.clips.length > 0);
         if (music.length === 0) return { ok: false, error: "needMusic" };
-        if (music.every((t) => t.duck)) return done(false, "alreadyThere");
-        await exec(ctx, { command: "duckTracks", tracks: music.map((t) => t.id), duck: true });
+        if (music.some((t) => !t.duck)) {
+          await exec(ctx, { command: "duckTracks", tracks: music.map((t) => t.id), duck: true });
+          return done();
+        }
+        // It already dips under the voice: turn the music itself down instead.
+        const loud = music.flatMap((t) => t.clips).filter((c) => c.volume > MUSIC_LOW);
+        if (loud.length === 0) return done(false, "alreadyThere");
+        await exec(ctx, { command: "setVolume", clips: loud.map((c) => c.id), volume: MUSIC_LOW * 0.8 });
         return done();
       }
       case "captions": {

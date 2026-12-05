@@ -1,4 +1,5 @@
 import type { ChatStep } from "./chatRun";
+import { MUSIC_LOW } from "./chatMath";
 import type { Cleanup } from "./api";
 import { TICKS_PER_SECOND, timelineEnd, type Snapshot, type Timeline } from "./types";
 
@@ -85,8 +86,13 @@ export const PROBES: Probe[] = [
     id: "musicLoud",
     topic: "sound",
     run: (s) => {
-      const music = s.timeline.tracks.filter((t) => isMusic(t.name) && t.clips.length > 0 && !t.duck);
-      return music.length && voiceClips(s.timeline).length ? [f("musicLoud", "sound", 2, "findMusicLoud", [{ tool: "duck" }])] : [];
+      if (!voiceClips(s.timeline).length) return [];
+      const music = s.timeline.tracks.filter((t) => isMusic(t.name) && t.clips.length > 0);
+      // Music that never dips is the likely cause; music that dips but still
+      // sits high (above a quarter) can be turned down further.
+      if (music.some((t) => !t.duck)) return [f("musicLoud", "sound", 2, "findMusicLoud", [{ tool: "duck" }])];
+      const high = music.some((t) => t.clips.some((c) => c.volume > MUSIC_LOW));
+      return high ? [f("musicLoud", "sound", 1, "findMusicLoud", [{ tool: "duck" }])] : [];
     },
   },
   {

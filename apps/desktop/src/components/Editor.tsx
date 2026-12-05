@@ -198,9 +198,13 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
     };
   }, [importPaths]);
 
+  // Listen once: re-subscribing while an export runs could miss its "done".
+  const said = useRef({ onError, t });
+  said.current = { onError, t };
   useEffect(() => {
     const unProgress = listen<number>("export-progress", (e) => setExportProgress(e.payload));
     const unDone = listen<ExportDone>("export-done", (e) => {
+      const { onError, t } = said.current;
       setExportProgress(null);
       const d = e.payload;
       const tooSmall = d.error?.match(/^too-small:(\d+)$/);
@@ -216,7 +220,7 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
       unProgress.then((f) => f());
       unDone.then((f) => f());
     };
-  }, [onError, t]);
+  }, []);
 
   async function exportVideo(plan?: Omit<ExportPlan, "at">) {
     setPlaying(false);

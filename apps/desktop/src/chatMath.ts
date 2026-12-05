@@ -75,3 +75,6 @@ export function resultText(t: T, r: StepResult): string {
   const key = `chatNote:${r.note}` as Key;
   return t(key) === key ? "" : t(key);
 }
+
+/** Music at or under this volume sits well below a voice. */
+export const MUSIC_LOW = 0.25;
