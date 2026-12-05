@@ -233,30 +233,23 @@ CI already does its half: when `TAURI_SIGNING_PRIVATE_KEY` is set, it signs the
 Windows installer, the macOS app and the AppImage, and attaches `latest.json`.
 Drafts are not "latest", so only published releases reach users.
 
-**The app half is not in the code yet** (it changes `Cargo.toml`/`Cargo.lock`
-and the app, so it belongs in its own change and needs a real build to test):
-1. `apps/desktop/src-tauri/Cargo.toml`: add `tauri-plugin-updater = "2"` and
-   `tauri-plugin-process = "2"`; in `lib.rs`:
-   `.plugin(tauri_plugin_updater::Builder::new().build())` and
-   `.plugin(tauri_plugin_process::init())`.
-2. `tauri.conf.json`:
-   ```json
-   "plugins": {
-     "updater": {
-       "pubkey": "<contents of ~/.tauri/qassa.key.pub>",
-       "endpoints": ["https://github.com/yasserlhmd/Qassa/releases/latest/download/latest.json"]
-     }
-   }
-   ```
-3. `capabilities/default.json`: add `"updater:default"` and `"process:allow-restart"`.
-4. Frontend: `pnpm add @tauri-apps/plugin-updater @tauri-apps/plugin-process`;
-   on start, `check()` → if an update is there, ask, `downloadAndInstall()`, `relaunch()`.
-5. Turn the check **off** where a store updates Qassa instead: Microsoft Store
-   (MSIX), Snap, Flatpak, AUR, Homebrew (the cask says `auto_updates true`, so
-   either way is fine there), and .deb/.rpm (the Tauri updater can't replace
-   those on Linux; only the AppImage). A simple rule: on Linux check only when
-   the `APPIMAGE` environment variable is set; on Windows skip when running
-   from the Store package.
+**The app half is done** (`src-tauri/src/updater.rs`, the Home banner). It
+needs one setting from you:
+
+1. On your computer: `pnpm tauri signer generate -w ~/.tauri/qassa.key` (pick a
+   password, keep the file safe; losing it means users can't update to builds
+   signed with a new key).
+2. GitHub → Settings → Secrets and variables → Actions:
+   - secret `TAURI_SIGNING_PRIVATE_KEY`: contents of `~/.tauri/qassa.key`;
+   - secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: that password;
+   - **variable** `QASSA_UPDATER_PUBKEY`: contents of `~/.tauri/qassa.key.pub`.
+
+Then every release build carries the public key and checks
+`releases/latest/download/latest.json` once a day. The check is off where a
+store updates Qassa: Microsoft Store (installed under `WindowsApps`), and on
+Linux everything except the AppImage (Flatpak, Snap, .deb, .rpm, AUR; the AUR
+AppImage launcher sets `QASSA_NO_UPDATE=1`). People can say "Skip this version";
+`QASSA_NO_UPDATE=1` turns it off for good.
 
 ### Docker (later)
 `docker/Dockerfile` and `.github/workflows/docker.yml` are ready for a future

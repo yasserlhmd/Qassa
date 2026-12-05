@@ -72,6 +72,7 @@ button.soft { background: var(--surface-2); }
 .tagline { color: var(--muted); margin-top: 10px; }
 .home-title { font-size: 18px; font-weight: 600; margin: 0 0 16px; }
 .home-recording { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 0 0 16px; color: var(--text); }
+.home-update { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 0 0 16px; color: var(--text); }
 .home-search { width: min(560px, 100%); font: inherit; font-size: 15px; padding: 10px 14px; margin: 0 0 20px; border-radius: 12px; border: 1px solid var(--line, rgba(255,255,255,0.12)); background: var(--surface-2, #1c1c22); color: inherit; }
 .search-results { display: grid; gap: 14px; margin: -6px 0 28px; max-width: 760px; }
 .search-video-name { font-weight: 600; margin-bottom: 4px; }

@@ -8,6 +8,7 @@ import { MegaphoneIcon, PlusIcon } from "./Icons";
 import { BrandForm } from "./BrandForm";
 import { AiModels } from "./AiModels";
 import { DeviceScreen } from "./DeviceScreen";
+import { UpdateBanner } from "./UpdateBanner";
 import { Prompter, openRecording } from "./Prompter";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { OpenElsewhere, YourDevices, useSyncStatus } from "./YourDevices";
@@ -152,6 +153,8 @@ export function Home({ onOpen, onError }: Props) {
           </button>
         </span>
       </header>
+
+      <UpdateBanner onError={onError} />
 
       {recording && !prompter && (
         <p className="panel-note home-recording" data-testid="home-recording" aria-live="polite">

@@ -41,6 +41,7 @@ qassa-sync = { path = "../../../crates/qassa-sync" }
 url = "2"
 encoding_rs = "0.8"
 sysinfo = { version = "0.35", default-features = false, features = ["system", "disk"] }
+tauri-plugin-updater = "2"
 
 [features]
 default = ["whisper"]

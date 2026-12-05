@@ -103,6 +103,9 @@ export interface SyncApplied { changed: string[]; conflicts: string[]; waiting: 
 export interface SyncJoinRequest { id: string; name: string; platform: string }
 
 export const api = {
+  // Updates (only where Qassa updates itself)
+  updateCheck: () => invoke<{ version: string; current: string; notes: string | null } | null>("update_check"),
+  updateInstall: () => invoke<void>("update_install"),
   // Copy a style
   stylePresets: (lang: string) => invoke<StyleCard[]>("style_presets", { lang }),
   styleDescribe: (recipe: StyleRecipe, lang: string) => invoke<StyleLine[]>("style_describe", { recipe, lang }),

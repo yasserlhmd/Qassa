@@ -32,6 +32,7 @@ mod sync;
 mod textedit;
 mod translate;
 mod tts;
+mod updater;
 mod voice;
 
 use player::AudioPlayer;
@@ -539,6 +540,7 @@ pub fn run() {
         })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().pubkey(updater::PUBKEY.unwrap_or_default()).build())
         .manage(Mutex::new(engine))
         .manage(AudioPlayer::new())
         .manage(Exporting::default())
@@ -631,6 +633,8 @@ pub fn run() {
             ads::ads_variants,
             ads::ads_caption,
             ads::ads_draft,
+            updater::update_check,
+            updater::update_install,
             style::style_presets,
             style::style_describe,
             style::style_study,
