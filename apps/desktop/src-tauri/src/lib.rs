@@ -27,6 +27,7 @@ mod recording;
 mod reframe;
 mod shorts;
 mod steady;
+mod style;
 mod textedit;
 mod translate;
 mod tts;
@@ -540,6 +541,7 @@ pub fn run() {
         .manage(AudioPlayer::new())
         .manage(Exporting::default())
         .manage(ads::Seeing(Default::default()))
+        .manage(style::Studying::default())
         .manage(captions::Captioning::default())
         .manage(reframe::Reframing::default())
         .manage(voice::Cleaning::default())
@@ -613,6 +615,13 @@ pub fn run() {
             ads::ads_fetch_page,
             ads::ads_read_photos,
             ads::ads_stop_photos,
+            style::style_presets,
+            style::style_describe,
+            style::style_study,
+            style::style_stop,
+            style::style_apply,
+            style::style_save,
+            style::style_open,
             tts::tts_voices,
             tts::tts_speak,
             tts::tts_cancel,

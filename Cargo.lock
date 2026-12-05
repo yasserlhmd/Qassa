@@ -4254,6 +4254,7 @@ dependencies = [
  "qassa-media",
  "qassa-music",
  "qassa-speech",
+ "qassa-style",
  "qassa-timeline",
  "qassa-voice",
  "rtrb",

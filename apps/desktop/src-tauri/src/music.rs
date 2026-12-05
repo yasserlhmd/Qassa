@@ -50,27 +50,28 @@ pub async fn add_music(app: AppHandle, mood: Mood, seed: u64) -> Result<Snapshot
     if seconds < 1.0 {
         return Err("Add a video first, so the music knows how long to be.".into());
     }
-    let dir = music_dir(&app)?;
-    let path = dir.join(format!("qassa-music-{}-{seed}-{}.wav", mood_name(mood), (seconds * 1000.0).round() as u64));
-    if !path.exists() {
-        let p = path.clone();
-        tauri::async_runtime::spawn_blocking(move || {
-            let tmp = p.with_extension("wav.part");
-            std::fs::write(&tmp, wav(&compose(mood, seconds, seed, RATE), RATE))?;
-            std::fs::rename(&tmp, &p)
-        })
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| format!("could not save the music: {e}"))?;
-    }
+    let a = app.clone();
+    let path = tauri::async_runtime::spawn_blocking(move || music_file(&a, mood, seed, seconds)).await.map_err(|e| e.to_string())??;
     let engine: Shared = app.state();
     let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
     engine.add_music(&path).map_err(|e| e.to_string())?;
     Ok(snapshot(&engine))
 }
 
+/// The music file for a mood and length, written the first time.
+pub(crate) fn music_file(app: &AppHandle, mood: Mood, seed: u64, seconds: f32) -> Result<PathBuf, String> {
+    let path = music_dir(app)?.join(format!("qassa-music-{}-{seed}-{}.wav", mood_name(mood), (seconds * 1000.0).round() as u64));
+    if !path.exists() {
+        let tmp = path.with_extension("wav.part");
+        std::fs::write(&tmp, wav(&compose(mood, seconds, seed, RATE), RATE))
+            .and_then(|_| std::fs::rename(&tmp, &path))
+            .map_err(|e| format!("could not save the music: {e}"))?;
+    }
+    Ok(path)
+}
+
 /// Sound effects are tiny, so each is written once and reused.
-fn effect_file(app: &AppHandle, e: Effect) -> Result<PathBuf, String> {
+pub(crate) fn effect_file(app: &AppHandle, e: Effect) -> Result<PathBuf, String> {
     let path = music_dir(app)?.join(format!("qassa-sfx-{}.wav", e.name()));
     if !path.exists() {
         let tmp = path.with_extension("wav.part");
