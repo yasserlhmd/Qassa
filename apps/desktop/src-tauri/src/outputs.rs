@@ -88,8 +88,8 @@ fn beside(main: &Path, tag: &str, ext: &str) -> PathBuf {
 
 #[tauri::command]
 pub fn export_many(app: AppHandle, engine: Shared, exporting: State<Exporting>, path: String, plan: ExportPlan) -> Result<(), String> {
-    if crate::matte::pending(&engine.lock().unwrap_or_else(PoisonError::into_inner)) {
-        return Err("Qassa is still finding you in the video for the new background. Export when it is done.".into());
+    if let Some(why) = crate::still_working(&engine.lock().unwrap_or_else(PoisonError::into_inner)) {
+        return Err(why.into());
     }
     if !(plan.video || plan.audio || plan.gif || plan.cover || plan.captions || !plan.shapes.is_empty()) {
         return Err("Pick at least one thing to export.".into());

@@ -64,6 +64,7 @@ pub const TOOLS: &[(&str, &str, &str)] = &[
     ("autoZoom", "", "short zooms on numbers, questions and strong words all through the video"),
     ("background", "blur|black|white|green", "remove or blur what is behind the person"),
     ("greenScreen", "green|blue", "take out a green or blue screen filmed behind the person (chroma key)"),
+    ("steady", "", "steady a shaky hand-held video (stabilize)"),
     ("shorts", "", "find short clips worth posting in a long video"),
     ("postKit", "", "write a title, a description, YouTube chapters and hashtags for posting the video"),
     ("cover", "", "make a cover picture (thumbnail) from the best frame with big words"),
@@ -398,6 +399,10 @@ fn rule(c: &str, original: &str) -> Vec<Step> {
     } else if has(c, &["zoom", "ken burns", "قرب", "تقريب", "زووم"]) {
         push("zoomIn", None);
     }
+    if has(c, &["stabili", "steady", "shaky", "shake", "wobbl", "ثبت الفيديو", "ثبت الصوره", "تثبيت", "اهتزاز", "مهزوز", "يهتز", "رجفه"])
+    {
+        push("steady", None);
+    }
     let screen = has(c, &["green screen", "greenscreen", "blue screen", "chroma", "كروما", "شاشه خضرا", "شاشه زرقا", "الشاشه الخضرا", "الشاشه الزرقا"]);
     if screen {
         push("greenScreen", Some(if has(c, &["blue", "زرقا"]) { "blue" } else { "green" }));
@@ -506,7 +511,7 @@ pub fn order(steps: &mut [Step]) {
         "speed" => 3,
         "cleanVoice" => 4,
         "vertical" => 5,
-        "background" | "greenScreen" => 6,
+        "background" | "greenScreen" | "steady" => 6,
         "look" => 7,
         "transitions" => 8,
         "zoomIn" | "punchIn" | "autoZoom" | "fadeIn" | "fadeOut" | "freeze" | "marker" => 9,
@@ -637,6 +642,8 @@ mod tests {
         assert_eq!(tools("blur the background"), vec![t("background", Some("blur"))]);
         assert_eq!(tools("remove the green screen background"), vec![t("greenScreen", Some("green"))]);
         assert_eq!(tools("key out the blue screen"), vec![t("greenScreen", Some("blue"))]);
+        assert_eq!(tools("stabilize my shaky video"), vec![t("steady", None)]);
+        assert_eq!(tools("الفيديو مهزوز، ثبته"), vec![t("steady", None)]);
         assert_eq!(tools("شيل الشاشة الخضراء"), vec![t("greenScreen", Some("green"))]);
         assert_eq!(tools("find shorts in this"), vec![t("shorts", None)]);
         assert_eq!(tools("write a description and hashtags for youtube"), vec![t("postKit", None)]);

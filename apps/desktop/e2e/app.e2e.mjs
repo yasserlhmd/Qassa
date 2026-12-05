@@ -1033,6 +1033,17 @@ test("the basics: crop, freeze frame, markers, shortcuts, voice-over and a slide
   await browser.waitUntil(async () => (await video()).clips[0].picture?.crop.some((c) => c > 0), { timeoutMsg: "no square crop" });
   await browser.$('[data-testid="crop-reset"]').click();
   await browser.waitUntil(async () => !(await video()).clips[0].picture, { timeoutMsg: "crop not reset" });
+  // Steady: the shake is measured in the background, export waits for it.
+  if (await browser.$('[data-steady="on"]').isExisting()) {
+    await browser.$('[data-steady="on"]').click();
+    await browser.waitUntil(async () => (await video()).clips[0].steady === true, { timeoutMsg: "not set to steady" });
+    assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo steady");
+    await browser.waitUntil(async () => !(await invoke("steady_pending", {})), { timeout: 30000, timeoutMsg: "the shake was never measured" });
+    await browser.pause(300);
+    await shot("steady");
+    await browser.$('[data-steady="off"]').click();
+    await browser.waitUntil(async () => !(await video()).clips[0].steady, { timeoutMsg: "steady not turned off" });
+  }
   await browser.keys("Escape");
   // Freeze frame with Shift+F: one more clip, a still picture.
   const before = (await video()).clips.length;

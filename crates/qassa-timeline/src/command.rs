@@ -111,6 +111,11 @@ pub enum Command {
         clips: Vec<Id>,
         key: Option<crate::graphics::GreenScreen>,
     },
+    /// Take the shake out of these clips, or leave them as filmed.
+    SetSteady {
+        clips: Vec<Id>,
+        steady: bool,
+    },
     /// Play the clips faster or slower. They keep the same part of the
     /// source, so they get shorter or longer; later clips on their tracks move
     /// to keep the same gaps.
@@ -229,6 +234,8 @@ impl Command {
             Command::SetBackdrop { .. } => "Remove background",
             Command::SetGreenScreen { key: None, .. } => "Put green screen back",
             Command::SetGreenScreen { .. } => "Green screen",
+            Command::SetSteady { steady: true, .. } => "Steady",
+            Command::SetSteady { .. } => "Leave shake",
             Command::SetSpeed { .. } => "Change speed",
             Command::AddSticker { .. } => "Add sticker",
             Command::SetPicture { picture: None, .. } => "Reset picture",
@@ -320,6 +327,9 @@ impl Command {
             }
             Command::SetGreenScreen { clips, key } => {
                 clips.iter().map(|c| get_clip(tl, c).map(|_| Op::SetClipGreenScreen { clip: c.clone(), key: key.clone() })).collect()
+            }
+            Command::SetSteady { clips, steady } => {
+                clips.iter().map(|c| get_clip(tl, c).map(|_| Op::SetClipSteady { clip: c.clone(), steady: *steady })).collect()
             }
             Command::SetSpeed { clips, speed } => speed_ops(tl, clips, *speed),
             Command::SetPicture { clips, picture } => {

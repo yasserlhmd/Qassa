@@ -27,6 +27,7 @@ The milestone names (v0.1 to v1.x) below are the steps on the [roadmap](https://
 - Downloads (AI models, voices) also trust the computer's own certificates, so they work behind company networks and antivirus that check HTTPS.
 
 ### Added
+- **Steady** (Crop menu, or ask the chat "stabilize my shaky video" / «ثبّت الفيديو»): takes the shake out of hand-held video and keeps slow pans and walks. Qassa measures the shake once, in the background, and zooms in a little to hide the moved edges. A person moving in the picture is not mistaken for shake.
 - **Green screen** (Background menu, or ask the chat "remove the green screen" / «شيل الشاشة الخضراء»): pick green or blue and the screen behind you disappears, shadows and creases too, with the green glow taken off your edges. The clip on the track below shows through, or a colour, picture or blur you pick. "How much" sets how wide a range of shades goes.
 - **Cut to the beat** (Music panel, or ask the chat "cut it to the beat" / «قص على الإيقاع»): Qassa finds the beat of your music and moves every cut between clips onto the nearest beat. No clip gets shorter than half a second or longer than its recording; one Undo puts it all back.
 - **Search what you said** in all your videos, from the start screen: Arabic letter forms and short vowels don't matter. Pick a result to open the video at that moment.

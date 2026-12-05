@@ -100,6 +100,10 @@ pub enum Op {
         clip: Id,
         key: Option<crate::graphics::GreenScreen>,
     },
+    SetClipSteady {
+        clip: Id,
+        steady: bool,
+    },
     SetClipMotion {
         clip: Id,
         motion: Option<crate::motion::Motion>,
@@ -309,6 +313,12 @@ impl Op {
                 check_unlocked(&tl.tracks[ti])?;
                 let old = std::mem::replace(&mut tl.tracks[ti].clips[ci].green_screen, key);
                 Ok(Op::SetClipGreenScreen { clip, key: old })
+            }
+            Op::SetClipSteady { clip, steady } => {
+                let (ti, ci) = tl.find_clip(&clip).ok_or_else(|| EditError::UnknownClip(clip.clone()))?;
+                check_unlocked(&tl.tracks[ti])?;
+                let old = std::mem::replace(&mut tl.tracks[ti].clips[ci].steady, steady);
+                Ok(Op::SetClipSteady { clip, steady: old })
             }
             Op::SetClipLook { clip, look } => {
                 if let Some(l) = &look {

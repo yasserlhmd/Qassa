@@ -250,6 +250,14 @@ export async function runStep(step: ChatStep, ctx: RunContext): Promise<StepResu
         ctx.onMasks();
         return done(true, "backgroundWorking");
       }
+      case "steady": {
+        const clips = pictureClips(s).filter((c) => s.timeline.assets[c.asset]?.kind === "video").map((c) => c.id);
+        if (clips.length === 0) return { ok: false, error: "noPicture" };
+        await exec(ctx, { command: "setSteady", clips, steady: true });
+        api.prepareSteady().catch(() => {});
+        ctx.onMasks();
+        return done(true, "steadyWorking");
+      }
       case "greenScreen": {
         const clips = pictureClips(s).filter((c) => s.timeline.assets[c.asset]?.kind === "video").map((c) => c.id);
         if (clips.length === 0) return { ok: false, error: "noPicture" };

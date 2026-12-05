@@ -154,6 +154,9 @@ pub struct Clip {
     /// A green or blue screen taken out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub green_screen: Option<crate::graphics::GreenScreen>,
+    /// Shake taken out (a little zoomed in to hide the moved edges).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub steady: bool,
     /// Colour: light, contrast, saturation, warmth.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub look: Option<crate::graphics::Look>,
@@ -201,6 +204,7 @@ impl Clip {
             voice: VoicePreset::Studio,
             backdrop: None,
             green_screen: None,
+            steady: false,
             look: None,
             transition: None,
             motion: None,

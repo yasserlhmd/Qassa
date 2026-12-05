@@ -734,7 +734,13 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
           </span>
         </div>
         <div className="controls-side controls-end">
-          <CropControl clips={pickedPictures.length ? pickedPictures : motionClip ? [motionClip] : []} assets={tl.assets} onRun={run} />
+          <CropControl
+            clips={pickedPictures.length ? pickedPictures : motionClip ? [motionClip] : []}
+            assets={tl.assets}
+            onRun={run}
+            onSteadied={onMasks}
+            onError={onError}
+          />
           <MotionControl clip={motionClip} hasWords={Object.keys(tl.transcripts ?? {}).length > 0} playhead={playhead} onRun={run} onSeek={seek} />
           <SpeedControl clips={speedClips} onSet={(speed) => run({ command: "setSpeed", clips: speedClips.map((c) => c.id), speed })} />
           <VolumeControl

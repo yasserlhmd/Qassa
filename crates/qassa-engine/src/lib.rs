@@ -16,6 +16,7 @@ pub mod faces;
 mod key;
 pub mod loudness;
 mod outputs;
+pub mod steady;
 pub mod stickers;
 pub mod voice;
 
@@ -581,6 +582,8 @@ pub struct Renderer {
     logos: HashMap<(String, u32), Option<RgbaFrame>>,
     /// Mask tracks by asset, once made.
     masks: HashMap<Id, qassa_matte::MaskTrack>,
+    /// Measured shake by asset, once made.
+    shakes: HashMap<Id, steady::Shake>,
     /// Backdrop pictures by (file, width, height).
     backdrops: HashMap<(String, u32, u32), Option<RgbaFrame>>,
     stickers: stickers::StickerPainter,
@@ -711,6 +714,9 @@ impl Renderer {
                     Some(p) => edited_frame(decoder, src_t, w, h, p, true)?,
                     None => decoder.frame_covering(src_t, w, h)?,
                 };
+                if clip.steady {
+                    self.steady(&mut frame, asset, src_t);
+                }
                 if let Some(l) = &clip.look {
                     colour::apply(&mut frame, l);
                 }
@@ -723,6 +729,9 @@ impl Renderer {
                     Some(p) => edited_frame(decoder, src_t, w, h, p, false)?,
                     None => decoder.frame_at(src_t, w, h)?,
                 };
+                if clip.steady {
+                    self.steady(&mut frame, asset, src_t);
+                }
                 if let Some(l) = &clip.look {
                     colour::apply(&mut frame, l);
                 }
@@ -750,6 +759,21 @@ impl Renderer {
             }
             (None, None) => {}
         }
+    }
+
+    /// Takes the shake out, once it is measured; until then the clip shows
+    /// as filmed.
+    fn steady(&mut self, frame: &mut RgbaFrame, asset: &qassa_timeline::Asset, src_t: Time) {
+        if !self.shakes.contains_key(&asset.id) {
+            match steady::Shake::load(&steady::shake_path(asset)) {
+                Some(s) => {
+                    self.shakes.insert(asset.id.clone(), s);
+                }
+                None => return,
+            }
+        }
+        let (dx, dy) = self.shakes[&asset.id].at(src_t);
+        steady::apply(frame, dx, dy);
     }
 
     fn backdrop_picture(&mut self, b: &qassa_timeline::Backdrop, w: u32, h: u32) -> Option<RgbaFrame> {

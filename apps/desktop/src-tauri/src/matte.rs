@@ -60,7 +60,7 @@ pub fn matte_state(app: AppHandle, engine: crate::Shared) -> MatteState {
 fn waiting(engine: &Engine) -> Vec<qassa_timeline::Asset> {
     let tl = engine.timeline();
     let mut out: Vec<qassa_timeline::Asset> = Vec::new();
-    for c in tl.tracks.iter().flat_map(|t| t.clips.iter()).filter(|c| c.backdrop.is_some()) {
+    for c in tl.tracks.iter().flat_map(|t| t.clips.iter()).filter(|c| c.backdrop.is_some() && c.green_screen.is_none()) {
         if let Some(a) = tl.assets.get(&c.asset) {
             if !mask_path(a).exists() && !out.iter().any(|o| o.id == a.id) {
                 out.push(a.clone());
