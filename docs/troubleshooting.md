@@ -10,6 +10,11 @@ Find your problem below. If it's not here, see [Reporting a problem](#reporting-
 - [No sound, or the microphone doesn't record](#no-sound-or-the-microphone-doesnt-record)
 - [Background removal is slow](#background-removal-is-slow)
 - [Export fails](#export-fails)
+- [Export is slow](#export-is-slow)
+- [Graphics card not used](#graphics-card-not-used)
+- [Export switched to safe mode](#export-switched-to-safe-mode)
+- [Sound only in one ear](#sound-only-in-one-ear)
+- [OBS recording has the wrong sound](#obs-recording-has-the-wrong-sound)
 - [A file can't be found](#a-file-cant-be-found)
 - [Running out of disk space](#running-out-of-disk-space)
 - [Reporting a problem](#reporting-a-problem)
@@ -91,6 +96,52 @@ Finding the person runs at a few frames per second, once per video file, in the 
 - If an original file was moved or deleted, put it back (see below).
 - Try again after closing other heavy apps.
 - Still failing? [Report it](#reporting-a-problem) with the error message Qassa shows.
+
+## Export is slow
+
+- **Plug in your laptop.** On battery it slows down to save power.
+- **Check your graphics card driver.** With a good driver, Qassa exports on the graphics card, which is much faster. See [Graphics card not used](#graphics-card-not-used).
+- **Close other heavy apps** (browsers with many tabs, games).
+- **Pick a smaller size.** 4K has four times as many dots as 1080p and takes much longer. For phones, 1080p is plenty.
+- Things that wait for the first time: background removal and Steady are measured once before export. Later exports of the same video are quicker.
+
+More tips: [Make Qassa faster](tutorials/faster.md).
+
+## Graphics card not used
+
+Shorts says it's running on the processor, or everything is slow even though you have a graphics card.
+
+- **NVIDIA on Linux:** you're probably on the free **nouveau** driver. Install NVIDIA's own ("proprietary") driver and restart. On Ubuntu/Kubuntu use **Driver Manager**.
+- **AMD on Linux:** install the Mesa Vulkan driver (`sudo apt install mesa-vulkan-drivers`, or `sudo pacman -S vulkan-radeon` on Arch/CachyOS). It works on all RDNA cards (RX 5000 and newer).
+- **Intel on Linux:** `sudo apt install mesa-vulkan-drivers`, or `sudo pacman -S vulkan-intel`.
+- **Windows:** update the driver from NVIDIA, AMD or Intel's website.
+- **Check that Vulkan works:** in a terminal, `vulkaninfo --summary` should list your card.
+- **Did you start Qassa with `QASSA_NO_GPU=1`?** That turns the graphics card off on purpose. Start it normally.
+
+Step by step: [Make Qassa faster](tutorials/faster.md#1-use-the-right-graphics-card-driver).
+
+## Export switched to safe mode
+
+Qassa first tries to export on your graphics card, which is fast. If that fails (often an old driver or an unusual card), Qassa **switches to safe mode by itself** and finishes on the processor.
+
+**Your video is fine.** It has the same quality; it just took longer.
+
+To get fast exports back:
+
+1. Update your graphics card driver (see [Graphics card not used](#graphics-card-not-used)).
+2. Restart the computer and export again.
+
+If it switches to safe mode every time, please [report it](#reporting-a-problem) with your graphics card model and driver version.
+
+## Sound only in one ear
+
+Some microphones and cameras record the voice on one side only. **Qassa checks this when you add a video**, and if the voice is on one side, it plays it in both ears, in the preview and the export.
+
+If it still sounds wrong, or you want to change it: select the clip, open **Volume**, and pick another choice under **Sound in**. See [Fix the sound](tutorials/sound.md).
+
+## OBS recording has the wrong sound
+
+OBS can save several sound tracks in one file, for example your microphone on one and game sound on another. If you hear the wrong one (or no voice): select the clip, open **Volume**, and pick another track under **Sound track**. Try each one and listen. See [Fix the sound](tutorials/sound.md#obs-recordings-with-more-than-one-sound-track).
 
 ## A file can't be found
 
