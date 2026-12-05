@@ -2,9 +2,10 @@
 //! what people see while editing is exactly what ends up in the video.
 //!
 //! Text is shaped with cosmic-text (Arabic joining, right-to-left and mixed
-//! lines) in the bundled Cairo font, so it looks the same on every computer.
+//! lines) in the bundled Cairo font, so it looks the same on every computer,
+//! or in a font the project picked and the person downloaded.
 
-use cosmic_text::{fontdb, Align, Attrs, Buffer, Color, Family, FontSystem, Metrics, Shaping, SwashCache, Wrap};
+use cosmic_text::{fontdb, Align, Attrs, Buffer, Color, Family, FontSystem, Metrics, Shaping, SwashCache, Weight, Wrap};
 use qassa_media::RgbaFrame;
 use qassa_timeline::{is_key_word, CaptionAnimation, CaptionLook, CaptionPage, CaptionPlace, CaptionStyle, Corner, Time, Title, TitleLook, TICKS_PER_SECOND};
 
@@ -22,6 +23,10 @@ const HIDDEN: [u8; 3] = [1, 2, 3];
 pub struct CaptionPainter {
     fonts: FontSystem,
     cache: SwashCache,
+    /// The downloaded fonts' generation the font system was made with.
+    generation: u64,
+    /// The family the project picked (None: Cairo).
+    font: Option<String>,
 }
 
 impl Default for CaptionPainter {
@@ -50,9 +55,25 @@ fn look(l: CaptionLook) -> Look {
 
 impl CaptionPainter {
     pub fn new() -> CaptionPainter {
-        let mut db = fontdb::Database::new();
-        db.load_font_data(FONT.to_vec());
-        CaptionPainter { fonts: FontSystem::new_with_locale_and_db("ar".into(), db), cache: SwashCache::new() }
+        let generation = crate::fonts::generation();
+        CaptionPainter { fonts: font_system(), cache: SwashCache::new(), generation, font: None }
+    }
+
+    /// The family words are drawn in from now on (None: Cairo). A family
+    /// that is not there (not downloaded yet) falls back to Cairo.
+    pub fn set_font(&mut self, family: Option<&str>) {
+        self.font = family.map(str::to_string);
+    }
+
+    /// The family actually drawn with: the picked one if it is there, else Cairo.
+    pub fn family(&mut self) -> String {
+        if crate::fonts::generation() != self.generation {
+            // A font was downloaded: load them all again.
+            self.generation = crate::fonts::generation();
+            self.fonts = font_system();
+            self.cache = SwashCache::new();
+        }
+        self.font.as_deref().and_then(|f| crate::fonts::find_family(self.fonts.db(), f)).unwrap_or_else(|| FAMILY.to_string())
     }
 
     /// Draws `page` onto `frame` as it should look at time `t`. `accent`
@@ -194,7 +215,10 @@ impl CaptionPainter {
         };
         let center_y = if lh > 0.0 { ly + lh / 2.0 } else { ly + m * 0.03 };
         let spans = vec![(handle, WHITE, 255)];
+        // The handle is part of the brand mark: always Cairo.
+        let picked = self.font.take();
         self.block(frame, &Block { spans, font_px: m * 0.036, wrap_w: fw * 0.5, x, center_y, outline: 0.14, boxed: None, alpha: 0.95 });
+        self.font = picked;
     }
 
     /// Big cover words on the top or bottom of a cover, over a shade so they
@@ -236,10 +260,12 @@ impl CaptionPainter {
         let (fw, fh) = (frame.width as f32, frame.height as f32);
         let font_px = b.font_px.max(6.0);
         let line_h = font_px * 1.3;
+        let family = self.family();
         let mut buffer = Buffer::new(&mut self.fonts, Metrics::new(font_px, line_h));
         buffer.set_wrap(Wrap::Word);
         buffer.set_size(Some(b.wrap_w), None);
-        let base = Attrs::new().family(Family::Name(FAMILY));
+        // Bold words: the heaviest weight near ExtraBold the family has.
+        let base = Attrs::new().family(Family::Name(&family)).weight(Weight::EXTRA_BOLD);
         let rgb = |c: [u8; 3]| Color::rgb(c[0], c[1], c[2]);
         // Hidden words (alpha 0) are shaped but not drawn: they get a colour the
         // drawing below recognises and skips, so the line keeps its layout.
@@ -329,6 +355,14 @@ impl CaptionPainter {
         }
         Some(oy as f32 + pad + lines[0].2)
     }
+}
+
+/// Cairo and every downloaded font, shaping as for Arabic.
+fn font_system() -> FontSystem {
+    let mut db = fontdb::Database::new();
+    db.load_font_data(FONT.to_vec());
+    crate::fonts::load_into(&mut db);
+    FontSystem::new_with_locale_and_db("ar".into(), db)
 }
 
 /// Text, its colour and its opacity.
@@ -580,6 +614,31 @@ mod tests {
                 assert_eq!(fast[i], *src[lo..=hi].iter().max().unwrap(), "r={r} i={i}");
             }
         }
+    }
+
+    #[test]
+    fn a_missing_font_falls_back_to_cairo() {
+        let page = CaptionPage {
+            start: Time::ZERO,
+            end: Time::from_seconds(2.0),
+            words: vec![qassa_timeline::TimedWord { text: "مرحبا".into(), start: Time::ZERO, end: Time::from_seconds(1.0), asset: "a".into(), index: 0 }],
+        };
+        let draw = |font: Option<&str>| {
+            let mut p = CaptionPainter::new();
+            p.set_font(font);
+            let mut f = RgbaFrame { width: 160, height: 160, data: vec![40; 160 * 160 * 4], time: Time::ZERO };
+            p.paint(&mut f, &page, Time::from_seconds(0.5), &CaptionStyle::default());
+            (p.family(), f.data)
+        };
+        let (cairo, plain) = draw(None);
+        assert_eq!(cairo, "Cairo");
+        assert!(plain.iter().any(|&b| b != 40), "drew the caption");
+        let (family, missing) = draw(Some("Not A Real Font"));
+        assert_eq!(family, "Cairo");
+        assert_eq!(missing, plain, "a font that is not there draws as Cairo");
+        let (family, named) = draw(Some("cairo"));
+        assert_eq!(family, "Cairo");
+        assert_eq!(named, plain);
     }
 
     #[test]

@@ -10,6 +10,7 @@ mod captions;
 mod chat;
 mod cover;
 mod device;
+mod fonts;
 mod legacy;
 mod library;
 mod matte;
@@ -480,6 +481,7 @@ pub fn run() {
             legacy::migrate(app.handle());
             recording::allow_camera(app);
             library::find(app);
+            fonts::set_dir(app);
             // Cleaned voices are a cache: keep them with the app's other caches.
             if let Ok(dir) = app.path().app_cache_dir() {
                 qassa_engine::voice::set_cache_dir(dir.join("voice"));
@@ -549,6 +551,9 @@ pub fn run() {
             basics::cut_to_beats,
             basics::switch_cameras,
             library::library,
+            fonts::fonts_list,
+            fonts::font_download,
+            fonts::font_file,
             library::library_file,
             library::library_sound,
             library::add_library_sound,

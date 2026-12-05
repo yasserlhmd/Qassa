@@ -14,6 +14,17 @@ function toImage(buf: ArrayBuffer): ImageData {
 
 export const WAVE_PER_SECOND = 50;
 
+export interface FontInfo {
+  id: string;
+  family: string;
+  name: { en: string; ar: string };
+  style: string;
+  /** Has Arabic letters (else English letters only). */
+  arabic: boolean;
+  builtIn: boolean;
+  downloaded: boolean;
+}
+export interface FontProgress { id: string; progress: number }
 export interface CaptionLine { asset: string; first: number; count: number; start: Time; end: Time; text: string }
 export interface CaptionsProgress { stage: "download" | "listen"; progress: number }
 export interface TextWord { asset: string; index: number; text: string; start: Time; end: Time; filler: boolean }
@@ -153,6 +164,12 @@ export const api = {
   /** A text file from the library (an SVG or a template), by its path in the library. */
   librarySound: (file: string) => invoke<ArrayBuffer>("library_sound", { file }),
   libraryFile: (file: string) => invoke<string>("library_file", { file }),
+  /** Fonts people can pick for their words, Arabic ones first. */
+  fontsList: () => invoke<FontInfo[]>("fonts_list"),
+  /** Downloads a font (progress as "font-download" events). */
+  fontDownload: (id: string) => invoke<FontInfo>("font_download", { id }),
+  /** A downloaded (or built-in) font's bold file, to show its name in it. */
+  fontFile: (id: string) => invoke<ArrayBuffer>("font_file", { id }),
   /** Puts a library sound on the "Sound effects" track at `at`. */
   addLibrarySound: (file: string, at: Time) => invoke<Snapshot>("add_library_sound", { file, at }),
   aiModels: () => invoke<AiModelsState>("ai_models"),

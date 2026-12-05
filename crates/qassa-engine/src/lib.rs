@@ -16,6 +16,7 @@ pub mod device;
 mod effects;
 mod export;
 pub mod faces;
+pub mod fonts;
 mod key;
 pub mod loudness;
 mod outputs;
@@ -569,7 +570,9 @@ impl Engine {
             let (_, y, _, lh) = captions::mark_box(fw, fh, b.corner, Some((size, size)));
             (y, y + lh.max(fw.min(fh) * 0.06))
         });
-        self.renderer.captions.get_or_insert_with(CaptionPainter::new).paint_cover(&mut out, text, top, accent, avoid);
+        let painter = self.renderer.captions.get_or_insert_with(CaptionPainter::new);
+        painter.set_font(self.editor.timeline().captions.font.as_deref());
+        painter.paint_cover(&mut out, text, top, accent, avoid);
         if let Some(brand) = brand.as_ref().filter(|b| b.has_mark()) {
             self.renderer.paint_mark(&mut out, brand);
         }
@@ -657,6 +660,13 @@ fn write_atomically(path: &Path, text: &str) -> EngineResult<()> {
     std::fs::rename(&tmp, path).map_err(|e| file_error(path, e))
 }
 
+/// A caption painter drawing in `font` (None: Cairo).
+fn painter_with(font: Option<&str>) -> CaptionPainter {
+    let mut p = CaptionPainter::new();
+    p.set_font(font);
+    p
+}
+
 /// Draws timeline frames. Holds its own decoders, so an export can run on
 /// another thread with a copy of the timeline while editing goes on.
 #[derive(Default)]
@@ -731,15 +741,19 @@ impl Renderer {
             }
         }
         let accent = timeline.brand.as_ref().and_then(|b| b.accent_rgb());
+        let font = timeline.captions.font.as_deref();
         for o in timeline.overlays.iter().filter(|o| o.shows_at(t)) {
-            self.overlays.paint(&mut canvas, o, t, accent);
+            self.overlays.paint(&mut canvas, o, t, accent, font);
+        }
+        if let Some(painter) = self.captions.as_mut() {
+            painter.set_font(font);
         }
         let mut captions_at = None;
         if timeline.captions.enabled && !timeline.transcripts.is_empty() {
             let pages = timeline.shown_caption_pages();
             if let Some(page) = qassa_timeline::page_at(&pages, t) {
                 captions_at = Some(timeline.captions.place);
-                let top = self.captions.get_or_insert_with(CaptionPainter::new).paint_with_accent(&mut canvas, page, t, &timeline.captions, accent);
+                let top = self.captions.get_or_insert_with(|| painter_with(font)).paint_with_accent(&mut canvas, page, t, &timeline.captions, accent);
                 if let (true, Some(top)) = (timeline.captions.emoji, top) {
                     if let Some(emoji) = qassa_timeline::emoji_for(page.words.iter().map(|w| w.text.as_str())) {
                         // Above the caption, popping in as the caption starts.
@@ -763,7 +777,7 @@ impl Renderer {
             }
         }
         for title in timeline.titles.iter().filter(|x| x.shows_at(t)) {
-            self.captions.get_or_insert_with(CaptionPainter::new).paint_title(&mut canvas, title, t, captions_at, accent);
+            self.captions.get_or_insert_with(|| painter_with(font)).paint_title(&mut canvas, title, t, captions_at, accent);
         }
         for s in timeline.stickers.iter().filter(|s| stickers::shows_at(s, t)) {
             self.stickers.paint(&mut canvas, s, t);

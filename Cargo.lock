@@ -4264,6 +4264,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-opener",
+ "ureq",
  "webkit2gtk",
 ]
 

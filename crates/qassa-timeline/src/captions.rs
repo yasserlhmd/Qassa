@@ -92,6 +92,11 @@ pub struct CaptionStyle {
     pub emoji: bool,
     /// Captions show the translation (when there is one) instead of what was said.
     pub translated: bool,
+    /// The font family for captions, titles and covers (and library words);
+    /// None for the built-in Cairo. A family that is not on the computer
+    /// falls back to Cairo.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub font: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -118,6 +123,7 @@ impl Default for CaptionStyle {
             keywords: false,
             emoji: false,
             translated: false,
+            font: None,
         }
     }
 }
@@ -129,6 +135,12 @@ impl CaptionStyle {
         }
         if !(1..=12).contains(&self.max_words) {
             return Err(format!("words per caption must be between 1 and 12, got {}", self.max_words));
+        }
+        if let Some(font) = &self.font {
+            let fine = !font.trim().is_empty() && font.len() <= 80 && font.chars().all(|c| c.is_alphanumeric() || c == ' ' || c == '-');
+            if !fine {
+                return Err(format!("not a font name: {font:?}"));
+            }
         }
         Ok(())
     }
