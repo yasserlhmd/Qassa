@@ -122,6 +122,12 @@ fn listen(stop: Arc<AtomicBool>, samples: Arc<Mutex<Vec<f32>>>, rate: Arc<Atomic
 
 #[tauri::command]
 pub fn voice_start(recorder: tauri::State<Recorder>) -> Result<(), String> {
+    start_mic(&recorder)
+}
+
+/// Starts listening to the microphone (a hum with `QASSA_FAKE_MIC=1`), if
+/// it is not already; [`finish`] takes what was heard.
+pub(crate) fn start_mic(recorder: &Recorder) -> Result<(), String> {
     let mut inner = recorder.inner.lock().unwrap_or_else(PoisonError::into_inner);
     if inner.is_some() {
         return Ok(());
@@ -164,7 +170,9 @@ pub fn voice_level(recorder: tauri::State<Recorder>) -> Level {
     Level { peak: peak.min(1.0), seconds: len as f64 / rate as f64, error }
 }
 
-fn finish(recorder: &Recorder) -> Option<(Vec<f32>, u32, Option<String>)> {
+/// Stops the microphone and gives what it heard: the sound, its rate, and
+/// an error if the microphone failed.
+pub(crate) fn finish(recorder: &Recorder) -> Option<(Vec<f32>, u32, Option<String>)> {
     let mut r = recorder.inner.lock().unwrap_or_else(PoisonError::into_inner).take()?;
     r.stop.store(true, Ordering::Release);
     if let Some(t) = r.thread.take() {

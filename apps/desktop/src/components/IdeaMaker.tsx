@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { adsApi, api, ideaApi, type TtsVoice } from "../api";
+import { adsApi, api, ideaApi, voiceApi, type TtsVoice } from "../api";
+import { profileVoice, readingVoices, type VoiceProfile } from "../voiceMath";
 import { useLang, useT, type Key } from "../i18n";
 import type { Snapshot } from "../types";
 import { fileName } from "../types";
@@ -73,6 +74,8 @@ export function IdeaMaker(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
   const [prompting, setPrompting] = useState<number | "whole" | null>(null);
   const [voices, setVoices] = useState<TtsVoice[]>([]);
   const [voiceId, setVoiceId] = useState<string | null>(null);
+  // Copied voices that can read ("Read in my voice").
+  const [copies, setCopies] = useState<VoiceProfile[]>([]);
   const [background, setBackground] = useState(0);
   const [reading, setReading] = useState<number | null>(null);
 
@@ -165,6 +168,7 @@ export function IdeaMaker(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
   useEffect(() => {
     if (step !== "make" || way !== "text" || voices.length) return;
     api.ttsVoices().then(setVoices, onError);
+    voiceApi.state().then((s) => setCopies(readingVoices(s.profiles)), () => setCopies([]));
   }, [step, way, voices.length, onError]);
   useEffect(() => {
     if (voiceId === null && offered.length) setVoiceId(offered[0].id);
@@ -507,11 +511,24 @@ export function IdeaMaker(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
                       <bdi>{v.name}</bdi>
                     </button>
                   ))}
+                  {copies.map((c) => (
+                    <button
+                      key={c.id}
+                      role="radio"
+                      aria-checked={voiceId === profileVoice(c.id)}
+                      className={`chip${voiceId === profileVoice(c.id) ? " on" : ""}`}
+                      onClick={() => setVoiceId(profileVoice(c.id))}
+                      data-testid="idea-copied-voice"
+                    >
+                      {c.own ? t("myVoiceChip", { name: c.name }) : <bdi>{c.name}</bdi>}
+                    </button>
+                  ))}
                   <button role="radio" aria-checked={voiceId === OWN} className={`chip${voiceId === OWN ? " on" : ""}`} onClick={() => setVoiceId(OWN)} data-testid="idea-own-voice">
                     {t("ideaOwnVoice")}
                   </button>
                 </div>
                 {voiceId === OWN && <p className="panel-note">{t("ideaOwnVoiceNote")}</p>}
+                {copies.some((c) => profileVoice(c.id) === voiceId) && <p className="panel-note">{t("myVoiceMarked")}</p>}
                 {chosenVoice && chosenVoice.missing > 0 && <p className="panel-note">{t("ideaDownload", { size: sizeText(lang, chosenVoice.missing) })}</p>}
                 <div className="field-label strong">{t("ideaBackground")}</div>
                 <div className="idea-bgs" role="radiogroup" aria-label={t("ideaBackground")}>

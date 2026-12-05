@@ -9,6 +9,7 @@ import { MegaphoneIcon, PlusIcon } from "./Icons";
 import { BrandForm } from "./BrandForm";
 import { BrandProfiles } from "./BrandProfiles";
 import { AiModels } from "./AiModels";
+import { YourVoice } from "./YourVoice";
 import { DeviceScreen } from "./DeviceScreen";
 import { UpdateBanner } from "./UpdateBanner";
 import { Prompter, openRecording } from "./Prompter";
@@ -43,6 +44,7 @@ export function Home({ onOpen, onError }: Props) {
   const [picking, setPicking] = useState(false);
   const [branding, setBranding] = useState<Brand | null>(null);
   const [models, setModels] = useState(false);
+  const [voice, setVoice] = useState(false);
   const [device, setDevice] = useState(false);
   const [prompter, setPrompter] = useState(false);
   const [adMaker, setAdMaker] = useState(false);
@@ -156,6 +158,7 @@ export function Home({ onOpen, onError }: Props) {
             items={[
               { id: "home-brand", label: t("yourBrand"), go: openBrand },
               { id: "home-series", label: t("yourSeries"), go: () => setSeries(true) },
+              { id: "home-voice", label: t("yourVoice"), go: () => setVoice(true) },
               { id: "home-ai", label: t("aiModels"), go: () => setModels(true) },
               { id: "home-sync", label: t("syncTitle"), go: () => setDevices(true), badge: syncedWith > 0 ? syncedWith + 1 : 0 },
               { id: "home-device", label: t("devButton"), go: () => setDevice(true) },
@@ -274,6 +277,7 @@ export function Home({ onOpen, onError }: Props) {
       </div>
       {projects?.length === 0 && <p className="home-empty">{t("noVideosYet")}</p>}
 
+      {voice && <YourVoice onClose={() => setVoice(false)} onError={onError} />}
       {models && (
         <AiModels
           onClose={() => setModels(false)}

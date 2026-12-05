@@ -12,6 +12,8 @@ import type { Snapshot, Time } from "../types";
 import { TextIcon } from "./Icons";
 import { ListenBox } from "./Listen";
 import { StoryOutline } from "./Outline";
+import { FixWord } from "./YourVoice";
+import { fixable } from "../voiceMath";
 
 interface Props {
   snap: Snapshot;
@@ -44,11 +46,14 @@ export function TextPanel(p: Props) {
   const [sel, setSel] = useState<Selection | null>(null);
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState<"words" | "story">("words");
+  // "Fix one word" open for the selection.
+  const [fixing, setFixing] = useState(false);
   const { onSnap, onError } = p;
   const doc = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setSel(null);
+    setFixing(false);
     if (!has) {
       setWords([]);
       setCleanup(null);
@@ -74,6 +79,7 @@ export function TextPanel(p: Props) {
   }
 
   const range = selected(sel);
+  const fixTarget = fixable(words, range);
   function cutSelection() {
     if (!range) return;
     const picked = words
@@ -86,6 +92,7 @@ export function TextPanel(p: Props) {
     setSel((s) =>
       extend && s ? { anchor: s.anchor, focus: i } : { anchor: i, focus: i },
     );
+    setFixing(false);
     if (!extend) p.onSeek(words[i].start);
     doc.current?.focus();
   }
@@ -221,7 +228,22 @@ export function TextPanel(p: Props) {
                     {t("cutWords")}
                   </button>
                 )}
+                {fixTarget && !fixing && (
+                  <button className="soft" onClick={() => setFixing(true)} disabled={busy} data-testid="fix-word-open">
+                    {t("fixWord")}
+                  </button>
+                )}
               </div>
+              {fixTarget && fixing && range && (
+                <FixWord
+                  key={`${fixTarget.asset}:${fixTarget.index}:${fixTarget.count}`}
+                  target={fixTarget}
+                  text={words.slice(range[0], range[1] + 1).map((w) => w.text).join(" ")}
+                  onSnap={onSnap}
+                  onError={onError}
+                  onClose={() => setFixing(false)}
+                />
+              )}
               <div
                 className="text-doc"
                 dir="auto"

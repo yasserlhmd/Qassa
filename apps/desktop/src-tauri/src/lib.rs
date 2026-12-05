@@ -22,6 +22,8 @@ mod library;
 mod matte;
 mod models;
 mod music;
+// v1.9 Your voice
+mod myvoice;
 mod outputs;
 // Post pack folder
 mod pack;
@@ -600,6 +602,7 @@ pub fn run() {
         .manage(matte::Matting::default())
         .manage(steady::Steadying::default())
         .manage(basics::Recorder::default())
+        .manage(myvoice::YourVoice::default())
         .manage(sync::SyncState::default())
         .invoke_handler(tauri::generate_handler![
             get_project,
@@ -706,6 +709,20 @@ pub fn run() {
             tts::tts_speak,
             tts::tts_cancel,
             tts::tts_preview,
+            // v1.9 Your voice
+            myvoice::voice_profiles,
+            myvoice::voice_delete,
+            myvoice::voice_notes_save,
+            myvoice::voice_notes_try,
+            myvoice::voice_sync_save,
+            myvoice::voice_consent_start,
+            myvoice::voice_consent_check,
+            myvoice::voice_reading_start,
+            myvoice::voice_maker_cancel,
+            myvoice::voice_make,
+            myvoice::voice_change_clip,
+            myvoice::fix_word_record,
+            myvoice::fix_word_voice,
             projects::save_click_test,
             projects::search_library,
             brand::get_brand,

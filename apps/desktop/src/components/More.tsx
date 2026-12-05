@@ -42,10 +42,12 @@ export function MoreMenu(p: { disabled: boolean; onPick: (what: MoreItem) => voi
 }
 
 // v1.7: "checkClips" runs the clip check on demand.
-export type MoreItem = "freeze" | "marker" | "voice" | "speak" | "postKit" | "cover" | "fullscreen" | "shortcuts" | "checkClips";
+// v1.9: "changeVoice" turns the selected clip's speech into another consented voice.
+export type MoreItem = "freeze" | "marker" | "voice" | "speak" | "changeVoice" | "postKit" | "cover" | "fullscreen" | "shortcuts" | "checkClips";
 const MORE: { what: MoreItem; name: Key; key: string }[] = [
   { what: "voice", name: "voiceOver", key: "R" },
   { what: "speak", name: "speakTitle", key: "T" },
+  { what: "changeVoice", name: "changeVoiceTitle", key: "" },
   { what: "postKit", name: "postKit", key: "P" },
   { what: "cover", name: "coverTitle", key: "K" },
   { what: "freeze", name: "freezeFrame", key: "Shift F" },

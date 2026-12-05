@@ -300,3 +300,42 @@ punch-in zooms, captions, a hook title and music (`ready_steps` in
 The punch-in zooms are found from the words alone (numbers, questions and
 strong words), at least 3.5 s apart, pushing in 15% (`crates/qassa-timeline/src/zooms.rs`).
 They are simple rules, not AI.
+
+
+### Your voice
+
+**Your voice** (Home, Settings) makes a copy of the person's own voice, on this
+computer only (`crates/qassa-clone`, `apps/desktop/src-tauri/src/myvoice.rs`).
+
+- **Consent first.** The person reads a sentence that says they agree, with a
+  random four-digit code shown only at that moment. Whisper must hear the code
+  (digits, Arabic-Indic digits or number words in either language) and at least
+  half of the sentence. Another person's voice needs that person to read their
+  own sentence the same way, naming who may use it. Only the microphone is
+  used: there is no way to copy a voice from a file.
+- **The reading.** About a minute of a script made for the purpose (Gulf
+  Arabic or English), read from a scrolling prompter. At least 40% of the script
+  must be heard, so the voice is made from the person reading now.
+- **The models.** Reading text in the voice uses Audar-TTS V1 Flash (AudarAI
+  Open License v1.0, commercial use allowed) through the same llama.cpp helper as
+  Shorts, with the NeuCodec codec: the DistillNeuCodec encoder (Apache-2.0) and
+  the NeuCodec ONNX decoder (Apache-2.0), run with tract. Changing a reading into
+  another consented voice uses the OpenVoice V2 tone converter (MIT, ONNX). All
+  download on first use, with the size shown first, into `models/voice-maker`.
+  `QASSA_MODEL_MIRROR` replaces `https://huggingface.co/` in their addresses.
+- **Kept local.** Voices live in the app data folder under `voices/profiles`,
+  one folder each with the consent recording, and can be deleted. They go to
+  other computers only when **Also keep my voices on my other computers** is on.
+- **Marked as AI.** Every file made with a copied voice (read aloud, a fixed
+  word, a changed voice) is marked in the project (`aiMade`), and the
+  ready-to-post check asks for the platforms' AI label.
+
+**Read in my voice** is offered in Read text aloud and in Make a video from an
+idea; if the voice can't read, a computer voice of the text's language reads
+instead and the person is told. **Word notes** (how to say names, brands and
+dialect words) are applied before any voice reads, and help Whisper and the
+captions spell those words. **Fix this word** in the text panel replaces one to
+three words: say them again into the microphone, or let your voice say them. The
+new sound is matched in loudness and blended in with short fades, one undo step.
+**Change voice** (More menu) turns your speech in a clip into another person's
+consented voice.

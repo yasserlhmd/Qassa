@@ -2,7 +2,8 @@
 //!
 //! Shared: the brand kit folder, the projects in the library (top-level
 //! `.qassa` files, with the media they point at), and a few settings the UI
-//! passes in. Kept per device: AI models, the device profile, the own key.
+//! passes in. Kept per device: AI models, the device profile, the own key,
+//! and copied voices (unless the person turns sharing them on).
 //! Settings for sync itself live in `sync/settings.json`.
 
 use qassa_sync::node::{Config, Event, InviteInfo, Network, Node, Status};
@@ -78,10 +79,14 @@ fn network(s: &Settings) -> Network {
 async fn start_node(app: AppHandle) -> Result<Node, String> {
     let dir = sync_dir(&app)?;
     let settings = load_settings(&dir);
-    let collections = vec![
+    let mut collections = vec![
         Collection::new("brand", crate::brand::kit_dir(&app)?, Policy::LastWins).depth(0),
         Collection::new("projects", crate::projects::projects_dir(&app)?, Policy::KeepBoth).only(&["qassa"]).with_media().depth(0),
     ];
+    // Copied voices stay on this computer unless the person turned sharing on.
+    if crate::myvoice::sync_on(&app) {
+        collections.push(Collection::new("voices", crate::myvoice::profiles_dir(&app)?, Policy::LastWins).depth(1));
+    }
     let cfg = Config {
         dir,
         name: settings.name.clone().unwrap_or_else(host_name),

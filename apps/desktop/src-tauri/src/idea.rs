@@ -10,7 +10,7 @@ use qassa_engine::Engine;
 use qassa_timeline::{Asset, AssetKind, Clip, Marker, Op, Time, Title, TitleLook, TitleMotion, Track, TrackKind};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, PoisonError};
 use tauri::{AppHandle, Emitter};
 
@@ -167,22 +167,15 @@ pub fn text_video_ops(engine: &mut Engine, video: &TextVideo, background: &Asset
     ops
 }
 
-/// Reads one card aloud into a WAV (a tone in tests).
-fn read_aloud(app: &AppHandle, running: &AtomicBool, voice: &'static qassa_voice::Voice, text: &str, speed: f32, out: &Path) -> Result<(), String> {
-    if crate::tts::fake() {
-        let words = qassa_voice::clean_text(text).split_whitespace().count().max(1);
-        return std::fs::write(out, crate::tts::tone(words as f32 * 0.35 / speed.clamp(0.5, 2.0))).map_err(|e| e.to_string());
-    }
-    let voices = crate::captions::models_dir(app).map(|d| qassa_voice::Voices::new(&d)).ok_or("no folder to keep voices in")?;
-    if voices.missing_bytes(voice) > 0 {
-        voices
-            .prepare(voice, &mut |done, total| {
-                let _ = app.emit("idea-voice-progress", done as f32 / total.max(1) as f32);
-                running.load(Ordering::SeqCst)
-            })
-            .map_err(|e| e.to_string())?;
-    }
-    voices.speak(voice, text, speed, out).map_err(|e| e.to_string())
+/// Reads one card aloud into a WAV (a tone in tests): a Piper voice, or a
+/// copied voice ("profile:<id>"). Gives the AI mark for a copied voice.
+fn read_aloud(app: &AppHandle, running: &AtomicBool, voice: &str, text: &str, speed: f32, out: &Path) -> Result<Option<qassa_timeline::AiMade>, String> {
+    let emit = |stage: &'static str, p: f32| {
+        if stage == "download" {
+            let _ = app.emit("idea-voice-progress", p);
+        }
+    };
+    crate::tts::read_aloud(app, running, voice, text, speed, out, &emit).map(|r| r.mark)
 }
 
 /// Puts a text-and-voice draft on the open project's timeline, one undo step.
@@ -204,8 +197,12 @@ pub fn idea_text_video(app: AppHandle, engine: Shared, video: TextVideo) -> Resu
     let mut background = qassa_media::asset_from_file("card", &bg_path).map_err(|e| e.to_string())?;
     // Read every card before the project is locked: it takes a while.
     let mut voices: Vec<Option<Asset>> = Vec::new();
+    // The AI mark of each card's voice (a copied voice), in the same order.
+    let mut marks: Vec<Option<qassa_timeline::AiMade>> = Vec::new();
     if let Some(id) = &video.voice {
-        let voice = qassa_voice::voice(id).ok_or("Unknown voice.")?;
+        if qassa_voice::voice(id).is_none() && crate::myvoice::profile_id(id).is_none() {
+            return Err("Unknown voice.".into());
+        }
         let dir = crate::basics::made_dir(&app, "voice-overs")?;
         let running = Arc::new(AtomicBool::new(true));
         for (i, card) in video.cards.iter().enumerate() {
@@ -214,10 +211,12 @@ pub fn idea_text_video(app: AppHandle, engine: Shared, video: TextVideo) -> Resu
                 voices.push(None);
                 continue;
             }
+            // Named so the ready-to-post check knows a computer read it.
             let out: PathBuf = dir.join(format!("idea-{stamp}-{}.wav", i + 1));
-            read_aloud(&app, &running, voice, text, video.speed, &out)?;
+            let mark = read_aloud(&app, &running, id, text, video.speed, &out)?;
             let _ = app.emit("idea-voice-read", (i + 1) as f32 / video.cards.len() as f32);
             let asset = qassa_media::asset_from_file("voice", &out).map_err(|e| e.to_string())?;
+            marks.push(mark);
             voices.push((asset.kind == AssetKind::Audio).then_some(asset));
         }
     }
@@ -226,7 +225,8 @@ pub fn idea_text_video(app: AppHandle, engine: Shared, video: TextVideo) -> Resu
     for v in voices.iter_mut().flatten() {
         v.id = engine.new_id("asset");
     }
-    let ops = text_video_ops(&mut engine, &video, &background, &voices);
+    let mut ops = text_video_ops(&mut engine, &video, &background, &voices);
+    ops.extend(voices.iter().zip(&marks).filter_map(|(v, m)| Some(Op::SetAiMade { asset: v.as_ref()?.id.clone(), mark: Some(m.clone()?) })));
     engine.apply_ops(IDEA_LABEL, ops).map_err(|e| e.to_string())?;
     Ok(snapshot(&engine))
 }

@@ -6,6 +6,7 @@ import type { Outline } from "./outlineMath";
 import type { ChatPlan } from "./chatRun";
 import type { Strength, StyleApplied, StyleCard, StyleLine, StyleRecipe } from "./styleMath";
 import type { Series } from "./seriesMath";
+import type { VoiceState, WordNote } from "./voiceMath";
 
 /** Engine frames: width and height as u32 little-endian, then RGBA. */
 function toImage(buf: ArrayBuffer): ImageData {
@@ -422,3 +423,34 @@ export const comingApi = {
   remind: (reminder: { name: string; title: string; description: string; at: number; tzid: string | null; offsetMinutes: number | null }) =>
     invoke<string>("moment_reminder", { reminder }),
 };
+
+/** v1.9 Your voice: copied voices (with consent), word notes, changing a
+ * reading into another consented voice, and fixing one word. */
+export const voiceApi = {
+  state: () => invoke<VoiceState>("voice_profiles"),
+  remove: (id: string) => invoke<VoiceState>("voice_delete", { id }),
+  saveNotes: (notes: WordNote[]) => invoke<VoiceState>("voice_notes_save", { notes }),
+  tryNotes: (text: string) => invoke<string>("voice_notes_try", { text }),
+  saveSync: (on: boolean) => invoke<VoiceState>("voice_sync_save", { on }),
+  /** Starts the microphone and gives the sentence to read, with its code. */
+  consentStart: (speaker: string, owner: string | null, lang: string) =>
+    invoke<{ code: string; spaced: string; sentence: string }>("voice_consent_start", { speaker, owner, lang }),
+  consentCheck: () => invoke<{ ok: boolean; heard: string; codeHeard: boolean }>("voice_consent_check"),
+  readingStart: () => invoke<void>("voice_reading_start"),
+  /** Makes the voice in the background; see "voice-progress" / "voice-made". */
+  make: (script: string) => invoke<void>("voice_make", { script }),
+  cancel: () => invoke<void>("voice_maker_cancel"),
+  /** In the background; see "voice-progress" / "voice-changed". */
+  changeClip: (clip: string, profile: string) => invoke<void>("voice_change_clip", { clip, profile }),
+  /** After api.voiceStart(): puts what was said in the word's place. */
+  fixRecord: (asset: string, index: number, count: number, text: string) => invoke<Snapshot>("fix_word_record", { asset, index, count, text }),
+  /** In the background; see "voice-progress" / "voice-fixed". */
+  fixVoice: (asset: string, index: number, count: number, text: string, profile: string) =>
+    invoke<void>("fix_word_voice", { asset, index, count, text, profile }),
+};
+
+export interface VoiceDone {
+  error: string | null;
+  cancelled: boolean;
+  profile: string | null;
+}

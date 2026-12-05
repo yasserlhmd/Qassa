@@ -127,6 +127,9 @@ fn make_captions(app: &AppHandle, running: &AtomicBool, language: Option<&str>) 
     };
 
     let mut transcriber: Box<dyn Transcriber> = if fake() { Box::new(qassa_speech::FakeTranscriber) } else { load_model(app, running, &emit)? };
+    // The person's word notes: names spelled their way.
+    let notes = crate::myvoice::word_notes(app);
+    transcriber.set_hint(&qassa_clone::notes::hint(&notes));
 
     let mut found = Vec::new();
     let n = files.len() as f32;
@@ -140,7 +143,8 @@ fn make_captions(app: &AppHandle, running: &AtomicBool, language: Option<&str>) 
             }
             running.load(Ordering::SeqCst)
         };
-        let transcript = qassa_speech::transcribe_file_with(path, *setup, transcriber.as_mut(), language, &mut report)?;
+        let mut transcript = qassa_speech::transcribe_file_with(path, *setup, transcriber.as_mut(), language, &mut report)?;
+        qassa_clone::notes::respell(&mut transcript.words, &notes);
         found.push((asset.clone(), transcript));
     }
     let words = found.iter().map(|(_, t): &(Id, Transcript)| t.words.len()).sum();

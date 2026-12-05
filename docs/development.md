@@ -59,6 +59,8 @@ microphone, so they need no downloads:
 | `QASSA_FAKE_SPEECH=1` | Stand-in transcriber instead of Whisper |
 | `QASSA_FAKE_THINK=1` | Simple rules instead of the Qwen model (Shorts, Ask Qassa) |
 | `QASSA_FAKE_MIC=1` | Records a hum instead of the microphone |
+| `QASSA_FAKE_CLONE=1` | Copies of a voice are a hum, with no model download (Your voice) |
+| `QASSA_MODEL_MIRROR` | Replaces `https://huggingface.co/` in the voice models' addresses |
 | `QASSA_PROJECTS_DIR` | Use another folder for projects and settings |
 | `QASSA_MODELS_DIR` | Use another folder for AI models |
 | `QASSA_MATTE_MODEL` | Path to a background-removal model file |

@@ -34,6 +34,8 @@ qassa-ads = { path = "../../../crates/qassa-ads" }
 qassa-music = { path = "../../../crates/qassa-music" }
 qassa-style = { path = "../../../crates/qassa-style" }
 qassa-voice = { path = "../../../crates/qassa-voice" }
+# v1.9 Your voice: a consented copy of a voice, word notes, changing a reading into another voice.
+qassa-clone = { path = "../../../crates/qassa-clone" }
 # Font downloads (the same client the model downloads use).
 ureq = { version = "3", features = ["platform-verifier"] }
 qassa-sync = { path = "../../../crates/qassa-sync" }

@@ -87,6 +87,8 @@ before(async () => {
     QASSA_FAKE_TTS: "1",
     // Make an ad reads photos with a stand-in: no vision model here.
     QASSA_FAKE_SEE: "1",
+    // Copies of a voice are a hum, made with no model download.
+    QASSA_FAKE_CLONE: "1",
     ...(matteModel ? { QASSA_MATTE_MODEL: matteModel } : {}),
   };
   driver = spawn("tauri-driver", [], { env, stdio: ["ignore", "ignore", "inherit"] });
@@ -2200,4 +2202,175 @@ test("coming up: the next days to post about for the country, a calendar reminde
   assert.equal(await browser.$('[data-testid="idea-topic"]').getValue(), "");
   await browser.$('[data-testid="idea-close"]').click();
   await browser.execute(() => { delete window.__qassaToday; });
+});
+
+// v1.9 "Your voice": made only after the person says, with a fresh code,
+// that they agree; then read a script; then offered wherever text is read aloud.
+async function makeVoice({ other }) {
+  await home("home-voice");
+  await browser.$('[data-testid="your-voice"]').waitForExist({ timeoutMsg: "no Your voice window" });
+  await browser.$(`[data-testid="${other ? "voice-make-other" : "voice-make"}"]`).click();
+  await browser.$('[data-testid="voice-maker"][data-step="name"]').waitForExist({ timeoutMsg: "the voice maker did not ask for a name" });
+  await setInput('[data-testid="voice-speaker"]', other ? "Huda" : "Sara");
+  if (other) await setInput('[data-testid="voice-owner"]', "Sara");
+  await browser.$('[data-testid="voice-lang-en"]').click();
+  await browser.$('[data-testid="voice-consent-start"]').click();
+  await browser.$('[data-testid="voice-maker"][data-step="consent"]').waitForExist({ timeoutMsg: "no consent step" });
+  const code = (await text('[data-testid="consent-code"]')).replace(/\s/g, "");
+  assert.match(code, /^\d{4}$/, "a four-digit code to say");
+  const sentence = await text('[data-testid="consent-sentence"]');
+  assert.ok(sentence.includes(other ? "Huda" : "Sara"), sentence);
+  await shot(other ? "voice-consent-other" : "voice-consent");
+  await browser.$('[data-testid="consent-done"]').click();
+  await browser.$('[data-testid="voice-maker"][data-step="reading"]').waitForExist({ timeout: 15000, timeoutMsg: "the consent was not accepted" });
+  await browser.$('[data-testid="reading-start"]').click();
+  await browser.$('[data-testid="reading-meter"]').waitForExist({ timeoutMsg: "the reading is not recording" });
+  await browser.pause(1500);
+  await shot("voice-reading");
+  await browser.$('[data-testid="reading-done"]').click();
+  await browser.$('[data-testid="voice-made"]').waitForExist({ timeout: 20000, timeoutMsg: "the voice was not made" });
+  await browser.$('[data-testid="voice-maker-close"]').click();
+  await browser.$('[data-testid="voice-list"]').waitForExist();
+}
+
+test("your voice: a consent with a code, a reading, then read in my voice, marked as AI", async () => {
+  await browser.$('[data-testid="back"]').click();
+  // A consent that is not heard (wrong number) makes no voice.
+  // (QASSA_FAKE_HEARD is not set, so the fake listener hears the sentence.)
+  await makeVoice({ other: false });
+  const state = await invoke("voice_profiles", {});
+  assert.equal(state.profiles.length, 1);
+  assert.equal(state.profiles[0].own, true);
+  assert.equal(state.profiles[0].canRead, true);
+  assert.equal(state.sync, false, "kept on this computer unless asked");
+  await shot("your-voice");
+  await browser.$('[data-testid="your-voice-close"]').click();
+
+  // Read in my voice, in the editor: one undo step, marked as made by AI.
+  const card = await browser.$(".project-card*=red");
+  await card.waitForExist({ timeout: 10000 });
+  await card.click();
+  await browser.waitUntil(async () => (await clips()).length >= 2, { timeout: 10000 });
+  const before = Object.keys((await project()).timeline.aiMade ?? {}).length;
+  await browser.keys("t");
+  await browser.$('[data-testid="speak-modal"]').waitForExist({ timeoutMsg: "no read-aloud window" });
+  await browser.$('[data-testid="speak-mine"] .chip').waitForExist({ timeoutMsg: "read aloud does not offer my voice" });
+  await setInput('[data-testid="speak-text"]', "Welcome back to my kitchen");
+  await browser.$('[data-testid="speak-mine"] .chip').click();
+  assert.ok((await text('[data-testid="speak-licence"]')).includes("AI"));
+  await shot("read-in-my-voice");
+  await browser.$('[data-testid="speak-add"]').click();
+  await browser.$('[data-testid="speak-modal"]').waitForExist({ reverse: true, timeout: 15000, timeoutMsg: "read-aloud window stayed open" });
+  const marks = Object.values((await project()).timeline.aiMade ?? {});
+  assert.equal(marks.length, before + 1, "the copied voice's clip is marked");
+  assert.equal(marks.at(-1).kind, "clonedVoice");
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo reading aloud");
+  // The ready-to-post check asks for the AI label because of the mark.
+  const report = await invoke("post_check", { whereTo: "tiktok" });
+  const label = report.items.find((i) => i.code === "aiLabel");
+  assert.equal(label.ok, false);
+  assert.equal(label.reason, "aiVoice");
+  // Undo takes the clip and its mark away together.
+  await browser.$('[data-testid="undo"]').click();
+  await browser.waitUntil(async () => Object.keys((await project()).timeline.aiMade ?? {}).length === before, { timeoutMsg: "undo left the AI mark" });
+});
+
+test("word notes: how to say a word, tried and kept", async () => {
+  await browser.$('[data-testid="back"]').click();
+  await home("home-voice");
+  await more("voice");
+  await setInput('[data-testid="note-written"]', "Qassa");
+  await setInput('[data-testid="note-say"]', "Kassa");
+  await browser.$('[data-testid="notes-save"]').click();
+  await browser.waitUntil(async () => (await invoke("voice_profiles", {})).notes.length === 1, { timeoutMsg: "the note was not kept" });
+  await setInput('[data-testid="notes-try-text"]', "I love qassa, and Qassa's captions");
+  await browser.$('[data-testid="notes-try"]').click();
+  await browser.waitUntil(async () => (await text('[data-testid="notes-tried"]'))?.includes("I love Kassa"), { timeoutMsg: "the note was not used" });
+  await shot("word-notes");
+  // Keeping voices on other computers is off until turned on, and can be turned off again.
+  await browser.$('[data-testid="voice-sync"]').click();
+  await browser.waitUntil(async () => (await invoke("voice_profiles", {})).sync === true);
+  await browser.$('[data-testid="voice-sync"]').click();
+  await browser.waitUntil(async () => (await invoke("voice_profiles", {})).sync === false);
+  await browser.$('[data-testid="your-voice-close"]').click();
+});
+
+test("fix one word: say it again, or use my voice, each one undo step", async () => {
+  const card = await browser.$(".project-card*=red");
+  await card.waitForExist({ timeout: 10000 });
+  await card.click();
+  await browser.waitUntil(async () => (await clips()).length >= 2, { timeout: 10000 });
+  await browser.$('[data-testid="text"]').click();
+  const words = () => browser.$$('[data-testid="text-doc"] .tw');
+  await browser.waitUntil(async () => (await words()).length > 2, { timeout: 10000, timeoutMsg: "no words to fix" });
+  const press = (i) =>
+    browser.execute((i) => document.querySelectorAll('[data-testid="text-doc"] .tw')[i].dispatchEvent(new MouseEvent("mousedown", { bubbles: true })), i);
+  const fixes = async () => (await project()).timeline.tracks.find((t) => t.name.startsWith("Word fixes"))?.clips.length ?? 0;
+
+  // Say it again: the microphone (a hum here) takes the word's place.
+  await press(1);
+  await browser.$('[data-testid="fix-word-open"]').click();
+  await browser.$('[data-testid="fix-word"]').waitForExist();
+  await setInput('[data-testid="fix-word-text"]', "bread");
+  await browser.$('[data-testid="fix-word-say"]').click();
+  await browser.pause(900);
+  await shot("fix-word");
+  await browser.$('[data-testid="fix-word-say"]').click();
+  await browser.waitUntil(async () => (await fixes()) === 1, { timeout: 15000, timeoutMsg: "the word was not fixed" });
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo fixing a word");
+  await browser.waitUntil(async () => (await text('[data-testid="text-doc"]'))?.includes("bread"), { timeoutMsg: "the text does not show the new word" });
+
+  // Use my voice: the copy says it, and the patch is marked as AI.
+  await press(3);
+  await browser.$('[data-testid="fix-word-open"]').click();
+  await browser.$('[data-testid="fix-word-mine"]').waitForExist({ timeoutMsg: "no Use my voice" });
+  await setInput('[data-testid="fix-word-text"]', "butter");
+  await browser.$('[data-testid="fix-word-mine"]').click();
+  await browser.waitUntil(async () => (await fixes()) === 2, { timeout: 20000, timeoutMsg: "my voice did not fix the word" });
+  assert.ok(Object.values((await project()).timeline.aiMade ?? {}).some((m) => m.kind === "clonedVoice"));
+
+  // One undo each.
+  await browser.keys(["Control", "z"]);
+  await browser.waitUntil(async () => (await fixes()) === 1, { timeoutMsg: "undo did not take my voice's fix away" });
+  await browser.keys(["Control", "z"]);
+  await browser.waitUntil(async () => (await fixes()) === 0, { timeoutMsg: "undo did not take the fix away" });
+  await browser.$('[data-testid="text"]').click();
+});
+
+test("change voice: my reading in another person's consented voice, and deleting a voice", async () => {
+  await browser.$('[data-testid="back"]').click();
+  await makeVoice({ other: true });
+  const state = await invoke("voice_profiles", {});
+  const huda = state.profiles.find((p) => !p.own);
+  assert.ok(huda?.canChange, JSON.stringify(state.profiles));
+  await browser.$('[data-testid="your-voice-close"]').click();
+
+  const card = await browser.$(".project-card*=red");
+  await card.waitForExist({ timeout: 10000 });
+  await card.click();
+  await browser.waitUntil(async () => (await clips()).length >= 2, { timeout: 10000 });
+  await (await clips())[0].click();
+  await browser.$('[data-testid="more"]').click();
+  await browser.$('[data-more="changeVoice"]').click();
+  await browser.$('[data-testid="change-voice"]').waitForExist({ timeoutMsg: "no Change voice window" });
+  // Only the voice someone agreed to share is offered, not my own.
+  assert.equal((await browser.$$('[data-testid="change-voice-pick"]')).length, 1);
+  await shot("change-voice");
+  await browser.$('[data-testid="change-voice-go"]').click();
+  await browser.$('[data-testid="change-voice"]').waitForExist({ reverse: true, timeout: 20000, timeoutMsg: "the voice was not changed" });
+  const tl = (await project()).timeline;
+  assert.ok(Object.values(tl.aiMade ?? {}).some((m) => m.kind === "convertedVoice" && m.voice === huda.name));
+  assert.equal(tl.tracks[0].clips[0].volume, 0, "the clip's own sound is off");
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo changing the voice");
+  await browser.$('[data-testid="undo"]').click();
+  await browser.waitUntil(async () => !Object.values((await project()).timeline.aiMade ?? {}).some((m) => m.kind === "convertedVoice"), { timeoutMsg: "undo left the change" });
+
+  // A voice can be deleted for good.
+  await browser.$('[data-testid="back"]').click();
+  await home("home-voice");
+  const row = await browser.$(`[data-voice="${huda.id}"]`);
+  await row.$('[data-testid="voice-delete"]').click();
+  await row.$('[data-testid="voice-delete-yes"]').click();
+  await browser.waitUntil(async () => (await invoke("voice_profiles", {})).profiles.every((p) => p.id !== huda.id), { timeoutMsg: "the voice was not deleted" });
+  await browser.$('[data-testid="your-voice-close"]').click();
 });
