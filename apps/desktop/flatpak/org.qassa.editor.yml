@@ -57,6 +57,9 @@ modules:
         CARGO_HOME: /run/build/qassa/cargo
         PKG_CONFIG_PATH: /app/lib/pkgconfig
         LIBCLANG_PATH: /usr/lib/sdk/llvm22/lib
+        # Link against the FFmpeg built above, not the runtime's newer one.
+        FFMPEG_DIR: /app
+        RUSTFLAGS: -L native=/app/lib
         npm_config_cache: /run/build/qassa/npm-cache
         # whisper-rs: use its bundled bindings rather than needing libclang.
         WHISPER_DONT_GENERATE_BINDINGS: "1"
