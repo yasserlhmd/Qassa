@@ -1081,6 +1081,11 @@ test("a transition between two clips, and a faster clip", async (t) => {
   await join.click();
   await browser.$('[data-length="long"]').click();
   await browser.waitUntil(async () => (await project()).timeline.tracks[0].clips[1].transition?.duration === TICKS);
+  // A meme flash: right on the cut the picture goes white.
+  await join.click();
+  await browser.$('[data-transition="flash"]').click();
+  await browser.waitUntil(async () => (await project()).timeline.tracks[0].clips[1].transition?.kind === "flash");
+  await browser.waitUntil(async () => (await brightness()) > Math.max(plain * 1.5, 200), { timeout: 10000, timeoutMsg: "no flash on the cut" });
   await join.click();
   await browser.$('[data-transition="fade"]').click();
   await browser.waitUntil(async () => (await project()).timeline.tracks[0].clips[1].transition?.kind === "fade");

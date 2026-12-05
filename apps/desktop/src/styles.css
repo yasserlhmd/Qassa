@@ -552,6 +552,7 @@ button.danger { color: #e5484d; }
 .join-chip:hover { color: var(--text); }
 .join-span { position: absolute; top: 4px; bottom: 4px; border-radius: 6px; pointer-events: none; }
 .join-fade { background: linear-gradient(90deg, rgb(255 255 255 / 0), rgb(255 255 255 / 0.28), rgb(255 255 255 / 0)); }
+.join-flash, .join-zoomPunch, .join-shake, .join-spin, .join-whipPan, .join-glitch { background: linear-gradient(90deg, rgb(255 122 69 / 0), rgb(255 122 69 / 0.35), rgb(255 122 69 / 0)); }
 .join-dip { background: linear-gradient(90deg, rgb(0 0 0 / 0), rgb(0 0 0 / 0.6), rgb(0 0 0 / 0)); }
 .join-pop {
   position: absolute; top: calc(50% + 16px); left: -150px; width: 300px; z-index: 40;

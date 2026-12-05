@@ -327,6 +327,25 @@ pub enum TransitionKind {
     Fade,
     /// Fade out to black, then in from black (picture and sound).
     Dip,
+    /// A white flash over the cut.
+    Flash,
+    /// A quick push in on the cut.
+    ZoomPunch,
+    /// The picture shakes over the cut.
+    Shake,
+    /// The picture spins away and the next spins in.
+    Spin,
+    /// A fast blurred slide sideways.
+    WhipPan,
+    /// Colour split and torn lines over the cut.
+    Glitch,
+}
+
+impl TransitionKind {
+    /// The meme kinds cut in the middle and play an effect over the cut.
+    pub fn is_effect(self) -> bool {
+        !matches!(self, TransitionKind::Fade | TransitionKind::Dip)
+    }
 }
 
 /// Longest transition offered.

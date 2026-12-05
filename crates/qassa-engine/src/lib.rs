@@ -13,6 +13,7 @@ mod captions;
 pub mod colour;
 pub mod cover;
 pub mod device;
+mod effects;
 mod export;
 pub mod faces;
 mod key;
@@ -699,7 +700,14 @@ impl Renderer {
         }
         let tracks: Vec<&qassa_timeline::Track> = timeline.tracks.iter().rev().filter(|tr| tr.kind == TrackKind::Video && !tr.hidden).collect();
         for track in tracks {
-            if let Some(x) = qassa_timeline::crossing_at(track, t) {
+            if let Some(x) = qassa_timeline::crossing_at(track, t).filter(|x| x.kind.is_effect()) {
+                // A cut in the middle, with the effect over it.
+                let p = x.progress(t);
+                let clip = if p < 0.5 { x.out } else { x.into };
+                let mut picture = canvas.clone();
+                self.draw_placed(&mut picture, timeline, clip, t)?;
+                canvas = effects::over_cut(&picture, x.kind, p, timeline.is_arabic());
+            } else if let Some(x) = qassa_timeline::crossing_at(track, t) {
                 let (wa, wb) = x.weights(x.progress(t));
                 let mut a = canvas.clone();
                 self.draw_placed(&mut a, timeline, x.out, t)?;
@@ -711,7 +719,7 @@ impl Renderer {
                         let p = x.progress(t);
                         (1.0 - p, p)
                     }
-                    qassa_timeline::TransitionKind::Dip => (wa, wb),
+                    _ => (wa, wb),
                 };
                 for ((o, pa), pb) in canvas.data.chunks_exact_mut(4).zip(a.data.chunks_exact(4)).zip(b.data.chunks_exact(4)) {
                     for c in 0..3 {

@@ -34,6 +34,11 @@ impl Crossing<'_> {
         match self.kind {
             TransitionKind::Fade => ((p * std::f32::consts::FRAC_PI_2).cos(), (p * std::f32::consts::FRAC_PI_2).sin()),
             TransitionKind::Dip => ((1.0 - 2.0 * p).max(0.0), (2.0 * p - 1.0).max(0.0)),
+            // Effects cut in the middle: the sound crosses over quickly there.
+            _ => {
+                let q = ((p - 0.4) / 0.2).clamp(0.0, 1.0);
+                ((q * std::f32::consts::FRAC_PI_2).cos(), (q * std::f32::consts::FRAC_PI_2).sin())
+            }
         }
     }
 }

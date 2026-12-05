@@ -18,7 +18,8 @@ export interface Asset {
 }
 export type TrackKind = "video" | "audio";
 export interface FocusKey { at: Time; x: number; y: number }
-export interface Transition { kind: "fade" | "dip"; duration: Time }
+export type TransitionKind = "fade" | "dip" | "flash" | "zoomPunch" | "shake" | "spin" | "whipPan" | "glitch";
+export interface Transition { kind: TransitionKind; duration: Time }
 export interface Look { preset?: string; light: number; contrast: number; colour: number; warmth: number; fade: number }
 /** A green or blue screen taken out: the colour, and how wide a range of shades around it goes (0 to 1). */
 export type GreenScreen = { color: string; strength: number };

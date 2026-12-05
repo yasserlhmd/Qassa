@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useStableCallback } from "../hooks";
-import type { Asset, Clip, Command, Id, Marker, Timeline as TimelineDoc, Time, Title, Track, Transition } from "../types";
-import { useT } from "../i18n";
+import type { Asset, Clip, Command, Id, Marker, Timeline as TimelineDoc, Time, Title, Track, Transition, TransitionKind } from "../types";
+import { useT, type Key } from "../i18n";
 import { keySpots } from "../motionMath";
 import { LENGTHS, joins, shownLength, speedLabel, type Join } from "../transitionMath";
 import { TICKS_PER_SECOND, clipEnd, fileName, formatClock, timelineEnd } from "../types";
@@ -371,6 +371,19 @@ function titleRows(titles: Title[]): { title: Title; row: number; rows: number }
   return placed.map((p) => ({ ...p, rows }));
 }
 
+const TR_NAMES = {
+  fade: "trFade",
+  dip: "trDip",
+  flash: "trFlash",
+  zoomPunch: "trZoomPunch",
+  shake: "trShake",
+  spin: "trSpin",
+  whipPan: "trWhipPan",
+  glitch: "trGlitch",
+} as const satisfies Record<TransitionKind, Key>;
+/** Meme transitions: a cut with an effect over it. */
+const FUN: TransitionKind[] = ["flash", "zoomPunch", "shake", "whipPan", "spin", "glitch"];
+
 /** The little diamond where one clip meets the next: shows the transition
  * (if any) and opens a choice of Cut, Fade or Dip to black. */
 function JoinChip(props: {
@@ -396,7 +409,7 @@ function JoinChip(props: {
       <button
         className={x ? "join-chip has" : "join-chip"}
         onClick={() => props.onOpen(!props.open)}
-        title={x ? t(x.kind === "fade" ? "trFade" : "trDip") : t("trHint")}
+        title={x ? t(TR_NAMES[x.kind]) : t("trHint")}
         aria-expanded={props.open}
         data-testid="join"
         data-join={join.into.id}
@@ -416,7 +429,20 @@ function JoinChip(props: {
                 onClick={() => props.onSet(make(k), false)}
                 data-transition={k ?? "cut"}
               >
-                {t(k === "fade" ? "trFade" : k === "dip" ? "trDip" : "trCut")}
+                {t(k ? TR_NAMES[k] : "trCut")}
+              </button>
+            ))}
+          </div>
+          <div className="field-label">{t("trFun")}</div>
+          <div className="chips">
+            {FUN.map((k) => (
+              <button
+                key={k}
+                className={x?.kind === k ? "chip on" : "chip"}
+                onClick={() => props.onSet(make(k, Math.min(length, 0.5)), false)}
+                data-transition={k}
+              >
+                {t(TR_NAMES[k])}
               </button>
             ))}
           </div>
