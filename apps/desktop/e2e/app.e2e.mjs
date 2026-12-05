@@ -2206,6 +2206,12 @@ test("coming up: the next days to post about for the country, a calendar reminde
 
 // v1.9 "Your voice": made only after the person says, with a fresh code,
 // that they agree; then read a script; then offered wherever text is read aloud.
+// To the start screen, from the editor or from Home itself.
+async function toHome() {
+  const back = await browser.$('[data-testid="back"]');
+  if (await back.isExisting()) await back.click();
+  await browser.$('[data-testid="home-settings"]').waitForExist({ timeoutMsg: "not on the start screen" });
+}
 async function makeVoice({ other }) {
   await home("home-voice");
   await browser.$('[data-testid="your-voice"]').waitForExist({ timeoutMsg: "no Your voice window" });
@@ -2221,6 +2227,8 @@ async function makeVoice({ other }) {
   const sentence = await text('[data-testid="consent-sentence"]');
   assert.ok(sentence.includes(other ? "Huda" : "Sara"), sentence);
   await shot(other ? "voice-consent-other" : "voice-consent");
+  // The microphone needs at least two seconds of the sentence.
+  await browser.pause(2500);
   await browser.$('[data-testid="consent-done"]').click();
   await browser.$('[data-testid="voice-maker"][data-step="reading"]').waitForExist({ timeout: 15000, timeoutMsg: "the consent was not accepted" });
   await browser.$('[data-testid="reading-start"]').click();
@@ -2234,9 +2242,8 @@ async function makeVoice({ other }) {
 }
 
 test("your voice: a consent with a code, a reading, then read in my voice, marked as AI", async () => {
-  await browser.$('[data-testid="back"]').click();
-  // A consent that is not heard (wrong number) makes no voice.
-  // (QASSA_FAKE_HEARD is not set, so the fake listener hears the sentence.)
+  await toHome();
+  // The stand-in listener hears the sentence as shown, code and all.
   await makeVoice({ other: false });
   const state = await invoke("voice_profiles", {});
   assert.equal(state.profiles.length, 1);
@@ -2276,7 +2283,7 @@ test("your voice: a consent with a code, a reading, then read in my voice, marke
 });
 
 test("word notes: how to say a word, tried and kept", async () => {
-  await browser.$('[data-testid="back"]').click();
+  await toHome();
   await home("home-voice");
   await more("voice");
   await setInput('[data-testid="note-written"]', "Qassa");
@@ -2296,6 +2303,7 @@ test("word notes: how to say a word, tried and kept", async () => {
 });
 
 test("fix one word: say it again, or use my voice, each one undo step", async () => {
+  await toHome();
   const card = await browser.$(".project-card*=red");
   await card.waitForExist({ timeout: 10000 });
   await card.click();
@@ -2338,7 +2346,7 @@ test("fix one word: say it again, or use my voice, each one undo step", async ()
 });
 
 test("change voice: my reading in another person's consented voice, and deleting a voice", async () => {
-  await browser.$('[data-testid="back"]').click();
+  await toHome();
   await makeVoice({ other: true });
   const state = await invoke("voice_profiles", {});
   const huda = state.profiles.find((p) => !p.own);

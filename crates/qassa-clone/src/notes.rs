@@ -96,10 +96,19 @@ pub fn apply(text: &str, notes: &[WordNote]) -> String {
                 continue;
             }
             let mut prefix = None;
+            let mut suffix = None;
             let same = (0..n).all(|j| {
                 let f = &folded[k + j];
                 if *f == words[j] {
                     return true;
+                }
+                // An English "'s" on the last word stays after it.
+                if j == n - 1 {
+                    let raw = &ps[word_at[k + j]].0;
+                    if let Some(s) = ["'s", "’s"].into_iter().find(|s| raw.strip_suffix(s).is_some_and(|r| normalize(r) == words[j])) {
+                        suffix = Some(s);
+                        return true;
+                    }
                 }
                 // A joined Arabic letter on the first word only.
                 if j == 0 && is_arabic(&note.written) {
@@ -113,12 +122,12 @@ pub fn apply(text: &str, notes: &[WordNote]) -> String {
                 false
             });
             if same {
-                hit = Some((n, *note, prefix));
+                hit = Some((n, *note, prefix, suffix));
                 break;
             }
         }
         match hit {
-            Some((n, note, prefix)) => {
+            Some((n, note, prefix, suffix)) => {
                 let (first, last) = (word_at[k], word_at[k + n - 1]);
                 for p in &ps[next..first] {
                     out.push_str(&p.0);
@@ -127,6 +136,7 @@ pub fn apply(text: &str, notes: &[WordNote]) -> String {
                     out.push(c);
                 }
                 out.push_str(&note.say);
+                out.push_str(suffix.unwrap_or(""));
                 next = last + 1;
                 k += n;
             }
@@ -209,7 +219,9 @@ mod tests {
     #[test]
     fn words_are_replaced_whole_ignoring_case_and_vowels() {
         let notes = vec![note("Qassa", "قصّة"), note("الكويت", "الكُوَيت")];
-        assert_eq!(apply("Welcome to Qassa! qassa's fine; Qassas no.", &notes), "Welcome to قصّة! qassa's fine; Qassas no.");
+        assert_eq!(apply("Welcome to Qassa! Qassas no.", &notes), "Welcome to قصّة! Qassas no.");
+        // An English "'s" stays after the new word.
+        assert_eq!(apply("qassa's captions, Qassa’s too", &[note("Qassa", "Kassa")]), "Kassa's captions, Kassa’s too");
         assert_eq!(apply("أهلاً من الكُويت.", &notes), "أهلاً من الكُوَيت.");
         // A joined "and"/"in" stays in front.
         assert_eq!(apply("والكويت وبالكويت", &notes), "والكُوَيت وبالكويت");
