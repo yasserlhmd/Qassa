@@ -3,8 +3,8 @@
 
 use crate::moments::{assess, quick_moments, Moment, PickedBy, Sentence, ShortLength, Sure};
 use serde::Deserialize;
-use std::io::{BufRead, BufReader, Write};
 use std::cell::{Cell, RefCell};
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use thiserror::Error;
@@ -248,9 +248,9 @@ impl Thinker {
                     let (system, user) = messages(part, first, language, ask, len);
                     r.ask(&system, &user, 1500)?
                 }
-                None => self.run(&prompt(part, first, language, ask, len), &grammar(ask), &mut |p| {
-                    progress((done as f32 + p * part_words as f32) / words as f32)
-                })?,
+                None => {
+                    self.run(&prompt(part, first, language, ask, len), &grammar(ask), &mut |p| progress((done as f32 + p * part_words as f32) / words as f32))?
+                }
             };
             for m in parse_reply(&text, all, len) {
                 if !found.iter().any(|f| m.start < f.end && f.start < m.end) {

@@ -44,12 +44,7 @@ impl WhisperTranscriber {
 }
 
 impl Transcriber for WhisperTranscriber {
-    fn transcribe(
-        &mut self,
-        pcm: &[f32],
-        language: Option<&str>,
-        progress: &mut dyn FnMut(f32) -> bool,
-    ) -> SpeechResult<(String, Vec<Word>)> {
+    fn transcribe(&mut self, pcm: &[f32], language: Option<&str>, progress: &mut dyn FnMut(f32) -> bool) -> SpeechResult<(String, Vec<Word>)> {
         match self.run(pcm, language, progress) {
             // A graphics card that runs out of memory or trips its driver:
             // do it again on the processor, which always works.
@@ -64,12 +59,7 @@ impl Transcriber for WhisperTranscriber {
 }
 
 impl WhisperTranscriber {
-    fn run(
-        &mut self,
-        pcm: &[f32],
-        language: Option<&str>,
-        progress: &mut dyn FnMut(f32) -> bool,
-    ) -> SpeechResult<(String, Vec<Word>)> {
+    fn run(&mut self, pcm: &[f32], language: Option<&str>, progress: &mut dyn FnMut(f32) -> bool) -> SpeechResult<(String, Vec<Word>)> {
         let mut state = self.ctx.create_state().map_err(|e| SpeechError::Model(e.to_string()))?;
         let mut params = FullParams::new(SamplingStrategy::BeamSearch { beam_size: 5, patience: -1.0 });
         let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).min(8);

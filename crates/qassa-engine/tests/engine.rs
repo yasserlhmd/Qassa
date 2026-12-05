@@ -83,9 +83,7 @@ fn export_writes_the_edited_timeline() {
     let mut engine = Engine::default();
     let ids = engine.import(&[clip("red", "red", 2), clip("blue", "blue", 2)]).unwrap();
     // Cut the red clip to 1 s: the export should be 3 s, blue from 1 s on.
-    engine
-        .execute(&Command::Trim { clip: ids[0].clone(), edge: qassa_timeline::Edge::End, to: Time::from_seconds(1.0) })
-        .unwrap();
+    engine.execute(&Command::Trim { clip: ids[0].clone(), edge: qassa_timeline::Edge::End, to: Time::from_seconds(1.0) }).unwrap();
     let mut tl = engine.timeline().clone();
     tl.settings.width = 270;
     tl.settings.height = 480;
@@ -185,15 +183,8 @@ fn captions_are_drawn_in_arabic_and_english() {
     let ids = engine.import(&[clip("blue", "blue", 2)]).unwrap();
     let asset = engine.timeline().clip(&ids[0]).unwrap().asset.clone();
     let s = Time::from_seconds;
-    let words = vec![
-        Word::new("أهلاً", s(0.1), s(0.5)),
-        Word::new("بكم", s(0.5), s(0.9)),
-        Word::new("في", s(0.9), s(1.1)),
-        Word::new("Qassa", s(1.1), s(1.6)),
-    ];
-    engine
-        .execute(&Command::AddCaptions { transcripts: vec![(asset, Transcript { language: "ar".into(), words })] })
-        .unwrap();
+    let words = vec![Word::new("أهلاً", s(0.1), s(0.5)), Word::new("بكم", s(0.5), s(0.9)), Word::new("في", s(0.9), s(1.1)), Word::new("Qassa", s(1.1), s(1.6))];
+    engine.execute(&Command::AddCaptions { transcripts: vec![(asset, Transcript { language: "ar".into(), words })] }).unwrap();
 
     // At 0.7 s "بكم" is spoken: white words, one yellow, dark outline, all
     // in the lower part of the vertical frame and nothing at the top.
@@ -243,7 +234,9 @@ fn titles_and_the_brand_mark_are_drawn_on_the_picture() {
     let white = |p: [u8; 4]| p[0] > 230 && p[1] > 230 && p[2] > 230;
     engine
         .execute(&Command::AddTitle {
-            title: Title { id: "t1".into(), text: "لن تصدق ما حدث".into(), start: s(0.0), duration: s(1.0), look: TitleLook::Hook, motion: Default::default() },
+            title: Title {
+                id: "t1".into(), text: "لن تصدق ما حدث".into(), start: s(0.0), duration: s(1.0), look: TitleLook::Hook, motion: Default::default()
+            },
         })
         .unwrap();
     // The hook sits in the upper part of a vertical video, fully shown mid-way.
@@ -270,17 +263,13 @@ fn titles_and_the_brand_mark_are_drawn_on_the_picture() {
         .status()
         .unwrap()
         .success());
-    let brand = Brand {
-        logo: Some(logo.display().to_string()),
-        handle: "@qassa".into(),
-        corner: Corner::TopRight,
-        accent: "#ff3b7f".into(),
-        show: true,
-    };
+    let brand = Brand { logo: Some(logo.display().to_string()), handle: "@qassa".into(), corner: Corner::TopRight, accent: "#ff3b7f".into(), show: true };
     engine.execute(&Command::SetBrand { brand: Some(brand.clone()) }).unwrap();
     let f = engine.render_frame(s(1.5), 540, 960).unwrap();
     save_shot(&f, "title-banner-brand");
-    let pink_at = |t: f64, engine: &mut Engine| count(&engine.render_frame(s(t), 540, 960).unwrap(), (0, 400, 540, 560), |p| p[0] > 230 && p[1] < 90 && p[2] > 100 && p[2] < 160);
+    let pink_at = |t: f64, engine: &mut Engine| {
+        count(&engine.render_frame(s(t), 540, 960).unwrap(), (0, 400, 540, 560), |p| p[0] > 230 && p[1] < 90 && p[2] > 100 && p[2] < 160)
+    };
     assert!(pink_at(1.03, &mut engine) < pink_at(1.5, &mut engine) / 2, "a later title fades in");
     let pink = |p: [u8; 4]| p[0] > 230 && p[1] < 90 && p[2] > 100 && p[2] < 160;
     assert!(count(&f, (0, 400, 540, 560), pink) > 3000, "accent box behind the banner");

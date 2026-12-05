@@ -1,10 +1,10 @@
 //! Everyday tools that make files of their own: freeze frames (a PNG of the
 //! held picture) and voice-overs (a WAV recorded from the microphone).
 
-use std::sync::PoisonError;
 use crate::{snapshot, Shared, Snapshot};
 use qassa_timeline::Time;
 use std::path::PathBuf;
+use std::sync::PoisonError;
 use tauri::{AppHandle, Manager};
 
 /// Where made files live: `QASSA_PROJECTS_DIR/.<name>` in tests, else the app's data folder.
@@ -83,7 +83,12 @@ fn listen(stop: Arc<AtomicBool>, samples: Arc<Mutex<Vec<f32>>>, rate: Arc<Atomic
     let config: cpal::StreamConfig = supported.into();
     rate.store(config.sample_rate, Ordering::Relaxed);
     let channels = config.channels as usize;
-    fn build<T: cpal::SizedSample>(device: &cpal::Device, config: &cpal::StreamConfig, channels: usize, push: impl Fn(&[f32]) + Send + 'static) -> Result<cpal::Stream, String>
+    fn build<T: cpal::SizedSample>(
+        device: &cpal::Device,
+        config: &cpal::StreamConfig,
+        channels: usize,
+        push: impl Fn(&[f32]) + Send + 'static,
+    ) -> Result<cpal::Stream, String>
     where
         f32: cpal::FromSample<T>,
     {

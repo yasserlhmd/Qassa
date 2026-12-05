@@ -104,7 +104,11 @@ pub fn find_takes(words: &[Word]) -> Vec<Take> {
             }
         }
         if let Some(j) = found {
-            out.push(Take { cut: (words[ps[i].first].start, words[ps[j].first].start), dropped: (ps[i].first, ps[j - 1].last), kept: (ps[j].first, ps[j].last) });
+            out.push(Take {
+                cut: (words[ps[i].first].start, words[ps[j].first].start),
+                dropped: (ps[i].first, ps[j - 1].last),
+                kept: (ps[j].first, ps[j].last),
+            });
             i = j;
             continue;
         }

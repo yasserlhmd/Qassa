@@ -1,14 +1,14 @@
 //! Auto captions: download the speech model once, listen to each media file
 //! on the timeline, and store the words in the project.
 
-use std::sync::PoisonError;
 use crate::snapshot;
 use qassa_engine::Engine;
 use qassa_speech::{DownloadError, SpeechError, Transcriber};
-use qassa_timeline::{retime_line, AssetKind, Command, Id, Transcript, TrackKind};
+use qassa_timeline::{retime_line, AssetKind, Command, Id, TrackKind, Transcript};
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::PoisonError;
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -126,11 +126,7 @@ fn make_captions(app: &AppHandle, running: &AtomicBool, language: Option<&str>) 
         let _ = app.emit("captions-progress", Progress { stage, progress });
     };
 
-    let mut transcriber: Box<dyn Transcriber> = if fake() {
-        Box::new(qassa_speech::FakeTranscriber)
-    } else {
-        load_model(app, running, &emit)?
-    };
+    let mut transcriber: Box<dyn Transcriber> = if fake() { Box::new(qassa_speech::FakeTranscriber) } else { load_model(app, running, &emit)? };
 
     let mut found = Vec::new();
     let n = files.len() as f32;
@@ -151,11 +147,7 @@ fn make_captions(app: &AppHandle, running: &AtomicBool, language: Option<&str>) 
     if words == 0 {
         return Err(Failure::Message("No speech was heard.".into()));
     }
-    engine
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .execute(&Command::AddCaptions { transcripts: found })
-        .map_err(|e| Failure::Message(e.to_string()))?;
+    engine.lock().unwrap_or_else(PoisonError::into_inner).execute(&Command::AddCaptions { transcripts: found }).map_err(|e| Failure::Message(e.to_string()))?;
     Ok(words)
 }
 
@@ -221,13 +213,7 @@ pub fn caption_lines(engine: crate::Shared) -> Vec<CaptionLine> {
 /// Replaces the words of one caption with corrected text, keeping its timing.
 /// Empty text removes the caption.
 #[tauri::command]
-pub fn edit_caption_line(
-    engine: crate::Shared,
-    asset: Id,
-    first: usize,
-    count: usize,
-    text: String,
-) -> Result<crate::Snapshot, String> {
+pub fn edit_caption_line(engine: crate::Shared, asset: Id, first: usize, count: usize, text: String) -> Result<crate::Snapshot, String> {
     let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
     let old = engine.timeline().transcripts.get(&asset).ok_or("These captions are gone.")?.clone();
     if first + count > old.words.len() || count == 0 {

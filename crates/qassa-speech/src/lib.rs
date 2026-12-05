@@ -77,12 +77,7 @@ pub type SpeechResult<T> = Result<T, SpeechError>;
 pub trait Transcriber: Send {
     /// `language` is an ISO 639-1 code, or `None` to detect it. `progress`
     /// gets 0..1 and returns false to cancel. Returns the language heard.
-    fn transcribe(
-        &mut self,
-        pcm: &[f32],
-        language: Option<&str>,
-        progress: &mut dyn FnMut(f32) -> bool,
-    ) -> SpeechResult<(String, Vec<Word>)>;
+    fn transcribe(&mut self, pcm: &[f32], language: Option<&str>, progress: &mut dyn FnMut(f32) -> bool) -> SpeechResult<(String, Vec<Word>)>;
 }
 
 /// The sound of a media file as Whisper wants it.
@@ -166,12 +161,7 @@ pub fn filler_prompt(language: Option<&str>) -> Option<&'static str> {
 pub struct FakeTranscriber;
 
 impl Transcriber for FakeTranscriber {
-    fn transcribe(
-        &mut self,
-        pcm: &[f32],
-        language: Option<&str>,
-        progress: &mut dyn FnMut(f32) -> bool,
-    ) -> SpeechResult<(String, Vec<Word>)> {
+    fn transcribe(&mut self, pcm: &[f32], language: Option<&str>, progress: &mut dyn FnMut(f32) -> bool) -> SpeechResult<(String, Vec<Word>)> {
         let step = SAMPLE_RATE as usize / 2;
         let mut words = Vec::new();
         for (i, chunk) in pcm.chunks(step).enumerate() {

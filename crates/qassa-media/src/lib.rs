@@ -5,14 +5,14 @@
 //! preview. Sequential playback decodes forward; jumps seek to the nearest
 //! keyframe first. [`AudioDecoder`] returns stereo samples the same way.
 
-pub mod picture;
 mod audio;
-mod encode;
 mod audio_out;
+mod encode;
+pub mod picture;
 
 pub use audio::AudioDecoder;
-pub use encode::{Mp4Writer, VideoQuality};
 pub use audio_out::AudioWriter;
+pub use encode::{Mp4Writer, VideoQuality};
 use ffmpeg_next as ff;
 use qassa_timeline::{Asset, AssetKind, Id, Rational, Time, TICKS_PER_SECOND};
 use std::path::Path;
@@ -63,19 +63,14 @@ pub fn probe(path: impl AsRef<Path>) -> MediaResult<MediaInfo> {
     let ictx = ff::format::input(path)?;
     let video = ictx.streams().best(ff::media::Type::Video);
     let audio = ictx.streams().best(ff::media::Type::Audio);
-    let is_image = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(|e| IMAGE_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
-        .unwrap_or(false);
+    let is_image = path.extension().and_then(|e| e.to_str()).map(|e| IMAGE_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str())).unwrap_or(false);
 
     let (width, height, fps, video_codec) = match &video {
         Some(stream) => {
             let ctx = ff::codec::context::Context::from_parameters(stream.parameters())?;
             let dec = ctx.decoder().video()?;
             let rate = stream.avg_frame_rate();
-            let fps = (rate.numerator() > 0 && rate.denominator() > 0)
-                .then(|| Rational::new(rate.numerator() as i64, rate.denominator() as i64));
+            let fps = (rate.numerator() > 0 && rate.denominator() > 0).then(|| Rational::new(rate.numerator() as i64, rate.denominator() as i64));
             let codec = dec.codec().map(|c| c.name().to_owned());
             // Shown the way the phone was held.
             let (w, h) = match picture::rotation(stream) {
@@ -165,34 +160,15 @@ impl VideoDecoder {
         init();
         let path = path.as_ref();
         let input = ff::format::input(path)?;
-        let stream = input
-            .streams()
-            .best(ff::media::Type::Video)
-            .ok_or_else(|| MediaError::NoVideo(path.display().to_string()))?;
+        let stream = input.streams().best(ff::media::Type::Video).ok_or_else(|| MediaError::NoVideo(path.display().to_string()))?;
         let stream_index = stream.index();
         let time_base = stream.time_base();
         let rotation = picture::rotation(&stream);
         let mut ctx = ff::codec::context::Context::from_parameters(stream.parameters())?;
         ctx.set_threading(ff::threading::Config { kind: ff::threading::Type::Frame, count: 0 });
         let decoder = ctx.decoder().video()?;
-        let is_image = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .map(|e| IMAGE_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
-            .unwrap_or(false);
-        Ok(VideoDecoder {
-            input,
-            decoder,
-            stream_index,
-            time_base,
-            is_image,
-            current: None,
-            pending: None,
-            eof: false,
-            drained: false,
-            scaler: None,
-            rotation,
-        })
+        let is_image = path.extension().and_then(|e| e.to_str()).map(|e| IMAGE_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str())).unwrap_or(false);
+        Ok(VideoDecoder { input, decoder, stream_index, time_base, is_image, current: None, pending: None, eof: false, drained: false, scaler: None, rotation })
     }
 
     /// The picture's size as shown (turned upright).
@@ -236,7 +212,8 @@ impl VideoDecoder {
         if self.scaler.as_ref().map(|s| s.key) != Some(key) {
             // HDR keeps 16 bits a colour until it is brought down to SDR.
             let out = if hdr.is_some() { ff::format::Pixel::RGBA64LE } else { ff::format::Pixel::RGBA };
-            let mut ctx = ff::software::scaling::Context::get(frame.format(), frame.width(), frame.height(), out, sw, sh, ff::software::scaling::Flags::BILINEAR)?;
+            let mut ctx =
+                ff::software::scaling::Context::get(frame.format(), frame.width(), frame.height(), out, sw, sh, ff::software::scaling::Flags::BILINEAR)?;
             picture::set_colour(&mut ctx, colorspace, full_range);
             self.scaler = Some(Scaler { ctx, key });
         }
@@ -299,10 +276,7 @@ impl VideoDecoder {
             let mut frame = ff::frame::Video::empty();
             if self.decoder.receive_frame(&mut frame).is_ok() {
                 let pts = frame.timestamp().or(frame.pts()).unwrap_or(0);
-                let time = Time(
-                    (pts as i128 * TICKS_PER_SECOND as i128 * self.time_base.numerator() as i128
-                        / self.time_base.denominator() as i128) as i64,
-                );
+                let time = Time((pts as i128 * TICKS_PER_SECOND as i128 * self.time_base.numerator() as i128 / self.time_base.denominator() as i128) as i64);
                 self.pending = Some((time, frame));
                 return Ok(());
             }

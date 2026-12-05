@@ -4,7 +4,7 @@
 use crate::basics::made_dir;
 use qassa_engine::Engine;
 use qassa_timeline::Time;
-use qassa_voice::{Voices, VoiceError, VOICES};
+use qassa_voice::{VoiceError, Voices, VOICES};
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -43,10 +43,7 @@ pub fn tts_voices(app: AppHandle) -> Vec<VoiceInfo> {
     let v = voices(&app);
     VOICES
         .iter()
-        .map(|voice| VoiceInfo {
-            voice: *voice,
-            missing: if fake() { 0 } else { v.as_ref().map_or(voice.bytes, |v| v.missing_bytes(voice)) },
-        })
+        .map(|voice| VoiceInfo { voice: *voice, missing: if fake() { 0 } else { v.as_ref().map_or(voice.bytes, |v| v.missing_bytes(voice)) } })
         .collect()
 }
 

@@ -17,14 +17,7 @@ fn piper_is_fetched_once_and_reads_text_aloud() {
     // A small test voice from Piper's own GitHub releases, put in place by hand.
     let tgz = root.join("lessac.tar.gz");
     std::fs::create_dir_all(&voices.dir).unwrap();
-    fetch(
-        "https://github.com/rhasspy/piper/releases/download/v0.0.2/voice-en-us-lessac-low.tar.gz",
-        &tgz,
-        58_287_602,
-        None,
-        &mut |_, _| true,
-    )
-    .unwrap();
+    fetch("https://github.com/rhasspy/piper/releases/download/v0.0.2/voice-en-us-lessac-low.tar.gz", &tgz, 58_287_602, None, &mut |_, _| true).unwrap();
     let ok = Command::new("tar").arg("-xzf").arg(&tgz).arg("-C").arg(&voices.dir).status().unwrap();
     assert!(ok.success());
     let model = voices.dir.join("en-us-lessac-low.onnx");
@@ -43,7 +36,12 @@ fn piper_is_fetched_once_and_reads_text_aloud() {
 
     assert!(voices.program().is_none());
     let mut seen = 0;
-    let program = voices.prepare(&voice, &mut |d, _| { seen = d; true }).unwrap();
+    let program = voices
+        .prepare(&voice, &mut |d, _| {
+            seen = d;
+            true
+        })
+        .unwrap();
     assert!(program.is_file() && seen > 20_000_000, "Piper downloaded ({seen} bytes)");
 
     let out = root.join("hello.wav");

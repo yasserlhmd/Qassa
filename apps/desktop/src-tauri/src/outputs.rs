@@ -2,13 +2,13 @@
 //! shapes if wanted (each following the speaker's face), plus the sound
 //! alone, a short GIF, a cover picture and a captions file.
 
-use std::sync::PoisonError;
 use crate::{Exporting, Shared};
 use qassa_engine::{export, export_audio, export_gif, export_still, ExportOptions};
 use qassa_timeline::{SubtitleFormat, Time, Timeline};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
+use std::sync::PoisonError;
 use tauri::{AppHandle, Emitter, State};
 
 #[derive(Clone, Debug, Deserialize)]

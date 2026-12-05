@@ -23,7 +23,21 @@ fn pixel(f: &qassa_media::RgbaFrame, x: u32, y: u32) -> [u8; 3] {
 #[test]
 fn a_phone_video_filmed_upright_shows_upright() {
     // Stored 320 x 180, red on the left; the phone says "turn 90° clockwise".
-    let flat = make("flat.mp4", &["-f", "lavfi", "-i", "color=c=blue:size=320x180:d=1", "-vf", "drawbox=x=0:y=0:w=160:h=180:color=red@1:t=fill", "-c:v", "libx264", "-pix_fmt", "yuv420p"]);
+    let flat = make(
+        "flat.mp4",
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=blue:size=320x180:d=1",
+            "-vf",
+            "drawbox=x=0:y=0:w=160:h=180:color=red@1:t=fill",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+        ],
+    );
     let flat = flat.to_str().unwrap().to_owned();
     let turned = make("turned.mp4", &["-display_rotation:v:0", "-90", "-i", &flat, "-c", "copy"]);
     let info = probe(&turned).unwrap();
@@ -44,7 +58,24 @@ fn hdr_from_an_iphone_is_brought_to_normal_colours() {
     // should show as a light, neutral grey, not dim and washed out.
     let hlg = make(
         "hlg.mp4",
-        &["-f", "lavfi", "-i", "color=c=0xC0C0C0:size=320x180:d=1", "-c:v", "libx264", "-profile:v", "high10", "-pix_fmt", "yuv420p10le", "-color_trc", "arib-std-b67", "-color_primaries", "bt2020", "-colorspace", "bt2020nc"],
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=0xC0C0C0:size=320x180:d=1",
+            "-c:v",
+            "libx264",
+            "-profile:v",
+            "high10",
+            "-pix_fmt",
+            "yuv420p10le",
+            "-color_trc",
+            "arib-std-b67",
+            "-color_primaries",
+            "bt2020",
+            "-colorspace",
+            "bt2020nc",
+        ],
     );
     let mut d = VideoDecoder::open(&hlg).unwrap();
     let f = d.frame_at(Time::from_seconds(0.5), 160, 90).unwrap();
@@ -56,7 +87,27 @@ fn hdr_from_an_iphone_is_brought_to_normal_colours() {
 #[test]
 fn hd_video_uses_hd_colours() {
     // Pure red tagged BT.709: decoded with SD maths it turns orange-ish.
-    let red = make("red709.mp4", &["-f", "lavfi", "-i", "color=c=red:size=1280x720:d=1", "-vf", "scale=out_color_matrix=bt709", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"]);
+    let red = make(
+        "red709.mp4",
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=red:size=1280x720:d=1",
+            "-vf",
+            "scale=out_color_matrix=bt709",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-colorspace",
+            "bt709",
+            "-color_primaries",
+            "bt709",
+            "-color_trc",
+            "bt709",
+        ],
+    );
     let mut d = VideoDecoder::open(&red).unwrap();
     let f = d.frame_at(Time::from_seconds(0.5), 320, 180).unwrap();
     let [r, g, b] = pixel(&f, 160, 90);

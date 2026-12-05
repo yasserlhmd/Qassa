@@ -1,10 +1,10 @@
 //! Editing by text: the words on the timeline as a document, cutting the words
 //! someone deletes, and one-click clean-up of pauses and filler words.
 
-use std::sync::PoisonError;
 use crate::{snapshot, Shared, Snapshot};
 use qassa_timeline::{is_filler, AssetCuts, Command, CutEffect, CutReason, Id};
 use serde::Serialize;
+use std::sync::PoisonError;
 
 /// One word as the text panel shows it, in timeline order.
 #[derive(Serialize)]
@@ -26,14 +26,7 @@ pub fn transcript_words(engine: Shared) -> Vec<TextWord> {
         .timeline()
         .timed_words()
         .into_iter()
-        .map(|w| TextWord {
-            filler: is_filler(&w.text),
-            asset: w.asset,
-            index: w.index,
-            text: w.text,
-            start: w.start.0,
-            end: w.end.0,
-        })
+        .map(|w| TextWord { filler: is_filler(&w.text), asset: w.asset, index: w.index, text: w.text, start: w.start.0, end: w.end.0 })
         .collect()
 }
 

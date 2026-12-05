@@ -94,7 +94,13 @@ mod tests {
     fn words(text: &str) -> Vec<TimedWord> {
         text.split_whitespace()
             .enumerate()
-            .map(|(i, w)| TimedWord { text: w.into(), start: Time::from_seconds(i as f64), end: Time::from_seconds(i as f64 + 0.8), asset: "a".into(), index: i })
+            .map(|(i, w)| TimedWord {
+                text: w.into(),
+                start: Time::from_seconds(i as f64),
+                end: Time::from_seconds(i as f64 + 0.8),
+                asset: "a".into(),
+                index: i,
+            })
             .collect()
     }
 

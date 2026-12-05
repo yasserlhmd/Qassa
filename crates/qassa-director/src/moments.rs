@@ -85,10 +85,7 @@ pub enum Signal {
 
 impl Signal {
     pub fn is_good(self) -> bool {
-        matches!(
-            self,
-            Signal::OpensWithQuestion | Signal::OpensWithNumber | Signal::StrongOpening | Signal::EndsCleanly | Signal::Lively | Signal::GoodLength
-        )
+        matches!(self, Signal::OpensWithQuestion | Signal::OpensWithNumber | Signal::StrongOpening | Signal::EndsCleanly | Signal::Lively | Signal::GoodLength)
     }
 }
 
@@ -208,10 +205,60 @@ pub fn sentences(words: &[TimedWord]) -> Vec<Sentence> {
 
 /// Words that tend to open a good clip, in English and Arabic.
 const HOOK_WORDS: &[&str] = &[
-    "secret", "mistake", "mistakes", "never", "always", "why", "how", "best", "worst", "truth", "stop", "nobody", "everyone",
-    "biggest", "first", "only", "actually", "problem", "simple", "free", "money", "imagine", "listen",
-    "سر", "أسرار", "خطأ", "أخطاء", "غلط", "أبدا", "أبداً", "دائما", "دائماً", "ليش", "لماذا", "ليه", "كيف", "شلون", "أفضل", "أحسن",
-    "أسوأ", "الحقيقة", "توقف", "لا أحد", "الكل", "أكبر", "أول", "فقط", "بس", "مشكلة", "بسيط", "مجاني", "فلوس", "تخيل", "اسمع",
+    "secret",
+    "mistake",
+    "mistakes",
+    "never",
+    "always",
+    "why",
+    "how",
+    "best",
+    "worst",
+    "truth",
+    "stop",
+    "nobody",
+    "everyone",
+    "biggest",
+    "first",
+    "only",
+    "actually",
+    "problem",
+    "simple",
+    "free",
+    "money",
+    "imagine",
+    "listen",
+    "سر",
+    "أسرار",
+    "خطأ",
+    "أخطاء",
+    "غلط",
+    "أبدا",
+    "أبداً",
+    "دائما",
+    "دائماً",
+    "ليش",
+    "لماذا",
+    "ليه",
+    "كيف",
+    "شلون",
+    "أفضل",
+    "أحسن",
+    "أسوأ",
+    "الحقيقة",
+    "توقف",
+    "لا أحد",
+    "الكل",
+    "أكبر",
+    "أول",
+    "فقط",
+    "بس",
+    "مشكلة",
+    "بسيط",
+    "مجاني",
+    "فلوس",
+    "تخيل",
+    "اسمع",
 ];
 
 fn clean(word: &str) -> String {
@@ -303,10 +350,7 @@ pub fn quick_moments(s: &[Sentence], len: ShortLength, count: usize) -> Vec<Mome
         taken.push((a, b));
         let span = &s[a..=b];
         // The title comes from the most striking line.
-        let strong = span
-            .iter()
-            .find(|x| x.is_question() || has_hook_word(&x.text) || has_number(&x.text))
-            .unwrap_or(&span[0]);
+        let strong = span.iter().find(|x| x.is_question() || has_hook_word(&x.text) || has_number(&x.text)).unwrap_or(&span[0]);
         let why = match (s[a].is_question(), has_number(&s[a].text), has_hook_word(&s[a].text)) {
             (true, _, _) => "Opens with a question.",
             (_, true, _) => "Opens with a number.",

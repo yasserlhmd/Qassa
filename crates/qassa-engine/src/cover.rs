@@ -255,7 +255,15 @@ mod tests {
     #[test]
     fn crops_to_the_shape_around_the_face() {
         // Wide picture, red on the left third, blue on the right.
-        let wide = frame(300, 100, |x, _| if x < 100 { [255, 0, 0] } else if x >= 200 { [0, 0, 255] } else { [0, 255, 0] });
+        let wide = frame(300, 100, |x, _| {
+            if x < 100 {
+                [255, 0, 0]
+            } else if x >= 200 {
+                [0, 0, 255]
+            } else {
+                [0, 255, 0]
+            }
+        });
         let left = crop_to(&wide, 50, 100, Some((0.1, 0.5)));
         assert_eq!((left.width, left.height), (50, 100));
         assert_eq!(&left.data[(50 * 50 + 25) * 4..(50 * 50 + 25) * 4 + 3], &[255, 0, 0]);

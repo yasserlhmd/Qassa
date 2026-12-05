@@ -2,10 +2,10 @@
 //! put on every new video. Kept as `brand.json` next to a copy of the logo,
 //! so moving or deleting the original picture does not break old videos.
 
-use std::sync::PoisonError;
 use crate::{snapshot, Shared, Snapshot};
 use qassa_timeline::{Brand, Command};
 use std::path::{Path, PathBuf};
+use std::sync::PoisonError;
 use tauri::{AppHandle, Manager};
 
 /// `QASSA_PROJECTS_DIR` (tests) keeps the kit beside the test library.

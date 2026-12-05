@@ -43,7 +43,11 @@ pub const TOOLS: &[(&str, &str, &str)] = &[
     ("translate", "en|ar|fr|es|de|tr|ur|fa|id|hi", "translate the captions into this language and show the translation"),
     ("captionStyle", "pop|boxed|yellow|animated", "change how captions look; animated = word by word with key words in colour and emoji"),
     ("vertical", "", "make it vertical 9:16 for Reels/TikTok/Shorts, following the face"),
-    ("cleanVoice", "studio|natural|podcast", "clean up the voice: noise out, even loudness; studio = clear and close, natural = keeps the room, podcast = warm radio voice"),
+    (
+        "cleanVoice",
+        "studio|natural|podcast",
+        "clean up the voice: noise out, even loudness; studio = clear and close, natural = keeps the room, podcast = warm radio voice",
+    ),
     ("music", "calm|chill|upbeat|inspiring|arabic|drums", "add original background music in this mood"),
     ("title", "the words", "put a hook title on screen at the start"),
     ("speak", "the words", "a voice reads these words aloud at the playhead (text to speech, Arabic or English)"),
@@ -129,7 +133,10 @@ fn clauses(text: &str) -> Vec<String> {
 }
 
 /// Arabic verbs that start an ask (folded).
-const ASK_VERBS: &[&str] = &["اضف", "ضيف", "حط", "شيل", "احذف", "امسح", "خلي", "سوي", "اجعل", "حول", "غير", "صدر", "ابحث", "دور", "قرب", "ثبت", "نظف", "سرع", "بطئ", "اكتب", "ركب", "زيل", "ازل"];
+const ASK_VERBS: &[&str] = &[
+    "اضف", "ضيف", "حط", "شيل", "احذف", "امسح", "خلي", "سوي", "اجعل", "حول", "غير", "صدر", "ابحث", "دور", "قرب", "ثبت", "نظف", "سرع", "بطئ", "اكتب", "ركب",
+    "زيل", "ازل",
+];
 
 /// Languages by the words people use for them (folded), English then Arabic.
 const LANGUAGE_WORDS: &[(&str, &[&str])] = &[
@@ -170,10 +177,20 @@ fn has(c: &str, words: &[&str]) -> bool {
 /// "Make it ready": what a talking video usually needs before posting, in
 /// the order it runs (captions first, since cutting needs the words).
 pub fn ready_steps() -> Vec<Step> {
-    [("captions", Some("auto")), ("takes", None), ("pauses", None), ("fillers", None), ("vertical", None), ("autoZoom", None), ("music", Some("calm")), ("title", None), ("progressBar", Some("bottom"))]
-        .into_iter()
-        .map(|(tool, value)| Step::new(tool, value))
-        .collect()
+    [
+        ("captions", Some("auto")),
+        ("takes", None),
+        ("pauses", None),
+        ("fillers", None),
+        ("vertical", None),
+        ("autoZoom", None),
+        ("music", Some("calm")),
+        ("title", None),
+        ("progressBar", Some("bottom")),
+    ]
+    .into_iter()
+    .map(|(tool, value)| Step::new(tool, value))
+    .collect()
 }
 
 /// The steps the word rules find in one ask, if any.
@@ -206,7 +223,13 @@ fn rule(c: &str, original: &str) -> Vec<Step> {
         if has(c, &["animat", "word by word", "karaoke", "moving", "متحرك", "كلمه كلمه", "كلمه بكلمه", "كاريوكي"]) {
             push("captionStyle", Some("animated"));
         } else if has(c, &["style", "look", "yellow", "box", "pop", "شكل", "اصفر", "صندوق"]) {
-            let v = if has(c, &["yellow", "اصفر"]) { "yellow" } else if has(c, &["box", "صندوق"]) { "boxed" } else { "pop" };
+            let v = if has(c, &["yellow", "اصفر"]) {
+                "yellow"
+            } else if has(c, &["box", "صندوق"]) {
+                "boxed"
+            } else {
+                "pop"
+            };
             push("captionStyle", Some(v));
         } else {
             let v = if has(c, &["arabic", "عربي"]) {
@@ -219,7 +242,9 @@ fn rule(c: &str, original: &str) -> Vec<Step> {
             push("captions", Some(v));
         }
     }
-    if has(c, &["vertical", "9:16", "reel", "tiktok", "tik tok", "portrait", "طولي", "عمودي", "ريلز", "ريل", "تيك توك", "شورتس"]) && !has(c, &["find", "ابحث", "دور", "طلع"]) {
+    if has(c, &["vertical", "9:16", "reel", "tiktok", "tik tok", "portrait", "طولي", "عمودي", "ريلز", "ريل", "تيك توك", "شورتس"])
+        && !has(c, &["find", "ابحث", "دور", "طلع"])
+    {
         push("vertical", None);
     }
     let voice_style = if has(c, &["podcast", "radio", "بودكاست", "اذاع", "اذاعي"]) {
@@ -233,7 +258,9 @@ fn rule(c: &str, original: &str) -> Vec<Step> {
     };
     if voice_style.is_some() && has(c, &["voice", "sound", "صوت"]) {
         push("cleanVoice", voice_style);
-    } else if has(c, &["clean", "noise", "denoise", "sound better", "نظف", "ضوضاء", "تشويش", "وضح الصوت"]) && !has(c, &["music", "موسيق", "voice-over", "voiceover", "تعليق"]) {
+    } else if has(c, &["clean", "noise", "denoise", "sound better", "نظف", "ضوضاء", "تشويش", "وضح الصوت"])
+        && !has(c, &["music", "موسيق", "voice-over", "voiceover", "تعليق"])
+    {
         push("cleanVoice", None);
     }
     if has(c, &["music", "song", "soundtrack", "موسيق", "اغنيه", "لحن"]) {
@@ -254,7 +281,25 @@ fn rule(c: &str, original: &str) -> Vec<Step> {
     if has(c, &["sound effect", "sfx", "whoosh", "swoosh", "مؤثرات صوت", "مؤثر صوت", "مؤثرات"]) {
         push("sfx", None);
     }
-    let speak = has(c, &["read aloud", "read out", "read it aloud", "text to speech", "tts", "narrat", "voice say", "a voice that says", "اقرا بصوت", "صوت يقرا", "صوت يقول", "قراءه بصوت", "حول النص لصوت", "تعليق صوتي يقول"]);
+    let speak = has(
+        c,
+        &[
+            "read aloud",
+            "read out",
+            "read it aloud",
+            "text to speech",
+            "tts",
+            "narrat",
+            "voice say",
+            "a voice that says",
+            "اقرا بصوت",
+            "صوت يقرا",
+            "صوت يقول",
+            "قراءه بصوت",
+            "حول النص لصوت",
+            "تعليق صوتي يقول",
+        ],
+    );
     if speak {
         let words = quoted(original).or_else(|| after_marker(original));
         push("speak", words.as_deref());
@@ -263,7 +308,29 @@ fn rule(c: &str, original: &str) -> Vec<Step> {
         let words = quoted(original).or_else(|| after_marker(original));
         push("title", words.as_deref());
     }
-    if has(c, &["colour", "color", "look", "warm", "cool", "vivid", "film", "black and white", "mono", "bright", "الوان", "لون", "دافي", "بارد", "ابيض واسود", "ابيض و اسود", "سينمائي"]) && !has(c, &["caption", "ترجم"]) {
+    if has(
+        c,
+        &[
+            "colour",
+            "color",
+            "look",
+            "warm",
+            "cool",
+            "vivid",
+            "film",
+            "black and white",
+            "mono",
+            "bright",
+            "الوان",
+            "لون",
+            "دافي",
+            "بارد",
+            "ابيض واسود",
+            "ابيض و اسود",
+            "سينمائي",
+        ],
+    ) && !has(c, &["caption", "ترجم"])
+    {
         let looks = [
             ("warm", &["warm", "دافي", "دافئ"][..]),
             ("cool", &["cool", "cold", "بارد"][..]),
@@ -278,19 +345,27 @@ fn rule(c: &str, original: &str) -> Vec<Step> {
             push("look", Some(v));
         }
     }
-    if has(c, &["faster", "speed up", "slower", "slow down", "slow motion", "سرع", "اسرع", "ابطا", "بطئ", "بطيء", "حركه بطيئه"]) && !has(c, &["zoom", "قرب"]) {
+    if has(c, &["faster", "speed up", "slower", "slow down", "slow motion", "سرع", "اسرع", "ابطا", "بطئ", "بطيء", "حركه بطيئه"]) && !has(c, &["zoom", "قرب"])
+    {
         let v = number(c).map(|n| n.to_string());
         let v = v.as_deref().unwrap_or(if has(c, &["slow", "ابطا", "بطئ", "بطيء"]) { "0.5" } else { "1.5" });
         push("speed", Some(v));
     }
     if has(c, &["transition", "انتقال"]) {
-        let v = if neg { "none" } else if has(c, &["dip", "black", "اسود"]) { "dip" } else { "fade" };
+        let v = if neg {
+            "none"
+        } else if has(c, &["dip", "black", "اسود"]) {
+            "dip"
+        } else {
+            "fade"
+        };
         push("transitions", Some(v));
     }
     if has(c, &["fade in", "ظهور تدريجي", "يظهر تدريجي", "تلاشي في البدايه", "تلاشي بالبدايه"]) {
         push("fadeIn", None);
     }
-    if has(c, &["fade out", "اختفاء تدريجي", "يختفي تدريجي", "تلاشي في النهايه", "تلاشي بالنهايه", "تلاشي في الاخير"]) {
+    if has(c, &["fade out", "اختفاء تدريجي", "يختفي تدريجي", "تلاشي في النهايه", "تلاشي بالنهايه", "تلاشي في الاخير"])
+    {
         push("fadeOut", None);
     }
     if has(c, &["auto zoom", "zooms", "zoom on", "key words", "زوم تلقائي", "تقريب تلقائي", "تقريبات"]) {
@@ -312,7 +387,9 @@ fn rule(c: &str, original: &str) -> Vec<Step> {
         };
         push("background", Some(v));
     }
-    if has(c, &["shorts", "short clip", "clips from", "best moment", "highlights", "مقاطع قصيره", "افضل اللحظات", "طلع مقاطع", "قصاصات"]) && !has(c, &["make it vertical"]) {
+    if has(c, &["shorts", "short clip", "clips from", "best moment", "highlights", "مقاطع قصيره", "افضل اللحظات", "طلع مقاطع", "قصاصات"])
+        && !has(c, &["make it vertical"])
+    {
         push("shorts", None);
     }
     if post_kit {
@@ -365,9 +442,7 @@ fn after_marker(text: &str) -> Option<String> {
 }
 
 fn number(c: &str) -> Option<f32> {
-    c.split(|ch: char| !(ch.is_ascii_digit() || ch == '.'))
-        .filter_map(|w| w.trim_end_matches('.').parse::<f32>().ok())
-        .find(|n| (0.25..=4.0).contains(n))
+    c.split(|ch: char| !(ch.is_ascii_digit() || ch == '.')).filter_map(|w| w.trim_end_matches('.').parse::<f32>().ok()).find(|n| (0.25..=4.0).contains(n))
 }
 
 /// What the word rules make of a request.
@@ -564,7 +639,13 @@ mod tests {
         assert_eq!(ready, ["takes", "pauses", "fillers", "vertical", "autoZoom", "captions", "title", "music", "progressBar"]);
         assert_eq!(rules_plan("جهزه للنشر").steps.len(), 9);
         let p = rules_plan("Add upbeat music and warm colours, then fade in at the start. Also dub it in French");
-        assert_eq!(p.steps, vec![t("look", Some("warm")), t("fadeIn", None), t("music", Some("upbeat"))].into_iter().map(|(tool, value)| Step { tool, value }).collect::<Vec<_>>());
+        assert_eq!(
+            p.steps,
+            vec![t("look", Some("warm")), t("fadeIn", None), t("music", Some("upbeat"))]
+                .into_iter()
+                .map(|(tool, value)| Step { tool, value })
+                .collect::<Vec<_>>()
+        );
         assert_eq!(p.unknown.len(), 1);
     }
 

@@ -65,7 +65,14 @@ pub(crate) fn move_span_ops(tl: &Timeline, from: Time, to: Time, at: Time, track
                         }
                     }
                 };
-                pieces.push(Clip { id, start, source_in: clip.source_in + clip.scaled(offset), duration: p - start, transition: if start == clip.start { clip.transition.clone() } else { None }, ..clip.clone() });
+                pieces.push(Clip {
+                    id,
+                    start,
+                    source_in: clip.source_in + clip.scaled(offset),
+                    duration: p - start,
+                    transition: if start == clip.start { clip.transition.clone() } else { None },
+                    ..clip.clone()
+                });
                 start = p;
             }
             let moved: Vec<Clip> = pieces.into_iter().map(|c| Clip { start: shift(c.start), ..c }).collect();

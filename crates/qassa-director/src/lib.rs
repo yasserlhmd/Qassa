@@ -12,15 +12,15 @@
 
 pub mod chat;
 mod llm;
-mod remote;
 mod model;
 mod moments;
 mod outline;
 pub mod postkit;
+mod remote;
 pub mod translate;
 
-pub use llm::{grammar, messages, parse_reply, prompt, Thinker, ThinkError, CHUNK_WORDS};
-pub use remote::Remote;
+pub use llm::{grammar, messages, parse_reply, prompt, ThinkError, Thinker, CHUNK_WORDS};
 pub use model::{download_model, LanguageModel, QWEN3_1_7B, QWEN3_4B};
-pub use outline::{outline, Part};
 pub use moments::{assess, quick_moments, sentences, Moment, PickedBy, Sentence, ShortLength, Signal, Sure};
+pub use outline::{outline, Part};
+pub use remote::Remote;

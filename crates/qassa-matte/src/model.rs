@@ -142,10 +142,7 @@ impl Matter {
     /// Starts again with no memory of earlier frames.
     pub fn forget(&mut self) {
         let (ih, iw) = inner(self.height, self.width);
-        self.memory = MEMORY
-            .iter()
-            .map(|(c, d)| Tensor::zero::<f32>(&[1, *c, ih.div_ceil(*d), iw.div_ceil(*d)]).expect("zero tensor"))
-            .collect();
+        self.memory = MEMORY.iter().map(|(c, d)| Tensor::zero::<f32>(&[1, *c, ih.div_ceil(*d), iw.div_ceil(*d)]).expect("zero tensor")).collect();
     }
 
     /// How much each pixel is the person, 0..255, at the size the model
@@ -179,8 +176,5 @@ fn inner(h: usize, w: usize) -> (usize, usize) {
 /// downloads work behind company networks and antivirus that check HTTPS.
 fn agent() -> ureq::Agent {
     use ureq::tls::{RootCerts, TlsConfig};
-    ureq::Agent::config_builder()
-        .tls_config(TlsConfig::builder().root_certs(RootCerts::PlatformVerifier).build())
-        .build()
-        .new_agent()
+    ureq::Agent::config_builder().tls_config(TlsConfig::builder().root_certs(RootCerts::PlatformVerifier).build()).build().new_agent()
 }

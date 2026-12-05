@@ -250,9 +250,9 @@ fn store_key(key: Option<&str>) -> Result<(), String> {
     }
     let entry = keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_USER).map_err(|e| e.to_string())?;
     match key {
-        Some(k) => entry
-            .set_password(k)
-            .map_err(|e| format!("Your system keychain could not keep the key ({e}). On Linux, a keyring such as KWallet or GNOME Keyring needs to be running.")),
+        Some(k) => entry.set_password(k).map_err(|e| {
+            format!("Your system keychain could not keep the key ({e}). On Linux, a keyring such as KWallet or GNOME Keyring needs to be running.")
+        }),
         None => match entry.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
             Err(e) => Err(e.to_string()),

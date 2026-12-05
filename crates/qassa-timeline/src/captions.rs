@@ -108,7 +108,17 @@ pub enum CaptionAnimation {
 
 impl Default for CaptionStyle {
     fn default() -> CaptionStyle {
-        CaptionStyle { enabled: true, look: CaptionLook::Pop, place: CaptionPlace::Bottom, size: 1.0, max_words: 4, animation: CaptionAnimation::None, keywords: false, emoji: false, translated: false }
+        CaptionStyle {
+            enabled: true,
+            look: CaptionLook::Pop,
+            place: CaptionPlace::Bottom,
+            size: 1.0,
+            max_words: 4,
+            animation: CaptionAnimation::None,
+            keywords: false,
+            emoji: false,
+            translated: false,
+        }
     }
 }
 
@@ -213,13 +223,7 @@ impl Timeline {
                         continue;
                     }
                     let to_tl = |t: Time| clip.timeline_at(t.max(clip.source_in).min(clip.source_out()));
-                    out.push(TimedWord {
-                        text: w.text.clone(),
-                        start: to_tl(w.start),
-                        end: to_tl(w.end),
-                        asset: clip.asset.clone(),
-                        index,
-                    });
+                    out.push(TimedWord { text: w.text.clone(), start: to_tl(w.start), end: to_tl(w.end), asset: clip.asset.clone(), index });
                 }
             }
         }

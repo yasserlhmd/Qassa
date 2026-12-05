@@ -48,12 +48,7 @@ impl LanguageModel {
 
 /// Downloads `model` from `url` into `dir`. `progress(done, total)` returns
 /// false to stop; a stopped download resumes next time.
-pub fn download_model(
-    model: &LanguageModel,
-    url: &str,
-    dir: &Path,
-    progress: &mut dyn FnMut(u64, u64) -> bool,
-) -> Result<PathBuf, ThinkError> {
+pub fn download_model(model: &LanguageModel, url: &str, dir: &Path, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<PathBuf, ThinkError> {
     fs::create_dir_all(dir)?;
     let target = model.path_in(dir);
     if model.is_ready_in(dir) {
@@ -92,8 +87,7 @@ pub fn download_model(
         }
         file.sync_all()?;
     }
-    let good = fs::metadata(&part)?.len() == model.bytes
-        && if model.sha256.is_empty() { is_gguf(&part)? } else { sha256_of(&part)? == model.sha256 };
+    let good = fs::metadata(&part)?.len() == model.bytes && if model.sha256.is_empty() { is_gguf(&part)? } else { sha256_of(&part)? == model.sha256 };
     if !good {
         fs::remove_file(&part)?;
         return Err(ThinkError::Damaged);
@@ -127,8 +121,5 @@ fn sha256_of(path: &Path) -> std::io::Result<String> {
 /// downloads work behind company networks and antivirus that check HTTPS.
 fn agent() -> ureq::Agent {
     use ureq::tls::{RootCerts, TlsConfig};
-    ureq::Agent::config_builder()
-        .tls_config(TlsConfig::builder().root_certs(RootCerts::PlatformVerifier).build())
-        .build()
-        .new_agent()
+    ureq::Agent::config_builder().tls_config(TlsConfig::builder().root_certs(RootCerts::PlatformVerifier).build()).build().new_agent()
 }

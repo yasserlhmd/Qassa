@@ -27,10 +27,8 @@ fn project() -> Editor {
     )
     .unwrap();
     let words = ["مرحبا", "بكم", "في", "قصّة.", "this", "is", "a", "test"];
-    let transcript = Transcript {
-        language: "ar".into(),
-        words: words.iter().enumerate().map(|(i, w)| Word::new(*w, s(i as f64 + 1.0), s(i as f64 + 1.8))).collect(),
-    };
+    let transcript =
+        Transcript { language: "ar".into(), words: words.iter().enumerate().map(|(i, w)| Word::new(*w, s(i as f64 + 1.0), s(i as f64 + 1.8))).collect() };
     ed.execute(&Command::AddCaptions { transcripts: vec![("talk".into(), transcript)] }).unwrap();
     ed
 }
@@ -44,10 +42,7 @@ fn words_group_into_short_captions_broken_at_sentences() {
     let ed = project();
     let pages = ed.timeline().caption_pages();
     // The full stop after "قصّة." ends a caption; four words at most.
-    assert_eq!(pages.iter().map(texts).collect::<Vec<_>>(), vec![
-        vec!["مرحبا", "بكم", "في", "قصّة."],
-        vec!["this", "is", "a", "test"],
-    ]);
+    assert_eq!(pages.iter().map(texts).collect::<Vec<_>>(), vec![vec!["مرحبا", "بكم", "في", "قصّة."], vec!["this", "is", "a", "test"],]);
     // A short gap doesn't make the caption blink off.
     assert_eq!(pages[0].start, s(1.0));
     assert_eq!(pages[0].end, s(5.0));
@@ -172,7 +167,8 @@ fn translated_captions_show_instead_of_spoken_ones_and_undo() {
     assert!(ed.undo());
     assert!(ed.undo());
     assert!(ed.timeline().translations.is_empty() && !ed.timeline().captions.translated);
-    ed.execute(&Command::SetTranslations { translations: vec![("talk".into(), ed.timeline().transcripts.values().next().unwrap().clone())], show: true }).unwrap();
+    ed.execute(&Command::SetTranslations { translations: vec![("talk".into(), ed.timeline().transcripts.values().next().unwrap().clone())], show: true })
+        .unwrap();
     ed.execute(&Command::RemoveCaptions).unwrap();
     assert!(ed.timeline().translations.is_empty());
 }

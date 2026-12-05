@@ -21,12 +21,8 @@ pub const LANGUAGES: &[&str] = &["en", "ar", "fr", "es", "de", "tr", "ur", "fa",
 
 /// The sentences of one transcript, in the asset's own time.
 pub fn transcript_sentences(asset: &Id, tr: &Transcript) -> Vec<Sentence> {
-    let words: Vec<TimedWord> = tr
-        .words
-        .iter()
-        .enumerate()
-        .map(|(index, w)| TimedWord { text: w.text.clone(), start: w.start, end: w.end, asset: asset.clone(), index })
-        .collect();
+    let words: Vec<TimedWord> =
+        tr.words.iter().enumerate().map(|(index, w)| TimedWord { text: w.text.clone(), start: w.start, end: w.end, asset: asset.clone(), index }).collect();
     sentences(&words)
 }
 
@@ -228,7 +224,17 @@ mod tests {
         let words: Vec<Word> = (0..60).map(|i| Word::new(format!("w{i}."), s(i as f64), s(i as f64 + 0.5))).collect();
         let tr = Transcript { language: "en".into(), words };
         let mut calls = 0;
-        let out = translate_transcript(&"a".into(), &tr, "fr", &mut |l| { calls += 1; Ok(l.to_vec()) }, &mut |_| true).unwrap();
+        let out = translate_transcript(
+            &"a".into(),
+            &tr,
+            "fr",
+            &mut |l| {
+                calls += 1;
+                Ok(l.to_vec())
+            },
+            &mut |_| true,
+        )
+        .unwrap();
         assert_eq!(calls, 5);
         assert_eq!(out.words.len(), 60);
         let stopped = translate_transcript(&"a".into(), &tr, "fr", &mut |l| Ok(l.to_vec()), &mut |p| p < 0.5);

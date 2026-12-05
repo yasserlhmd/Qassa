@@ -33,8 +33,7 @@ impl Framing {
 
     pub fn is_valid(&self) -> bool {
         let in_range = |v: f32| (0.0..=1.0).contains(&v);
-        self.keys.iter().all(|k| in_range(k.x) && in_range(k.y))
-            && self.keys.windows(2).all(|w| w[0].at <= w[1].at)
+        self.keys.iter().all(|k| in_range(k.x) && in_range(k.y)) && self.keys.windows(2).all(|w| w[0].at <= w[1].at)
     }
 
     /// Where to look at source time `t`, moving in straight lines between keys.

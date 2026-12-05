@@ -1,11 +1,11 @@
 //! The AI director: find the moments of a long video that make good
 //! shorts, and turn one into its own vertical project.
 
-use std::sync::PoisonError;
 use crate::{snapshot, Shared, Snapshot};
 use qassa_director::{outline, quick_moments, sentences, Moment, Part, ShortLength, ThinkError, Thinker};
 use qassa_engine::Engine;
 use qassa_timeline::{Command, CutReason, Id, Time, Title, TitleLook, TrackKind};
+use std::sync::PoisonError;
 
 /// How long the hook of a new short stays on screen.
 const HOOK_TIME: Time = Time(3 * qassa_timeline::TICKS_PER_SECOND);
@@ -229,7 +229,14 @@ pub fn make_short(app: AppHandle, engine: Shared, player: State<crate::player::A
     let hook = short_hook(&moment.hook);
     if !hook.is_empty() {
         let length = created.timeline().duration();
-        let title = Title { id: "hook".into(), text: hook, start: Time::ZERO, duration: HOOK_TIME.min(length), look: TitleLook::Hook, motion: qassa_timeline::TitleMotion::Pop };
+        let title = Title {
+            id: "hook".into(),
+            text: hook,
+            start: Time::ZERO,
+            duration: HOOK_TIME.min(length),
+            look: TitleLook::Hook,
+            motion: qassa_timeline::TitleMotion::Pop,
+        };
         if title.duration > Time::ZERO {
             created.execute(&Command::AddTitle { title }).map_err(|e| e.to_string())?;
         }

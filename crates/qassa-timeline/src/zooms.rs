@@ -2,8 +2,8 @@
 //! editors of talking videos keep the eye busy. Found from the words alone:
 //! numbers, questions and strong words, spaced out so it never feels busy.
 use crate::captions::Word;
-use crate::motion::{Motion, MotionKey};
 use crate::model::{Id, Timeline};
+use crate::motion::{Motion, MotionKey};
 use crate::Time;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,17 +22,106 @@ const HOLD: f64 = 1.4;
 const BACK: f64 = 0.35;
 
 const NUMBER_WORDS: &[&str] = &[
-    "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "twenty", "hundred", "thousand", "million",
-    "billion", "percent", "half", "double", "واحد", "اثنين", "اثنان", "ثلاث", "اربع", "خمس", "ست", "سبع", "ثمان", "تسع", "عشر",
-    "عشرين", "مئه", "ميه", "الف", "الاف", "مليون", "مليار", "نص", "نصف", "بالمئه", "ضعف",
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "twenty",
+    "hundred",
+    "thousand",
+    "million",
+    "billion",
+    "percent",
+    "half",
+    "double",
+    "واحد",
+    "اثنين",
+    "اثنان",
+    "ثلاث",
+    "اربع",
+    "خمس",
+    "ست",
+    "سبع",
+    "ثمان",
+    "تسع",
+    "عشر",
+    "عشرين",
+    "مئه",
+    "ميه",
+    "الف",
+    "الاف",
+    "مليون",
+    "مليار",
+    "نص",
+    "نصف",
+    "بالمئه",
+    "ضعف",
 ];
 const QUESTION_WORDS: &[&str] = &[
-    "why", "how", "what", "who", "when", "where", "which", "ever", "ليش", "لماذا", "كيف", "شلون", "متى", "وين", "اين", "هل", "مين", "من", "ماذا", "شو", "ايش",
+    "why",
+    "how",
+    "what",
+    "who",
+    "when",
+    "where",
+    "which",
+    "ever",
+    "ليش",
+    "لماذا",
+    "كيف",
+    "شلون",
+    "متى",
+    "وين",
+    "اين",
+    "هل",
+    "مين",
+    "من",
+    "ماذا",
+    "شو",
+    "ايش",
 ];
 const STRONG_WORDS: &[&str] = &[
-    "never", "always", "best", "worst", "secret", "most", "important", "free", "biggest", "mistake", "stop", "must", "only", "everything",
-    "nobody", "amazing", "huge", "ابدا", "دائما", "افضل", "اسوا", "سر", "اهم", "مجانا", "مجاني", "اكبر", "خطا", "غلط", "توقف", "لازم", "فقط",
-    "كل", "اقوى", "رهيب", "مستحيل",
+    "never",
+    "always",
+    "best",
+    "worst",
+    "secret",
+    "most",
+    "important",
+    "free",
+    "biggest",
+    "mistake",
+    "stop",
+    "must",
+    "only",
+    "everything",
+    "nobody",
+    "amazing",
+    "huge",
+    "ابدا",
+    "دائما",
+    "افضل",
+    "اسوا",
+    "سر",
+    "اهم",
+    "مجانا",
+    "مجاني",
+    "اكبر",
+    "خطا",
+    "غلط",
+    "توقف",
+    "لازم",
+    "فقط",
+    "كل",
+    "اقوى",
+    "رهيب",
+    "مستحيل",
 ];
 
 /// Lower case, no punctuation, Arabic letters folded the same way captions are searched.
@@ -221,10 +310,7 @@ mod tests {
     use super::*;
 
     fn words(text: &str) -> Vec<Word> {
-        text.split_whitespace()
-            .enumerate()
-            .map(|(i, w)| Word::new(w, Time::from_seconds(i as f64), Time::from_seconds(i as f64 + 0.6)))
-            .collect()
+        text.split_whitespace().enumerate().map(|(i, w)| Word::new(w, Time::from_seconds(i as f64), Time::from_seconds(i as f64 + 0.6))).collect()
     }
 
     #[test]

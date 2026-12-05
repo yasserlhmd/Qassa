@@ -114,8 +114,7 @@ impl AudioMixer {
             let crossings = qassa_timeline::crossings(track);
             for clip in &track.clips {
                 let Some(asset) = self.timeline.assets.get(&clip.asset) else { continue };
-                let audible = asset.has_audio
-                    && (track.kind == TrackKind::Audio || asset.kind == AssetKind::Video);
+                let audible = asset.has_audio && (track.kind == TrackKind::Audio || asset.kind == AssetKind::Video);
                 if !audible || clip.volume <= 0.0 {
                     continue;
                 }
@@ -143,7 +142,16 @@ impl AudioMixer {
                     if decoder.read(first_src + lo, &mut self.scratch[..n]).is_err() {
                         continue;
                     }
-                } else if stretch(decoder, to_samples(clip.source_in, rate), speed, lo - clip_start, &mut self.scratch[..n], self.grain.entry(path.clone()).or_default()).is_err() {
+                } else if stretch(
+                    decoder,
+                    to_samples(clip.source_in, rate),
+                    speed,
+                    lo - clip_start,
+                    &mut self.scratch[..n],
+                    self.grain.entry(path.clone()).or_default(),
+                )
+                .is_err()
+                {
                     continue;
                 }
                 let offset = ((lo - start) * 2) as usize;

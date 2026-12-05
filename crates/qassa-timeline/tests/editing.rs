@@ -44,13 +44,7 @@ fn project() -> Editor {
 }
 
 fn starts(ed: &Editor, track: &str) -> Vec<(String, f64, f64)> {
-    ed.timeline()
-        .track(&track.into())
-        .unwrap()
-        .clips
-        .iter()
-        .map(|c| (c.id.0.clone(), c.start.as_seconds(), c.duration.as_seconds()))
-        .collect()
+    ed.timeline().track(&track.into()).unwrap().clips.iter().map(|c| (c.id.0.clone(), c.start.as_seconds(), c.duration.as_seconds())).collect()
 }
 
 #[test]
@@ -131,15 +125,7 @@ fn keep_ranges_removes_silences() {
         new_clip_ids: vec!["c1-2".into(), "c1-3".into()],
     })
     .unwrap();
-    assert_eq!(
-        starts(&ed, "v1"),
-        vec![
-            ("c1".into(), 0.0, 2.0),
-            ("c1-2".into(), 2.0, 2.0),
-            ("c1-3".into(), 4.0, 2.0),
-            ("c2".into(), 6.0, 10.0),
-        ]
-    );
+    assert_eq!(starts(&ed, "v1"), vec![("c1".into(), 0.0, 2.0), ("c1-2".into(), 2.0, 2.0), ("c1-3".into(), 4.0, 2.0), ("c2".into(), 6.0, 10.0),]);
     assert_eq!(ed.undo_label(), Some("Cut out parts"));
     ed.undo();
     assert_eq!(starts(&ed, "v1"), vec![("c1".into(), 0.0, 10.0), ("c2".into(), 10.0, 10.0)]);
@@ -148,20 +134,14 @@ fn keep_ranges_removes_silences() {
 #[test]
 fn audio_only_asset_cannot_go_on_video_track() {
     let mut ed = project();
-    let err = ed
-        .apply("bad", vec![Op::InsertClip { track: "v1".into(), clip: Clip::new("x", "music", s(30.0), s(0.0), s(5.0)) }])
-        .unwrap_err();
+    let err = ed.apply("bad", vec![Op::InsertClip { track: "v1".into(), clip: Clip::new("x", "music", s(30.0), s(0.0), s(5.0)) }]).unwrap_err();
     assert!(matches!(err, EditError::WrongTrackKind { .. }));
 }
 
 #[test]
 fn locked_track_refuses_edits() {
     let mut ed = project();
-    ed.apply(
-        "lock",
-        vec![Op::SetTrackProps { track: "v1".into(), name: "Main".into(), muted: false, hidden: false, locked: true }],
-    )
-    .unwrap();
+    ed.apply("lock", vec![Op::SetTrackProps { track: "v1".into(), name: "Main".into(), muted: false, hidden: false, locked: true }]).unwrap();
     let err = ed.execute(&Command::Delete { clips: vec!["c1".into()], ripple: false }).unwrap_err();
     assert_eq!(err, EditError::TrackLocked("v1".into()));
 }
@@ -220,10 +200,7 @@ fn excerpt_is_a_moment_as_its_own_project() {
     let s = |x: f64| Time::from_seconds(x);
     let mut tl = Timeline::default();
     for (id, kind) in [("v", AssetKind::Video), ("m", AssetKind::Audio)] {
-        tl.assets.insert(
-            id.into(),
-            Asset { id: id.into(), kind, path: format!("/{id}"), duration: s(100.0), width: 1920, height: 1080, has_audio: true },
-        );
+        tl.assets.insert(id.into(), Asset { id: id.into(), kind, path: format!("/{id}"), duration: s(100.0), width: 1920, height: 1080, has_audio: true });
     }
     let mut v = Track::new("v1", TrackKind::Video);
     v.clips.push(Clip::new("a", "v", s(0.0), s(10.0), s(20.0))); // 0..20 on the timeline
@@ -267,9 +244,7 @@ fn a_part_moves_earlier_or_later_and_nothing_is_lost() {
     // Move 2..5 s to after 15 s: 5..15 slides left, the part ends at 15.
     ed.execute(&Command::MoveSpan { from: s(2.0), to: s(5.0), at: s(15.0), tracks: vec![] }).unwrap();
     let tl = ed.timeline();
-    let at = |t: f64| {
-        tl.tracks[0].clips.iter().find(|c| c.start <= s(t) && s(t) < c.end()).map(|c| (c.source_in + (s(t) - c.start)).as_seconds())
-    };
+    let at = |t: f64| tl.tracks[0].clips.iter().find(|c| c.start <= s(t) && s(t) < c.end()).map(|c| (c.source_in + (s(t) - c.start)).as_seconds());
     assert_eq!(at(12.5), Some(2.5), "the moved part sits at 12..15");
     assert_eq!(at(2.0), Some(5.0), "what followed it slid left");
     assert_eq!(at(15.0), Some(25.0), "after the landing point nothing changed");
@@ -310,8 +285,7 @@ fn titles_follow_the_picture_when_parts_are_cut() {
         ed.execute(&Command::AddTitle { title: title(id, id, at) }).unwrap();
     }
     // Cut 2..4 s of the talk: everything after slides 2 s left.
-    ed.execute(&Command::CutSource { cuts: vec![AssetCuts { asset: "talk".into(), ranges: vec![(s(2.0), s(4.0))] }], reason: CutReason::Words })
-        .unwrap();
+    ed.execute(&Command::CutSource { cuts: vec![AssetCuts { asset: "talk".into(), ranges: vec![(s(2.0), s(4.0))] }], reason: CutReason::Words }).unwrap();
     let at = |ed: &Editor, id: &str| ed.timeline().titles.iter().find(|t| t.id.0 == id).unwrap().start.as_seconds();
     assert_eq!(at(&ed, "a"), 3.0);
     assert_eq!(at(&ed, "b"), 10.0);
@@ -349,7 +323,8 @@ fn speed_shortens_or_lengthens_a_clip_and_moves_the_ones_after() {
     use qassa_timeline::{Command, Time};
     let s = Time::from_seconds;
     let mut tl = Timeline::default();
-    tl.assets.insert("a".into(), Asset { id: "a".into(), kind: AssetKind::Video, path: "a.mp4".into(), duration: s(10.0), width: 64, height: 64, has_audio: true });
+    tl.assets
+        .insert("a".into(), Asset { id: "a".into(), kind: AssetKind::Video, path: "a.mp4".into(), duration: s(10.0), width: 64, height: 64, has_audio: true });
     let mut v = Track::new("v", TrackKind::Video);
     v.clips.push(Clip::new("one", "a", s(0.0), s(0.0), s(4.0)));
     v.clips.push(Clip::new("two", "a", s(5.0), s(4.0), s(2.0)));
@@ -400,8 +375,7 @@ fn stickers_are_added_moved_removed_and_follow_the_picture() {
     assert_eq!(ed.undo_label(), Some("Move sticker"));
     assert_eq!(ed.timeline().stickers[1].x, 0.8);
     // Cutting 2..4 s slides the later sticker left.
-    ed.execute(&Command::CutSource { cuts: vec![AssetCuts { asset: "talk".into(), ranges: vec![(s(2.0), s(4.0))] }], reason: CutReason::Words })
-        .unwrap();
+    ed.execute(&Command::CutSource { cuts: vec![AssetCuts { asset: "talk".into(), ranges: vec![(s(2.0), s(4.0))] }], reason: CutReason::Words }).unwrap();
     assert_eq!(ed.timeline().stickers[1].start.as_seconds(), 3.0);
     ed.execute(&Command::RemoveSticker { id: "b".into() }).unwrap();
     assert_eq!(ed.timeline().stickers.len(), 1);
@@ -454,8 +428,10 @@ fn markers_are_added_moved_and_removed_in_time_order() {
 fn auto_zoom_pushes_in_on_numbers_and_questions_in_one_undo_step() {
     let mut ed = project();
     // c1 shows 0-10 s of the file, c2 shows 20-30 s.
-    let said = ["We", "spent", "300", "riyals", "on", "coffee.", "Okay", "so", "anyway", "let", "me", "show", "you", "around", "here", "now", "and",
-        "then", "we", "go", "inside", "Why", "is", "it", "so", "good?"];
+    let said = [
+        "We", "spent", "300", "riyals", "on", "coffee.", "Okay", "so", "anyway", "let", "me", "show", "you", "around", "here", "now", "and", "then", "we",
+        "go", "inside", "Why", "is", "it", "so", "good?",
+    ];
     let words: Vec<Word> = said.iter().enumerate().map(|(i, w)| Word::new(*w, s(i as f64), s(i as f64 + 0.6))).collect();
     ed.execute(&Command::AddCaptions { transcripts: vec![("talk".into(), Transcript { language: "en".into(), words })] }).unwrap();
     let depth = ed.undo_depth();

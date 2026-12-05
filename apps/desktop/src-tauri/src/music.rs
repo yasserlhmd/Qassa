@@ -1,12 +1,12 @@
 //! Music made for the video: original pieces from `qassa-music`, written to
 //! the video's exact length so the last chord lands on the last frame.
 
-use std::sync::PoisonError;
 use crate::{snapshot, Shared, Snapshot};
 use qassa_music::sfx::{effect, Effect};
 use qassa_music::{compose, wav, Mood};
 use qassa_timeline::Time;
 use std::path::PathBuf;
+use std::sync::PoisonError;
 use tauri::ipc::Response;
 use tauri::{AppHandle, Manager};
 

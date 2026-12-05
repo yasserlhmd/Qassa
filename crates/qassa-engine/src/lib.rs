@@ -7,24 +7,22 @@
 
 mod audio;
 mod backdrop;
-pub mod colour;
 mod captions;
-mod export;
-mod outputs;
+pub mod colour;
 pub mod cover;
-pub mod loudness;
+mod export;
 pub mod faces;
-pub mod voice;
+pub mod loudness;
+mod outputs;
 pub mod stickers;
+pub mod voice;
 
 pub use audio::{to_samples, AudioMixer, DUCK_GAIN};
 pub use captions::CaptionPainter;
 pub use export::{export, resized, ExportError, ExportOptions};
 pub use outputs::{export_audio, export_gif, export_still, png as export_png};
 use qassa_media::{fit, MediaError, RgbaFrame, VideoDecoder};
-use qassa_timeline::{cover_crop,
-    Asset, AssetKind, Brand, Clip, Command, EditError, Editor, Id, Op, Time, Timeline, Track, TrackKind,
-};
+use qassa_timeline::{cover_crop, Asset, AssetKind, Brand, Clip, Command, EditError, Editor, Id, Op, Time, Timeline, Track, TrackKind};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
@@ -69,21 +67,14 @@ impl Default for Engine {
 
 impl Engine {
     pub fn new(timeline: Timeline) -> Engine {
-        Engine {
-            editor: Editor::new(timeline),
-            renderer: Renderer::default(),
-            next_id: 1,
-            path: None,
-            saved_revision: 0,
-        }
+        Engine { editor: Editor::new(timeline), renderer: Renderer::default(), next_id: 1, path: None, saved_revision: 0 }
     }
 
     /// Opens a saved project. Undo history starts fresh.
     pub fn open(path: impl AsRef<Path>) -> EngineResult<Engine> {
         let path = path.as_ref();
         let text = std::fs::read_to_string(path).map_err(|e| file_error(path, e))?;
-        let timeline = Timeline::from_json(&text)
-            .map_err(|e| EngineError::BadProject(path.display().to_string(), e.to_string()))?;
+        let timeline = Timeline::from_json(&text).map_err(|e| EngineError::BadProject(path.display().to_string(), e.to_string()))?;
         let mut engine = Engine::new(timeline);
         engine.path = Some(path.to_owned());
         Ok(engine)
@@ -115,12 +106,7 @@ impl Engine {
 
     /// Asset files that no longer exist on disk.
     pub fn missing_media(&self) -> Vec<String> {
-        self.timeline()
-            .assets
-            .values()
-            .filter(|a| !Path::new(&a.path).exists())
-            .map(|a| a.path.clone())
-            .collect()
+        self.timeline().assets.values().filter(|a| !Path::new(&a.path).exists()).map(|a| a.path.clone()).collect()
     }
 
     pub fn editor(&self) -> &Editor {
@@ -383,7 +369,10 @@ impl Engine {
             n.duration = each;
             let (a, b) = if i % 2 == 0 { (1.0, 1.12) } else { (1.12, 1.0) };
             n.motion = Some(qassa_timeline::Motion {
-                keys: vec![qassa_timeline::MotionKey { scale: a, ..qassa_timeline::MotionKey::at(Time::ZERO) }, qassa_timeline::MotionKey { scale: b, ..qassa_timeline::MotionKey::at(each) }],
+                keys: vec![
+                    qassa_timeline::MotionKey { scale: a, ..qassa_timeline::MotionKey::at(Time::ZERO) },
+                    qassa_timeline::MotionKey { scale: b, ..qassa_timeline::MotionKey::at(each) },
+                ],
             });
             n.transition = (i > 0).then_some(qassa_timeline::Transition { kind: qassa_timeline::TransitionKind::Fade, duration: fade });
             ops.push(Op::InsertClip { track: track.id.clone(), clip: n });
@@ -463,7 +452,8 @@ impl Engine {
             }
         }
         let sharpest = looked.iter().map(|l| l.1).fold(0.0f32, f32::max);
-        let all = looked.into_iter().map(|(at, sharp, light, face)| cover::CoverMoment { at, score: cover::score(sharp, sharpest, light, face), face }).collect();
+        let all =
+            looked.into_iter().map(|(at, sharp, light, face)| cover::CoverMoment { at, score: cover::score(sharp, sharpest, light, face), face }).collect();
         let gap = Time(length.0 / 20);
         Ok(cover::pick(all, n, gap))
     }
@@ -559,12 +549,7 @@ impl Engine {
     /// in its original colours.
     pub fn auto_look(&mut self, clip: &Id) -> EngineResult<qassa_timeline::Look> {
         let tl = self.editor.timeline();
-        let c = tl
-            .tracks
-            .iter()
-            .flat_map(|t| t.clips.iter())
-            .find(|c| &c.id == clip)
-            .ok_or_else(|| EngineError::Edit(EditError::UnknownClip(clip.clone())))?;
+        let c = tl.tracks.iter().flat_map(|t| t.clips.iter()).find(|c| &c.id == clip).ok_or_else(|| EngineError::Edit(EditError::UnknownClip(clip.clone())))?;
         let asset = tl.assets.get(&c.asset).ok_or_else(|| EngineError::Edit(EditError::UnknownAsset(c.asset.clone())))?;
         let mid = c.source_at(c.start + Time(c.duration.0 / 2));
         let mut decoder = VideoDecoder::open(&asset.path)?;

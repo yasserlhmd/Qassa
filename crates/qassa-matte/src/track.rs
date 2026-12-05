@@ -6,7 +6,7 @@
 //! time (i64 flicks), width and height (u32), length (u32) and the deflated
 //! 8-bit alpha.
 
-use crate::{Matter, MatteError, MatteResult};
+use crate::{MatteError, MatteResult, Matter};
 use qassa_media::{RgbaFrame, VideoDecoder};
 use qassa_timeline::{Asset, AssetKind, Time, TICKS_PER_SECOND};
 use std::fs::{self, File};
@@ -145,12 +145,7 @@ pub fn prepare(asset: &Asset, model: &Path, progress: &mut dyn FnMut(f32) -> boo
     let (mw, mh) = Matter::size_for(asset.width.max(1), asset.height.max(1));
     let mut matter = Matter::new(model, mw, mh)?;
     let mut decoder = VideoDecoder::open(&asset.path)?;
-    let fps = qassa_media::probe(&asset.path)
-        .ok()
-        .and_then(|i| i.fps)
-        .map(|r| r.num as f64 / r.den as f64)
-        .filter(|f| *f > 1.0 && *f < 240.0)
-        .unwrap_or(30.0);
+    let fps = qassa_media::probe(&asset.path).ok().and_then(|i| i.fps).map(|r| r.num as f64 / r.den as f64).filter(|f| *f > 1.0 && *f < 240.0).unwrap_or(30.0);
     let step = Time((TICKS_PER_SECOND as f64 / fps).round() as i64);
     let count = if asset.kind == AssetKind::Image { 1 } else { ((asset.duration.0 as f64 / step.0 as f64).ceil() as usize).max(1) };
 

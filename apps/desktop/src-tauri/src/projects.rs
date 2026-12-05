@@ -12,12 +12,7 @@ use tauri::{AppHandle, Manager};
 pub fn projects_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = match std::env::var_os("QASSA_PROJECTS_DIR") {
         Some(d) => PathBuf::from(d),
-        None => app
-            .path()
-            .video_dir()
-            .or_else(|_| app.path().home_dir().map(|h| h.join("Videos")))
-            .map_err(|e| e.to_string())?
-            .join("Qassa"),
+        None => app.path().video_dir().or_else(|_| app.path().home_dir().map(|h| h.join("Videos"))).map_err(|e| e.to_string())?.join("Qassa"),
     };
     std::fs::create_dir_all(&dir).map_err(|e| format!("could not create {}: {e}", dir.display()))?;
     Ok(dir)
@@ -36,21 +31,13 @@ pub fn settings_for(format: &str) -> Result<Settings, String> {
 
 /// A free file name like "My video 3.qassa".
 pub fn unused_path(dir: &Path, base: &str) -> PathBuf {
-    let clean: String = base
-        .chars()
-        .map(|c| if "/\\:*?\"<>|".contains(c) || c.is_control() { ' ' } else { c })
-        .collect::<String>()
-        .trim()
-        .to_owned();
+    let clean: String = base.chars().map(|c| if "/\\:*?\"<>|".contains(c) || c.is_control() { ' ' } else { c }).collect::<String>().trim().to_owned();
     let base = if clean.is_empty() { "My video".to_owned() } else { clean };
     let first = dir.join(format!("{base}.qassa"));
     if !first.exists() {
         return first;
     }
-    (2..)
-        .map(|n| dir.join(format!("{base} {n}.qassa")))
-        .find(|p| !p.exists())
-        .unwrap()
+    (2..).map(|n| dir.join(format!("{base} {n}.qassa"))).find(|p| !p.exists()).unwrap()
 }
 
 /// Makes and saves a new empty project in the library, with the saved
@@ -60,12 +47,7 @@ pub fn create(app: &AppHandle, format: &str, name: &str, captions: Option<Captio
     if let Some(c) = &captions {
         c.validate()?;
     }
-    let timeline = Timeline {
-        settings: settings_for(format)?,
-        captions: captions.unwrap_or_default(),
-        brand: crate::brand::saved(app),
-        ..Timeline::default()
-    };
+    let timeline = Timeline { settings: settings_for(format)?, captions: captions.unwrap_or_default(), brand: crate::brand::saved(app), ..Timeline::default() };
     let mut engine = Engine::new(timeline);
     engine.save_as(unused_path(&dir, name)).map_err(|e| e.to_string())?;
     Ok(engine)

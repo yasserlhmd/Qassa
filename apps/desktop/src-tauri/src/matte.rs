@@ -2,12 +2,12 @@
 //! then finds the person in each file whose clips have a new backdrop.
 //! Preview and export pick the masks up by themselves.
 
-use std::sync::PoisonError;
 use qassa_engine::Engine;
 use qassa_matte::{download_model, mask_path, prepare, MatteError, RVM_MOBILENET};
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::PoisonError;
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
 

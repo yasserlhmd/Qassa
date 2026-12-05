@@ -39,11 +39,7 @@ fn out(name: &str) -> PathBuf {
 }
 
 fn probe(path: &PathBuf, entry: &str) -> String {
-    let o = Proc::new("ffprobe")
-        .args(["-v", "error", "-show_entries", entry, "-of", "default=nw=1:nk=1"])
-        .arg(path)
-        .output()
-        .unwrap();
+    let o = Proc::new("ffprobe").args(["-v", "error", "-show_entries", entry, "-of", "default=nw=1:nk=1"]).arg(path).output().unwrap();
     String::from_utf8_lossy(&o.stdout).trim().to_owned()
 }
 

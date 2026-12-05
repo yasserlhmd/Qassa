@@ -14,7 +14,8 @@ pub fn rotation(stream: &ff::format::stream::Stream) -> u32 {
         if par.is_null() {
             return 0;
         }
-        let data = ff::ffi::av_packet_side_data_get((*par).coded_side_data, (*par).nb_coded_side_data, ff::ffi::AVPacketSideDataType::AV_PKT_DATA_DISPLAYMATRIX);
+        let data =
+            ff::ffi::av_packet_side_data_get((*par).coded_side_data, (*par).nb_coded_side_data, ff::ffi::AVPacketSideDataType::AV_PKT_DATA_DISPLAYMATRIX);
         if data.is_null() || (*data).size < 36 {
             return 0;
         }
@@ -81,7 +82,7 @@ pub fn hdr_of(trc: ff::color::TransferCharacteristic) -> Option<Hdr> {
 /// pictures 720 lines or taller and SD (BT.601) below.
 pub fn sws_colorspace(space: ff::color::Space, height: u32, hdr: bool) -> i32 {
     use ff::color::Space;
-    
+
     match space {
         Space::BT709 => ff::ffi::SWS_CS_ITU709,
         Space::BT2020NCL | Space::BT2020CL => ff::ffi::SWS_CS_BT2020,

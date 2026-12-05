@@ -96,9 +96,7 @@ pub fn find_pauses(words: &[Word], duration: Option<Time>, min_gap: Time, pad: T
 pub(crate) fn squeeze(text: &str) -> String {
     let mut out = String::new();
     for c in text.chars().flat_map(char::to_lowercase) {
-        let skip = c.is_ascii_punctuation()
-            || matches!(c, '،' | '؟' | '؛' | '…' | '«' | '»' | '\u{0640}')
-            || ('\u{064B}'..='\u{065F}').contains(&c); // harakat
+        let skip = c.is_ascii_punctuation() || matches!(c, '،' | '؟' | '؛' | '…' | '«' | '»' | '\u{0640}') || ('\u{064B}'..='\u{065F}').contains(&c); // harakat
         if skip || c.is_whitespace() {
             continue;
         }
@@ -119,8 +117,7 @@ pub(crate) fn squeeze(text: &str) -> String {
 pub fn is_filler(text: &str) -> bool {
     const FILLERS: &[&str] = &[
         // English
-        "um", "uhm", "uh", "er", "erm", "ah", "hm", "hmm", "mm", "mhm",
-        // Arabic: آآ، اه، امم، ممم، إيه، اممم
+        "um", "uhm", "uh", "er", "erm", "ah", "hm", "hmm", "mm", "mhm", // Arabic: آآ، اه، امم، ممم، إيه، اممم
         "ا", "اه", "ام", "م", "ايه", "اح",
     ];
     let s = squeeze(text);
@@ -179,11 +176,7 @@ impl crate::model::Timeline {
 
     /// Filler words in every transcribed file, as cuts.
     pub fn filler_cuts(&self) -> Vec<AssetCuts> {
-        self.transcripts
-            .iter()
-            .map(|(asset, t)| AssetCuts { asset: asset.clone(), ranges: find_fillers(t) })
-            .filter(|c| !c.ranges.is_empty())
-            .collect()
+        self.transcripts.iter().map(|(asset, t)| AssetCuts { asset: asset.clone(), ranges: find_fillers(t) }).filter(|c| !c.ranges.is_empty()).collect()
     }
 
     /// Earlier tries of repeated lines in every transcribed file, as cuts.
@@ -235,14 +228,11 @@ impl crate::model::Timeline {
     /// How many ranges would be cut and how much time it saves, without
     /// changing anything.
     pub fn cut_effect(&self, cuts: &[AssetCuts]) -> CutEffect {
-        let clips: Vec<&crate::model::Clip> =
-            self.tracks.iter().filter(|t| !t.locked).flat_map(|t| t.clips.iter()).collect();
+        let clips: Vec<&crate::model::Clip> = self.tracks.iter().filter(|t| !t.locked).flat_map(|t| t.clips.iter()).collect();
         let count = cuts
             .iter()
             .flat_map(|c| c.ranges.iter().map(move |r| (&c.asset, r)))
-            .filter(|(asset, (a, b))| {
-                clips.iter().any(|c| c.asset == **asset && *a < c.source_out() && *b > c.source_in)
-            })
+            .filter(|(asset, (a, b))| clips.iter().any(|c| c.asset == **asset && *a < c.source_out() && *b > c.source_in))
             .count();
         let mut scratch = self.clone();
         let Ok(ops) = crate::command::cut_source_ops(self, cuts) else { return CutEffect { count, saved: Time::ZERO } };

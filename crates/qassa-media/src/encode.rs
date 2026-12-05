@@ -55,14 +55,7 @@ unsafe impl Send for Mp4Writer {}
 
 impl Mp4Writer {
     /// `fps` is (numerator, denominator). `sample_rate` 0 writes no audio.
-    pub fn create(
-        path: impl AsRef<Path>,
-        width: u32,
-        height: u32,
-        fps: (i32, i32),
-        sample_rate: u32,
-        quality: VideoQuality,
-    ) -> MediaResult<Mp4Writer> {
+    pub fn create(path: impl AsRef<Path>, width: u32, height: u32, fps: (i32, i32), sample_rate: u32, quality: VideoQuality) -> MediaResult<Mp4Writer> {
         init();
         let mut output = ff::format::output_as(&path, "mp4")?;
         let global_header = output.format().flags().contains(ff::format::Flags::GLOBAL_HEADER);
@@ -70,10 +63,7 @@ impl Mp4Writer {
         // Video: libx264 when present, else whatever H.264 encoder exists, else MPEG-4.
         let (vcodec, is_x264) = match encoder::find_by_name("libx264") {
             Some(c) => (c, true),
-            None => (
-                encoder::find(codec::Id::H264).or_else(|| encoder::find(codec::Id::MPEG4)).ok_or(ff::Error::EncoderNotFound)?,
-                false,
-            ),
+            None => (encoder::find(codec::Id::H264).or_else(|| encoder::find(codec::Id::MPEG4)).ok_or(ff::Error::EncoderNotFound)?, false),
         };
         let time_base = Rational::new(fps.1, fps.0);
         let mut ost = output.add_stream(vcodec)?;
@@ -107,15 +97,7 @@ impl Mp4Writer {
         let venc = enc.open_with(opts)?;
         ost.set_parameters(&venc);
         ost.set_time_base(time_base);
-        let mut scaler = ff::software::scaling::Context::get(
-            Pixel::RGBA,
-            width,
-            height,
-            Pixel::YUV420P,
-            width,
-            height,
-            ff::software::scaling::Flags::BICUBIC,
-        )?;
+        let mut scaler = ff::software::scaling::Context::get(Pixel::RGBA, width, height, Pixel::YUV420P, width, height, ff::software::scaling::Flags::BICUBIC)?;
         // RGB to YUV with the same BT.709 maths the file says it uses.
         // SAFETY: the scaler is ours; the tables are static in libswscale.
         unsafe {

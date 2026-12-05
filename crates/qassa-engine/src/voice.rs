@@ -91,7 +91,8 @@ fn prepare_into(asset: &Asset, preset: VoicePreset, out: &Path, scratch: &Path, 
     let total = qassa_engine_samples(asset);
     let mut decoder = AudioDecoder::open(&asset.path, VOICE_RATE)?;
     let mut chain = Chain::new(preset);
-    let mut meter = ebur128::EbuR128::new(1, VOICE_RATE, ebur128::Mode::I).map_err(|e| EngineError::File { path: asset.path.clone(), message: e.to_string() })?;
+    let mut meter =
+        ebur128::EbuR128::new(1, VOICE_RATE, ebur128::Mode::I).map_err(|e| EngineError::File { path: asset.path.clone(), message: e.to_string() })?;
     let mut raw = BufWriter::new(std::fs::File::create(scratch).map_err(|e| io(scratch, e))?);
     let mut written = 0usize;
     let mut keep = |samples: &[f32], raw: &mut BufWriter<std::fs::File>, written: &mut usize| -> EngineResult<()> {
@@ -263,7 +264,9 @@ impl Chain {
         let filters = match preset {
             VoicePreset::Natural => vec![Biquad::high_pass(60.0, r)],
             VoicePreset::Studio => vec![Biquad::high_pass(80.0, r), Biquad::peak(300.0, -2.0, 1.0, r), Biquad::peak(4500.0, 3.0, 0.8, r)],
-            VoicePreset::Podcast => vec![Biquad::high_pass(70.0, r), Biquad::low_shelf(160.0, 2.5, r), Biquad::peak(350.0, -1.5, 1.0, r), Biquad::peak(3500.0, 2.0, 0.9, r)],
+            VoicePreset::Podcast => {
+                vec![Biquad::high_pass(70.0, r), Biquad::low_shelf(160.0, 2.5, r), Biquad::peak(350.0, -1.5, 1.0, r), Biquad::peak(3500.0, 2.0, 0.9, r)]
+            }
         };
         let squash = match preset {
             VoicePreset::Natural => None,
@@ -469,4 +472,3 @@ fn write_wav_header(f: &mut impl Write, samples: usize, rate: u32) -> std::io::R
     f.write_all(b"data")?;
     f.write_all(&data.to_le_bytes())
 }
-

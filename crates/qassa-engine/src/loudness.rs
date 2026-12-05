@@ -166,7 +166,12 @@ impl Master {
     /// Measures the whole mix first when `target` is set (that is the
     /// `progress` reported, 0 to 1; false stops). `None` for `target` leaves
     /// the mix as it is.
-    pub fn new(timeline: &qassa_timeline::Timeline, rate: u32, target: Option<f32>, progress: &mut dyn FnMut(f32) -> bool) -> Result<Master, crate::ExportError> {
+    pub fn new(
+        timeline: &qassa_timeline::Timeline,
+        rate: u32,
+        target: Option<f32>,
+        progress: &mut dyn FnMut(f32) -> bool,
+    ) -> Result<Master, crate::ExportError> {
         let mut mixer = crate::AudioMixer::new(timeline.clone(), rate);
         let Some(target) = target else { return Ok(Master { mixer, limiter: None }) };
         let total = crate::to_samples(timeline.duration(), rate);
@@ -209,10 +214,12 @@ mod tests {
     use super::*;
 
     fn sine(amp: f32, hz: f32, seconds: f32, rate: u32) -> Vec<f32> {
-        (0..(seconds * rate as f32) as usize).flat_map(|i| {
-            let v = amp * (2.0 * std::f32::consts::PI * hz * i as f32 / rate as f32).sin();
-            [v, v]
-        }).collect()
+        (0..(seconds * rate as f32) as usize)
+            .flat_map(|i| {
+                let v = amp * (2.0 * std::f32::consts::PI * hz * i as f32 / rate as f32).sin();
+                [v, v]
+            })
+            .collect()
     }
 
     #[test]

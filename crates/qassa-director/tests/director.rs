@@ -137,16 +137,15 @@ fn thinker_talks_to_the_helper_program() {
     let ss = sentences(&talk());
     let q = ss.iter().position(|x| x.text.starts_with("Why do")).unwrap();
     let answer = format!(r#"{{"moments":[{{"start":{q},"end":{},"title":"T","hook":"H","why":"W"}}]}}"#, q + 5);
-    let ok = script(
-        "ok.sh",
-        &format!("echo '{{\"progress\":0.5}}'\necho '{}'", serde_json::json!({ "text": answer })),
-    );
+    let ok = script("ok.sh", &format!("echo '{{\"progress\":0.5}}'\necho '{}'", serde_json::json!({ "text": answer })));
     let thinker = Thinker::new(ok, "/models/m.gguf".into());
     let mut seen = Vec::new();
-    let found = thinker.find(&ss, "en", ShortLength::default(), 3, &mut |p| {
-        seen.push(p);
-        true
-    }).unwrap();
+    let found = thinker
+        .find(&ss, "en", ShortLength::default(), 3, &mut |p| {
+            seen.push(p);
+            true
+        })
+        .unwrap();
     assert_eq!(found[0].title, "T");
     assert_eq!(found.len(), 3, "the simple rules fill in the rest: {found:?}");
     assert!(found[1].score < found[0].score);
@@ -296,7 +295,10 @@ fn fake_service(status: u16, content: String) -> (String, std::sync::mpsc::Recei
                 req.extend_from_slice(&buf[..n]);
                 let text = String::from_utf8_lossy(&req).to_string();
                 if let Some(h) = text.find("\r\n\r\n") {
-                    let len = text.lines().find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap())).unwrap_or(0);
+                    let len = text
+                        .lines()
+                        .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap()))
+                        .unwrap_or(0);
                     if req.len() >= h + 4 + len {
                         break;
                     }
@@ -320,7 +322,10 @@ fn fake_service(status: u16, content: String) -> (String, std::sync::mpsc::Recei
 fn your_own_key_sends_only_the_words_and_its_answer_is_checked_the_same_way() {
     let ss = sentences(&talk());
     let q = ss.iter().position(|x| x.text.starts_with("Why do")).unwrap();
-    let answer = format!(r#"{{"moments":[{{"start":{q},"end":{e},"title":"Start today","hook":"Why most people never finish","why":"A strong question"}},{{"start":999,"end":1000,"title":"x","hook":"x","why":"x"}}]}}"#, e = q + 5);
+    let answer = format!(
+        r#"{{"moments":[{{"start":{q},"end":{e},"title":"Start today","hook":"Why most people never finish","why":"A strong question"}},{{"start":999,"end":1000,"title":"x","hook":"x","why":"x"}}]}}"#,
+        e = q + 5
+    );
     let (url, got) = fake_service(200, answer);
     let thinker = Thinker::remote(Remote { base_url: url, key: "sk-test".into(), model: "some-model".into() });
     let found = thinker.find(&ss, "en", ShortLength::default(), 2, &mut |_| true).unwrap();

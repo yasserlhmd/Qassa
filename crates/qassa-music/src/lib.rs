@@ -8,8 +8,8 @@
 use serde::{Deserialize, Serialize};
 use std::f32::consts::TAU;
 
-mod synth;
 pub mod sfx;
+mod synth;
 use synth::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

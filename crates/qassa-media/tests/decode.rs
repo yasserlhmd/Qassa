@@ -12,10 +12,28 @@ fn test_clip() -> PathBuf {
         // Made under another name, then moved: tests running at once never read half a file.
         let tmp = path.with_file_name(format!("part-{}-{:?}-{}", std::process::id(), std::thread::current().id(), path.file_name().unwrap().to_string_lossy()));
         let ok = Command::new("ffmpeg")
-            .args(["-y", "-loglevel", "error",
-                "-f", "lavfi", "-i", "testsrc2=size=1080x1920:rate=30:duration=4",
-                "-f", "lavfi", "-i", "sine=frequency=440:duration=4",
-                "-c:v", "libx264", "-g", "30", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest"])
+            .args([
+                "-y",
+                "-loglevel",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=1080x1920:rate=30:duration=4",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=440:duration=4",
+                "-c:v",
+                "libx264",
+                "-g",
+                "30",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                "-shortest",
+            ])
             .arg(&tmp)
             .status()
             .expect("ffmpeg must be installed to run media tests")
@@ -131,7 +149,16 @@ fn mp4_writer_round_trips() {
 
     // Tagged as HD colour, with the index up front for quick starts online.
     let tags = std::process::Command::new("ffprobe")
-        .args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=color_space,color_primaries,color_transfer,color_range", "-of", "default=nw=1"])
+        .args([
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            "stream=color_space,color_primaries,color_transfer,color_range",
+            "-of",
+            "default=nw=1",
+        ])
         .arg(&path)
         .output()
         .unwrap();

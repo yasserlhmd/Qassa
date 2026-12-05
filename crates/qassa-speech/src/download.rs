@@ -23,12 +23,7 @@ pub enum DownloadError {
 /// Downloads `model` from `url` (normally `model.url`) into `dir`.
 /// `progress(done, total)` returns false to stop; a stopped download resumes
 /// next time. Returns the model's path.
-pub fn download_model(
-    model: &SpeechModel,
-    url: &str,
-    dir: &Path,
-    progress: &mut dyn FnMut(u64, u64) -> bool,
-) -> Result<PathBuf, DownloadError> {
+pub fn download_model(model: &SpeechModel, url: &str, dir: &Path, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<PathBuf, DownloadError> {
     fs::create_dir_all(dir)?;
     let target = model.path_in(dir);
     if model.is_ready_in(dir) {
@@ -50,11 +45,7 @@ pub fn download_model(
         if have > 0 && resp.status().as_u16() != 206 {
             have = 0;
         }
-        let mut file = if have > 0 {
-            OpenOptions::new().append(true).open(&part)?
-        } else {
-            File::create(&part)?
-        };
+        let mut file = if have > 0 { OpenOptions::new().append(true).open(&part)? } else { File::create(&part)? };
         let mut body = resp.body_mut().with_config().limit(model.bytes + 1).reader();
         let mut buf = vec![0u8; 1 << 16];
         let mut done = have;
@@ -98,8 +89,5 @@ fn sha1_of(path: &Path) -> std::io::Result<String> {
 /// downloads work behind company networks and antivirus that check HTTPS.
 fn agent() -> ureq::Agent {
     use ureq::tls::{RootCerts, TlsConfig};
-    ureq::Agent::config_builder()
-        .tls_config(TlsConfig::builder().root_certs(RootCerts::PlatformVerifier).build())
-        .build()
-        .new_agent()
+    ureq::Agent::config_builder().tls_config(TlsConfig::builder().root_certs(RootCerts::PlatformVerifier).build()).build().new_agent()
 }

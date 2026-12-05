@@ -78,9 +78,9 @@ fn run(req: &Request, progress: &mut dyn FnMut(f32)) -> Result<String, String> {
     // Everything on the graphics card when there is one; plain CPU otherwise.
     let params = LlamaModelParams::default().with_n_gpu_layers(999);
     let model = LlamaModel::load_from_file(&backend, &req.model, &params).map_err(|e| format!("could not load the model: {e}"))?;
-    let gpu = llama_cpp_2::list_llama_ggml_backend_devices().into_iter().find(|d| {
-        matches!(d.device_type, llama_cpp_2::LlamaBackendDeviceType::Gpu | llama_cpp_2::LlamaBackendDeviceType::IntegratedGpu)
-    });
+    let gpu = llama_cpp_2::list_llama_ggml_backend_devices()
+        .into_iter()
+        .find(|d| matches!(d.device_type, llama_cpp_2::LlamaBackendDeviceType::Gpu | llama_cpp_2::LlamaBackendDeviceType::IntegratedGpu));
     say(serde_json::json!({ "device": gpu.map(|d| if d.description.is_empty() { d.name } else { d.description }) }));
     let vocab = model.vocab();
     let tokens = vocab.tokenize(req.prompt.as_bytes(), false, true);
@@ -91,11 +91,8 @@ fn run(req: &Request, progress: &mut dyn FnMut(f32)) -> Result<String, String> {
     }
     let threads = std::thread::available_parallelism().map(|n| n.get() as i32).unwrap_or(4).clamp(1, 16);
     const BATCH: usize = 512;
-    let cparams = LlamaContextParams::default()
-        .with_n_ctx(NonZeroU32::new(n_ctx))
-        .with_n_batch(BATCH as u32)
-        .with_n_threads(threads)
-        .with_n_threads_batch(threads);
+    let cparams =
+        LlamaContextParams::default().with_n_ctx(NonZeroU32::new(n_ctx)).with_n_batch(BATCH as u32).with_n_threads(threads).with_n_threads_batch(threads);
     let mut ctx = model.new_context(&backend, cparams).map_err(|e| format!("could not start the model: {e}"))?;
 
     // Reading the prompt is most of the work: 80 % of the progress bar.

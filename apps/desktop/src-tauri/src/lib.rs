@@ -4,35 +4,35 @@
 //! [`Command`]s the AI assistant will use; preview frames travel back as raw
 //! bytes (8-byte header: width and height as little-endian u32, then RGBA).
 
-mod legacy;
-mod outputs;
-mod captions;
-mod textedit;
-mod reframe;
-mod voice;
-mod shorts;
-mod cover;
-mod postkit;
-mod translate;
-mod tts;
-mod player;
-mod projects;
+mod basics;
 mod brand;
+mod captions;
+mod chat;
+mod cover;
+mod legacy;
 mod matte;
 mod models;
 mod music;
-mod basics;
-mod chat;
+mod outputs;
+mod player;
+mod postkit;
+mod projects;
+mod reframe;
+mod shorts;
+mod textedit;
+mod translate;
+mod tts;
+mod voice;
 
-use std::sync::PoisonError;
 use player::AudioPlayer;
 use qassa_engine::Engine;
 use qassa_timeline::{Command, Time, Timeline};
 use serde::Serialize;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::PoisonError;
 use std::sync::{Arc, Mutex};
 use tauri::ipc::Response;
-use std::path::PathBuf;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 #[derive(Serialize)]
@@ -385,11 +385,7 @@ fn cancel_export(exporting: State<Exporting>) {
 
 #[tauri::command(async)]
 fn render_frame(engine: Shared, time: i64, max_width: u32, max_height: u32) -> Result<Response, String> {
-    let frame = engine
-        .lock()
-        .unwrap()
-        .render_frame(Time(time), max_width, max_height)
-        .map_err(|e| e.to_string())?;
+    let frame = engine.lock().unwrap().render_frame(Time(time), max_width, max_height).map_err(|e| e.to_string())?;
     let mut bytes = Vec::with_capacity(8 + frame.data.len());
     bytes.extend_from_slice(&frame.width.to_le_bytes());
     bytes.extend_from_slice(&frame.height.to_le_bytes());
@@ -469,7 +465,25 @@ pub fn run() {
         .manage(tts::Speaking::default())
         .manage(matte::Matting::default())
         .manage(basics::Recorder::default())
-        .invoke_handler(tauri::generate_handler![get_project, import_media, execute, new_id, undo, redo, render_frame, look_previews, auto_look, captions::captions_model, captions::add_captions, captions::cancel_captions, captions::caption_lines, captions::edit_caption_line, textedit::transcript_words, textedit::cleanup_summary, textedit::remove_pauses, textedit::remove_fillers,
+        .invoke_handler(tauri::generate_handler![
+            get_project,
+            import_media,
+            execute,
+            new_id,
+            undo,
+            redo,
+            render_frame,
+            look_previews,
+            auto_look,
+            captions::captions_model,
+            captions::add_captions,
+            captions::cancel_captions,
+            captions::caption_lines,
+            captions::edit_caption_line,
+            textedit::transcript_words,
+            textedit::cleanup_summary,
+            textedit::remove_pauses,
+            textedit::remove_fillers,
             textedit::remove_takes,
             basics::freeze_frame,
             basics::voice_start,
@@ -477,7 +491,69 @@ pub fn run() {
             basics::voice_stop,
             basics::voice_cancel,
             basics::make_slideshow,
-            chat::chat_plan, textedit::cut_words, reframe::make_vertical, reframe::cancel_vertical, voice::prepare_voice, voice::voice_pending, shorts::shorts_model, shorts::find_shorts, shorts::cancel_shorts, shorts::make_short, shorts::story_outline, translate::translate_captions, translate::cancel_translate, postkit::post_kit, postkit::cancel_post_kit, cover::cover_moments, cover::cover_preview, cover::save_cover, tts::tts_voices, tts::tts_speak, tts::tts_cancel, tts::tts_preview, projects::save_click_test, projects::search_library, brand::get_brand, brand::save_brand, matte::matte_state, matte::prepare_background, matte::cancel_background, models::ai_models, models::ai_use, models::ai_delete, models::ai_service_test, models::ai_service_save, models::ai_service_forget, music::music_preview, music::add_music, music::sfx_preview, music::add_sound_effects, play, pause, playback_clock, sync_audio, export_video, cancel_export, new_project, list_projects, create_project, rename_project, close_project, project_thumbnail, media_thumbnails, media_waveform, export_path, save_captions, outputs::export_many, open_project, save_project, autosave, has_recovery, restore_recovery, discard_recovery])
+            chat::chat_plan,
+            textedit::cut_words,
+            reframe::make_vertical,
+            reframe::cancel_vertical,
+            voice::prepare_voice,
+            voice::voice_pending,
+            shorts::shorts_model,
+            shorts::find_shorts,
+            shorts::cancel_shorts,
+            shorts::make_short,
+            shorts::story_outline,
+            translate::translate_captions,
+            translate::cancel_translate,
+            postkit::post_kit,
+            postkit::cancel_post_kit,
+            cover::cover_moments,
+            cover::cover_preview,
+            cover::save_cover,
+            tts::tts_voices,
+            tts::tts_speak,
+            tts::tts_cancel,
+            tts::tts_preview,
+            projects::save_click_test,
+            projects::search_library,
+            brand::get_brand,
+            brand::save_brand,
+            matte::matte_state,
+            matte::prepare_background,
+            matte::cancel_background,
+            models::ai_models,
+            models::ai_use,
+            models::ai_delete,
+            models::ai_service_test,
+            models::ai_service_save,
+            models::ai_service_forget,
+            music::music_preview,
+            music::add_music,
+            music::sfx_preview,
+            music::add_sound_effects,
+            play,
+            pause,
+            playback_clock,
+            sync_audio,
+            export_video,
+            cancel_export,
+            new_project,
+            list_projects,
+            create_project,
+            rename_project,
+            close_project,
+            project_thumbnail,
+            media_thumbnails,
+            media_waveform,
+            export_path,
+            save_captions,
+            outputs::export_many,
+            open_project,
+            save_project,
+            autosave,
+            has_recovery,
+            restore_recovery,
+            discard_recovery
+        ])
         .run(tauri::generate_context!())
         .expect("error while running Qassa");
 }

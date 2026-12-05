@@ -31,10 +31,7 @@ fn project() -> Editor {
         ],
     )
     .unwrap();
-    let transcript = Transcript {
-        language: "en".into(),
-        words: vec![w("hello", 1.0, 1.5), w("um", 1.6, 1.9), w("world,", 2.0, 2.5), w("again", 5.0, 5.5)],
-    };
+    let transcript = Transcript { language: "en".into(), words: vec![w("hello", 1.0, 1.5), w("um", 1.6, 1.9), w("world,", 2.0, 2.5), w("again", 5.0, 5.5)] };
     ed.execute(&Command::AddCaptions { transcripts: vec![("talk".into(), transcript)] }).unwrap();
     ed.execute(&Command::Split { clip: "c1".into(), at: s(3.0), new_clip: "c2".into() }).unwrap();
     ed
@@ -102,8 +99,7 @@ fn removing_fillers_cuts_across_clips_in_one_undo_step() {
     let t = ed.timeline().transcripts[&Id::from("talk")].clone();
     let cuts = find_fillers(&t);
     assert_eq!(cuts, vec![(s(1.6), s(2.0))]);
-    ed.execute(&Command::CutSource { cuts: vec![AssetCuts { asset: "talk".into(), ranges: cuts }], reason: CutReason::Fillers })
-        .unwrap();
+    ed.execute(&Command::CutSource { cuts: vec![AssetCuts { asset: "talk".into(), ranges: cuts }], reason: CutReason::Fillers }).unwrap();
     assert_eq!(ed.undo_label(), Some("Remove filler words"));
     let tl = ed.timeline();
     assert!(close(total(tl), before - s(0.4)));
@@ -129,8 +125,7 @@ fn removing_pauses_tightens_the_whole_video() {
     let pauses = find_pauses(&t.words, Some(s(10.0)), s(0.7), s(0.15));
     // Lead-in, the 2.5 s silence after "world," (which crosses the split), and the tail.
     assert_eq!(pauses.len(), 3);
-    ed.execute(&Command::CutSource { cuts: vec![AssetCuts { asset: "talk".into(), ranges: pauses }], reason: CutReason::Pauses })
-        .unwrap();
+    ed.execute(&Command::CutSource { cuts: vec![AssetCuts { asset: "talk".into(), ranges: pauses }], reason: CutReason::Pauses }).unwrap();
     assert_eq!(ed.undo_label(), Some("Remove pauses"));
     let tl = ed.timeline();
     // 0.15 + (1..2.5 talking) + 0.3 + 0.5 + 0.15 = 2.6 s.
@@ -149,8 +144,7 @@ fn deleting_words_from_the_text_cuts_the_video() {
     // Delete "um world," (words 1..=2).
     let range = words_cut(&t.words, 1, 2);
     assert_eq!(range, (s(1.6), s(5.0)));
-    ed.execute(&Command::CutSource { cuts: vec![AssetCuts { asset: "talk".into(), ranges: vec![range] }], reason: CutReason::Words })
-        .unwrap();
+    ed.execute(&Command::CutSource { cuts: vec![AssetCuts { asset: "talk".into(), ranges: vec![range] }], reason: CutReason::Words }).unwrap();
     assert_eq!(ed.undo_label(), Some("Cut words"));
     let ws = words(ed.timeline());
     assert_eq!(ws.iter().map(|(t, _)| t.as_str()).collect::<Vec<_>>(), ["hello", "again"]);
@@ -174,8 +168,7 @@ fn nothing_to_cut_changes_nothing_and_locked_tracks_are_left_alone() {
 #[test]
 fn cutting_a_whole_clip_removes_it() {
     let mut ed = project();
-    ed.execute(&Command::CutSource { cuts: vec![AssetCuts { asset: "talk".into(), ranges: vec![(s(0.0), s(3.0))] }], reason: CutReason::Words })
-        .unwrap();
+    ed.execute(&Command::CutSource { cuts: vec![AssetCuts { asset: "talk".into(), ranges: vec![(s(0.0), s(3.0))] }], reason: CutReason::Words }).unwrap();
     let clips = &ed.timeline().tracks[0].clips;
     assert_eq!(clips.len(), 1);
     assert_eq!(clips[0].id, Id::from("c2"));
@@ -206,10 +199,8 @@ fn clean_up_is_planned_from_the_transcripts() {
 fn cuts_show_where_they_land_on_the_timeline() {
     let s = |x: f64| Time::from_seconds(x);
     let mut tl = Timeline::default();
-    tl.assets.insert(
-        "v".into(),
-        Asset { id: "v".into(), kind: AssetKind::Video, path: "/v".into(), duration: s(60.0), width: 1920, height: 1080, has_audio: true },
-    );
+    tl.assets
+        .insert("v".into(), Asset { id: "v".into(), kind: AssetKind::Video, path: "/v".into(), duration: s(60.0), width: 1920, height: 1080, has_audio: true });
     let mut track = Track::new("t", TrackKind::Video);
     track.clips.push(Clip::new("a", "v", s(0.0), s(10.0), s(10.0))); // source 10..20 at 0..10
     track.clips.push(Clip::new("b", "v", s(10.0), s(30.0), s(10.0))); // source 30..40 at 10..20
@@ -224,10 +215,8 @@ fn cuts_show_where_they_land_on_the_timeline() {
 fn removing_bad_takes_keeps_the_last_try() {
     let mut ed = project();
     // Replace the words: "so today we" (false start), a pause, then the full line.
-    let said = vec![
-        w("So", 0.2, 0.4), w("today", 0.5, 0.8), w("we", 0.9, 1.0),
-        w("So", 2.0, 2.2), w("today", 2.3, 2.6), w("we", 2.7, 2.8), w("cook.", 2.9, 3.3),
-    ];
+    let said =
+        vec![w("So", 0.2, 0.4), w("today", 0.5, 0.8), w("we", 0.9, 1.0), w("So", 2.0, 2.2), w("today", 2.3, 2.6), w("we", 2.7, 2.8), w("cook.", 2.9, 3.3)];
     ed.execute(&Command::AddCaptions { transcripts: vec![("talk".into(), Transcript { language: "en".into(), words: said })] }).unwrap();
     let cuts = ed.timeline().take_cuts();
     assert_eq!(cuts.len(), 1);

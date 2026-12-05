@@ -1,8 +1,8 @@
 //! The timeline document: what a project *is*, independent of any engine.
 
-use crate::graphics::{Brand, Title};
 use crate::captions::{CaptionStyle, Transcript};
 use crate::framing::Framing;
+use crate::graphics::{Brand, Title};
 use crate::time::{Rational, Time};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -186,7 +186,23 @@ fn one() -> f32 {
 
 impl Clip {
     pub fn new(id: impl Into<Id>, asset: impl Into<Id>, start: Time, source_in: Time, duration: Time) -> Clip {
-        Clip { id: id.into(), asset: asset.into(), start, source_in, duration, volume: 1.0, framing: None, clean_voice: false, voice: VoicePreset::Studio, backdrop: None, look: None, transition: None, motion: None, picture: None, speed: 1.0 }
+        Clip {
+            id: id.into(),
+            asset: asset.into(),
+            start,
+            source_in,
+            duration,
+            volume: 1.0,
+            framing: None,
+            clean_voice: false,
+            voice: VoicePreset::Studio,
+            backdrop: None,
+            look: None,
+            transition: None,
+            motion: None,
+            picture: None,
+            speed: 1.0,
+        }
     }
 
     pub fn end(&self) -> Time {
@@ -299,10 +315,7 @@ impl Timeline {
 
     /// Finds a clip and returns (track index, clip index).
     pub fn find_clip(&self, id: &Id) -> Option<(usize, usize)> {
-        self.tracks
-            .iter()
-            .enumerate()
-            .find_map(|(ti, t)| t.clips.iter().position(|c| &c.id == id).map(|ci| (ti, ci)))
+        self.tracks.iter().enumerate().find_map(|(ti, t)| t.clips.iter().position(|c| &c.id == id).map(|ci| (ti, ci)))
     }
 
     pub fn clip(&self, id: &Id) -> Option<&Clip> {

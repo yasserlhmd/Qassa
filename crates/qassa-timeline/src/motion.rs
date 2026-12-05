@@ -47,7 +47,8 @@ impl Motion {
             return Err("motion needs between 1 and 200 keyframes".into());
         }
         for k in &self.keys {
-            if !(MIN_SCALE..=MAX_SCALE).contains(&k.scale) || !(-1.0..=1.0).contains(&k.x) || !(-1.0..=1.0).contains(&k.y) || !(0.0..=1.0).contains(&k.opacity) {
+            if !(MIN_SCALE..=MAX_SCALE).contains(&k.scale) || !(-1.0..=1.0).contains(&k.x) || !(-1.0..=1.0).contains(&k.y) || !(0.0..=1.0).contains(&k.opacity)
+            {
                 return Err("a keyframe is out of range".into());
             }
             if k.at.is_negative() {

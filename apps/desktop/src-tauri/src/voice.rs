@@ -1,10 +1,10 @@
 //! Makes cleaned copies of voices in the background, after clean-up is
 //! turned on for some clips. Playback and export pick them up by themselves.
 
-use std::sync::PoisonError;
 use qassa_engine::{voice, Engine};
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::PoisonError;
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
 

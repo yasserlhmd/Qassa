@@ -83,7 +83,9 @@ impl AudioWriter {
                     }
                 }
             }
-            Sample::F32(SampleType::Packed) => frame.plane_mut::<(f32, f32)>(0).iter_mut().enumerate().for_each(|(i, p)| *p = (interleaved[i * 2], interleaved[i * 2 + 1])),
+            Sample::F32(SampleType::Packed) => {
+                frame.plane_mut::<(f32, f32)>(0).iter_mut().enumerate().for_each(|(i, p)| *p = (interleaved[i * 2], interleaved[i * 2 + 1]))
+            }
             Sample::I16(SampleType::Planar) => {
                 for ch in 0..2 {
                     let plane = frame.plane_mut::<i16>(ch);

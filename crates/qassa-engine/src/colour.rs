@@ -94,13 +94,7 @@ pub fn measure(frame: &RgbaFrame) -> Measure {
     }
     let n = n.max(1.0);
     let luma = sum / n;
-    Measure {
-        luma: luma as f32,
-        spread: (sq / n - luma * luma).max(0.0).sqrt() as f32,
-        red: (r / n) as f32,
-        blue: (b / n) as f32,
-        saturation: (s / n) as f32,
-    }
+    Measure { luma: luma as f32, spread: (sq / n - luma * luma).max(0.0).sqrt() as f32, red: (r / n) as f32, blue: (b / n) as f32, saturation: (s / n) as f32 }
 }
 
 /// A gentle correction towards a well-exposed, neutral picture. Pictures
@@ -125,7 +119,13 @@ pub fn auto_look(frame: &RgbaFrame) -> Look {
     if contrast.abs() < 0.04 {
         contrast = 0.0;
     }
-    let colour = if m.saturation < 0.22 { 0.2 } else if m.saturation > 0.6 { -0.1 } else { 0.0 };
+    let colour = if m.saturation < 0.22 {
+        0.2
+    } else if m.saturation > 0.6 {
+        -0.1
+    } else {
+        0.0
+    };
     let r = |v: f32| (v * 100.0).round() / 100.0;
     Look { preset: Some("auto".into()), light: r(light), contrast: r(contrast), colour: r(colour), warmth: r(warmth), fade: 0.0 }
 }

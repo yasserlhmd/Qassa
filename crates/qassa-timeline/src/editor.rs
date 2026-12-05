@@ -102,8 +102,7 @@ impl Editor {
     /// Returns false when there is nothing to undo.
     pub fn undo(&mut self) -> bool {
         let Some(tx) = self.undo.pop() else { return false };
-        let (_, _) = apply_all(&mut self.timeline, tx.undo.clone())
-            .expect("undo of a committed transaction cannot fail");
+        let (_, _) = apply_all(&mut self.timeline, tx.undo.clone()).expect("undo of a committed transaction cannot fail");
         self.redo.push(tx);
         self.revision += 1;
         true
@@ -112,8 +111,7 @@ impl Editor {
     /// Returns false when there is nothing to redo.
     pub fn redo(&mut self) -> bool {
         let Some(tx) = self.redo.pop() else { return false };
-        let (_, _) = apply_all(&mut self.timeline, tx.redo.clone())
-            .expect("redo of an undone transaction cannot fail");
+        let (_, _) = apply_all(&mut self.timeline, tx.redo.clone()).expect("redo of an undone transaction cannot fail");
         self.undo.push(tx);
         self.revision += 1;
         true

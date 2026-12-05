@@ -16,43 +16,116 @@ use thiserror::Error;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Op {
-    AddAsset { asset: Asset },
-    RemoveAsset { asset: Id },
-    AddTrack { index: usize, track: Track },
-    RemoveTrack { track: Id },
-    SetTrackProps { track: Id, name: String, muted: bool, hidden: bool, locked: bool },
-    InsertClip { track: Id, clip: Clip },
-    RemoveClip { clip: Id },
+    AddAsset {
+        asset: Asset,
+    },
+    RemoveAsset {
+        asset: Id,
+    },
+    AddTrack {
+        index: usize,
+        track: Track,
+    },
+    RemoveTrack {
+        track: Id,
+    },
+    SetTrackProps {
+        track: Id,
+        name: String,
+        muted: bool,
+        hidden: bool,
+        locked: bool,
+    },
+    InsertClip {
+        track: Id,
+        clip: Clip,
+    },
+    RemoveClip {
+        clip: Id,
+    },
     /// Move a clip to `track` at `start`, keeping its source range.
-    MoveClip { clip: Id, track: Id, start: Time },
+    MoveClip {
+        clip: Id,
+        track: Id,
+        start: Time,
+    },
     /// Change which part of the source a clip shows and where it sits.
-    SetClipRange { clip: Id, start: Time, source_in: Time, duration: Time },
-    SetClipVolume { clip: Id, volume: f32 },
-    SetSettings { settings: Settings },
+    SetClipRange {
+        clip: Id,
+        start: Time,
+        source_in: Time,
+        duration: Time,
+    },
+    SetClipVolume {
+        clip: Id,
+        volume: f32,
+    },
+    SetSettings {
+        settings: Settings,
+    },
     /// Set or clear what was said in an asset.
-    SetTranscript { asset: Id, transcript: Option<Transcript> },
-    SetTranslation { asset: Id, transcript: Option<Transcript> },
-    SetCaptionStyle { style: CaptionStyle },
-    SetClipFraming { clip: Id, framing: Option<Framing> },
+    SetTranscript {
+        asset: Id,
+        transcript: Option<Transcript>,
+    },
+    SetTranslation {
+        asset: Id,
+        transcript: Option<Transcript>,
+    },
+    SetCaptionStyle {
+        style: CaptionStyle,
+    },
+    SetClipFraming {
+        clip: Id,
+        framing: Option<Framing>,
+    },
     SetClipVoice {
         clip: Id,
         clean: bool,
         #[serde(default)]
         voice: crate::model::VoicePreset,
     },
-    SetClipBackdrop { clip: Id, backdrop: Option<Backdrop> },
-    SetClipLook { clip: Id, look: Option<crate::graphics::Look> },
-    SetClipMotion { clip: Id, motion: Option<crate::motion::Motion> },
-    SetClipPicture { clip: Id, picture: Option<crate::graphics::Picture> },
-    SetClipTransition { clip: Id, transition: Option<crate::graphics::Transition> },
-    SetTrackDuck { track: Id, duck: bool },
+    SetClipBackdrop {
+        clip: Id,
+        backdrop: Option<Backdrop>,
+    },
+    SetClipLook {
+        clip: Id,
+        look: Option<crate::graphics::Look>,
+    },
+    SetClipMotion {
+        clip: Id,
+        motion: Option<crate::motion::Motion>,
+    },
+    SetClipPicture {
+        clip: Id,
+        picture: Option<crate::graphics::Picture>,
+    },
+    SetClipTransition {
+        clip: Id,
+        transition: Option<crate::graphics::Transition>,
+    },
+    SetTrackDuck {
+        track: Id,
+        duck: bool,
+    },
     /// Replace every title (kept in time order).
-    SetTitles { titles: Vec<Title> },
+    SetTitles {
+        titles: Vec<Title>,
+    },
     /// Replace every sticker (kept in time order).
-    SetStickers { stickers: Vec<crate::graphics::Sticker> },
-    SetMarkers { markers: Vec<crate::graphics::Marker> },
-    SetBrand { brand: Option<Brand> },
-    SetProgressBar { bar: Option<crate::graphics::ProgressBar> },
+    SetStickers {
+        stickers: Vec<crate::graphics::Sticker>,
+    },
+    SetMarkers {
+        markers: Vec<crate::graphics::Marker>,
+    },
+    SetBrand {
+        brand: Option<Brand>,
+    },
+    SetProgressBar {
+        bar: Option<crate::graphics::ProgressBar>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Error)]

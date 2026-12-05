@@ -3,10 +3,10 @@
 //! A [`Command`] reads the current timeline and expands into primitive
 //! [`Op`]s. The [`crate::Editor`] applies them as one undoable step.
 
-use crate::graphics::{Backdrop, Brand, Title};
 use crate::captions::{CaptionStyle, Transcript};
 use crate::cuts::{keep_after_cuts, merge_ranges, AssetCuts, CutReason};
 use crate::framing::Framing;
+use crate::graphics::{Backdrop, Brand, Title};
 use crate::model::{Clip, Id, Settings, Timeline};
 use crate::ops::{EditError, EditResult, Op};
 use crate::time::Time;
@@ -24,35 +24,75 @@ pub enum Edge {
 #[serde(tag = "command", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Command {
     /// Apply raw operations as one step.
-    Ops { ops: Vec<Op> },
+    Ops {
+        ops: Vec<Op>,
+    },
     /// Cut a clip in two at `at`; the right part gets id `new_clip`.
-    Split { clip: Id, at: Time, new_clip: Id },
+    Split {
+        clip: Id,
+        at: Time,
+        new_clip: Id,
+    },
     /// Move one edge of a clip to `to`, revealing or hiding source media.
-    Trim { clip: Id, edge: Edge, to: Time },
+    Trim {
+        clip: Id,
+        edge: Edge,
+        to: Time,
+    },
     /// Move a clip, optionally to another track.
-    Move { clip: Id, track: Id, start: Time },
+    Move {
+        clip: Id,
+        track: Id,
+        start: Time,
+    },
     /// Delete clips. With `ripple`, later clips on the same track slide left
     /// to close the gaps.
-    Delete { clips: Vec<Id>, ripple: bool },
+    Delete {
+        clips: Vec<Id>,
+        ripple: bool,
+    },
     /// Keep only the given source ranges of a clip and close the gaps.
     /// This is what "remove silences" and "edit by text" produce.
-    KeepRanges { clip: Id, ranges: Vec<(Time, Time)>, new_clip_ids: Vec<Id> },
+    KeepRanges {
+        clip: Id,
+        ranges: Vec<(Time, Time)>,
+        new_clip_ids: Vec<Id>,
+    },
     /// Set how loud clips play: 1.0 is as recorded, 0.0 silent.
-    SetVolume { clips: Vec<Id>, volume: f32 },
+    SetVolume {
+        clips: Vec<Id>,
+        volume: f32,
+    },
     /// Store what was said in media files, which turns captions on.
-    AddCaptions { transcripts: Vec<(Id, Transcript)> },
+    AddCaptions {
+        transcripts: Vec<(Id, Transcript)>,
+    },
     /// Replace an asset's words after the user corrected them.
-    EditCaptions { asset: Id, transcript: Transcript },
-    SetCaptionStyle { style: CaptionStyle },
+    EditCaptions {
+        asset: Id,
+        transcript: Transcript,
+    },
+    SetCaptionStyle {
+        style: CaptionStyle,
+    },
     /// Forget every transcript.
     RemoveCaptions,
     /// Store translated captions and show them (or go back to what was said
     /// with `show: false`). An empty map keeps the translations there are.
-    SetTranslations { translations: Vec<(Id, Transcript)>, show: bool },
+    SetTranslations {
+        translations: Vec<(Id, Transcript)>,
+        show: bool,
+    },
     /// Take source ranges out of every clip that shows them, closing gaps.
-    CutSource { cuts: Vec<AssetCuts>, reason: CutReason },
+    CutSource {
+        cuts: Vec<AssetCuts>,
+        reason: CutReason,
+    },
     /// Change the frame's shape and how each clip fills it, as one step.
-    Reframe { settings: Settings, framing: Vec<(Id, Option<Framing>)> },
+    Reframe {
+        settings: Settings,
+        framing: Vec<(Id, Option<Framing>)>,
+    },
     /// Turn voice clean-up on or off for clips.
     /// Turns voice clean-up on or off; `voice` picks how it sounds (None keeps each clip's).
     CleanVoice {
@@ -62,13 +102,22 @@ pub enum Command {
         voice: Option<crate::model::VoicePreset>,
     },
     /// Remove the background behind the person in these clips, or put it back (None).
-    SetBackdrop { clips: Vec<Id>, backdrop: Option<Backdrop> },
+    SetBackdrop {
+        clips: Vec<Id>,
+        backdrop: Option<Backdrop>,
+    },
     /// Play the clips faster or slower. They keep the same part of the
     /// source, so they get shorter or longer; later clips on their tracks move
     /// to keep the same gaps.
-    SetSpeed { clips: Vec<Id>, speed: f64 },
+    SetSpeed {
+        clips: Vec<Id>,
+        speed: f64,
+    },
     /// Set how each of `clips` comes in from the clip before it (None: a plain cut).
-    SetTransition { clips: Vec<Id>, transition: Option<crate::graphics::Transition> },
+    SetTransition {
+        clips: Vec<Id>,
+        transition: Option<crate::graphics::Transition>,
+    },
     /// Colour the clips' picture; None goes back to the original colours.
     /// With `each` (one per clip), every clip gets its own look instead (Auto fix).
     SetLook {
@@ -78,7 +127,10 @@ pub enum Command {
         each: Vec<crate::graphics::Look>,
     },
     /// Make tracks' sound quieter while someone talks on the others.
-    DuckTracks { tracks: Vec<Id>, duck: bool },
+    DuckTracks {
+        tracks: Vec<Id>,
+        duck: bool,
+    },
     /// Move the part `from..to` so it starts at `at` (before it) or ends at
     /// `at` (after it), sliding what is between. Tracks: those to move, or
     /// every unlocked track when empty.
@@ -90,31 +142,59 @@ pub enum Command {
         tracks: Vec<Id>,
     },
     /// Set a clip's keyframes (None takes the motion off).
-    SetMotion { clip: Id, motion: Option<crate::motion::Motion> },
+    SetMotion {
+        clip: Id,
+        motion: Option<crate::motion::Motion>,
+    },
     /// A short push-in on numbers, questions and strong words, found from
     /// the words, on every clip that doesn't move yet.
     AutoZoom,
     /// Turn, mirror or crop the clips' picture (None: as filmed).
-    SetPicture { clips: Vec<Id>, picture: Option<crate::graphics::Picture> },
+    SetPicture {
+        clips: Vec<Id>,
+        picture: Option<crate::graphics::Picture>,
+    },
     /// Put an emoji on the picture.
-    AddSticker { sticker: crate::graphics::Sticker },
+    AddSticker {
+        sticker: crate::graphics::Sticker,
+    },
     /// Move, resize or retime a sticker (matched by id).
-    EditSticker { sticker: crate::graphics::Sticker },
-    RemoveSticker { id: Id },
+    EditSticker {
+        sticker: crate::graphics::Sticker,
+    },
+    RemoveSticker {
+        id: Id,
+    },
     /// A note at a moment of the timeline.
-    AddMarker { marker: crate::graphics::Marker },
+    AddMarker {
+        marker: crate::graphics::Marker,
+    },
     /// Move a marker or change its note (matched by id).
-    EditMarker { marker: crate::graphics::Marker },
-    RemoveMarker { id: Id },
+    EditMarker {
+        marker: crate::graphics::Marker,
+    },
+    RemoveMarker {
+        id: Id,
+    },
     /// Put text on screen.
-    AddTitle { title: Title },
+    AddTitle {
+        title: Title,
+    },
     /// Change a title's words, timing or look (matched by id).
-    EditTitle { title: Title },
-    RemoveTitle { id: Id },
+    EditTitle {
+        title: Title,
+    },
+    RemoveTitle {
+        id: Id,
+    },
     /// Set the brand kit for this video, or take it off.
-    SetBrand { brand: Option<Brand> },
+    SetBrand {
+        brand: Option<Brand>,
+    },
     /// Shows, moves or hides the progress bar.
-    SetProgressBar { bar: Option<crate::graphics::ProgressBar> },
+    SetProgressBar {
+        bar: Option<crate::graphics::ProgressBar>,
+    },
 }
 
 impl Command {
@@ -198,44 +278,26 @@ impl Command {
                 let op = match edge {
                     Edge::Start => {
                         let delta = *to - c.start;
-                        Op::SetClipRange {
-                            clip: clip.clone(),
-                            start: *to,
-                            source_in: c.source_in + c.scaled(delta),
-                            duration: c.duration - delta,
-                        }
+                        Op::SetClipRange { clip: clip.clone(), start: *to, source_in: c.source_in + c.scaled(delta), duration: c.duration - delta }
                     }
-                    Edge::End => Op::SetClipRange {
-                        clip: clip.clone(),
-                        start: c.start,
-                        source_in: c.source_in,
-                        duration: *to - c.start,
-                    },
+                    Edge::End => Op::SetClipRange { clip: clip.clone(), start: c.start, source_in: c.source_in, duration: *to - c.start },
                 };
                 Ok(vec![op])
             }
-            Command::Move { clip, track, start } => {
-                Ok(vec![Op::MoveClip { clip: clip.clone(), track: track.clone(), start: *start }])
-            }
+            Command::Move { clip, track, start } => Ok(vec![Op::MoveClip { clip: clip.clone(), track: track.clone(), start: *start }]),
             Command::Delete { clips, ripple } => delete_ops(tl, clips, *ripple),
             Command::KeepRanges { clip, ranges, new_clip_ids } => keep_ranges_ops(tl, clip, ranges, new_clip_ids),
-            Command::SetVolume { clips, volume } => clips
-                .iter()
-                .map(|c| get_clip(tl, c).map(|_| Op::SetClipVolume { clip: c.clone(), volume: *volume }))
-                .collect(),
+            Command::SetVolume { clips, volume } => {
+                clips.iter().map(|c| get_clip(tl, c).map(|_| Op::SetClipVolume { clip: c.clone(), volume: *volume })).collect()
+            }
             Command::AddCaptions { transcripts } => {
-                let mut ops: Vec<Op> = transcripts
-                    .iter()
-                    .map(|(asset, t)| Op::SetTranscript { asset: asset.clone(), transcript: Some(t.clone()) })
-                    .collect();
+                let mut ops: Vec<Op> = transcripts.iter().map(|(asset, t)| Op::SetTranscript { asset: asset.clone(), transcript: Some(t.clone()) }).collect();
                 if !tl.captions.enabled {
                     ops.push(Op::SetCaptionStyle { style: CaptionStyle { enabled: true, ..tl.captions.clone() } });
                 }
                 Ok(ops)
             }
-            Command::EditCaptions { asset, transcript } => {
-                Ok(vec![Op::SetTranscript { asset: asset.clone(), transcript: Some(transcript.clone()) }])
-            }
+            Command::EditCaptions { asset, transcript } => Ok(vec![Op::SetTranscript { asset: asset.clone(), transcript: Some(transcript.clone()) }]),
             Command::SetCaptionStyle { style } => Ok(vec![Op::SetCaptionStyle { style: style.clone() }]),
             Command::CutSource { cuts, .. } => cut_source_ops(tl, cuts),
             Command::Reframe { settings, framing } => {
@@ -246,15 +308,13 @@ impl Command {
                 }
                 Ok(ops)
             }
-            Command::SetBackdrop { clips, backdrop } => clips
-                .iter()
-                .map(|c| get_clip(tl, c).map(|_| Op::SetClipBackdrop { clip: c.clone(), backdrop: backdrop.clone() }))
-                .collect(),
+            Command::SetBackdrop { clips, backdrop } => {
+                clips.iter().map(|c| get_clip(tl, c).map(|_| Op::SetClipBackdrop { clip: c.clone(), backdrop: backdrop.clone() })).collect()
+            }
             Command::SetSpeed { clips, speed } => speed_ops(tl, clips, *speed),
-            Command::SetPicture { clips, picture } => clips
-                .iter()
-                .map(|c| get_clip(tl, c).map(|_| Op::SetClipPicture { clip: c.clone(), picture: picture.clone() }))
-                .collect(),
+            Command::SetPicture { clips, picture } => {
+                clips.iter().map(|c| get_clip(tl, c).map(|_| Op::SetClipPicture { clip: c.clone(), picture: picture.clone() })).collect()
+            }
             Command::SetMotion { clip, motion } => get_clip(tl, clip).map(|_| vec![Op::SetClipMotion { clip: clip.clone(), motion: motion.clone() }]),
             Command::AutoZoom => Ok(tl.auto_zooms().into_iter().map(|(clip, motion)| Op::SetClipMotion { clip, motion: Some(motion) }).collect()),
             Command::AddSticker { sticker } => {
@@ -291,10 +351,9 @@ impl Command {
                 }
                 Ok(vec![Op::SetStickers { stickers: tl.stickers.iter().filter(|s| &s.id != id).cloned().collect() }])
             }
-            Command::SetTransition { clips, transition } => clips
-                .iter()
-                .map(|c| get_clip(tl, c).map(|_| Op::SetClipTransition { clip: c.clone(), transition: transition.clone() }))
-                .collect(),
+            Command::SetTransition { clips, transition } => {
+                clips.iter().map(|c| get_clip(tl, c).map(|_| Op::SetClipTransition { clip: c.clone(), transition: transition.clone() })).collect()
+            }
             Command::SetLook { clips, look, each } => {
                 if !each.is_empty() && each.len() != clips.len() {
                     return Err(EditError::Invalid("one look for each clip".into()));
@@ -314,9 +373,7 @@ impl Command {
                 .collect(),
             Command::DuckTracks { tracks, duck } => tracks
                 .iter()
-                .map(|t| {
-                    tl.track(t).map(|_| Op::SetTrackDuck { track: t.clone(), duck: *duck }).ok_or_else(|| EditError::UnknownTrack(t.clone()))
-                })
+                .map(|t| tl.track(t).map(|_| Op::SetTrackDuck { track: t.clone(), duck: *duck }).ok_or_else(|| EditError::UnknownTrack(t.clone())))
                 .collect(),
             Command::MoveSpan { from, to, at, tracks } => crate::story::move_span_ops(tl, *from, *to, *at, tracks),
             Command::AddTitle { title } => {
@@ -368,11 +425,7 @@ impl Command {
 pub(crate) fn cut_source_ops(tl: &Timeline, cuts: &[AssetCuts]) -> EditResult<Vec<Op>> {
     let mut scratch = tl.clone();
     let mut all = Vec::new();
-    let targets: Vec<(Id, Vec<(Time, Time)>)> = cuts
-        .iter()
-        .map(|c| (c.asset.clone(), merge_ranges(c.ranges.clone())))
-        .filter(|(_, r)| !r.is_empty())
-        .collect();
+    let targets: Vec<(Id, Vec<(Time, Time)>)> = cuts.iter().map(|c| (c.asset.clone(), merge_ranges(c.ranges.clone()))).filter(|(_, r)| !r.is_empty()).collect();
     let clip_ids: Vec<Id> = tl.tracks.iter().filter(|t| !t.locked).flat_map(|t| t.clips.iter().map(|c| c.id.clone())).collect();
     let mut n = 0usize;
     for id in clip_ids {
@@ -467,21 +520,12 @@ fn keep_ranges_ops(tl: &Timeline, clip: &Id, ranges: &[(Time, Time)], new_ids: &
         return delete_ops(tl, std::slice::from_ref(clip), true);
     }
     if new_ids.len() + 1 < ranges.len() {
-        return Err(EditError::Invalid(format!(
-            "{} ranges need {} new clip ids, got {}",
-            ranges.len(),
-            ranges.len() - 1,
-            new_ids.len()
-        )));
+        return Err(EditError::Invalid(format!("{} ranges need {} new clip ids, got {}", ranges.len(), ranges.len() - 1, new_ids.len())));
     }
     let mut prev_end = c.source_in;
     for &(a, b) in ranges {
         if a < prev_end || b <= a || b > c.source_out() {
-            return Err(EditError::Invalid(format!(
-                "ranges must be sorted, non-empty, and inside the clip's source {}..{}",
-                c.source_in,
-                c.source_out()
-            )));
+            return Err(EditError::Invalid(format!("ranges must be sorted, non-empty, and inside the clip's source {}..{}", c.source_in, c.source_out())));
         }
         prev_end = b;
     }

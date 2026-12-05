@@ -73,21 +73,115 @@ pub fn stamp(t: Time) -> String {
 }
 
 const STOP_EN: &[&str] = &[
-    "the", "a", "an", "and", "or", "but", "so", "to", "of", "in", "on", "at", "for", "with", "from", "by", "about", "as", "into", "is", "are", "was",
-    "were", "be", "been", "being", "it", "its", "this", "that", "these", "those", "i", "you", "he", "she", "we", "they", "me", "my", "your", "our",
-    "their", "him", "her", "them", "us", "do", "does", "did", "have", "has", "had", "will", "would", "can", "could", "should", "just", "really",
-    "very", "not", "no", "yes", "if", "then", "than", "there", "here", "what", "which", "who", "when", "where", "why", "how", "all", "some", "any",
-    "more", "most", "one", "two", "get", "got", "go", "going", "gonna", "like", "know", "think", "want", "okay", "ok", "um", "uh", "right", "also",
-    "now", "out", "up", "down", "too", "much", "many", "way", "thing", "things", "lot", "let", "lets", "let's", "i'm", "it's", "that's", "don't",
-    "you're", "we're", "they're", "can't", "today", "video", "guys", "people", "time", "make", "see", "say", "said", "well", "actually", "even",
+    "the", "a", "an", "and", "or", "but", "so", "to", "of", "in", "on", "at", "for", "with", "from", "by", "about", "as", "into", "is", "are", "was", "were",
+    "be", "been", "being", "it", "its", "this", "that", "these", "those", "i", "you", "he", "she", "we", "they", "me", "my", "your", "our", "their", "him",
+    "her", "them", "us", "do", "does", "did", "have", "has", "had", "will", "would", "can", "could", "should", "just", "really", "very", "not", "no", "yes",
+    "if", "then", "than", "there", "here", "what", "which", "who", "when", "where", "why", "how", "all", "some", "any", "more", "most", "one", "two", "get",
+    "got", "go", "going", "gonna", "like", "know", "think", "want", "okay", "ok", "um", "uh", "right", "also", "now", "out", "up", "down", "too", "much",
+    "many", "way", "thing", "things", "lot", "let", "lets", "let's", "i'm", "it's", "that's", "don't", "you're", "we're", "they're", "can't", "today", "video",
+    "guys", "people", "time", "make", "see", "say", "said", "well", "actually", "even",
 ];
 
 const STOP_AR: &[&str] = &[
-    "في", "من", "على", "الى", "إلى", "عن", "مع", "هذا", "هذه", "ذلك", "تلك", "هو", "هي", "هم", "انا", "أنا", "انت", "أنت", "نحن", "كان", "كانت",
-    "يكون", "ان", "أن", "إن", "لا", "لم", "لن", "ما", "ماذا", "متى", "اين", "أين", "كيف", "لماذا", "هل", "او", "أو", "ثم", "لكن", "بس", "يعني",
-    "كل", "بعض", "اي", "أي", "قد", "لقد", "عند", "الذي", "التي", "الذين", "و", "يا", "اللي", "هاد", "هذي", "شي", "شيء", "كمان", "ايضا", "أيضا",
-    "جدا", "جداً", "اليوم", "فيديو", "الفيديو", "حاجة", "عشان", "علشان", "لان", "لأن", "مثل", "زي", "كذا", "هنا", "هناك", "ليش", "شو", "إيش",
-    "ايش", "تمام", "طيب", "يلا", "خلاص", "وين", "فيه", "فيها", "منه", "منها", "له", "لها", "لهم", "بين", "حتى", "اذا", "إذا", "لو", "عشانك",
+    "في",
+    "من",
+    "على",
+    "الى",
+    "إلى",
+    "عن",
+    "مع",
+    "هذا",
+    "هذه",
+    "ذلك",
+    "تلك",
+    "هو",
+    "هي",
+    "هم",
+    "انا",
+    "أنا",
+    "انت",
+    "أنت",
+    "نحن",
+    "كان",
+    "كانت",
+    "يكون",
+    "ان",
+    "أن",
+    "إن",
+    "لا",
+    "لم",
+    "لن",
+    "ما",
+    "ماذا",
+    "متى",
+    "اين",
+    "أين",
+    "كيف",
+    "لماذا",
+    "هل",
+    "او",
+    "أو",
+    "ثم",
+    "لكن",
+    "بس",
+    "يعني",
+    "كل",
+    "بعض",
+    "اي",
+    "أي",
+    "قد",
+    "لقد",
+    "عند",
+    "الذي",
+    "التي",
+    "الذين",
+    "و",
+    "يا",
+    "اللي",
+    "هاد",
+    "هذي",
+    "شي",
+    "شيء",
+    "كمان",
+    "ايضا",
+    "أيضا",
+    "جدا",
+    "جداً",
+    "اليوم",
+    "فيديو",
+    "الفيديو",
+    "حاجة",
+    "عشان",
+    "علشان",
+    "لان",
+    "لأن",
+    "مثل",
+    "زي",
+    "كذا",
+    "هنا",
+    "هناك",
+    "ليش",
+    "شو",
+    "إيش",
+    "ايش",
+    "تمام",
+    "طيب",
+    "يلا",
+    "خلاص",
+    "وين",
+    "فيه",
+    "فيها",
+    "منه",
+    "منها",
+    "له",
+    "لها",
+    "لهم",
+    "بين",
+    "حتى",
+    "اذا",
+    "إذا",
+    "لو",
+    "عشانك",
 ];
 
 /// A word as counted: lower case, no punctuation. Arabic "والخبز",
@@ -235,11 +329,7 @@ pub fn prompt(sentences: &[Sentence], parts: &[Part], language: &str) -> String 
 
 /// GBNF: the four fields, exactly `parts` chapter titles and 3 to 6 hashtags.
 pub fn grammar(parts: usize) -> String {
-    let chapters = if parts == 0 {
-        r#""[" ws "]""#.to_owned()
-    } else {
-        format!(r#""[" ws short ( "," ws short ){{{}}} ws "]""#, parts - 1)
-    };
+    let chapters = if parts == 0 { r#""[" ws "]""#.to_owned() } else { format!(r#""[" ws short ( "," ws short ){{{}}} ws "]""#, parts - 1) };
     format!(
         r#"root ::= "{{" ws "\"title\":" ws short "," ws "\"description\":" ws long "," ws "\"chapters\":" ws {chapters} "," ws "\"hashtags\":" ws "[" ws tag ( "," ws tag ){{2,5}} ws "]" ws "}}"
 short ::= "\"" char{{1,90}} "\""
@@ -291,7 +381,14 @@ pub fn parse_kit(text: &str, base: &PostKit, parts: &[Part]) -> Option<PostKit> 
 impl Thinker {
     /// The post kit written by the language model (or the person's own AI
     /// service); the rules' kit when its answer can't be read.
-    pub fn post_kit(&self, sentences: &[Sentence], parts: &[Part], language: &str, hook: Option<&str>, progress: &mut dyn FnMut(f32) -> bool) -> Result<PostKit, ThinkError> {
+    pub fn post_kit(
+        &self,
+        sentences: &[Sentence],
+        parts: &[Part],
+        language: &str,
+        hook: Option<&str>,
+        progress: &mut dyn FnMut(f32) -> bool,
+    ) -> Result<PostKit, ThinkError> {
         let base = quick_kit(sentences, parts, hook);
         let text = match self.service() {
             Some(r) => {
@@ -309,7 +406,13 @@ mod tests {
     use super::*;
 
     fn sentence(text: &str, start: f64, end: f64) -> Sentence {
-        Sentence { text: text.into(), start: Time::from_seconds(start), end: Time::from_seconds(end), words: text.split_whitespace().count(), spoken: Time::from_seconds(end - start) }
+        Sentence {
+            text: text.into(),
+            start: Time::from_seconds(start),
+            end: Time::from_seconds(end),
+            words: text.split_whitespace().count(),
+            spoken: Time::from_seconds(end - start),
+        }
     }
     fn part(title: &str, start: f64, end: f64) -> Part {
         Part { start: Time::from_seconds(start), end: Time::from_seconds(end), title: title.into(), words: 10 }
@@ -323,7 +426,11 @@ mod tests {
             sentence("Mix the flour and water first and let the dough rest an hour.", 60.0, 66.0),
             sentence("Bake the sourdough hot, with steam, for a crust that sings.", 95.0, 101.0),
         ];
-        let p = vec![part("Today I will show you how…", 0.0, 28.0), part("Feed the starter the night before", 28.0, 58.0), part("Mix the flour and water first…", 58.0, 120.0)];
+        let p = vec![
+            part("Today I will show you how…", 0.0, 28.0),
+            part("Feed the starter the night before", 28.0, 58.0),
+            part("Mix the flour and water first…", 58.0, 120.0),
+        ];
         (s, p)
     }
 

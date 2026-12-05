@@ -12,7 +12,19 @@ fn halves() -> PathBuf {
         // Made under another name, then moved: tests running at once never read half a file.
         let tmp = path.with_file_name(format!("part-{}-{:?}-{}", std::process::id(), std::thread::current().id(), path.file_name().unwrap().to_string_lossy()));
         assert!(Proc::new("ffmpeg")
-            .args(["-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=red:size=160x240:rate=30:duration=2", "-f", "lavfi", "-i", "color=c=blue:size=160x240:rate=30:duration=2"])
+            .args([
+                "-y",
+                "-loglevel",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=red:size=160x240:rate=30:duration=2",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=blue:size=160x240:rate=30:duration=2"
+            ])
             .args(["-filter_complex", "[0][1]hstack", "-c:v", "libx264", "-pix_fmt", "yuv420p"])
             .arg(&tmp)
             .status()
@@ -47,7 +59,13 @@ fn crop_turn_and_mirror_change_the_picture_and_undo() {
     // A quarter turn: red on top, standing up, black at the sides.
     set(&mut engine, Picture { rotate: 90, ..Default::default() });
     let f = frame(&mut engine);
-    assert!(RED(at(&f, 0.5, 0.2)) && BLUE(at(&f, 0.5, 0.8)) && BLACK(at(&f, 0.05, 0.5)), "{:?} {:?} {:?}", at(&f, 0.5, 0.2), at(&f, 0.5, 0.8), at(&f, 0.05, 0.5));
+    assert!(
+        RED(at(&f, 0.5, 0.2)) && BLUE(at(&f, 0.5, 0.8)) && BLACK(at(&f, 0.05, 0.5)),
+        "{:?} {:?} {:?}",
+        at(&f, 0.5, 0.2),
+        at(&f, 0.5, 0.8),
+        at(&f, 0.05, 0.5)
+    );
     // Crop off the left half: only blue, filling the height.
     set(&mut engine, Picture { crop: [0.5, 0.0, 0.0, 0.0], ..Default::default() });
     let f = frame(&mut engine);
@@ -101,7 +119,12 @@ fn pictures_become_a_slideshow_with_motion_and_fades() {
     let dir = std::env::temp_dir().join("qassa-engine-tests");
     let pic = |name: &str, colour: &str| {
         let p = dir.join(name);
-        assert!(Proc::new("ffmpeg").args(["-y", "-loglevel", "error", "-f", "lavfi", "-i", &format!("color=c={colour}:size=320x240"), "-frames:v", "1"]).arg(&p).status().unwrap().success());
+        assert!(Proc::new("ffmpeg")
+            .args(["-y", "-loglevel", "error", "-f", "lavfi", "-i", &format!("color=c={colour}:size=320x240"), "-frames:v", "1"])
+            .arg(&p)
+            .status()
+            .unwrap()
+            .success());
         p
     };
     let ids = engine.import(&[pic("a.png", "red"), pic("b.png", "green"), pic("c.png", "blue")]).unwrap();

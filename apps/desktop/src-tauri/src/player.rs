@@ -4,8 +4,8 @@
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SizedSample};
 use qassa_engine::{to_samples, AudioMixer};
-use qassa_timeline::{Time, Timeline};
 use qassa_timeline::TICKS_PER_SECOND;
+use qassa_timeline::{Time, Timeline};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::Arc;
@@ -90,9 +90,7 @@ impl AudioPlayer {
                     match msg {
                         Some(Msg::Play { timeline, from, epoch }) => {
                             drop(active.take()); // close the old stream first
-                            active = Active::start(timeline, from, thread_clock.clone(), epoch)
-                                .map_err(|e| eprintln!("audio playback unavailable: {e}"))
-                                .ok();
+                            active = Active::start(timeline, from, thread_clock.clone(), epoch).map_err(|e| eprintln!("audio playback unavailable: {e}")).ok();
                         }
                         Some(Msg::Update(tl)) => {
                             if let Some(a) = &mut active {
@@ -176,14 +174,8 @@ impl Active {
             cpal::SampleFormat::F64 => build::<f64>(&device, &config, consumer, tap),
             other => return Err(format!("unsupported sample format {other}")),
         }?;
-        let mut active = Active {
-            _stream: stream,
-            producer,
-            mixer: AudioMixer::new(timeline, rate),
-            pos: start_sample,
-            channels,
-            stereo: vec![0.0; CHUNK * 2],
-        };
+        let mut active =
+            Active { _stream: stream, producer, mixer: AudioMixer::new(timeline, rate), pos: start_sample, channels, stereo: vec![0.0; CHUNK * 2] };
         active.fill(); // queue audio before the sound card asks for it
         active._stream.play().map_err(|e| e.to_string())?;
         if clock.epoch.load(Ordering::Acquire) == epoch {
@@ -219,12 +211,7 @@ struct Tap {
     rate: u32,
 }
 
-fn build<T>(
-    device: &cpal::Device,
-    config: &cpal::StreamConfig,
-    mut consumer: rtrb::Consumer<f32>,
-    tap: Tap,
-) -> Result<cpal::Stream, String>
+fn build<T>(device: &cpal::Device, config: &cpal::StreamConfig, mut consumer: rtrb::Consumer<f32>, tap: Tap) -> Result<cpal::Stream, String>
 where
     T: SizedSample + FromSample<f32>,
 {
@@ -248,8 +235,7 @@ where
                     // This buffer starts playing after `playback - callback`,
                     // and all of it is still ahead of the speaker.
                     let frames = (data.len() / tap.channels) as u64;
-                    let ahead = ts.playback.duration_since(ts.callback)
-                        + Duration::from_nanos(frames * 1_000_000_000 / tap.rate.max(1) as u64);
+                    let ahead = ts.playback.duration_since(ts.callback) + Duration::from_nanos(frames * 1_000_000_000 / tap.rate.max(1) as u64);
                     tap.clock.latency_ns.store(ahead.as_nanos() as u64, Ordering::Relaxed);
                     tap.clock.frames.fetch_add(taken / tap.channels as u64, Ordering::Relaxed);
                 }

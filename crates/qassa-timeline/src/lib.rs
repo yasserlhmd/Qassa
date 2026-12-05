@@ -34,9 +34,12 @@ pub use cuts::{
 pub use editor::{Editor, Transaction};
 pub use takes::{find_takes, Take};
 mod motion;
-pub use motion::{Motion, MotionKey, MAX_SCALE, MIN_SCALE};
-pub use graphics::{Marker, Picture, Backdrop, Brand, Look, Sticker, Transition, TransitionKind, MAX_TRANSITION, Corner, Title, TitleLook, TitleMotion, ProgressBar, BarPlace, DEFAULT_ACCENT};
 pub use framing::{cover_crop, steady_framing, FocusKey, Framing, DEAD_ZONE};
+pub use graphics::{
+    Backdrop, BarPlace, Brand, Corner, Look, Marker, Picture, ProgressBar, Sticker, Title, TitleLook, TitleMotion, Transition, TransitionKind, DEFAULT_ACCENT,
+    MAX_TRANSITION,
+};
 pub use model::{Asset, AssetKind, Clip, Id, Settings, Timeline, Track, TrackKind, VoicePreset, FORMAT_VERSION, MAX_SPEED, MIN_SPEED};
+pub use motion::{Motion, MotionKey, MAX_SCALE, MIN_SCALE};
 pub use ops::{EditError, EditResult, Op};
 pub use time::{Rational, Time, TICKS_PER_SECOND};

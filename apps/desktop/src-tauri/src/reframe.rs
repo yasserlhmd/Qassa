@@ -1,13 +1,13 @@
 //! One-click vertical: make the frame 9:16 and have every video clip fill
 //! it, following the speaker's face. Runs in the background.
 
-use std::sync::PoisonError;
 use qassa_engine::faces::{FaceFinder, FACE_STEP};
 use qassa_engine::Engine;
 use qassa_timeline::{AssetKind, Command, Framing, Id, Settings, Time, TrackKind};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::PoisonError;
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
 

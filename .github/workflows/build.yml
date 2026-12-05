@@ -31,6 +31,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y $LINUX_DEPS
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
       # Lints: clean code stays clean (workspace rules in Cargo.toml).
       - run: cargo clippy --release --workspace --all-targets --exclude qassa-desktop -- -D warnings
       # Release: some tests check that work is quick enough, which debug builds are not.

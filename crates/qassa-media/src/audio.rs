@@ -38,10 +38,7 @@ impl AudioDecoder {
         init();
         let path = path.as_ref();
         let input = ff::format::input(path)?;
-        let stream = input
-            .streams()
-            .best(ff::media::Type::Audio)
-            .ok_or_else(|| MediaError::NoAudio(path.display().to_string()))?;
+        let stream = input.streams().best(ff::media::Type::Audio).ok_or_else(|| MediaError::NoAudio(path.display().to_string()))?;
         let stream_index = stream.index();
         let time_base = stream.time_base();
         let ctx = ff::codec::context::Context::from_parameters(stream.parameters())?;
