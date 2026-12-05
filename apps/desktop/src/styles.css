@@ -796,3 +796,6 @@ button.link { background: none; padding: 0; color: var(--accent); text-decoratio
 .device-details summary { cursor: pointer; }
 .device-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .subs-import { padding: 0 16px 16px; margin: 0; }
+.handoff summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.handoff[open] { display: flex; flex-direction: column; gap: 8px; }
+.layout-pop { display: flex; flex-direction: column; gap: 8px; min-width: 260px; }

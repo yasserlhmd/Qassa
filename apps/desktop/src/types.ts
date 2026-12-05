@@ -27,11 +27,14 @@ export type Backdrop = { kind: "blur" } | { kind: "color"; color: string } | { k
 export interface Clip {
   id: Id; asset: Id; start: Time; sourceIn: Time; duration: Time; volume: number;
   framing?: { keys: FocusKey[] } | null; cleanVoice?: boolean; voice?: VoicePreset; backdrop?: Backdrop | null; greenScreen?: GreenScreen | null; steady?: boolean; look?: Look | null;
-  transition?: Transition | null; speed?: number; motion?: Motion | null; picture?: Picture | null;
+  transition?: Transition | null; speed?: number; motion?: Motion | null; picture?: Picture | null; layout?: Layout | null;
 }
 export interface Picture { rotate: number; flipX: boolean; flipY: boolean; crop: [number, number, number, number] }
 export interface MotionKey { at: Time; scale: number; x: number; y: number; opacity: number }
 export interface Motion { keys: MotionKey[] }
+/** A clip's box in the frame, in parts of the frame (picture in picture, split screen). */
+export interface Layout { x: number; y: number; w: number; h: number; round?: number; border?: boolean }
+export type Place = { kind: "full" } | { kind: "corner"; corner: Corner; size: number } | { kind: "split" };
 export interface Track {
   id: Id; kind: TrackKind; name: string;
   muted: boolean; hidden: boolean; locked: boolean; duck?: boolean; clips: Clip[];
@@ -107,6 +110,7 @@ export type Command =
   | { command: "setMotion"; clip: Id; motion: Motion | null }
   | { command: "autoZoom" }
   | { command: "setPicture"; clips: Id[]; picture: Picture | null }
+  | { command: "place"; clips: Id[]; place: Place }
   | { command: "addMarker"; marker: Marker }
   | { command: "editMarker"; marker: Marker }
   | { command: "removeMarker"; id: Id }

@@ -471,3 +471,91 @@ pub struct Marker {
     #[serde(default)]
     pub label: String,
 }
+
+/// Where a clip's picture sits instead of filling the frame: a box, in
+/// parts of the frame (picture in picture, split screen).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Layout {
+    /// Left and top edges of the box.
+    pub x: f32,
+    pub y: f32,
+    /// Width and height of the box.
+    pub w: f32,
+    pub h: f32,
+    /// Rounded corners, as a part of the box's short side (0 to 0.5).
+    #[serde(default)]
+    pub round: f32,
+    /// A thin white edge around the box.
+    #[serde(default)]
+    pub border: bool,
+}
+
+impl Layout {
+    pub fn validate(&self) -> Result<(), String> {
+        let ok = |v: f32| v.is_finite();
+        if ![self.x, self.y, self.w, self.h, self.round].into_iter().all(ok) {
+            return Err("the box is not a number".into());
+        }
+        if !(0.05..=1.0).contains(&self.w) || !(0.05..=1.0).contains(&self.h) {
+            return Err("the box is too small or too big".into());
+        }
+        if self.x < -1e-4 || self.y < -1e-4 || self.x + self.w > 1.0 + 1e-4 || self.y + self.h > 1.0 + 1e-4 {
+            return Err("the box goes outside the frame".into());
+        }
+        if !(0.0..=0.5).contains(&self.round) {
+            return Err("corners can be rounded up to half the box".into());
+        }
+        Ok(())
+    }
+
+    /// The whole frame, as without a layout.
+    pub fn is_full(&self) -> bool {
+        self.x.abs() < 1e-4 && self.y.abs() < 1e-4 && (self.w - 1.0).abs() < 1e-4 && (self.h - 1.0).abs() < 1e-4 && self.round < 1e-4 && !self.border
+    }
+
+    /// A small picture in a corner, `size` of the frame's short side wide
+    /// (for a picture as wide as it is tall), keeping the picture's shape
+    /// (`aspect` = its width / height) in a `frame_w` x `frame_h` frame.
+    pub fn corner(corner: Corner, size: f32, aspect: f32, frame_w: u32, frame_h: u32) -> Layout {
+        let (fw, fh) = (frame_w.max(1) as f32, frame_h.max(1) as f32);
+        let short = fw.min(fh);
+        let area = (size.clamp(0.15, 0.6) * short).powi(2);
+        let aspect = aspect.clamp(0.25, 4.0);
+        // Pixels, same area whatever the shape, never wider or taller than most of the frame.
+        let mut pw = (area * aspect).sqrt();
+        let mut ph = pw / aspect;
+        let fit = (fw * 0.6 / pw).min(fh * 0.6 / ph).min(1.0);
+        pw *= fit;
+        ph *= fit;
+        let margin = short * 0.04;
+        let (w, h) = (pw / fw, ph / fh);
+        let (mx, my) = (margin / fw, margin / fh);
+        let x = if matches!(corner, Corner::TopLeft | Corner::BottomLeft) { mx } else { 1.0 - mx - w };
+        let y = if matches!(corner, Corner::TopLeft | Corner::TopRight) { my } else { 1.0 - my - h };
+        Layout { x, y, w, h, round: 0.08, border: true }
+    }
+
+    /// One half of the frame: left/right side by side, or top/bottom.
+    pub fn half(first: bool, side_by_side: bool) -> Layout {
+        let o = if first { 0.0 } else { 0.5 };
+        if side_by_side {
+            Layout { x: o, y: 0.0, w: 0.5, h: 1.0, round: 0.0, border: false }
+        } else {
+            Layout { x: 0.0, y: o, w: 1.0, h: 0.5, round: 0.0, border: false }
+        }
+    }
+}
+
+/// Where to put clips, as the buttons offer it.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub enum Place {
+    /// Fill the frame again.
+    Full,
+    /// Small, in a corner; `size` is a part of the frame's short side.
+    Corner { corner: Corner, size: f32 },
+    /// Two clips share the frame: the first on the left (or top in a tall
+    /// frame), the second on the other half.
+    Split,
+}

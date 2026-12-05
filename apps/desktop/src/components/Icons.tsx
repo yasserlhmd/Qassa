@@ -175,6 +175,13 @@ export const CropIcon = (p: { size?: number }) => (
   </Svg>
 );
 
+export const LayoutIcon = (p: { size?: number }) => (
+  <Svg size={p.size}>
+    <rect x="2" y="4" width="20" height="16" rx="2" />
+    <rect x="12" y="12" width="7" height="5" rx="1" />
+  </Svg>
+);
+
 export const ChatIcon = (p: { size?: number }) => (
   <Svg size={p.size}>
     <path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.1A8 8 0 1 1 20 12z" />

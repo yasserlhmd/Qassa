@@ -250,3 +250,12 @@ pub fn make_slideshow(engine: Shared, clips: Vec<qassa_timeline::Id>, seconds: f
     engine.make_slideshow(&clips, Time::from_seconds(seconds.clamp(1.0, 20.0))).map_err(|e| e.to_string())?;
     Ok(snapshot(&engine))
 }
+
+/// Puts a video or picture over the main video at the playhead, small in a
+/// corner (picture in picture). One undo step.
+#[tauri::command(async)]
+pub fn add_on_top(engine: Shared, path: String, at: i64) -> Result<Snapshot, String> {
+    let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
+    engine.add_on_top(&path, Time(at.max(0))).map_err(|e| e.to_string())?;
+    Ok(snapshot(&engine))
+}

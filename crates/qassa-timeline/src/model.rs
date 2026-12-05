@@ -175,6 +175,9 @@ pub struct Clip {
     /// Playback speed: 2.0 plays twice as fast (the clip lasts half as long).
     #[serde(default = "one_f64", skip_serializing_if = "is_one")]
     pub speed: f64,
+    /// In a box instead of filling the frame (picture in picture, split screen).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<crate::graphics::Layout>,
 }
 
 fn one_f64() -> f64 {
@@ -213,6 +216,7 @@ impl Clip {
             motion: None,
             picture: None,
             speed: 1.0,
+            layout: None,
         }
     }
 

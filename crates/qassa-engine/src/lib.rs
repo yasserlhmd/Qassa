@@ -240,6 +240,47 @@ impl Engine {
         Ok(clip_id)
     }
 
+    /// Puts a video or picture over the main video at `at`, small in the
+    /// bottom corner (picture in picture), on an "On top" track above the
+    /// others; another such track is added when the first is busy then.
+    /// One undo step.
+    pub fn add_on_top(&mut self, path: impl AsRef<Path>, at: Time) -> EngineResult<Id> {
+        let asset_id = self.new_id("asset");
+        let asset = qassa_media::asset_from_file(asset_id.clone(), path.as_ref())?;
+        if asset.kind == AssetKind::Audio {
+            return Err(EngineError::Invalid("pick a video or a picture to put on top".into()));
+        }
+        let duration = if asset.kind == AssetKind::Image { DEFAULT_IMAGE_DURATION } else { asset.duration };
+        let end = at + duration;
+        let tl = self.timeline();
+        let free = tl
+            .tracks
+            .iter()
+            .filter(|t| t.kind == TrackKind::Video && t.name.starts_with("On top") && !t.locked)
+            .find(|t| t.clips.iter().all(|c| c.end() <= at || c.start >= end))
+            .map(|t| t.id.clone());
+        let count = tl.tracks.iter().filter(|t| t.name.starts_with("On top")).count();
+        let (fw, fh) = (tl.settings.width, tl.settings.height);
+        let mut ops = vec![Op::AddAsset { asset: asset.clone() }];
+        let track = match free {
+            Some(id) => id,
+            None => {
+                let id = self.new_id("track");
+                let mut t = Track::new(id.clone(), TrackKind::Video);
+                t.name = if count == 0 { "On top".into() } else { format!("On top {}", count + 1) };
+                ops.push(Op::AddTrack { index: 0, track: t });
+                id
+            }
+        };
+        let clip_id = self.new_id("clip");
+        let mut clip = Clip::new(clip_id.clone(), asset_id, at, Time::ZERO, duration);
+        let aspect = asset.width.max(1) as f32 / asset.height.max(1) as f32;
+        clip.layout = Some(qassa_timeline::Layout::corner(qassa_timeline::Corner::BottomRight, 0.35, aspect, fw, fh));
+        ops.push(Op::InsertClip { track, clip });
+        self.editor.apply("Picture in picture", ops)?;
+        Ok(clip_id)
+    }
+
     /// Puts a recorded voice-over at `at` on a "Voice-over" audio track,
     /// adding another such track when the first is busy then. One undo step.
     pub fn add_voice_over(&mut self, path: impl AsRef<Path>, at: Time) -> EngineResult<Id> {
@@ -623,9 +664,9 @@ impl Renderer {
             if let Some(x) = qassa_timeline::crossing_at(track, t) {
                 let (wa, wb) = x.weights(x.progress(t));
                 let mut a = canvas.clone();
-                self.draw_clip(&mut a, timeline, x.out, t)?;
+                self.draw_placed(&mut a, timeline, x.out, t)?;
                 let mut b = canvas.clone();
-                self.draw_clip(&mut b, timeline, x.into, t)?;
+                self.draw_placed(&mut b, timeline, x.into, t)?;
                 // A fade blends the two pictures; a dip goes through black.
                 let (wa, wb) = match x.kind {
                     qassa_timeline::TransitionKind::Fade => {
@@ -640,7 +681,7 @@ impl Renderer {
                     }
                 }
             } else if let Some(clip) = track.clips.iter().find(|c| c.start <= t && t < c.end()) {
-                self.draw_clip(&mut canvas, timeline, clip, t)?;
+                self.draw_placed(&mut canvas, timeline, clip, t)?;
             }
         }
         let accent = timeline.brand.as_ref().and_then(|b| b.accent_rgb());
@@ -690,6 +731,32 @@ impl Renderer {
             self.paint_mark(&mut canvas, brand);
         }
         Ok(canvas)
+    }
+
+    /// Draws a clip filling the frame, or in its box (picture in picture,
+    /// split screen): the picture fills the box, which is laid over what is
+    /// below with rounded corners and an edge if asked.
+    fn draw_placed(&mut self, canvas: &mut RgbaFrame, timeline: &Timeline, clip: &qassa_timeline::Clip, t: Time) -> EngineResult<()> {
+        let Some(l) = clip.layout.filter(|l| !l.is_full()) else { return self.draw_clip(canvas, timeline, clip, t) };
+        let (cw, ch) = (canvas.width as f32, canvas.height as f32);
+        let (x0, y0) = ((l.x * cw).round() as i64, (l.y * ch).round() as i64);
+        let (bw, bh) = (((l.w * cw).round() as u32).max(2), ((l.h * ch).round() as u32).max(2));
+        let mut sub = RgbaFrame { width: bw, height: bh, data: vec![0; (bw * bh * 4) as usize], time: canvas.time };
+        if !see_through(clip) {
+            for px in sub.data.chunks_exact_mut(4) {
+                px[3] = 255;
+            }
+        }
+        // The picture fills its box (cropped to the box's shape).
+        if clip.framing.is_some() {
+            self.draw_clip(&mut sub, timeline, clip, t)?;
+        } else {
+            let filled = qassa_timeline::Clip { framing: Some(qassa_timeline::Framing::centre()), ..clip.clone() };
+            self.draw_clip(&mut sub, timeline, &filled, t)?;
+        }
+        let edge = if l.border { (cw.min(ch) * 0.006).max(1.5) } else { 0.0 };
+        paste_box(canvas, &sub, x0, y0, l.round * bw.min(bh) as f32, edge);
+        Ok(())
     }
 
     /// Draws one clip's picture at timeline time `t` onto the canvas. Times
@@ -920,6 +987,49 @@ fn edited_frame(decoder: &mut VideoDecoder, t: Time, w: u32, h: u32, p: &qassa_t
 /// Fills `dst` with the part of `src` whose top-left corner is (`x`, `y`),
 /// keeping the window inside `src` (it may be a pixel or two smaller than asked).
 /// A clip whose green screen shows the tracks below it.
+/// Lays `src` over `dst` with its top-left corner at (`x0`, `y0`), corners
+/// rounded by `radius` pixels (softened over one pixel), and a white edge
+/// `edge` pixels wide just outside it.
+fn paste_box(dst: &mut RgbaFrame, src: &RgbaFrame, x0: i64, y0: i64, radius: f32, edge: f32) {
+    let (bw, bh) = (src.width as f32, src.height as f32);
+    let r = radius.clamp(0.0, bw.min(bh) / 2.0);
+    // Signed distance to a rounded box centred on the box: negative inside.
+    let dist = |px: f32, py: f32, grow: f32| -> f32 {
+        let (hx, hy) = (bw / 2.0 + grow, bh / 2.0 + grow);
+        let rr = r + grow;
+        let qx = (px - bw / 2.0).abs() - (hx - rr);
+        let qy = (py - bh / 2.0).abs() - (hy - rr);
+        let outside = (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt();
+        outside + qx.max(qy).min(0.0) - rr
+    };
+    let pad = edge.ceil() as i64 + 1;
+    let (dw, dh) = (dst.width as i64, dst.height as i64);
+    for y in (y0 - pad).max(0)..(y0 + src.height as i64 + pad).min(dh) {
+        for x in (x0 - pad).max(0)..(x0 + src.width as i64 + pad).min(dw) {
+            let (px, py) = ((x - x0) as f32 + 0.5, (y - y0) as f32 + 0.5);
+            let d = dist(px, py, 0.0);
+            let inside = (0.5 - d).clamp(0.0, 1.0);
+            let o = ((y * dw + x) * 4) as usize;
+            if edge > 0.0 {
+                let ring = (0.5 - dist(px, py, edge)).clamp(0.0, 1.0) * (1.0 - inside);
+                if ring > 0.0 {
+                    for c in 0..3 {
+                        dst.data[o + c] = (dst.data[o + c] as f32 * (1.0 - ring) + 255.0 * ring).round() as u8;
+                    }
+                }
+            }
+            if inside <= 0.0 || px < 0.0 || py < 0.0 || px >= bw || py >= bh {
+                continue;
+            }
+            let i = (((y - y0) * src.width as i64 + (x - x0)) * 4) as usize;
+            let a = src.data[i + 3] as f32 / 255.0 * inside;
+            for c in 0..3 {
+                dst.data[o + c] = (dst.data[o + c] as f32 * (1.0 - a) + src.data[i + c] as f32 * a).round() as u8;
+            }
+        }
+    }
+}
+
 fn see_through(clip: &qassa_timeline::Clip) -> bool {
     clip.green_screen.is_some() && clip.backdrop.is_none()
 }

@@ -171,6 +171,11 @@ pub enum Command {
         clips: Vec<Id>,
         picture: Option<crate::graphics::Picture>,
     },
+    /// Picture in picture, split screen, or back to the full frame.
+    Place {
+        clips: Vec<Id>,
+        place: crate::graphics::Place,
+    },
     /// Put an emoji on the picture.
     AddSticker {
         sticker: crate::graphics::Sticker,
@@ -250,6 +255,9 @@ impl Command {
             Command::AddSticker { .. } => "Add sticker",
             Command::SetPicture { picture: None, .. } => "Reset picture",
             Command::SetPicture { .. } => "Crop and turn",
+            Command::Place { place: crate::graphics::Place::Full, .. } => "Full frame",
+            Command::Place { place: crate::graphics::Place::Corner { .. }, .. } => "Picture in picture",
+            Command::Place { place: crate::graphics::Place::Split, .. } => "Split screen",
             Command::SetMotion { motion: None, .. } => "Remove motion",
             Command::SetMotion { .. } => "Motion",
             Command::AutoZoom => "Auto zoom",
@@ -364,6 +372,7 @@ impl Command {
             Command::SetPicture { clips, picture } => {
                 clips.iter().map(|c| get_clip(tl, c).map(|_| Op::SetClipPicture { clip: c.clone(), picture: picture.clone() })).collect()
             }
+            Command::Place { clips, place } => place_ops(tl, clips, *place),
             Command::SetMotion { clip, motion } => get_clip(tl, clip).map(|_| vec![Op::SetClipMotion { clip: clip.clone(), motion: motion.clone() }]),
             Command::AutoZoom => Ok(tl.auto_zooms().into_iter().map(|(clip, motion)| Op::SetClipMotion { clip, motion: Some(motion) }).collect()),
             Command::AddSticker { sticker } => {
@@ -608,4 +617,31 @@ fn keep_ranges_ops(tl: &Timeline, clip: &Id, ranges: &[(Time, Time)], new_ids: &
         pos = pos + c.unscaled(b - a);
     }
     Ok(ops)
+}
+
+/// Layouts for "picture in picture", "split screen" and "full frame".
+fn place_ops(tl: &Timeline, clips: &[Id], place: crate::graphics::Place) -> EditResult<Vec<Op>> {
+    use crate::graphics::{Layout, Place};
+    let (fw, fh) = (tl.settings.width, tl.settings.height);
+    let found: Vec<&Clip> = clips.iter().map(|c| get_clip(tl, c)).collect::<EditResult<_>>()?;
+    let layouts: Vec<Option<Layout>> = match place {
+        Place::Full => vec![None; found.len()],
+        Place::Corner { corner, size } => found
+            .iter()
+            .map(|c| {
+                let (w, h) = tl.assets.get(&c.asset).map_or((16, 9), |a| (a.width.max(1), a.height.max(1)));
+                let turned = c.picture.as_ref().is_some_and(|p| p.rotate % 180 == 90);
+                let aspect = if turned { h as f32 / w as f32 } else { w as f32 / h as f32 };
+                Some(Layout::corner(corner, size, aspect, fw, fh))
+            })
+            .collect(),
+        Place::Split => {
+            if found.len() != 2 {
+                return Err(EditError::Invalid("pick two clips for split screen".into()));
+            }
+            let side_by_side = fw >= fh;
+            vec![Some(Layout::half(true, side_by_side)), Some(Layout::half(false, side_by_side))]
+        }
+    };
+    Ok(found.iter().zip(layouts).map(|(c, layout)| Op::SetClipLayout { clip: c.id.clone(), layout }).collect())
 }

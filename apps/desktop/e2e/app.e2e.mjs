@@ -515,6 +515,53 @@ test("export can keep a video under a file size", async () => {
   await browser.execute(() => localStorage.removeItem("qassa.export"));
 });
 
+test("picture in picture: a video on top, moved, split screen, full frame", async () => {
+  const blue = join(work, "blue.mp4");
+  await browser.$('[data-testid="layout"]').click();
+  await browser.execute((p) => { window.__qassaPickFile = () => p; }, blue);
+  await browser.$('[data-testid="add-on-top"]').click();
+  await browser.waitUntil(async () => (await project()).timeline.tracks[0].name === "On top", { timeoutMsg: "no On top track" });
+  await browser.execute(() => { delete window.__qassaPickFile; });
+  const onTop = () => project().then((p) => p.timeline.tracks[0].clips[0]);
+  const l = (await onTop()).layout;
+  assert.ok(l && l.x > 0.5 && l.y > 0.5, JSON.stringify(l));
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo picture in picture");
+  await browser.pause(900);
+  await shot("picture-in-picture");
+  // Pick it, then move it to the top left and share the frame.
+  await browser.keys("Escape");
+  await browser.$(`[data-clip-id="${(await onTop()).id}"]`).click();
+  await browser.waitUntil(async () => (await browser.$(`[data-clip-id="${(await onTop()).id}"]`).getAttribute("class")).includes("selected"), { timeoutMsg: "the video on top was not picked" });
+  if (!(await browser.$('[data-testid="layout-pop"]').isExisting())) await browser.$('[data-testid="layout"]').click();
+  await browser.$('[data-corner="topLeft"]').click();
+  await browser.waitUntil(async () => (await onTop()).layout?.x < 0.2, { timeoutMsg: "not moved" });
+  await browser.$('[data-testid="split-screen"]').click();
+  await browser.waitUntil(async () => (await onTop()).layout?.h === 0.5, { timeoutMsg: "no split screen" });
+  await browser.pause(300);
+  await shot("split-screen");
+  await browser.$('[data-testid="full-frame"]').click();
+  await browser.waitUntil(async () => !(await onTop()).layout, { timeoutMsg: "not full frame" });
+  for (let i = 0; i < 4; i++) {
+    await browser.$('[data-testid="undo"]').click();
+    await browser.pause(150);
+  }
+  await browser.waitUntil(async () => (await project()).timeline.tracks.every((t) => t.name !== "On top"), { timeoutMsg: "picture in picture not undone" });
+  await browser.keys("Escape");
+});
+
+test("the project can be finished in another editor", async () => {
+  await browser.$("button.primary=Export").click();
+  await browser.$('[data-testid="handoff"] summary').click();
+  await browser.$('[data-handoff="fcpxml"]').click();
+  await browser.$('[data-testid="handoff-saved"]').waitForExist({ timeoutMsg: "no project file" });
+  const file = readdirSync(join(library, "Exports")).find((f) => f.endsWith(".fcpxml"));
+  assert.ok(file, "an .fcpxml in Exports");
+  const xml = readFileSync(join(library, "Exports", file), "utf8");
+  assert.match(xml, /<fcpxml version="1\.9"/);
+  assert.match(xml, /red\.mp4/);
+  await browser.keys("Escape");
+});
+
 test("the home screen lists the video and opens it again", async () => {
   // Wait for autosave, then go back to the library.
   await browser.waitUntil(async () => (await browser.$(".save-state").getText()).includes("saved"));

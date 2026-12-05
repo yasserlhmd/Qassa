@@ -201,6 +201,34 @@ fn save_captions(app: AppHandle, engine: Shared, format: String) -> Result<Strin
     Ok(path.display().to_string())
 }
 
+/// Saves the project for another editor in the Exports folder: "fcpxml"
+/// (Final Cut, Resolve, Premiere), "otio" (OpenTimelineIO) or "mlt"
+/// (Kdenlive, Shotcut), with the captions as an .srt beside it. Returns the
+/// project file's path.
+#[tauri::command]
+fn export_handoff(app: AppHandle, engine: Shared, format: String) -> Result<String, String> {
+    let video = std::path::PathBuf::from(export_path(app, engine.clone())?);
+    let name = video.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "My video".into());
+    let engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
+    let tl = engine.timeline();
+    if tl.tracks.iter().all(|t| t.clips.is_empty()) {
+        return Err("Add a video first.".into());
+    }
+    let (text, ext) = match format.as_str() {
+        "fcpxml" => (qassa_handoff::to_fcpxml(tl, &name), "fcpxml"),
+        "otio" => (qassa_handoff::to_otio(tl, &name), "otio"),
+        "mlt" => (qassa_handoff::to_mlt(tl, &name), "mlt"),
+        _ => return Err("Unknown project type.".into()),
+    };
+    let path = video.with_extension(ext);
+    std::fs::write(&path, text).map_err(|e| e.to_string())?;
+    let subs = tl.subtitles(qassa_timeline::SubtitleFormat::Srt);
+    if !subs.trim().is_empty() {
+        std::fs::write(video.with_extension("srt"), subs).map_err(|e| e.to_string())?;
+    }
+    Ok(path.display().to_string())
+}
+
 /// A small picture of a saved project for the home screen, same byte
 /// layout as `render_frame`.
 #[tauri::command]
@@ -515,6 +543,7 @@ pub fn run() {
             basics::voice_cancel,
             basics::make_slideshow,
             basics::cut_to_beats,
+            basics::add_on_top,
             chat::chat_plan,
             textedit::cut_words,
             reframe::make_vertical,
@@ -576,6 +605,7 @@ pub fn run() {
             media_waveform,
             export_path,
             save_captions,
+            export_handoff,
             outputs::export_many,
             open_project,
             save_project,

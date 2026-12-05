@@ -173,6 +173,8 @@ export const api = {
   ttsPreview: () => invoke<ArrayBuffer>("tts_preview"),
   captionLines: () => invoke<CaptionLine[]>("caption_lines"),
   importSubtitles: (path: string) => invoke<Snapshot>("import_subtitles", { path }),
+  addOnTop: (path: string, at: Time) => invoke<Snapshot>("add_on_top", { path, at }),
+  exportHandoff: (format: "fcpxml" | "otio" | "mlt") => invoke<string>("export_handoff", { format }),
   editCaptionLine: (asset: string, first: number, count: number, text: string) =>
     invoke<Snapshot>("edit_caption_line", { asset, first, count, text }),
   transcriptWords: () => invoke<TextWord[]>("transcript_words"),

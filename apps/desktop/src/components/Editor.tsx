@@ -22,6 +22,7 @@ import { VolumeControl } from "./Volume";
 import { SpeedControl } from "./Speed";
 import { MotionControl } from "./Motion";
 import { CropControl } from "./Crop";
+import { LayoutControl } from "./Layout";
 import { MoreMenu, Shortcuts, VoiceOver, type MoreItem } from "./More";
 import { Speak } from "./Speak";
 import { PostKit } from "./PostKit";
@@ -108,6 +109,16 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
       setSelected((sel) => sel.filter((id) => ids.has(id)));
     },
     [onSnap],
+  );
+  // After "Add a video on top", the new clip is picked so it can be moved straight away.
+  const pickAdded = useCallback(
+    (s: Snapshot) => {
+      const before = new Set(state.current.snap.timeline.tracks.flatMap((tr) => tr.clips.map((c) => c.id)));
+      update(s);
+      const added = s.timeline.tracks.flatMap((tr) => tr.clips).find((c) => !before.has(c.id));
+      if (added) setSelected([added.id]);
+    },
+    [update],
   );
 
   // Work is saved shortly after every change, without asking.
@@ -561,6 +572,7 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
           height={tl.settings.height}
           hasWords={Object.keys(tl.transcripts ?? {}).length > 0}
           onExport={(plan) => exportVideo(plan)}
+          onError={onError}
         />
       </header>
 
@@ -757,6 +769,7 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
           </span>
         </div>
         <div className="controls-side controls-end">
+          <LayoutControl clips={pickedPictures} tracks={tl.tracks} playhead={playhead} onRun={run} onSnap={pickAdded} addOnTop={api.addOnTop} onError={onError} />
           <CropControl
             clips={pickedPictures.length ? pickedPictures : motionClip ? [motionClip] : []}
             assets={tl.assets}

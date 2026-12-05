@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { useT, type Key } from "../i18n";
-import type { ExportPlan } from "../api";
+import { api, type ExportPlan } from "../api";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { ExportIcon } from "./Icons";
 import { useDismiss } from "../hooks";
 
@@ -26,6 +27,12 @@ const TARGETS: { mb: number | null; label: Key; hint?: Key }[] = [
   { mb: 25, label: "target25", hint: "target25Hint" },
   { mb: 50, label: "target50" },
   { mb: 100, label: "target100" },
+];
+/** Project files other editors open, and which editors. */
+const HANDOFF: { format: "fcpxml" | "mlt" | "otio"; label: Key }[] = [
+  { format: "fcpxml", label: "handoffFcpxml" },
+  { format: "mlt", label: "handoffMlt" },
+  { format: "otio", label: "handoffOtio" },
 ];
 const SHAPES: { id: Shape; label: Key }[] = [
   { id: "9:16", label: "shapeTall" },
@@ -73,6 +80,7 @@ export function ExportButton(p: {
   height: number;
   hasWords: boolean;
   onExport: (plan: Omit<ExportPlan, "at">) => void;
+  onError?: (e: unknown) => void;
 }) {
   const t = useT();
   const own = shapeOf(p.width, p.height);
@@ -80,6 +88,14 @@ export function ExportButton(p: {
   const [c, setC] = useState<Choice>(() => ({ where: "any", size: Math.min(p.width, p.height) >= 2000 ? 2160 : 1080, shapes: [], audio: false, gif: false, cover: false, captions: false, targetMb: null, ...remembered() }));
   const box = useRef<HTMLDivElement>(null);
   useDismiss(open, box, () => setOpen(false));
+  const [handedOff, setHandedOff] = useState<string | null>(null);
+  async function handoff(format: "fcpxml" | "mlt" | "otio") {
+    try {
+      setHandedOff(await api.exportHandoff(format));
+    } catch (e) {
+      p.onError?.(e);
+    }
+  }
 
   const set = (change: Partial<Choice>) => setC((o) => ({ ...o, ...change }));
   const toggleShape = (s: Shape) => set({ shapes: c.shapes.includes(s) ? c.shapes.filter((x) => x !== s) : [...c.shapes, s] });
@@ -178,6 +194,26 @@ export function ExportButton(p: {
               <span>{t("alsoCaptions")}</span>
             </label>
           </div>
+          <details className="handoff" data-testid="handoff">
+            <summary>{t("handoffTitle")}</summary>
+            <div className="chips">
+              {HANDOFF.map((h) => (
+                <button key={h.format} className="chip" onClick={() => handoff(h.format)} data-handoff={h.format}>
+                  {t(h.label)}
+                </button>
+              ))}
+            </div>
+            {handedOff ? (
+              <p className="panel-note" data-testid="handoff-saved">
+                {t("handoffSaved", { name: handedOff.split(/[\\/]/).pop() ?? handedOff })}{" "}
+                <button className="link" onClick={() => revealItemInDir(handedOff).catch(p.onError)}>
+                  {t("showInFolder")}
+                </button>
+              </p>
+            ) : (
+              <p className="panel-note">{t("handoffNote")}</p>
+            )}
+          </details>
           <button className="primary export-go" onClick={go} data-testid="export-go">
             {count > 1 ? t("exportFiles", { n: count }) : t("exportVideo")}
           </button>

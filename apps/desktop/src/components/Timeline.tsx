@@ -279,6 +279,7 @@ const ClipView = memo(function ClipView(props: {
     <div
       className={cls}
       style={{ left: props.left, width: Math.max(2, props.width) }}
+      data-clip-id={props.clip.id}
       onPointerDown={(e) => props.onDown(e, "move", props.track, props.clip)}
       title={props.name}
     >

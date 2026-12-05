@@ -117,6 +117,10 @@ pub enum Op {
         clip: Id,
         picture: Option<crate::graphics::Picture>,
     },
+    SetClipLayout {
+        clip: Id,
+        layout: Option<crate::graphics::Layout>,
+    },
     SetClipTransition {
         clip: Id,
         transition: Option<crate::graphics::Transition>,
@@ -362,6 +366,19 @@ impl Op {
                 check_unlocked(&tl.tracks[ti])?;
                 let old = std::mem::replace(&mut tl.tracks[ti].clips[ci].picture, picture);
                 Ok(Op::SetClipPicture { clip, picture: old })
+            }
+            Op::SetClipLayout { clip, layout } => {
+                if let Some(l) = &layout {
+                    l.validate().map_err(EditError::Invalid)?;
+                }
+                let layout = layout.filter(|l| !l.is_full());
+                let (ti, ci) = tl.find_clip(&clip).ok_or_else(|| EditError::UnknownClip(clip.clone()))?;
+                check_unlocked(&tl.tracks[ti])?;
+                if layout.is_some() && tl.tracks[ti].kind != crate::model::TrackKind::Video {
+                    return Err(EditError::Invalid("only pictures can be placed in a box".into()));
+                }
+                let old = std::mem::replace(&mut tl.tracks[ti].clips[ci].layout, layout);
+                Ok(Op::SetClipLayout { clip, layout: old })
             }
             Op::SetClipTransition { clip, transition } => {
                 if let Some(x) = &transition {
