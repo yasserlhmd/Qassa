@@ -2074,7 +2074,6 @@ test("video from an idea: questions, a plan from the person's points, and a text
   assert.equal(undone.timeline.tracks.flatMap((t) => t.clips).length + (undone.timeline.titles?.length ?? 0) + (undone.timeline.markers?.length ?? 0), 0, "the draft was more than one undo step");
 });
 
-<<<<<<< HEAD
 test("a series: a new episode has the opening, ending, look, captions and the next number", async () => {
   const tl = async () => (await project()).timeline;
   await browser.$('[data-testid="back"]').click();
@@ -2145,7 +2144,8 @@ test("a series: a new episode has the opening, ending, look, captions and the ne
   t = await tl();
   assert.equal(t.titles[0].text, "الحلقة ٥");
   assert.equal(t.episode.number, 5);
-=======
+});
+
 // Coming up
 test("coming up: the next days to post about for the country, a calendar reminder, and a video idea for one", async () => {
   const moments = () => browser.execute(() => [...document.querySelectorAll('[data-testid="coming-moment"]')].map((m) => m.dataset.moment));
@@ -2200,5 +2200,4 @@ test("coming up: the next days to post about for the country, a calendar reminde
   assert.equal(await browser.$('[data-testid="idea-topic"]').getValue(), "");
   await browser.$('[data-testid="idea-close"]').click();
   await browser.execute(() => { delete window.__qassaToday; });
->>>>>>> worktree-agent-aa5c6a5f154192fc2
 });
