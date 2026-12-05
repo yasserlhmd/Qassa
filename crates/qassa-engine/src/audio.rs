@@ -57,7 +57,7 @@ impl Ducker {
     fn apply(&mut self, voice: &mut [f32], ducked: &[f32], rate: u32) {
         let (attack, release) = (Self::coeff(5.0, rate), Self::coeff(100.0, rate));
         let (down, up) = (Self::coeff(80.0, rate), Self::coeff(300.0, rate));
-        for (v, d) in voice.chunks_exact_mut(2).zip(ducked.chunks_exact(2)) {
+        for (v, d) in voice.as_chunks_mut::<2>().0.iter_mut().zip(ducked.as_chunks::<2>().0.iter()) {
             let level = v[0].abs().max(v[1].abs());
             self.env += (level - self.env) * if level > self.env { attack } else { release };
             if self.env > DUCK_THRESHOLD {

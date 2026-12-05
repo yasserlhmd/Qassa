@@ -107,7 +107,7 @@ fn readable_with(bg: [u8; 3], text: [u8; 3]) -> [u8; 3] {
 /// pixels are skipped; colours close to each other count as one.
 pub fn main_colours(rgba: &[u8], most: usize) -> Vec<[u8; 3]> {
     let mut counts = std::collections::HashMap::<u16, (u64, [u64; 3])>::new();
-    for p in rgba.chunks_exact(4) {
+    for p in rgba.as_chunks::<4>().0.iter() {
         if p[3] < 128 {
             continue;
         }

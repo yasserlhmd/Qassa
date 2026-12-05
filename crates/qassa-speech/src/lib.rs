@@ -104,7 +104,7 @@ pub fn load_pcm_with(path: impl AsRef<Path>, setup: AudioSetup) -> SpeechResult<
     let mut pos = 0i64;
     while !dec.at_end() {
         dec.read(pos, &mut buf)?;
-        out.extend(buf.chunks_exact(2).map(|p| (p[0] + p[1]) * 0.5));
+        out.extend(buf.as_chunks::<2>().0.iter().map(|p| (p[0] + p[1]) * 0.5));
         pos += (buf.len() / 2) as i64;
     }
     // Drop the silence padding after the end.

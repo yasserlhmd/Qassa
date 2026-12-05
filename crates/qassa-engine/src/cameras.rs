@@ -356,7 +356,7 @@ fn read_levels(asset: &qassa_timeline::Asset, from: Time, seconds: f64) -> Engin
         let frames = (total - done).min(RATE as usize * 4);
         let buf = &mut chunk[..frames * 2];
         decoder.read(start + done as i64, buf)?;
-        let mono: Vec<f32> = buf.chunks_exact(2).map(|s| (s[0] + s[1]) * 0.5).collect();
+        let mono: Vec<f32> = buf.as_chunks::<2>().0.iter().map(|s| (s[0] + s[1]) * 0.5).collect();
         out.extend(levels(&mono, RATE));
         done += frames;
     }

@@ -299,7 +299,7 @@ fn read_mono(asset: &qassa_timeline::Asset, from: Time, seconds: f64) -> EngineR
         let frames = (total - mono.len()).min(BEAT_RATE as usize);
         let buf = &mut chunk[..frames * 2];
         decoder.read(start + mono.len() as i64, buf)?;
-        mono.extend(buf.chunks_exact(2).map(|s| (s[0] + s[1]) * 0.5));
+        mono.extend(buf.as_chunks::<2>().0.iter().map(|s| (s[0] + s[1]) * 0.5));
     }
     Ok(mono)
 }

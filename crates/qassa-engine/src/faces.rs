@@ -39,7 +39,7 @@ impl FaceFinder {
     /// Centre of the biggest face, as fractions of the picture's width and height.
     pub fn biggest_face(&mut self, frame: &RgbaFrame) -> Option<(f32, f32)> {
         let (w, h) = (frame.width, frame.height);
-        let gray: Vec<u8> = frame.data.chunks_exact(4).map(|p| ((p[0] as u32 * 77 + p[1] as u32 * 150 + p[2] as u32 * 29) >> 8) as u8).collect();
+        let gray: Vec<u8> = frame.data.as_chunks::<4>().0.iter().map(|p| ((p[0] as u32 * 77 + p[1] as u32 * 150 + p[2] as u32 * 29) >> 8) as u8).collect();
         let image = rustface::ImageData::new(&gray, w, h);
         let faces = self.detector.detect(&image);
         let best = faces.iter().max_by_key(|f| f.bbox().width() * f.bbox().height())?;
@@ -51,7 +51,7 @@ impl FaceFinder {
 
     /// How tall the biggest face is, as a part of the picture's height.
     pub fn biggest_face_height(&mut self, frame: &RgbaFrame) -> Option<f32> {
-        let gray: Vec<u8> = frame.data.chunks_exact(4).map(|p| ((p[0] as u32 * 77 + p[1] as u32 * 150 + p[2] as u32 * 29) >> 8) as u8).collect();
+        let gray: Vec<u8> = frame.data.as_chunks::<4>().0.iter().map(|p| ((p[0] as u32 * 77 + p[1] as u32 * 150 + p[2] as u32 * 29) >> 8) as u8).collect();
         let image = rustface::ImageData::new(&gray, frame.width, frame.height);
         let faces = self.detector.detect(&image);
         let best = faces.iter().max_by_key(|f| f.bbox().width() * f.bbox().height())?;
@@ -63,7 +63,7 @@ impl FaceFinder {
     /// ready-to-post check (captions over a face, a face cut off).
     pub fn face_boxes(&mut self, frame: &RgbaFrame) -> Vec<[f32; 4]> {
         let (w, h) = (frame.width.max(1) as f32, frame.height.max(1) as f32);
-        let gray: Vec<u8> = frame.data.chunks_exact(4).map(|p| ((p[0] as u32 * 77 + p[1] as u32 * 150 + p[2] as u32 * 29) >> 8) as u8).collect();
+        let gray: Vec<u8> = frame.data.as_chunks::<4>().0.iter().map(|p| ((p[0] as u32 * 77 + p[1] as u32 * 150 + p[2] as u32 * 29) >> 8) as u8).collect();
         let image = rustface::ImageData::new(&gray, frame.width, frame.height);
         let mut faces: Vec<[f32; 4]> = self
             .detector

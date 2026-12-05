@@ -70,7 +70,7 @@ impl Shake {
         let n = u32::from_le_bytes(bytes.get(4..8)?.try_into().ok()?) as usize;
         let body = bytes.get(8..8 + n * 8)?;
         let f = |c: &[u8]| f32::from_le_bytes([c[0], c[1], c[2], c[3]]);
-        let (dx, dy) = body.chunks_exact(8).map(|c| (f(&c[..4]), f(&c[4..]))).unzip();
+        let (dx, dy) = body.as_chunks::<8>().0.iter().map(|c| (f(&c[..4]), f(&c[4..]))).unzip();
         Some(Shake { dx, dy })
     }
 }
@@ -187,7 +187,7 @@ struct Grey {
 
 impl Grey {
     fn of(f: &RgbaFrame) -> Grey {
-        let px = f.data.chunks_exact(4).map(|p| 0.299 * p[0] as f32 + 0.587 * p[1] as f32 + 0.114 * p[2] as f32).collect();
+        let px = f.data.as_chunks::<4>().0.iter().map(|p| 0.299 * p[0] as f32 + 0.587 * p[1] as f32 + 0.114 * p[2] as f32).collect();
         Grey { w: f.width as usize, h: f.height as usize, px }
     }
 

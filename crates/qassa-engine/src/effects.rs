@@ -18,7 +18,7 @@ pub fn over_cut(picture: &RgbaFrame, kind: TransitionKind, p: f32, rtl: bool) ->
         TransitionKind::Flash => {
             let mut out = picture.clone();
             let k = (e * 1.6).min(1.0);
-            for px in out.data.chunks_exact_mut(4) {
+            for px in out.data.as_chunks_mut::<4>().0.iter_mut() {
                 for c in px.iter_mut().take(3) {
                     *c = (*c as f32 + (255.0 - *c as f32) * k).round() as u8;
                 }

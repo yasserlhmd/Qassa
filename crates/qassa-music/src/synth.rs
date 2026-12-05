@@ -373,7 +373,7 @@ pub fn reverb(wet: &[f32], rate: f32) -> Vec<f32> {
     };
     let mut ch = [make(0), make(23)];
     let mut out = vec![0.0; wet.len()];
-    for (frame, o) in wet.chunks_exact(2).zip(out.chunks_exact_mut(2)) {
+    for (frame, o) in wet.as_chunks::<2>().0.iter().zip(out.as_chunks_mut::<2>().0.iter_mut()) {
         let input = (frame[0] + frame[1]) * 0.5 * 0.2;
         for (c, (combs, aps)) in ch.iter_mut().enumerate() {
             let mut y = combs.iter_mut().map(|cb| cb.tick(input, 0.82, 0.3)).sum::<f32>();

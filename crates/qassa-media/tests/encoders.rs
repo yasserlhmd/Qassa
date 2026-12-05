@@ -18,7 +18,7 @@ fn write(path: &PathBuf, seconds: i64, quality: VideoQuality) -> (u64, VideoEnco
     let mut data = vec![0u8; (w * h * 4) as usize];
     for i in 0..seconds * 30 {
         // Noise-like moving texture so the bit rate matters.
-        for (p, px) in data.chunks_exact_mut(4).enumerate() {
+        for (p, px) in data.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let v = ((p as i64 * 2_654_435_761 + i * 97) >> 7) as u8;
             px.copy_from_slice(&[v, v.wrapping_mul(3), v.wrapping_add(i as u8), 255]);
         }

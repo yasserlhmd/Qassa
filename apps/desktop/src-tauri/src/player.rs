@@ -188,7 +188,7 @@ impl Active {
         while self.producer.slots() >= CHUNK * self.channels {
             self.mixer.mix(self.pos, &mut self.stereo);
             self.pos += CHUNK as i64;
-            for pair in self.stereo.chunks_exact(2) {
+            for pair in self.stereo.as_chunks::<2>().0 {
                 for ch in 0..self.channels {
                     let s = match (self.channels, ch) {
                         (1, _) => (pair[0] + pair[1]) * 0.5,

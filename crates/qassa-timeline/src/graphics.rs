@@ -567,27 +567,6 @@ fn parse_hex(s: &str) -> Option<[u8; 3]> {
     Some([v(0)?, v(2)?, v(4)?])
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn accent_parses_only_full_hex() {
-        let b = |a: &str| Brand { accent: a.into(), ..Brand::default() };
-        assert_eq!(b("#FF7a45").accent_rgb(), Some([255, 122, 69]));
-        assert_eq!(b("ff7a45").accent_rgb(), None);
-        assert_eq!(b("#fff").accent_rgb(), None);
-        assert!(b("#zzzzzz").validate().is_err());
-    }
-
-    #[test]
-    fn a_mark_needs_a_logo_or_handle_and_show() {
-        assert!(!Brand::default().has_mark());
-        assert!(Brand { handle: "@me".into(), ..Brand::default() }.has_mark());
-        assert!(!Brand { handle: "@me".into(), show: false, ..Brand::default() }.has_mark());
-    }
-}
-
 /// Turning, mirroring and cropping a clip's picture, applied to the source
 /// before it is fitted into the frame.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -761,4 +740,25 @@ pub enum Place {
     /// Two clips share the frame: the first on the left (or top in a tall
     /// frame), the second on the other half.
     Split,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accent_parses_only_full_hex() {
+        let b = |a: &str| Brand { accent: a.into(), ..Brand::default() };
+        assert_eq!(b("#FF7a45").accent_rgb(), Some([255, 122, 69]));
+        assert_eq!(b("ff7a45").accent_rgb(), None);
+        assert_eq!(b("#fff").accent_rgb(), None);
+        assert!(b("#zzzzzz").validate().is_err());
+    }
+
+    #[test]
+    fn a_mark_needs_a_logo_or_handle_and_show() {
+        assert!(!Brand::default().has_mark());
+        assert!(Brand { handle: "@me".into(), ..Brand::default() }.has_mark());
+        assert!(!Brand { handle: "@me".into(), show: false, ..Brand::default() }.has_mark());
+    }
 }

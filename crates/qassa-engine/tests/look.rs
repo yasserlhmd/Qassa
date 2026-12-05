@@ -23,7 +23,7 @@ fn dim_orange_video() -> PathBuf {
 
 fn mean(f: &qassa_media::RgbaFrame) -> [f64; 3] {
     let mut s = [0f64; 3];
-    for px in f.data.chunks_exact(4) {
+    for px in f.data.as_chunks::<4>().0 {
         for c in 0..3 {
             s[c] += px[c] as f64;
         }

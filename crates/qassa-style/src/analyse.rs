@@ -311,6 +311,6 @@ fn listen(path: &Path, seconds: f64, progress: &mut impl FnMut(f32) -> bool) -> 
             break;
         }
     }
-    let mono: Vec<f32> = stereo.chunks_exact(2).map(|s| (s[0] + s[1]) * 0.5).collect();
+    let mono: Vec<f32> = stereo.as_chunks::<2>().0.iter().map(|s| (s[0] + s[1]) * 0.5).collect();
     Ok(hear(&mono, &stereo))
 }

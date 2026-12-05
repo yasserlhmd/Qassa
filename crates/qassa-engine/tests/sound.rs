@@ -76,7 +76,7 @@ fn real_speech() -> Option<(Vec<f32>, Vec<f32>)> {
     let read = |name: &str| -> Option<Vec<f32>> {
         let bytes = std::fs::read(assets.join(name)).ok()?;
         let data = bytes.windows(4).position(|w| w == b"data")? + 8;
-        Some(bytes[data..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect())
+        Some(bytes[data..].as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect())
     };
     Some((read("clean_freesound_33711.wav")?, read("noisy_snr0.wav")?))
 }

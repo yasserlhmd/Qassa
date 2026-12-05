@@ -125,7 +125,7 @@ mod tests {
         assert!(names.len() >= 40);
         for n in names {
             let (_, data) = p.raster(n, 64, 0).unwrap_or_else(|| panic!("{n} does not draw"));
-            assert!(data.chunks_exact(4).filter(|px| px[3] > 0).count() > 200, "{n} is empty");
+            assert!(data.as_chunks::<4>().0.iter().filter(|px| px[3] > 0).count() > 200, "{n} is empty");
         }
     }
 
@@ -175,7 +175,7 @@ mod tests {
         let up = Sticker { animate: Some(qassa_timeline::Animate::Bounce), ..s.clone() };
         assert_ne!(draw(&up, 0.3), draw(&still, 0.3), "it hops");
         // Turned a quarter, the drawn part is still about the same amount.
-        let ink = |d: &[u8]| d.chunks_exact(4).filter(|p| p.iter().take(3).any(|&c| c > 0)).count() as f32;
+        let ink = |d: &[u8]| d.as_chunks::<4>().0.iter().filter(|p| p.iter().take(3).any(|&c| c > 0)).count() as f32;
         let (a, b) = (ink(&draw(&still, 0.5)), ink(&draw(&s, 0.5)));
         assert!((a - b).abs() / a < 0.1, "{a} vs {b}");
     }

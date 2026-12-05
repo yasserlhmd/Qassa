@@ -59,7 +59,7 @@ pub fn sharpness(f: &RgbaFrame) -> f32 {
     if w < 3 || h < 3 {
         return 0.0;
     }
-    let g: Vec<f32> = f.data.chunks_exact(4).map(luma).collect();
+    let g: Vec<f32> = f.data.as_chunks::<4>().0.iter().map(|p| luma(p)).collect();
     let (mut sum, mut sq, mut n) = (0.0f64, 0.0f64, 0.0f64);
     for y in 1..h - 1 {
         for x in 1..w - 1 {
@@ -79,7 +79,7 @@ pub fn sharpness(f: &RgbaFrame) -> f32 {
 pub fn exposure(f: &RgbaFrame) -> f32 {
     let n = (f.data.len() / 4).max(1) as f32;
     let (mut sum, mut sq) = (0.0f32, 0.0f32);
-    for p in f.data.chunks_exact(4) {
+    for p in f.data.as_chunks::<4>().0.iter() {
         let l = luma(p);
         sum += l;
         sq += l * l;
@@ -206,7 +206,7 @@ pub fn shade(f: &mut RgbaFrame, top: bool) {
         }
         let k = 1.0 - 0.62 * (1.0 - d / reach).powf(1.6);
         let row = (y * f.width * 4) as usize;
-        for p in f.data[row..row + (f.width * 4) as usize].chunks_exact_mut(4) {
+        for p in f.data[row..row + (f.width * 4) as usize].as_chunks_mut::<4>().0.iter_mut() {
             for c in p.iter_mut().take(3) {
                 *c = (*c as f32 * k) as u8;
             }

@@ -37,7 +37,7 @@ pub struct Luma {
 
 impl Luma {
     pub fn from_rgba(w: u32, h: u32, data: &[u8]) -> Luma {
-        let px = data.chunks_exact(4).map(|p| ((p[0] as u32 * 54 + p[1] as u32 * 183 + p[2] as u32 * 19) >> 8) as u8).collect();
+        let px = data.as_chunks::<4>().0.iter().map(|p| ((p[0] as u32 * 54 + p[1] as u32 * 183 + p[2] as u32 * 19) >> 8) as u8).collect();
         Luma { w: w as usize, h: h as usize, px }
     }
 
@@ -70,7 +70,7 @@ impl Luma {
 pub fn histogram(data: &[u8]) -> [f32; BINS * 3] {
     let mut h = [0f32; BINS * 3];
     let mut n = 0f32;
-    for p in data.chunks_exact(4) {
+    for p in data.as_chunks::<4>().0 {
         for c in 0..3 {
             h[c * BINS + p[c] as usize * BINS / 256] += 1.0;
         }

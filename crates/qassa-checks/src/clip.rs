@@ -43,7 +43,7 @@ pub fn picture_stats(frame: &RgbaFrame) -> PictureStats {
     let mut hist = [0u32; 256];
     let mut sum = 0u64;
     let mut n = 0u32;
-    for p in frame.data.chunks_exact(4) {
+    for p in frame.data.as_chunks::<4>().0 {
         let y = ((p[0] as u32 * 77 + p[1] as u32 * 150 + p[2] as u32 * 29) >> 8).min(255);
         hist[y as usize] += 1;
         sum += y as u64;
@@ -261,7 +261,7 @@ mod tests {
         assert!(s.mean < 0.1 && s.bright < 0.1);
         // A dark room with a lamp: dark on average, but bright parts.
         let mut f = flat(10, 10, [10, 10, 10]);
-        for p in f.data.chunks_exact_mut(4).take(10) {
+        for p in f.data.as_chunks_mut::<4>().0.iter_mut().take(10) {
             p[..3].copy_from_slice(&[250, 250, 250]);
         }
         let s = picture_stats(&f);

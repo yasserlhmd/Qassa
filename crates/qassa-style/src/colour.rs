@@ -31,7 +31,7 @@ pub struct FrameColour {
 pub fn measure(data: &[u8]) -> FrameColour {
     let (mut sum, mut sq, mut r, mut b, mut s, mut n) = (0f64, 0f64, 0f64, 0f64, 0f64, 0f64);
     let mut lumas = [0u32; 256];
-    for px in data.chunks_exact(4) {
+    for px in data.as_chunks::<4>().0 {
         let (pr, pg, pb) = (px[0] as f64 / 255.0, px[1] as f64 / 255.0, px[2] as f64 / 255.0);
         let y = pr * 0.2126 + pg * 0.7152 + pb * 0.0722;
         let (hi, lo) = (pr.max(pg).max(pb), pr.min(pg).min(pb));

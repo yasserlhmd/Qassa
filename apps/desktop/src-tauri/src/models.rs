@@ -174,7 +174,7 @@ fn memory_gb() -> Option<f32> {
     let mut sys = sysinfo::System::new();
     sys.refresh_memory();
     let total = sys.total_memory();
-    (total > 0).then(|| total as f32 / 1_073_741_824.0)
+    (total > 0).then_some(total as f32 / 1_073_741_824.0)
 }
 
 fn chosen_id(app: &AppHandle, job: &str) -> &'static str {

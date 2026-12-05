@@ -274,7 +274,7 @@ pub fn measure_speed(dir: &Path) -> crate::EngineResult<Speed> {
     let start = std::time::Instant::now();
     let mut writer = Mp4Writer::create(&path, w, h, (30, 1), 0, VideoQuality::default())?;
     for i in 0..frames {
-        for (p, px) in data.chunks_exact_mut(4).enumerate().step_by(7) {
+        for (p, px) in data.as_chunks_mut::<4>().0.iter_mut().enumerate().step_by(7) {
             px.copy_from_slice(&[(p as i64 + i * 13) as u8, (p / 1920) as u8, (i * 8) as u8, 255]);
         }
         writer.write_video(&RgbaFrame { width: w, height: h, data: data.clone(), time: Time::ZERO }, i)?;

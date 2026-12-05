@@ -34,7 +34,7 @@ fn centre(f: &qassa_media::RgbaFrame) -> [u8; 3] {
 /// Loudness of the tone at `freq` in a block (one-bin Fourier).
 fn tone(buf: &[f32], freq: f32) -> f32 {
     let (mut re, mut im) = (0f32, 0f32);
-    for (k, s) in buf.chunks_exact(2).enumerate() {
+    for (k, s) in buf.as_chunks::<2>().0.iter().enumerate() {
         let a = 2.0 * std::f32::consts::PI * freq * k as f32 / 48_000.0;
         re += s[0] * a.cos();
         im += s[0] * a.sin();
@@ -121,7 +121,7 @@ fn faster_clips_are_shorter_and_voices_keep_their_pitch() {
     assert!(want > 0.04, "the tone is there: {want}");
     assert!(octave_up < want / 8.0, "not chipmunked: {octave_up} vs {want}");
     // No clicks: neighbouring samples never jump much for a pure tone.
-    let worst = part.chunks_exact(2).collect::<Vec<_>>().windows(2).map(|w| (w[1][0] - w[0][0]).abs()).fold(0.0f32, f32::max);
+    let worst = part.as_chunks::<2>().0.iter().collect::<Vec<_>>().windows(2).map(|w| (w[1][0] - w[0][0]).abs()).fold(0.0f32, f32::max);
     assert!(worst < 0.05, "smooth: {worst}");
     assert!(took.as_secs_f32() < 0.5, "fast enough to play: {took:?}");
 

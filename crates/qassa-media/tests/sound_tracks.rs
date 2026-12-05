@@ -35,7 +35,7 @@ fn obs_like() -> PathBuf {
 fn sides(dec: &mut AudioDecoder) -> (f32, f32) {
     let mut buf = vec![0.0f32; 48_000 * 2];
     dec.read(0, &mut buf).unwrap();
-    let rms = |side: usize| (buf.chunks_exact(2).map(|p| p[side] * p[side]).sum::<f32>() / 48_000.0).sqrt();
+    let rms = |side: usize| (buf.as_chunks::<2>().0.iter().map(|p| p[side] * p[side]).sum::<f32>() / 48_000.0).sqrt();
     (rms(0), rms(1))
 }
 

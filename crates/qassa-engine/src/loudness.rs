@@ -67,7 +67,7 @@ impl Meter {
 
     /// Adds interleaved stereo samples.
     pub fn add(&mut self, stereo: &[f32]) {
-        for frame in stereo.chunks_exact(2) {
+        for frame in stereo.as_chunks::<2>().0.iter() {
             let mut e = 0.0;
             for (c, f) in self.filters.iter_mut().enumerate() {
                 let shelved = f[0].run(frame[c] as f64);
@@ -140,7 +140,7 @@ impl Limiter {
     /// Takes interleaved stereo in and writes the same amount out, from
     /// `delay()` samples earlier, turned and limited.
     pub fn process(&mut self, io: &mut [f32]) {
-        for frame in io.chunks_exact_mut(2) {
+        for frame in io.as_chunks_mut::<2>().0.iter_mut() {
             let s = [frame[0] * self.gain, frame[1] * self.gain];
             let peak = s[0].abs().max(s[1].abs());
             let need = if peak > self.ceiling { self.ceiling / peak } else { 1.0 };

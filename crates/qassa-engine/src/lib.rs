@@ -763,7 +763,7 @@ impl Renderer {
         let settings = &timeline.settings;
         let (w, h) = fit(settings.width, settings.height, max_w, max_h);
         let mut canvas = RgbaFrame { width: w, height: h, data: vec![0; (w * h * 4) as usize], time: t };
-        for px in canvas.data.chunks_exact_mut(4) {
+        for px in canvas.data.as_chunks_mut::<4>().0.iter_mut() {
             px[3] = 255;
         }
         let tracks: Vec<&qassa_timeline::Track> = timeline.tracks.iter().rev().filter(|tr| tr.kind == TrackKind::Video && !tr.hidden).collect();
@@ -777,7 +777,7 @@ impl Renderer {
                     let mut picture = canvas.clone();
                     self.draw_placed(&mut picture, timeline, clip, t)?;
                     canvas = effects::over_cut(&picture, x.kind, p, timeline.is_arabic());
-                    for px in canvas.data.chunks_exact_mut(4) {
+                    for px in canvas.data.as_chunks_mut::<4>().0.iter_mut() {
                         px[3] = 255;
                     }
                 } else {
@@ -785,7 +785,7 @@ impl Renderer {
                     // over the tracks below.
                     let mut layer = RgbaFrame { width: w, height: h, data: vec![0; canvas.data.len()], time: t };
                     if clip.layout.is_none_or(|l| l.is_full()) && !see_through(clip) {
-                        for px in layer.data.chunks_exact_mut(4) {
+                        for px in layer.data.as_chunks_mut::<4>().0.iter_mut() {
                             px[3] = 255;
                         }
                     }
@@ -807,7 +807,7 @@ impl Renderer {
                     }
                     _ => (wa, wb),
                 };
-                for ((o, pa), pb) in canvas.data.chunks_exact_mut(4).zip(a.data.chunks_exact(4)).zip(b.data.chunks_exact(4)) {
+                for ((o, pa), pb) in canvas.data.as_chunks_mut::<4>().0.iter_mut().zip(a.data.as_chunks::<4>().0.iter()).zip(b.data.as_chunks::<4>().0.iter()) {
                     for c in 0..3 {
                         o[c] = (pa[c] as f32 * wa + pb[c] as f32 * wb).round().min(255.0) as u8;
                     }
@@ -883,7 +883,7 @@ impl Renderer {
         let (bw, bh) = (((l.w * cw).round() as u32).max(2), ((l.h * ch).round() as u32).max(2));
         let mut sub = RgbaFrame { width: bw, height: bh, data: vec![0; (bw * bh * 4) as usize], time: canvas.time };
         if !see_through(clip) {
-            for px in sub.data.chunks_exact_mut(4) {
+            for px in sub.data.as_chunks_mut::<4>().0.iter_mut() {
                 px[3] = 255;
             }
         }
@@ -909,7 +909,7 @@ impl Renderer {
             Some(k) => {
                 let mut layer = RgbaFrame { width: canvas.width, height: canvas.height, data: vec![0; canvas.data.len()], time: canvas.time };
                 if !see_through(clip) {
-                    for px in layer.data.chunks_exact_mut(4) {
+                    for px in layer.data.as_chunks_mut::<4>().0.iter_mut() {
                         px[3] = 255;
                     }
                 }
@@ -1001,7 +1001,7 @@ impl Renderer {
             }
             (Some(b), None) => self.put_backdrop(frame, asset, src_t, b),
             (None, Some(mask)) => {
-                for (px, a) in frame.data.chunks_exact_mut(4).zip(mask.alpha) {
+                for (px, a) in frame.data.as_chunks_mut::<4>().0.iter_mut().zip(mask.alpha) {
                     px[3] = a;
                 }
             }
@@ -1198,7 +1198,7 @@ fn put_row(dst: &mut [u8], src: &[u8], over: bool) {
         dst.copy_from_slice(src);
         return;
     }
-    for (d, s) in dst.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
+    for (d, s) in dst.as_chunks_mut::<4>().0.iter_mut().zip(src.as_chunks::<4>().0.iter()) {
         match s[3] {
             255 => d.copy_from_slice(s),
             0 => {}

@@ -118,7 +118,7 @@ fn prepare_into(asset: &Asset, preset: VoicePreset, out: &Path, scratch: &Path, 
         decoder.read(pos, &mut stereo)?;
         pos += chunk as i64;
         mono.clear();
-        mono.extend(stereo.chunks_exact(2).map(|p| (p[0] + p[1]) * 0.5));
+        mono.extend(stereo.as_chunks::<2>().0.iter().map(|p| (p[0] + p[1]) * 0.5));
         if total > 0 {
             mono.truncate(total - read);
         }

@@ -79,7 +79,7 @@ fn vertical_framing_keeps_the_face_in_the_picture() {
     assert_eq!((f.width, f.height), (270, 480));
     assert!(centre_is_green(&f));
     // Every pixel is picture: no black bars.
-    assert!(f.data.chunks_exact(4).all(|p| p[0] as u32 + p[1] as u32 + p[2] as u32 > 30));
+    assert!(f.data.as_chunks::<4>().0.iter().all(|p| p[0] as u32 + p[1] as u32 + p[2] as u32 > 30));
 
     // Following the face: it's in the middle both before and after it moves.
     let framing = FaceFinder::new().framing(&path, Time::ZERO, seconds(4.0), &mut |_| true).unwrap();

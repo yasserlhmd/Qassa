@@ -28,7 +28,7 @@ pub fn take_out(frame: &mut RgbaFrame, k: &GreenScreen) -> Mask {
     let opaque = 0.4 - 0.25 * s;
     let clear = opaque + 0.2;
     let mut alpha = Vec::with_capacity((frame.width * frame.height) as usize);
-    for px in frame.data.chunks_exact_mut(4) {
+    for px in frame.data.as_chunks_mut::<4>().0.iter_mut() {
         let v = px[main] as f32;
         let rest = px[o0].max(px[o1]) as f32;
         let share = if v > 0.0 { (v - rest) / v } else { 0.0 };
