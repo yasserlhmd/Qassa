@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { api, checksApi } from "../api";
 import { LangContext, useT, type Key } from "../i18n";
 import { num } from "../adsMath";
-import { clipFixCommand, clipsOf, uncheckedVideos } from "../checkMath";
+import { CLIP_FIX_TURN_LABEL, clipFixCommands, clipsOf, uncheckedVideos } from "../checkMath";
 import type { ClipFix, ClipIssue, ClipReport, Id, Snapshot } from "../types";
 
 /** A check asked for from the More menu: these files (all when empty). */
@@ -98,9 +98,10 @@ export function ClipCheckCard(p: { snap: Snapshot; ask: ClipCheckAsk | null; onS
       } else if (f.kind === "makeVertical") {
         await api.makeVertical();
       } else {
-        const command = clipFixCommand(f, clips, tl);
-        if (!command) return;
-        p.onSnap(await api.execute(command));
+        const commands = clipFixCommands(f, clips, tl);
+        if (commands.length === 0) return;
+        // Several clips turned are still one undo step.
+        p.onSnap(commands.length === 1 ? await api.execute(commands[0]) : await checksApi.executeAll(CLIP_FIX_TURN_LABEL, commands));
         if (f.kind === "steady") api.prepareSteady().catch(p.onError);
       }
       setDone((d) => new Set(d).add(`${asset}:${issue.code}`));

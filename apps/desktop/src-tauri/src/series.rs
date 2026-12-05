@@ -57,7 +57,7 @@ impl Default for Series {
 impl Series {
     pub fn validate(&self) -> Result<(), String> {
         if self.name.trim().is_empty() {
-            return Err("Give the series a name.".into());
+            return Err("series:noName".into());
         }
         crate::projects::settings_for(&self.format)?;
         if let Some(l) = &self.look {
@@ -119,7 +119,7 @@ impl SeriesList {
             }
             None => {
                 if self.list.len() >= MOST_SERIES {
-                    return Err(format!("Qassa keeps up to {MOST_SERIES} series. Delete one first."));
+                    return Err(format!("series:tooMany|{MOST_SERIES}"));
                 }
                 s.id = self.new_id();
                 let id = s.id.clone();
@@ -191,20 +191,63 @@ pub fn series_save(app: AppHandle, series: Series) -> Result<SeriesList, String>
     Ok(all)
 }
 
-#[tauri::command]
+/// Deletes a series and the copies of its opening and ending files that
+/// nothing else uses (another series, or a video already made from it).
+#[tauri::command(async)]
 pub fn series_delete(app: AppHandle, id: String) -> Result<SeriesList, String> {
     let dir = series_dir(&app)?;
     let mut all = SeriesList::load(&dir);
+    let gone: Vec<Series> = all.list.iter().filter(|x| x.id == id).cloned().collect();
     all.list.retain(|x| x.id != id);
     all.save(&dir)?;
+    let projects = crate::projects::projects_dir(&app).map(|d| project_texts(&d)).unwrap_or_default();
+    for s in &gone {
+        for f in unused_files(s, &all.list, &dir, &projects) {
+            let _ = std::fs::remove_file(f);
+        }
+    }
     Ok(all)
+}
+
+/// The saved projects' text, to see which files they use.
+fn project_texts(dir: &Path) -> Vec<String> {
+    std::fs::read_dir(dir)
+        .map(|r| {
+            r.filter_map(|e| e.ok().map(|e| e.path()))
+                .filter(|p| p.extension().is_some_and(|x| x == "qassa"))
+                .filter_map(|p| std::fs::read_to_string(p).ok())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// `gone`'s opening and ending copies (in the series folder `dir`) that no
+/// series left in `rest` and no project text in `projects` mentions.
+pub fn unused_files(gone: &Series, rest: &[Series], dir: &Path, projects: &[String]) -> Vec<PathBuf> {
+    let file_of = |p: &Option<Part>| match p {
+        Some(Part::File { path }) => Some(path.clone()),
+        _ => None,
+    };
+    let kept: Vec<String> = rest.iter().flat_map(|s| [file_of(&s.intro), file_of(&s.outro)]).flatten().collect();
+    [file_of(&gone.intro), file_of(&gone.outro)]
+        .into_iter()
+        .flatten()
+        .filter(|path| Path::new(path).parent() == Some(dir))
+        .filter(|path| !kept.contains(path))
+        .filter(|path| {
+            // As written in a project file (JSON escapes backslashes on Windows).
+            let quoted = serde_json::to_string(path).unwrap_or_default();
+            !projects.iter().any(|t| t.contains(quoted.as_str()))
+        })
+        .map(PathBuf::from)
+        .collect()
 }
 
 /// The library card `item` as an overlay starting at `start`, its words in
 /// `lang` (a field meant for the handle gets the brand's handle).
 pub fn card_overlay(manifest: &serde_json::Value, item: &str, id: &str, start: Time, lang: &str, handle: &str) -> Result<Overlay, String> {
-    let it = manifest["items"].as_array().and_then(|a| a.iter().find(|x| x["id"] == item)).ok_or("That card is not in the library any more.")?;
-    let file = it["file"].as_str().filter(|f| qassa_timeline::is_library_path(f)).ok_or("That card is damaged.")?;
+    let it = manifest["items"].as_array().and_then(|a| a.iter().find(|x| x["id"] == item)).ok_or("series:cardGone")?;
+    let file = it["file"].as_str().filter(|f| qassa_timeline::is_library_path(f)).ok_or("series:cardDamaged")?;
     let secs = it["durationSec"].as_f64().unwrap_or(3.0).clamp(0.5, 15.0);
     let mut texts = std::collections::BTreeMap::new();
     let mut fields = Vec::new();
@@ -265,7 +308,7 @@ fn episode_timeline(app: &AppHandle, s: &Series, number: u32, title: &str) -> Re
     for part in [&s.intro, &s.outro] {
         if let Some(Part::File { path }) = part {
             if !Path::new(path).is_file() {
-                return Err(format!("Qassa could not find {path}. Choose the file again in the series."));
+                return Err(format!("series:missing|{path}"));
             }
             files.push(path.clone());
         }
@@ -279,7 +322,7 @@ fn episode_timeline(app: &AppHandle, s: &Series, number: u32, title: &str) -> Re
     let mut intro_end = intro_clip.as_ref().and_then(clip_end).unwrap_or(Time::ZERO);
     let end = tl.duration();
     let manifest = || -> Result<serde_json::Value, String> {
-        let text = qassa_engine::overlays::read_file("manifest.json").ok_or("The library is missing.")?;
+        let text = qassa_engine::overlays::read_file("manifest.json").ok_or("series:noLibrary")?;
         serde_json::from_str(&text).map_err(|e| e.to_string())
     };
     let mut outro = outro_clip.clone();
@@ -317,7 +360,7 @@ fn episode_timeline(app: &AppHandle, s: &Series, number: u32, title: &str) -> Re
 pub fn series_new_episode(app: AppHandle, engine: Shared, player: State<AudioPlayer>, id: String, number: u32, title: String) -> Result<Snapshot, String> {
     let dir = series_dir(&app)?;
     let mut all = SeriesList::load(&dir);
-    let s = all.list.iter().find(|x| x.id == id).cloned().ok_or("That series is gone.")?;
+    let s = all.list.iter().find(|x| x.id == id).cloned().ok_or("series:gone")?;
     let number = number.max(1);
     let title = if title.trim().is_empty() { episode_title(number, s.arabic()) } else { title };
     let tl = episode_timeline(&app, &s, number, &title)?;
@@ -419,5 +462,29 @@ mod tests {
         assert!(json.contains(r#""kind":"card""#), "{json}");
         assert_eq!(serde_json::from_str::<Series>(&json).unwrap(), s);
         assert!(s.arabic());
+    }
+
+    #[test]
+    fn deleting_a_series_removes_only_files_nothing_else_uses() {
+        let dir = std::env::temp_dir().join(format!("qassa-series-files-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = |n: &str| dir.join(n).display().to_string();
+        let gone = Series {
+            id: "s1".into(),
+            name: "Tips".into(),
+            intro: Some(Part::File { path: file("intro.mp4") }),
+            outro: Some(Part::File { path: file("outro.mp4") }),
+            ..Series::default()
+        };
+        // Nothing else uses them: both go.
+        assert_eq!(unused_files(&gone, &[], &dir, &[]), vec![dir.join("intro.mp4"), dir.join("outro.mp4")]);
+        // Another series shares the opening; a made episode uses the ending.
+        let other = Series { id: "s2".into(), name: "More".into(), intro: Some(Part::File { path: file("intro.mp4") }), ..Series::default() };
+        let episode = format!("{{\"assets\":{{\"a1\":{{\"path\":{}}}}}}}", serde_json::to_string(&file("outro.mp4")).unwrap());
+        assert!(unused_files(&gone, &[other], &dir, &[episode]).is_empty());
+        // A file outside the series folder (never copied) is never removed; cards have no file.
+        let outside = Series { intro: Some(Part::File { path: "/videos/mine.mp4".into() }), outro: Some(Part::Card { item: "card-1".into() }), ..gone.clone() };
+        assert!(unused_files(&outside, &[], &dir, &[]).is_empty());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

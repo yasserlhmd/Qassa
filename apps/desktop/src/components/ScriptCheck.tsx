@@ -7,7 +7,7 @@ import { keepScript, pastedScript, problemLines, refilm } from "../scriptMath";
 import { Prompter } from "./Prompter";
 
 /** Error codes from the script commands ("script:<code>"), in words. */
-const ERRORS = { noScript: "scriptErrNoScript", noWords: "scriptErrNoWords", notOnTimeline: "scriptErrPlace", takeOpen: "scriptErrTake", takeSound: "scriptErrTake", gone: "scriptErrPlace", noLines: "scriptErrNoLines" } as const;
+const ERRORS = { noScript: "scriptErrNoScript", noWords: "scriptErrNoWords", changed: "scriptErrChanged", notOnTimeline: "scriptErrPlace", takeOpen: "scriptErrTake", takeSound: "scriptErrTake", gone: "scriptErrPlace", noLines: "scriptErrNoLines" } as const;
 
 /** "Match my script": captions in the script's words, the lines that were
  * skipped or unclear, and a new take of just those lines put in place. */

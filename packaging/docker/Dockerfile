@@ -8,7 +8,11 @@
 #
 # Use (files in the current folder are at /work):
 #   docker run --rm -v "$PWD:/work" ghcr.io/yasserlhmd/qassa --help
-#   docker run --rm -v "$PWD:/work" ghcr.io/yasserlhmd/qassa batch clips -o done --style calm-vlog
+#   docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" ghcr.io/yasserlhmd/qassa batch clips -o done --style calm-vlog
+#
+# The image runs as uid 1000. If your own user id is different, add
+# --user "$(id -u):$(id -g)" so qassa can write into the folder and the
+# videos it makes belong to you, not to another user.
 
 # --- build -------------------------------------------------------------------
 # Ubuntu 24.04, like the CI builds: FFmpeg 6.1 libraries.

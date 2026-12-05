@@ -24,10 +24,12 @@ describe("try two hooks", () => {
   it("sends only hooks that change something, and none when there is just one", () => {
     expect(triesToMake([{ text: "Mine", opening: null }, { text: "  ", opening: null }])).toEqual([]);
     expect(triesToMake([{ text: "", opening: null }, { text: " Wait for it ", opening: null }])).toEqual([
-      { text: "", opening: null },
-      { text: "Wait for it", opening: null },
+      { text: "", opening: null, letter: "A" },
+      { text: "Wait for it", opening: null, letter: "B" },
     ]);
     expect(triesToMake([{ text: "", opening: null }, { text: "", opening: "/b.mp4" }, { text: "", opening: null }])).toHaveLength(2);
+    // An empty try in the middle is left out, and the one after keeps its letter C.
+    expect(triesToMake([{ text: "A one", opening: null }, { text: "", opening: null }, { text: "C one", opening: null }]).map((h) => h.letter)).toEqual(["A", "C"]);
   });
 
   it("starts from the video's hook and the hooks Make an ad saved", () => {

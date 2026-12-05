@@ -234,7 +234,7 @@ impl IdeaFormat {
             IdeaFormat::Explainer => lang.pick("يجعل الفكرة واضحة في دقيقة.", "Makes the idea clear in under a minute."),
             IdeaFormat::QuickTips => lang.pick("سهل الحفظ والمشاركة.", "Easy to save and share."),
             IdeaFormat::HowTo => lang.pick("يتبعه المشاهد وهو يجرّب.", "Viewers can follow along and try it."),
-            IdeaFormat::StoryTime => lang.pick("القصص الحقيقية تُشاهد حتى النهاية.", "True stories get watched to the end."),
+            IdeaFormat::StoryTime => lang.pick("القصة تشدّ المشاهد حتى النهاية.", "A story keeps people watching to the end."),
             IdeaFormat::MyTake => lang.pick("الرأي الواضح يفتح التعليقات.", "A clear view gets people commenting."),
         }
     }
@@ -273,15 +273,16 @@ pub struct IdeaPlan {
     pub by: String,
 }
 
-/// The formats for a goal, best first (three of them).
+/// The formats for a goal, best first (three of them). "My story" only
+/// when the person said they have a story to tell: Qassa never makes one up.
 pub fn ranked_idea_formats(brief: &IdeaBrief) -> [IdeaFormat; 3] {
     use IdeaFormat::*;
     match brief.goal {
         Some(IdeaGoal::Teach) => [Explainer, HowTo, QuickTips],
         Some(IdeaGoal::List) => [QuickTips, HowTo, Explainer],
         Some(IdeaGoal::Story) => [StoryTime, MyTake, QuickTips],
-        Some(IdeaGoal::Opinion) => [MyTake, StoryTime, Explainer],
-        None if brief.points.len() >= 3 => [QuickTips, Explainer, StoryTime],
+        Some(IdeaGoal::Opinion) => [MyTake, Explainer, QuickTips],
+        None if brief.points.len() >= 3 => [QuickTips, Explainer, HowTo],
         None => [Explainer, QuickTips, MyTake],
     }
 }
@@ -499,7 +500,7 @@ fn family_lines(w: &Words, family: HookFamily) -> Vec<(String, String)> {
         }
         HookFamily::Scenario => vec![
             p("دعني أحكي لك ما حصل معي في {topic}.", "Let me tell you what happened with {topic}.", "ما حصل معي", "What happened"),
-            p("هذه قصة حقيقية عن {topic}.", "This is a true story about {topic}.", "قصة حقيقية", "A true story"),
+            p("قصتي مع {topic}، باختصار.", "My story with {topic}, in short.", "قصتي باختصار", "My story, in short"),
         ],
         HookFamily::Contrarian => vec![
             p("رأي قد لا يعجبك عن {topic}.", "An opinion about {topic} you might not like.", "رأي قد لا يعجبك", "You might not like this"),
@@ -907,5 +908,29 @@ mod tests {
         let plan = idea_plan(&b, Lang::En);
         assert!(plan.angles[0].shots.iter().all(|s| s.what.starts_with("Card:")));
         assert!(plan.angles[0].hooks[0].first_shot.contains("plain background"));
+    }
+
+    #[test]
+    fn a_story_is_offered_only_when_the_person_has_one() {
+        for goal in [None, Some(IdeaGoal::Teach), Some(IdeaGoal::List), Some(IdeaGoal::Opinion)] {
+            for points in [0, 3] {
+                let mut b = brief(Lang::En);
+                b.goal = goal;
+                b.points.truncate(points);
+                assert!(!ranked_idea_formats(&b).contains(&IdeaFormat::StoryTime), "{goal:?} with {points} points");
+                let text = all_text(&idea_plan(&b, Lang::En));
+                assert!(!text.contains("It started like this") && !text.contains("What I learned"), "{goal:?}: {text}");
+            }
+        }
+        let mut b = brief(Lang::En);
+        b.goal = Some(IdeaGoal::Story);
+        assert_eq!(ranked_idea_formats(&b)[0], IdeaFormat::StoryTime);
+        // Nothing says the story is true for the person.
+        for lang in [Lang::En, Lang::Ar] {
+            let mut b = brief(lang);
+            b.goal = Some(IdeaGoal::Story);
+            let text = all_text(&idea_plan(&b, lang)).to_lowercase();
+            assert!(!text.contains("true story") && !text.contains("قصة حقيقية"), "{text}");
+        }
     }
 }

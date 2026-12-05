@@ -120,23 +120,42 @@ pub fn script_words_for(transcript: &Transcript, script: &str, length: Time) -> 
 }
 
 /// Puts the script's words on an asset's captions (one undo step) and says
-/// which lines were skipped or unclear.
+/// which lines were skipped or unclear. The matching runs without the
+/// project locked (a long take against a long script takes a while); if the
+/// captions changed meanwhile, it matches again.
 #[tauri::command(async)]
 pub fn script_captions(engine: Shared, asset: Id, script: String) -> Result<ScriptResult, String> {
     if script_words(&script).1.is_empty() {
         return Err(code("noScript"));
     }
-    let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
-    let tl = engine.timeline();
-    let transcript = tl.transcripts.get(&asset).filter(|t| !t.words.is_empty()).cloned().ok_or_else(|| code("noWords"))?;
-    let length = tl.assets.get(&asset).map_or(Time::ZERO, |a| a.duration);
-    let (words, lines) = script_words_for(&transcript, &script, length);
-    let changed = words.iter().zip(&transcript.words).filter(|(a, b)| a.text != b.text.trim()).count() + words.len().abs_diff(transcript.words.len());
-    if changed > 0 && !words.is_empty() {
-        let transcript = Transcript { language: transcript.language, words };
-        engine.execute(&Command::EditCaptions { asset, transcript }).map_err(|e| e.to_string())?;
+    for _ in 0..3 {
+        let (transcript, length) = {
+            let engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
+            let tl = engine.timeline();
+            let transcript = tl.transcripts.get(&asset).filter(|t| !t.words.is_empty()).cloned().ok_or_else(|| code("noWords"))?;
+            (transcript, tl.assets.get(&asset).map_or(Time::ZERO, |a| a.duration))
+        };
+        let (words, lines) = script_words_for(&transcript, &script, length);
+        let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(result) = put_script_words(&mut engine, &asset, &transcript, words, lines)? {
+            return Ok(result);
+        }
     }
-    Ok(ScriptResult { snap: snapshot(&engine), lines, changed })
+    Err(code("changed"))
+}
+
+/// Puts the matched words on the captions, or None when the captions are no
+/// longer the ones they were matched against (an edit while matching).
+fn put_script_words(engine: &mut Engine, asset: &Id, matched: &Transcript, words: Vec<Word>, lines: Vec<LineView>) -> Result<Option<ScriptResult>, String> {
+    if engine.timeline().transcripts.get(asset) != Some(matched) {
+        return Ok(None);
+    }
+    let changed = words.iter().zip(&matched.words).filter(|(a, b)| a.text != b.text.trim()).count() + words.len().abs_diff(matched.words.len());
+    if changed > 0 && !words.is_empty() {
+        let transcript = Transcript { language: matched.language.clone(), words };
+        engine.execute(&Command::EditCaptions { asset: asset.clone(), transcript }).map_err(|e| e.to_string())?;
+    }
+    Ok(Some(ScriptResult { snap: snapshot(engine), lines, changed }))
 }
 
 /// One line to film again: its words and where it is in the old take.
@@ -442,5 +461,30 @@ mod tests {
     #[test]
     fn the_script_sidecar_sits_beside_the_take() {
         assert_eq!(sidecar(Path::new("/r/Take 1.webm")), PathBuf::from("/r/Take 1.webm.script.txt"));
+    }
+
+    #[test]
+    fn script_words_are_not_put_on_captions_that_changed_while_matching() {
+        let mut engine = engine_with_take();
+        let heard = Transcript {
+            language: "en".into(),
+            words: vec![Word::new("helo", Time::ZERO, Time::from_seconds(0.5)), Word::new("world", Time::from_seconds(0.5), Time::from_seconds(1.0))],
+        };
+        engine.execute(&Command::EditCaptions { asset: Id::new("take"), transcript: heard.clone() }).unwrap();
+        let (words, lines) = script_words_for(&heard, "Hello world", Time::from_seconds(10.0));
+        // Someone fixed a caption by hand while the script was being matched.
+        let mut edited = heard.clone();
+        edited.words[1].text = "there".into();
+        engine.execute(&Command::EditCaptions { asset: Id::new("take"), transcript: edited.clone() }).unwrap();
+        let depth = engine.editor().undo_depth();
+        assert!(put_script_words(&mut engine, &Id::new("take"), &heard, words.clone(), lines.clone()).unwrap().is_none());
+        assert_eq!(engine.timeline().transcripts.get(&Id::new("take")), Some(&edited), "the hand edit stays");
+        assert_eq!(engine.editor().undo_depth(), depth);
+        // Matched against the captions as they are, the words go on in one step.
+        let (words, lines) = script_words_for(&edited, "Hello world", Time::from_seconds(10.0));
+        let done = put_script_words(&mut engine, &Id::new("take"), &edited, words, lines).unwrap().unwrap();
+        assert!(done.changed > 0);
+        assert_eq!(engine.editor().undo_depth(), depth + 1);
+        assert_eq!(engine.timeline().transcripts[&Id::new("take")].words[0].text, "Hello");
     }
 }

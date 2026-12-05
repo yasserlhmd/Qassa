@@ -140,6 +140,11 @@ pub fn export_to_size(
 /// Renders `timeline` to `path` at the project's size, frame rate and
 /// sample rate. `progress` gets a fraction from 0 to 1 after each frame
 /// and returns false to cancel, in which case the partial file is deleted.
+///
+/// The video is written to `<path>.part` and only renamed over `path` once
+/// it is whole, so a file already there (even one of the videos being used)
+/// is never emptied by a failed or cancelled export, and a hard link to an
+/// earlier export keeps its own copy.
 pub fn export(timeline: &Timeline, path: impl AsRef<Path>, options: ExportOptions, mut progress: impl FnMut(f32) -> bool) -> Result<(), ExportError> {
     let path = path.as_ref();
     let timeline = &resized(timeline, options.size);
@@ -170,8 +175,9 @@ pub fn export(timeline: &Timeline, path: impl AsRef<Path>, options: ExportOption
         }
     }
 
+    let part = part_path(path);
     let result = (|| {
-        let mut writer = Mp4Writer::create(path, s.width, s.height, (num as i32, den as i32), s.sample_rate, options.quality)?;
+        let mut writer = Mp4Writer::create(&part, s.width, s.height, (num as i32, den as i32), s.sample_rate, options.quality)?;
         // Measuring the loudness is the first tenth of the progress bar.
         let mut mixer = Master::new(timeline, s.sample_rate, options.loudness, &mut |p| progress(p * 0.1))?;
         let mut audio = Vec::new();
@@ -206,10 +212,29 @@ pub fn export(timeline: &Timeline, path: impl AsRef<Path>, options: ExportOption
             Ok(())
         })?;
         writer.finish()?;
+        std::fs::rename(&part, path).map_err(|e| EngineError::File { path: path.display().to_string(), message: e.to_string() })?;
         Ok(())
     })();
     if result.is_err() {
-        let _ = std::fs::remove_file(path);
+        let _ = std::fs::remove_file(&part);
     }
     result
+}
+
+/// Where a video is written before it is whole: "name.mp4.part" beside it.
+pub fn part_path(path: &Path) -> std::path::PathBuf {
+    let mut name = path.file_name().map(|n| n.to_os_string()).unwrap_or_else(|| "video.mp4".into());
+    name.push(".part");
+    path.with_file_name(name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_part_file_sits_beside_the_video() {
+        assert_eq!(part_path(Path::new("/x/My video.mp4")), Path::new("/x/My video.mp4.part"));
+        assert_eq!(part_path(Path::new("a.mp4")), Path::new("a.mp4.part"));
+    }
 }

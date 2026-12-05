@@ -80,7 +80,7 @@ export function SeriesPanel(p: { onClose: () => void; onOpen: (snap: Snapshot) =
             </label>
             <label className="field">
               <span className="field-label">{t("seriesEpisodeTitle")}</span>
-              <input dir="auto" value={episode.title} onChange={(e) => setEpisode({ ...episode, title: e.target.value })} data-testid="episode-title" />
+              <input dir="auto" value={episode.title} maxLength={100} onChange={(e) => setEpisode({ ...episode, title: e.target.value })} data-testid="episode-title" />
             </label>
             <p className="panel-note">{t("seriesEpisodeNote")}</p>
             <div className="modal-row">
@@ -140,6 +140,7 @@ function SeriesForm(p: { series: Series; onSave: (s: Series) => void; onDelete: 
   const t = useT();
   const { lang } = useLang();
   const [s, setS] = useState<Series>(p.series);
+  const [asking, setAsking] = useState(false);
   const [cards, setCards] = useState<LibraryItem[]>([]);
   const { onError } = p;
   useEffect(() => {
@@ -205,11 +206,26 @@ function SeriesForm(p: { series: Series; onSave: (s: Series) => void; onDelete: 
           <input type="number" min={1} value={s.next} onChange={(e) => set({ next: episodeNumber(e.target.value) })} data-testid="series-next" dir="ltr" />
         </label>
       </MoreOptions>
+      {asking && (
+        <p className="panel-note warn" role="alert" data-testid="series-delete-ask">
+          {t("seriesDeleteAsk", { name: p.series.name })}
+        </p>
+      )}
       <div className="modal-row">
-        {p.series.id && (
-          <button className="ghost danger" onClick={() => p.onDelete(p.series)} data-testid="series-delete">
+        {p.series.id && !asking && (
+          <button className="ghost danger" onClick={() => setAsking(true)} data-testid="series-delete">
             {t("delete")}
           </button>
+        )}
+        {asking && (
+          <>
+            <button className="ghost" onClick={() => setAsking(false)} data-testid="series-delete-keep">
+              {t("seriesDeleteKeep")}
+            </button>
+            <button className="primary danger" onClick={() => p.onDelete(p.series)} data-testid="series-delete-yes">
+              {t("seriesDeleteYes")}
+            </button>
+          </>
         )}
         <button className="ghost" onClick={p.onCancel}>
           {t("cancel")}

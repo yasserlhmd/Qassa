@@ -1195,17 +1195,17 @@ test("look extras: film grain, dark edges and cinema bars, and the colours saved
   assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo look");
   await browser.$('[data-testid="look-vignette"]').click();
   await browser.waitUntil(async () => (await look())?.vignette === 0.4, { timeoutMsg: "no dark edges" });
-  await browser.$('[data-testid="look-letterbox"]').click();
-  await browser.waitUntil(async () => (await look())?.letterbox === true, { timeoutMsg: "no cinema bars" });
-  // The engine draws them: dark edges and black bars make the frame darker.
-  await browser.waitUntil(async () => (await light()) < before - 15, { timeout: 10000, timeoutMsg: "the preview did not change" });
+  // Cinema bars are for wide videos: this one is tall, so they are not offered.
+  assert.equal(await browser.$('[data-testid="look-letterbox"]').isEnabled(), false, "no cinema bars on a tall video");
+  // The engine draws the touches: the preview changes.
+  await browser.waitUntil(async () => Math.abs((await light()) - before) > 1, { timeout: 10000, timeoutMsg: "the preview did not change" });
   await shot("look-extras");
   // A ready-made look changes the colours and keeps the touches.
   await browser.$('[data-look="warm"]').scrollIntoView({ block: "center" });
   await browser.$('[data-look="warm"]').click();
   await browser.waitUntil(async () => (await look())?.preset === "warm");
   const warm = await look();
-  assert.deepEqual([warm.grain, warm.vignette, warm.letterbox], [0.3, 0.4, true]);
+  assert.deepEqual([warm.grain, warm.vignette, !!warm.letterbox], [0.3, 0.4, false]);
   // The colours go out as a 33-point .cube file another editor can load.
   await browser.$('[data-testid="look-save-cube"]').scrollIntoView({ block: "center" });
   await browser.$('[data-testid="look-save-cube"]').click();
@@ -1216,7 +1216,7 @@ test("look extras: film grain, dark edges and cinema bars, and the colours saved
   assert.ok(lines.includes("LUT_3D_SIZE 33"));
   assert.equal(lines.filter((l) => /^\d\.\d{6} \d\.\d{6} \d\.\d{6}$/.test(l)).length, 33 ** 3);
   // Back to the clip as filmed.
-  for (const id of ["grain", "vignette", "letterbox"]) {
+  for (const id of ["grain", "vignette"]) {
     await browser.$(`[data-testid="look-${id}"]`).scrollIntoView({ block: "center" });
     await browser.$(`[data-testid="look-${id}"]`).click();
   }
@@ -1970,8 +1970,12 @@ test("post pack: a folder with the videos, a caption per app, hashtags and a cal
   // The captions come from what is said (the script's words).
   const tikTok = await browser.$('[data-platform="tikTok"] textarea').getValue();
   assert.ok(tikTok.includes("Word1"), tikTok);
-  await setInput('[data-testid="pack-tags"]', "#Tips #تصوير");
+  // Shown first: one caption (the app it was exported for) and the reminder; the rest waits in More options.
+  assert.equal(await browser.$('[data-platform="tikTok"] textarea').isDisplayed(), true);
+  assert.equal(await browser.$('[data-testid="pack-tags"]').isDisplayed(), false);
   await setInput('[data-testid="pack-when"]', "2030-01-02T18:30");
+  await more("postPack");
+  await setInput('[data-testid="pack-tags"]', "#Tips #تصوير");
   await browser.execute(() => { window.__qassaNoOpen = true; });
   await shot("post-pack");
   await browser.$('[data-testid="pack-make"]').click();

@@ -39,7 +39,9 @@ export function IdeaMaker(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
   const onError = useCallback(
     (e: unknown) => {
       const code = ideaErrorCode(e);
-      showError(code === "noCards" ? t("ideaErrNoCards") : e);
+      if (code === "cancelled") return;
+      const key = code === "noCards" ? "ideaErrNoCards" : code === "unknownVoice" ? "ideaErrVoice" : code === "busy" ? "ideaErrBusy" : null;
+      showError(key ? t(key) : e);
     },
     [showError, t],
   );
@@ -219,8 +221,11 @@ export function IdeaMaker(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
     setBusy("draft");
     setReading(0);
     try {
+      const video = { cards, voice: voiceId === OWN ? null : voiceId, speed: 1, background, lang: scriptLang };
+      // The slow part first: a Stop or a failure leaves no empty project behind.
+      const voices = await ideaApi.readCards(video);
       await api.createProject("vertical", name);
-      const snap = await ideaApi.textVideo({ cards, voice: voiceId === OWN ? null : voiceId, speed: 1, background, lang: scriptLang });
+      const snap = await ideaApi.textVideo(video, voices);
       setBusy(null);
       setReading(null);
       p.onOpen(snap);
@@ -247,7 +252,15 @@ export function IdeaMaker(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
             </li>
           ))}
         </ol>
-        <button className="ghost" onClick={p.onClose} data-testid="idea-close">
+        <button
+          className="ghost"
+          onClick={() => {
+            // Closing while cards are read stops the reading too.
+            if (reading !== null) api.ttsCancel().catch(() => {});
+            p.onClose();
+          }}
+          data-testid="idea-close"
+        >
           {t("close")}
         </button>
       </header>
@@ -554,7 +567,10 @@ export function IdeaMaker(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
                 </ol>
                 {reading !== null && (
                   <p className="panel-note" data-testid="idea-reading">
-                    {t("ideaReading", { p: num(lang, Math.round(reading * 100)) })}
+                    {t("ideaReading", { p: num(lang, Math.round(reading * 100)) })}{" "}
+                    <button className="link" onClick={() => api.ttsCancel().catch(onError)} data-testid="idea-stop">
+                      {t("ideaStop")}
+                    </button>
                   </p>
                 )}
               </>

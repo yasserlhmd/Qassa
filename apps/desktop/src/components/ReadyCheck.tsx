@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { api, checksApi } from "../api";
 import { LangContext, useT, type Key } from "../i18n";
 import { num } from "../adsMath";
-import { creditText, creditsNeeded, licenceItem, readyCheckOff, setReadyCheckOff, sortItems } from "../checkMath";
+import { creditText, creditsNeeded, fixesCurrent, licenceItem, readyCheckOff, setReadyCheckOff, sortItems } from "../checkMath";
 import type { LibraryItem, PostItem, PostReport, Snapshot, Time } from "../types";
 import { CheckIcon } from "./Icons";
 
@@ -26,6 +26,8 @@ export function ReadyCheckPanel(p: {
   const t = useT();
   const { lang } = useContext(LangContext);
   const [report, setReport] = useState<PostReport | null>(null);
+  // The version of the video (as this window knows it) the report was asked for.
+  const [checkedAt, setCheckedAt] = useState(-1);
   const [progress, setProgress] = useState(0);
   const [library, setLibrary] = useState<LibraryItem[]>([]);
   const [off, setOff] = useState(() => readyCheckOff(p.snap.projectPath));
@@ -46,11 +48,13 @@ export function ReadyCheckPanel(p: {
   // Checked again shortly after each change (a fix, or an edit meanwhile).
   useEffect(() => {
     let live = true;
+    const asked = p.snap.revision;
     const id = window.setTimeout(() => {
       checksApi.postCheck(p.whereTo).then(
         (r) => {
           if (!live) return;
           setReport(r);
+          setCheckedAt(asked);
           onReport.current(r);
         },
         (e) => live && !String(e).includes("stopped") && p.onError(e),
@@ -65,6 +69,9 @@ export function ReadyCheckPanel(p: {
   useEffect(() => () => onReport.current(null), []);
 
   const items = report ? sortItems([...report.items, licenceItem(p.snap.timeline, library)]) : [];
+  // Fixes are worked out from the checked version: after an edit they wait
+  // for the check to catch up, so they never put older words back.
+  const current = report !== null && fixesCurrent(checkedAt, p.snap.revision);
   const warnings = items.filter((i) => !i.ok).length;
 
   async function fix(item: PostItem) {
@@ -74,9 +81,11 @@ export function ReadyCheckPanel(p: {
         setCopied(true);
         return;
       }
-      if (item.fix) p.onSnap(await checksApi.executeAll(item.fix.label, item.fix.commands));
+      // The engine refuses too when the project changed since the check (report.revision).
+      if (item.fix && report && fixesCurrent(checkedAt, p.snap.revision)) p.onSnap(await checksApi.executeAll(item.fix.label, item.fix.commands, report.revision));
     } catch (e) {
-      p.onError(e);
+      // Changed meanwhile: the check runs again by itself.
+      if (!String(e).includes("checks:stale")) p.onError(e);
     }
   }
 
@@ -125,7 +134,7 @@ export function ReadyCheckPanel(p: {
                 {!i.ok && (
                   <div className="ready-actions">
                     {(i.fix || i.code === "licences") && (
-                      <button className="soft" onClick={() => fix(i)} data-testid="ready-fix">
+                      <button className="soft" onClick={() => fix(i)} disabled={i.code !== "licences" && !current} data-testid="ready-fix">
                         {i.code === "licences" && copied ? t("readyCopied") : t(`readyFix_${i.code}` as Key)}
                       </button>
                     )}

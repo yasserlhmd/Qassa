@@ -29,10 +29,42 @@ pub fn settings_for(format: &str) -> Result<Settings, String> {
     Ok(Settings { width, height, fps: Rational::new(30, 1), sample_rate: 48_000 })
 }
 
+/// Longest file name part kept, in bytes: room left under the 255 most
+/// disks allow for " 12 look.cube" and the like.
+const MOST_STEM_BYTES: usize = 200;
+
+/// A name that is safe as a file name on Windows, macOS and Linux: no
+/// characters they refuse, no trailing dots or spaces, not a name Windows
+/// keeps for itself (CON, NUL, COM1…), at most 200 bytes. `fallback` when
+/// nothing is left.
+pub fn safe_file_stem(name: &str, fallback: &str) -> String {
+    let clean: String = name.chars().map(|c| if "/\\:*?\"<>|".contains(c) || c.is_control() { ' ' } else { c }).collect();
+    let mut clean = clean.trim().to_owned();
+    if clean.len() > MOST_STEM_BYTES {
+        let mut end = MOST_STEM_BYTES;
+        while !clean.is_char_boundary(end) {
+            end -= 1;
+        }
+        clean.truncate(end);
+    }
+    let clean = clean.trim_end_matches(['.', ' ']).trim_start().to_owned();
+    if clean.is_empty() {
+        return fallback.to_owned();
+    }
+    // Windows keeps these, with or without an extension ("con.txt").
+    let first = clean.split('.').next().unwrap_or("").trim_end().to_ascii_uppercase();
+    let reserved = matches!(first.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || ((first.starts_with("COM") || first.starts_with("LPT")) && first.len() == 4 && first[3..].chars().all(|c| c.is_ascii_digit() && c != '0'));
+    if reserved {
+        format!("{clean} 1")
+    } else {
+        clean
+    }
+}
+
 /// A free file name like "My video 3.qassa".
 pub fn unused_path(dir: &Path, base: &str) -> PathBuf {
-    let clean: String = base.chars().map(|c| if "/\\:*?\"<>|".contains(c) || c.is_control() { ' ' } else { c }).collect::<String>().trim().to_owned();
-    let base = if clean.is_empty() { "My video".to_owned() } else { clean };
+    let base = safe_file_stem(base, "My video");
     let first = dir.join(format!("{base}.qassa"));
     if !first.exists() {
         return first;
@@ -128,6 +160,28 @@ mod tests {
         assert_eq!(unused_path(&dir, "Trip").file_name().unwrap(), "Trip 2.qassa");
         assert_eq!(unused_path(&dir, "a/b:c").file_name().unwrap(), "a b c.qassa");
         assert_eq!(unused_path(&dir, "  ").file_name().unwrap(), "My video.qassa");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn file_names_are_safe_on_every_system() {
+        assert_eq!(safe_file_stem("Trip: day 1?", "x"), "Trip  day 1");
+        assert_eq!(safe_file_stem("Ends with dots...", "x"), "Ends with dots");
+        assert_eq!(safe_file_stem(" . . ", "Fallback"), "Fallback");
+        assert_eq!(safe_file_stem("CON", "x"), "CON 1");
+        assert_eq!(safe_file_stem("nul.txt", "x"), "nul.txt 1");
+        assert_eq!(safe_file_stem("com7", "x"), "com7 1");
+        assert_eq!(safe_file_stem("COM0", "x"), "COM0", "only COM1 to COM9");
+        assert_eq!(safe_file_stem("Console", "x"), "Console");
+        // Long names are cut at a letter's edge, under the disk's 255 bytes.
+        let long = safe_file_stem(&"قصة ".repeat(80), "x");
+        assert!(long.len() <= 200, "{}", long.len());
+        assert!(!long.ends_with(' '));
+        let dir = std::env::temp_dir().join(format!("qassa-long-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = unused_path(&dir, &"a".repeat(400));
+        std::fs::write(&path, "").unwrap();
+        assert!(path.file_name().unwrap().len() <= 255);
         std::fs::remove_dir_all(dir).unwrap();
     }
 

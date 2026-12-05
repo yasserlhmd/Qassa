@@ -19,6 +19,14 @@ pub struct Speaking {
     preview: Arc<Mutex<Option<PathBuf>>>,
 }
 
+impl Speaking {
+    /// The "still reading" switch, shared with the idea maker's read cards
+    /// so one Stop (tts_cancel) stops either, and only one reads at a time.
+    pub(crate) fn flag(&self) -> Arc<AtomicBool> {
+        self.running.clone()
+    }
+}
+
 /// `QASSA_FAKE_TTS=1` makes a tone as long as the words would take instead
 /// of downloading Piper. For tests.
 pub(crate) fn fake() -> bool {

@@ -211,9 +211,7 @@ pub struct MomentReminder {
 /// replaces the older one) and gives its path.
 pub fn write_moment_reminder(dir: &Path, r: &MomentReminder, now: i64) -> Result<PathBuf, String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("could not create {}: {e}", dir.display()))?;
-    let clean: String = r.name.chars().map(|c| if "/\\:*?\"<>|".contains(c) || c.is_control() { ' ' } else { c }).collect();
-    let clean = clean.trim();
-    let path = dir.join(format!("{}.ics", if clean.is_empty() { "Reminder" } else { clean }));
+    let path = dir.join(format!("{}.ics", crate::projects::safe_file_stem(&r.name, "Reminder")));
     let zone = match (&r.tzid, r.offset_minutes) {
         (Some(tzid), Some(offset_minutes)) => Some(Zone { tzid: tzid.clone(), offset_minutes }),
         _ => None,

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { useT } from "../i18n";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { FINISH_DEFAULT, PRESETS, SLIDERS, colourIsPlain, finishOf, keepFinish, presetOf, sliderValue, withFinish, withSlider, type Slider } from "../lookMath";
+import { FINISH_DEFAULT, PRESETS, SLIDERS, barsFit, colourIsPlain, finishOf, keepFinish, presetOf, sliderValue, withFinish, withSlider, type Slider } from "../lookMath";
 import { MoreOptions } from "./MoreOptions";
 import type { Clip, Command, Look, Time } from "../types";
 import { LookIcon } from "./Icons";
@@ -15,6 +15,8 @@ const TILE = 72;
  * by name. Sliders fine-tune; every choice is one undo step. */
 export function LookButton(p: {
   clips: Clip[];
+  /** The video's width and height: cinema bars are for wide videos only. */
+  size: [number, number];
   scope: "selected" | "all";
   time: Time;
   disabled: boolean;
@@ -179,6 +181,7 @@ export function LookButton(p: {
               <input
                 type="checkbox"
                 checked={finish.letterbox}
+                disabled={!finish.letterbox && !barsFit(p.size[0], p.size[1])}
                 onChange={(e) => {
                   const next = withFinish(draft, { letterbox: e.target.checked });
                   setDraft(next);
@@ -188,6 +191,7 @@ export function LookButton(p: {
               />
               <span>{t("lookLetterbox")}</span>
             </label>
+            {!barsFit(p.size[0], p.size[1]) && <p className="panel-note">{t("lookLetterboxWideOnly")}</p>}
             <div className="field-label">{t("lookOtherApps")}</div>
             <button className="soft" onClick={saveCube} disabled={colourIsPlain(current)} data-testid="look-save-cube" title={t("lookSaveCubeHint")}>
               {t("lookSaveCube")}

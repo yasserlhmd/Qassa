@@ -50,6 +50,18 @@ pub struct HookPlan {
     pub text: String,
     #[serde(default)]
     pub opening: Option<String>,
+    /// The letter the app showed for this try ("C"): the file is named
+    /// with it, so an empty try left out in between shifts nothing.
+    #[serde(default)]
+    pub letter: Option<String>,
+}
+
+/// "Hook C" from the letter the app sent, or from the try's place.
+fn tag_for(h: &HookPlan, i: usize) -> String {
+    match h.letter.as_deref().map(str::trim) {
+        Some(l) if l.len() == 1 && l.chars().all(|c| c.is_ascii_uppercase()) => format!("Hook {l}"),
+        _ => qassa_timeline::hooks::hook_tag(i),
+    }
 }
 
 /// The versions to make, each with its file mark ("Hook A"), or just the
@@ -67,7 +79,7 @@ pub fn hook_versions(timeline: &Timeline, hooks: &[HookPlan]) -> Result<Vec<(Str
                 Some(p) => Some(qassa_media::asset_from_file("opening", p).map_err(|e| format!("hook-opening:{p}|{e}"))?),
                 None => None,
             };
-            Ok((qassa_timeline::hooks::hook_tag(i), qassa_timeline::hooks::with_hook(timeline, &h.text, opening.as_ref())))
+            Ok((tag_for(h, i), qassa_timeline::hooks::with_hook(timeline, &h.text, opening.as_ref())))
         })
         .collect()
 }
@@ -123,6 +135,45 @@ fn beside(main: &Path, tag: &str, ext: &str) -> PathBuf {
     main.with_file_name(name)
 }
 
+/// The shapes made besides the video's own, in order.
+fn extra_shapes<'a>(timeline: &Timeline, plan: &'a ExportPlan) -> Vec<&'a str> {
+    let s = &timeline.settings;
+    let own = shape_of(s.width, s.height);
+    let short = plan.size.unwrap_or(s.width.min(s.height)).clamp(240, 4320);
+    plan.shapes.iter().map(String::as_str).filter(|x| *x != own && shape_size(x, short).is_some()).collect()
+}
+
+/// Every file [`make_all`] may write for `main`.
+pub fn planned_files(timeline: &Timeline, main: &Path, plan: &ExportPlan) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    if plan.video {
+        if plan.hooks.len() < 2 {
+            out.push(main.to_path_buf());
+        } else {
+            out.extend(plan.hooks.iter().take(qassa_timeline::hooks::MAX_TRIES).enumerate().map(|(i, h)| beside(main, &tag_for(h, i), "mp4")));
+        }
+    }
+    out.extend(extra_shapes(timeline, plan).into_iter().map(|shape| beside(main, &shape.replace(':', "x"), "mp4")));
+    for (on, tag, ext) in [(plan.audio, "", "mp3"), (plan.gif, "", "gif"), (plan.cover, "cover", "png"), (plan.captions, "", "srt")] {
+        if on {
+            out.push(beside(main, tag, ext));
+        }
+    }
+    out
+}
+
+/// `main`, or "name 2.mp4", "name 3.mp4"… when any file the export would
+/// write is already there: with hooks on, "name.mp4" itself is never made,
+/// so checking it alone would let "name (Hook A).mp4" be written over.
+pub fn free_main(timeline: &Timeline, main: &Path, plan: &ExportPlan) -> PathBuf {
+    let stem = main.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "My video".into());
+    let ext = main.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_else(|| "mp4".into());
+    std::iter::once(main.to_path_buf())
+        .chain((2..).map(|n| main.with_file_name(format!("{stem} {n}.{ext}"))))
+        .find(|m| !planned_files(timeline, m, plan).iter().any(|p| p.exists()))
+        .expect("some name is free")
+}
+
 #[tauri::command]
 pub fn export_many(app: AppHandle, engine: Shared, exporting: State<Exporting>, path: String, plan: ExportPlan) -> Result<(), String> {
     if let Some(why) = crate::still_working(&app, &engine.lock().unwrap_or_else(PoisonError::into_inner)) {
@@ -137,6 +188,7 @@ pub fn export_many(app: AppHandle, engine: Shared, exporting: State<Exporting>, 
     let timeline = engine.lock().unwrap_or_else(PoisonError::into_inner).timeline().clone();
     let running = exporting.0.clone();
     std::thread::spawn(move || {
+        let path = free_main(&timeline, Path::new(&path), &plan).display().to_string();
         let mut files = Vec::new();
         let result = crate::crash::guard(|| {
             make_all(&timeline, Path::new(&path), &plan, &mut files, &mut |p| {
@@ -159,9 +211,8 @@ pub fn export_many(app: AppHandle, engine: Shared, exporting: State<Exporting>, 
 /// Makes every output in turn. Progress is shared out by how long each takes.
 pub fn make_all(timeline: &Timeline, main: &Path, plan: &ExportPlan, files: &mut Vec<String>, progress: &mut dyn FnMut(f32) -> bool) -> Result<(), String> {
     let s = &timeline.settings;
-    let own = shape_of(s.width, s.height);
     let short = plan.size.unwrap_or(s.width.min(s.height)).clamp(240, 4320);
-    let shapes: Vec<&str> = plan.shapes.iter().map(String::as_str).filter(|x| *x != own && shape_size(x, short).is_some()).collect();
+    let shapes = extra_shapes(timeline, plan);
     let versions = if plan.video { hook_versions(timeline, &plan.hooks)? } else { Vec::new() };
     // Work, in rough units of one video render.
     let mut jobs: Vec<(&str, f32)> = Vec::new();
@@ -284,20 +335,66 @@ mod tests {
         assert_eq!(shape_of(1080, 1920), "9:16");
     }
 
+    fn plan(hooks: usize) -> ExportPlan {
+        ExportPlan {
+            video: true,
+            size: None,
+            shapes: vec!["1:1".into()],
+            audio: false,
+            gif: false,
+            cover: true,
+            captions: false,
+            target_mb: None,
+            at: Time::ZERO,
+            hooks: (0..hooks).map(|i| HookPlan { text: format!("hook {i}"), ..Default::default() }).collect(),
+        }
+    }
+
+    #[test]
+    fn a_new_export_never_writes_over_files_an_earlier_one_made() {
+        let dir = std::env::temp_dir().join(format!("qassa-free-main-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let tl = Timeline::default();
+        let main = dir.join("Talk.mp4");
+        let names =
+            |p: &ExportPlan, m: &Path| planned_files(&tl, m, p).iter().map(|f| f.file_name().unwrap().to_string_lossy().into_owned()).collect::<Vec<_>>();
+        assert_eq!(names(&plan(2), &main), ["Talk (Hook A).mp4", "Talk (Hook B).mp4", "Talk (1x1).mp4", "Talk (cover).png"]);
+        assert_eq!(names(&plan(0), &main), ["Talk.mp4", "Talk (1x1).mp4", "Talk (cover).png"]);
+        // Nothing there yet: the name asked for.
+        assert_eq!(free_main(&tl, &main, &plan(2)), main);
+        // An earlier "Try 2 hooks" export made only the lettered files, never "Talk.mp4".
+        std::fs::write(dir.join("Talk (Hook A).mp4"), "earlier").unwrap();
+        assert!(!main.exists());
+        assert_eq!(free_main(&tl, &main, &plan(2)), dir.join("Talk 2.mp4"));
+        // Any of the extra files counts too.
+        std::fs::remove_file(dir.join("Talk (Hook A).mp4")).unwrap();
+        std::fs::write(dir.join("Talk (cover).png"), "earlier").unwrap();
+        assert_eq!(free_main(&tl, &main, &plan(0)), dir.join("Talk 2.mp4"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn two_hooks_make_two_lettered_versions_and_one_makes_the_video_alone() {
         let tl = Timeline::default();
-        let one = hook_versions(&tl, &[HookPlan { text: "Only one".into(), opening: None }]).unwrap();
+        let one = hook_versions(&tl, &[HookPlan { text: "Only one".into(), ..Default::default() }]).unwrap();
         assert_eq!(one.len(), 1);
         assert_eq!(one[0].0, "");
         assert_eq!(one[0].1, tl);
-        let two = hook_versions(&tl, &[HookPlan::default(), HookPlan { text: "Wait for it".into(), opening: None }]).unwrap();
+        let two = hook_versions(&tl, &[HookPlan::default(), HookPlan { text: "Wait for it".into(), ..Default::default() }]).unwrap();
         let tags: Vec<&str> = two.iter().map(|v| v.0.as_str()).collect();
         assert_eq!(tags, vec!["Hook A", "Hook B"]);
         assert!(two[0].1.titles.is_empty());
         assert_eq!(two[1].1.titles[0].text, "Wait for it");
         assert_eq!(beside(Path::new("/x/Talk.mp4"), &two[1].0, "mp4"), PathBuf::from("/x/Talk (Hook B).mp4"));
-        let missing = hook_versions(&tl, &[HookPlan::default(), HookPlan { text: String::new(), opening: Some("/nowhere/x.mp4".into()) }]);
+        // The app's letters name the files: an empty try B left out leaves C as C.
+        let sent =
+            [HookPlan { letter: Some("A".into()), ..Default::default() }, HookPlan { text: "Third".into(), letter: Some("C".into()), ..Default::default() }];
+        let tags: Vec<String> = hook_versions(&tl, &sent).unwrap().into_iter().map(|v| v.0).collect();
+        assert_eq!(tags, vec!["Hook A", "Hook C"]);
+        // Anything but one capital letter falls back to the place.
+        let odd = [HookPlan { letter: Some("../x".into()), ..Default::default() }, HookPlan { text: "B".into(), ..Default::default() }];
+        assert_eq!(hook_versions(&tl, &odd).unwrap()[0].0, "Hook A");
+        let missing = hook_versions(&tl, &[HookPlan::default(), HookPlan { text: String::new(), opening: Some("/nowhere/x.mp4".into()), letter: None }]);
         assert!(missing.unwrap_err().starts_with("hook-opening:/nowhere/x.mp4"));
     }
 }
