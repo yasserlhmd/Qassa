@@ -106,6 +106,11 @@ pub enum Command {
         clips: Vec<Id>,
         backdrop: Option<Backdrop>,
     },
+    /// Take the green or blue screen out of these clips, or put it back (None).
+    SetGreenScreen {
+        clips: Vec<Id>,
+        key: Option<crate::graphics::GreenScreen>,
+    },
     /// Play the clips faster or slower. They keep the same part of the
     /// source, so they get shorter or longer; later clips on their tracks move
     /// to keep the same gaps.
@@ -222,6 +227,8 @@ impl Command {
             Command::CleanVoice { .. } => "Clean voice",
             Command::SetBackdrop { backdrop: None, .. } => "Restore background",
             Command::SetBackdrop { .. } => "Remove background",
+            Command::SetGreenScreen { key: None, .. } => "Put green screen back",
+            Command::SetGreenScreen { .. } => "Green screen",
             Command::SetSpeed { .. } => "Change speed",
             Command::AddSticker { .. } => "Add sticker",
             Command::SetPicture { picture: None, .. } => "Reset picture",
@@ -310,6 +317,9 @@ impl Command {
             }
             Command::SetBackdrop { clips, backdrop } => {
                 clips.iter().map(|c| get_clip(tl, c).map(|_| Op::SetClipBackdrop { clip: c.clone(), backdrop: backdrop.clone() })).collect()
+            }
+            Command::SetGreenScreen { clips, key } => {
+                clips.iter().map(|c| get_clip(tl, c).map(|_| Op::SetClipGreenScreen { clip: c.clone(), key: key.clone() })).collect()
             }
             Command::SetSpeed { clips, speed } => speed_ops(tl, clips, *speed),
             Command::SetPicture { clips, picture } => {

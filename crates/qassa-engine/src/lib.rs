@@ -13,6 +13,7 @@ pub mod colour;
 pub mod cover;
 mod export;
 pub mod faces;
+mod key;
 pub mod loudness;
 mod outputs;
 pub mod stickers;
@@ -677,8 +678,10 @@ impl Renderer {
             None => self.draw_picture(canvas, timeline, clip, t),
             Some(k) => {
                 let mut layer = RgbaFrame { width: canvas.width, height: canvas.height, data: vec![0; canvas.data.len()], time: canvas.time };
-                for px in layer.data.chunks_exact_mut(4) {
-                    px[3] = 255;
+                if !see_through(clip) {
+                    for px in layer.data.chunks_exact_mut(4) {
+                        px[3] = 255;
+                    }
                 }
                 self.draw_picture(&mut layer, timeline, clip, t)?;
                 blit_transformed(canvas, &layer, k.scale, k.x, k.y, k.opacity);
@@ -711,11 +714,9 @@ impl Renderer {
                 if let Some(l) = &clip.look {
                     colour::apply(&mut frame, l);
                 }
-                if let Some(b) = &clip.backdrop {
-                    self.put_backdrop(&mut frame, asset, src_t, b);
-                }
+                self.behind(&mut frame, clip, asset, src_t);
                 let (_, _, x, y) = cover_crop(frame.width, frame.height, w, h, framing.focus_at(src_t));
-                blit_crop(canvas, &frame, x, y);
+                blit_crop(canvas, &frame, x, y, see_through(clip));
             }
             _ => {
                 let mut frame = match picture {
@@ -725,13 +726,41 @@ impl Renderer {
                 if let Some(l) = &clip.look {
                     colour::apply(&mut frame, l);
                 }
-                if let Some(b) = &clip.backdrop {
-                    self.put_backdrop(&mut frame, asset, src_t, b);
-                }
-                blit_centered(canvas, &frame);
+                self.behind(&mut frame, clip, asset, src_t);
+                blit_centered(canvas, &frame, see_through(clip));
             }
         }
         Ok(())
+    }
+
+    /// What is behind the person: the green screen taken out (see-through,
+    /// or the backdrop) and/or the background replaced through the matte.
+    fn behind(&mut self, frame: &mut RgbaFrame, clip: &qassa_timeline::Clip, asset: &qassa_timeline::Asset, src_t: Time) {
+        let keyed = clip.green_screen.as_ref().map(|k| key::take_out(frame, k));
+        match (&clip.backdrop, keyed) {
+            (Some(b), Some(mask)) => {
+                let picture = self.backdrop_picture(b, frame.width, frame.height);
+                backdrop::apply(frame, &mask, b, picture.as_ref());
+            }
+            (Some(b), None) => self.put_backdrop(frame, asset, src_t, b),
+            (None, Some(mask)) => {
+                for (px, a) in frame.data.chunks_exact_mut(4).zip(mask.alpha) {
+                    px[3] = a;
+                }
+            }
+            (None, None) => {}
+        }
+    }
+
+    fn backdrop_picture(&mut self, b: &qassa_timeline::Backdrop, w: u32, h: u32) -> Option<RgbaFrame> {
+        match b {
+            qassa_timeline::Backdrop::Image { path } => self
+                .backdrops
+                .entry((path.clone(), w, h))
+                .or_insert_with(|| VideoDecoder::open(path).and_then(|mut d| d.frame_covering(Time::ZERO, w, h)).ok())
+                .clone(),
+            _ => None,
+        }
     }
 
     /// Replaces what is behind the person, if their mask track is made yet;
@@ -749,14 +778,7 @@ impl Renderer {
                 Err(_) => return,
             }
         }
-        let picture = match b {
-            qassa_timeline::Backdrop::Image { path } => self
-                .backdrops
-                .entry((path.clone(), frame.width, frame.height))
-                .or_insert_with(|| VideoDecoder::open(path).and_then(|mut d| d.frame_covering(Time::ZERO, frame.width, frame.height)).ok())
-                .clone(),
-            _ => None,
-        };
+        let picture = self.backdrop_picture(b, frame.width, frame.height);
         if let Some(mask) = self.masks.get_mut(&asset.id).and_then(|m| m.mask_at(src_t)) {
             backdrop::apply(frame, mask, b, picture.as_ref());
         }
@@ -847,7 +869,34 @@ fn edited_frame(decoder: &mut VideoDecoder, t: Time, w: u32, h: u32, p: &qassa_t
 
 /// Fills `dst` with the part of `src` whose top-left corner is (`x`, `y`),
 /// keeping the window inside `src` (it may be a pixel or two smaller than asked).
-fn blit_crop(dst: &mut RgbaFrame, src: &RgbaFrame, x: u32, y: u32) {
+/// A clip whose green screen shows the tracks below it.
+fn see_through(clip: &qassa_timeline::Clip) -> bool {
+    clip.green_screen.is_some() && clip.backdrop.is_none()
+}
+
+/// Copies a row of pixels, or with `over` lays them over what is there by
+/// their alpha.
+fn put_row(dst: &mut [u8], src: &[u8], over: bool) {
+    if !over {
+        dst.copy_from_slice(src);
+        return;
+    }
+    for (d, s) in dst.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
+        match s[3] {
+            255 => d.copy_from_slice(s),
+            0 => {}
+            a => {
+                let a = a as u32;
+                for c in 0..3 {
+                    d[c] = ((s[c] as u32 * a + d[c] as u32 * (255 - a) + 127) / 255) as u8;
+                }
+                d[3] = d[3].max(s[3]);
+            }
+        }
+    }
+}
+
+fn blit_crop(dst: &mut RgbaFrame, src: &RgbaFrame, x: u32, y: u32, over: bool) {
     let w = dst.width.min(src.width) as usize;
     let h = dst.height.min(src.height) as usize;
     let x = (x as usize).min(src.width as usize - w);
@@ -855,19 +904,19 @@ fn blit_crop(dst: &mut RgbaFrame, src: &RgbaFrame, x: u32, y: u32) {
     for row in 0..h {
         let d = row * dst.width as usize * 4;
         let s = ((y + row) * src.width as usize + x) * 4;
-        dst.data[d..d + w * 4].copy_from_slice(&src.data[s..s + w * 4]);
+        put_row(&mut dst.data[d..d + w * 4], &src.data[s..s + w * 4], over);
     }
 }
 
 /// Copies `src` into the middle of `dst` (both RGBA, `src` no larger).
-fn blit_centered(dst: &mut RgbaFrame, src: &RgbaFrame) {
+fn blit_centered(dst: &mut RgbaFrame, src: &RgbaFrame, over: bool) {
     let x0 = (dst.width.saturating_sub(src.width) / 2) as usize;
     let y0 = (dst.height.saturating_sub(src.height) / 2) as usize;
     let row = src.width.min(dst.width) as usize * 4;
     for y in 0..src.height.min(dst.height) as usize {
         let d = ((y0 + y) * dst.width as usize + x0) * 4;
         let s = y * src.width as usize * 4;
-        dst.data[d..d + row].copy_from_slice(&src.data[s..s + row]);
+        put_row(&mut dst.data[d..d + row], &src.data[s..s + row], over);
     }
 }
 
@@ -905,11 +954,15 @@ fn blit_transformed(dst: &mut RgbaFrame, src: &RgbaFrame, scale: f32, dx: f32, d
             let fx = sx - x0 as f32;
             let (i00, i01, i10, i11) = ((y0 * sw + x0) * 4, (y0 * sw + x1) * 4, (y1 * sw + x0) * 4, (y1 * sw + x1) * 4);
             let d = drow + px * 4;
-            for c in 0..3 {
+            let mix = |c: usize| {
                 let top = src.data[i00 + c] as f32 * (1.0 - fx) + src.data[i01 + c] as f32 * fx;
                 let bottom = src.data[i10 + c] as f32 * (1.0 - fx) + src.data[i11 + c] as f32 * fx;
-                let v = top * (1.0 - fy) + bottom * fy;
-                dst.data[d + c] = (dst.data[d + c] as f32 * (1.0 - a) + v * a).round().clamp(0.0, 255.0) as u8;
+                top * (1.0 - fy) + bottom * fy
+            };
+            // The picture's own see-through parts (a green screen) let `dst` show.
+            let a = a * mix(3) / 255.0;
+            for c in 0..3 {
+                dst.data[d + c] = (dst.data[d + c] as f32 * (1.0 - a) + mix(c) * a).round().clamp(0.0, 255.0) as u8;
             }
         }
     }

@@ -250,6 +250,12 @@ export async function runStep(step: ChatStep, ctx: RunContext): Promise<StepResu
         ctx.onMasks();
         return done(true, "backgroundWorking");
       }
+      case "greenScreen": {
+        const clips = pictureClips(s).filter((c) => s.timeline.assets[c.asset]?.kind === "video").map((c) => c.id);
+        if (clips.length === 0) return { ok: false, error: "noPicture" };
+        await exec(ctx, { command: "setGreenScreen", clips, key: { color: v === "blue" ? "#0047bb" : "#00b140", strength: 0.5 } });
+        return done();
+      }
       case "shorts":
         ctx.openPanel("shorts");
         return done(false, "shortsOpened");

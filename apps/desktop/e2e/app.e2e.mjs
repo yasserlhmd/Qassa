@@ -795,6 +795,15 @@ test("background removal keeps the person and changes what is behind", async (t)
   assert.equal((await invoke("matte_state", {})).pending, false);
   await browser.$('[data-backdrop="none"]').click();
   await browser.waitUntil(async () => !(await project()).timeline.tracks[0].clips[0].backdrop);
+  // Green screen: the grass is green enough to go, the player stays.
+  await browser.$('[data-screen="#00b140"]').click();
+  await browser.waitUntil(async () => (await project()).timeline.tracks[0].clips[0].greenScreen?.color === "#00b140", { timeoutMsg: "no green screen" });
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo green screen");
+  await browser.$('[data-testid="gs-strength"]').waitForExist({ timeoutMsg: "no strength slider" });
+  await browser.pause(400);
+  await shot("green-screen");
+  await browser.$('[data-screen="none"]').click();
+  await browser.waitUntil(async () => !(await project()).timeline.tracks[0].clips[0].greenScreen, { timeoutMsg: "green screen not turned off" });
   await browser.keys("Escape");
 });
 

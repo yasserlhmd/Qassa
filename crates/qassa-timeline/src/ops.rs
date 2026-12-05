@@ -13,6 +13,9 @@ use crate::time::Time;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+// A clip is a few hundred bytes; ops are made a handful at a time, so
+// boxing them would only make every call site noisier.
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Op {
@@ -92,6 +95,10 @@ pub enum Op {
     SetClipLook {
         clip: Id,
         look: Option<crate::graphics::Look>,
+    },
+    SetClipGreenScreen {
+        clip: Id,
+        key: Option<crate::graphics::GreenScreen>,
     },
     SetClipMotion {
         clip: Id,
@@ -293,6 +300,15 @@ impl Op {
                 check_unlocked(&tl.tracks[ti])?;
                 let old = std::mem::replace(&mut tl.tracks[ti].clips[ci].backdrop, backdrop);
                 Ok(Op::SetClipBackdrop { clip, backdrop: old })
+            }
+            Op::SetClipGreenScreen { clip, key } => {
+                if let Some(k) = &key {
+                    k.validate().map_err(EditError::Invalid)?;
+                }
+                let (ti, ci) = tl.find_clip(&clip).ok_or_else(|| EditError::UnknownClip(clip.clone()))?;
+                check_unlocked(&tl.tracks[ti])?;
+                let old = std::mem::replace(&mut tl.tracks[ti].clips[ci].green_screen, key);
+                Ok(Op::SetClipGreenScreen { clip, key: old })
             }
             Op::SetClipLook { clip, look } => {
                 if let Some(l) = &look {

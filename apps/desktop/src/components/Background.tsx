@@ -3,12 +3,18 @@ import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
 import { useT } from "../i18n";
-import type { Backdrop, Clip, Command } from "../types";
+import type { Backdrop, Clip, Command, GreenScreen } from "../types";
 import { PersonIcon } from "./Icons";
 import { useDismiss } from "../hooks";
 
 /** Colours that suit a person in front of them: calm, not skin-like. */
 const COLOURS = ["#1fa2ff", "#12b886", "#7c5cff", "#f1f3f5", "#212529"];
+
+/** The usual screen colours (chroma key green and blue). */
+const SCREENS = [
+  { name: "gsGreen", color: "#00b140" },
+  { name: "gsBlue", color: "#0047bb" },
+] as const;
 
 const same = (a: Backdrop | null | undefined, b: Backdrop | null) => JSON.stringify(a ?? null) === JSON.stringify(b);
 
@@ -66,7 +72,8 @@ export function BackgroundButton(p: {
     if (p.clips.length === 0) return;
     setDone(false);
     await p.onRun({ command: "setBackdrop", clips: p.clips.map((c) => c.id), backdrop });
-    if (backdrop) {
+    // A green screen shows where the person is by itself: nothing to find.
+    if (backdrop && !p.clips.every((c) => c.greenScreen)) {
       setWork({ stage: model?.ready ? "find" : "download", progress: 0 });
       try {
         await api.prepareBackground();
@@ -75,6 +82,11 @@ export function BackgroundButton(p: {
         onError(e);
       }
     }
+  }
+
+  const screen = p.clips[0]?.greenScreen ?? null;
+  function key(k: GreenScreen | null) {
+    if (p.clips.length > 0) p.onRun({ command: "setGreenScreen", clips: p.clips.map((c) => c.id), key: k });
   }
 
   async function picture() {
@@ -125,6 +137,39 @@ export function BackgroundButton(p: {
               />
             ))}
           </div>
+          <div className="field-label">{t("gs")}</div>
+          <div className="chips">
+            <button className={screen === null ? "chip on" : "chip"} onClick={() => key(null)} data-screen="none">
+              {t("gsOff")}
+            </button>
+            {SCREENS.map((s) => (
+              <button
+                key={s.color}
+                className={screen?.color === s.color ? "chip on" : "chip"}
+                onClick={() => key({ color: s.color, strength: screen?.strength ?? 0.5 })}
+                data-screen={s.color}
+              >
+                {t(s.name)}
+              </button>
+            ))}
+          </div>
+          {screen && (
+            <label className="look-slider">
+              <span>{t("gsStrength")}</span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                defaultValue={screen.strength}
+                key={screen.color}
+                onPointerUp={(e) => key({ ...screen, strength: Number((e.target as HTMLInputElement).value) })}
+                onKeyUp={(e) => key({ ...screen, strength: Number((e.target as HTMLInputElement).value) })}
+                data-testid="gs-strength"
+              />
+            </label>
+          )}
+          <p className="panel-note">{t(screen ? "gsNoteOn" : "gsNote")}</p>
           {work ? (
             <div className="bg-work" role="status" data-testid="background-work">
               <span>{t(work.stage === "download" ? "bgDownloading" : "bgFinding", { pct })}</span>

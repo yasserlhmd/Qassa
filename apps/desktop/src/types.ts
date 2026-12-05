@@ -15,10 +15,13 @@ export type TrackKind = "video" | "audio";
 export interface FocusKey { at: Time; x: number; y: number }
 export interface Transition { kind: "fade" | "dip"; duration: Time }
 export interface Look { preset?: string; light: number; contrast: number; colour: number; warmth: number; fade: number }
+/** A green or blue screen taken out: the colour, and how wide a range of shades around it goes (0 to 1). */
+export type GreenScreen = { color: string; strength: number };
+
 export type Backdrop = { kind: "blur" } | { kind: "color"; color: string } | { kind: "image"; path: string };
 export interface Clip {
   id: Id; asset: Id; start: Time; sourceIn: Time; duration: Time; volume: number;
-  framing?: { keys: FocusKey[] } | null; cleanVoice?: boolean; voice?: VoicePreset; backdrop?: Backdrop | null; look?: Look | null;
+  framing?: { keys: FocusKey[] } | null; cleanVoice?: boolean; voice?: VoicePreset; backdrop?: Backdrop | null; greenScreen?: GreenScreen | null; look?: Look | null;
   transition?: Transition | null; speed?: number; motion?: Motion | null; picture?: Picture | null;
 }
 export interface Picture { rotate: number; flipX: boolean; flipY: boolean; crop: [number, number, number, number] }
@@ -91,6 +94,7 @@ export type Command =
   | { command: "setBrand"; brand: Brand | null }
   | { command: "setProgressBar"; bar: ProgressBar | null }
   | { command: "setBackdrop"; clips: Id[]; backdrop: Backdrop | null }
+  | { command: "setGreenScreen"; clips: Id[]; key: GreenScreen | null }
   | { command: "setTransition"; clips: Id[]; transition: Transition | null }
   | { command: "setSpeed"; clips: Id[]; speed: number }
   | { command: "setMotion"; clip: Id; motion: Motion | null }

@@ -129,6 +129,45 @@ impl Backdrop {
     }
 }
 
+/// A plain-coloured screen (green or blue) behind the person, taken out.
+/// What was the screen shows the clips on the tracks below, or the clip's
+/// backdrop when it has one.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GreenScreen {
+    /// The screen's colour, "#rrggbb".
+    pub color: String,
+    /// How wide a range of shades around the colour goes: 0 only the colour
+    /// itself, 1 anything close to it.
+    #[serde(default = "half")]
+    pub strength: f32,
+}
+
+fn half() -> f32 {
+    0.5
+}
+
+impl GreenScreen {
+    /// A green screen at the usual strength.
+    pub fn green() -> GreenScreen {
+        GreenScreen { color: "#00b140".into(), strength: 0.5 }
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if parse_hex(&self.color).is_none() {
+            return Err(format!("the colour must look like #00b140, got {}", self.color));
+        }
+        if !(0.0..=1.0).contains(&self.strength) {
+            return Err("strength goes from 0 to 1".into());
+        }
+        Ok(())
+    }
+
+    pub fn rgb(&self) -> [u8; 3] {
+        parse_hex(&self.color).unwrap_or([0, 177, 64])
+    }
+}
+
 /// An emoji or sticker placed on the picture for a while.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

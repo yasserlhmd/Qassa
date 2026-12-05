@@ -151,6 +151,9 @@ pub struct Clip {
     /// The person stays and what is behind them is replaced by this.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub backdrop: Option<crate::graphics::Backdrop>,
+    /// A green or blue screen taken out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub green_screen: Option<crate::graphics::GreenScreen>,
     /// Colour: light, contrast, saturation, warmth.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub look: Option<crate::graphics::Look>,
@@ -197,6 +200,7 @@ impl Clip {
             clean_voice: false,
             voice: VoicePreset::Studio,
             backdrop: None,
+            green_screen: None,
             look: None,
             transition: None,
             motion: None,
