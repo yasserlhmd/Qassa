@@ -9,7 +9,7 @@ use std::sync::PoisonError;
 use tauri::{AppHandle, Manager};
 
 /// `QASSA_PROJECTS_DIR` (tests) keeps the kit beside the test library.
-fn kit_dir(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn kit_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = match std::env::var_os("QASSA_PROJECTS_DIR") {
         Some(d) => PathBuf::from(d).join(".brand"),
         None => app.path().app_config_dir().map_err(|e| e.to_string())?.join("brand"),

@@ -79,7 +79,33 @@ export interface ProjectSummary {
   duration: Time; width: number; height: number; clips: number;
 }
 
+/** Built-in sync: one device in "Your devices". */
+export interface SyncDevice { id: string; name: string; platform: string; me: boolean; online: boolean; lastSync: number | null; problem: string | null }
+export interface SyncInvite { code: string; qr: string; secondsLeft: number }
+export interface SyncView {
+  ready: boolean; enabled: boolean; localOnly: boolean; network: string;
+  devices: SyncDevice[]; syncing: boolean; got: number; toGet: number; invite: SyncInvite | null;
+}
+/** What arrived from another device. */
+export interface SyncApplied { changed: string[]; conflicts: string[]; waiting: string[] }
+export interface SyncJoinRequest { id: string; name: string; platform: string }
+
 export const api = {
+  syncStatus: () => invoke<SyncView | null>("sync_status"),
+  syncInvite: () => invoke<SyncInvite>("sync_invite"),
+  syncCancelInvite: () => invoke<void>("sync_cancel_invite"),
+  syncAnswer: (allow: boolean) => invoke<void>("sync_answer", { allow }),
+  /** Joins the devices of whoever shows this code; returns that device's name. */
+  syncJoin: (code: string) => invoke<string>("sync_join", { code }),
+  syncNow: () => invoke<void>("sync_now"),
+  syncRemove: (id: string) => invoke<void>("sync_remove", { id }),
+  syncRename: (name: string) => invoke<void>("sync_rename", { name }),
+  syncSetLocalOnly: (localOnly: boolean) => invoke<void>("sync_set_local_only", { localOnly }),
+  /** Tells sync which project is open here, so changes from elsewhere wait. */
+  syncProject: (opened: string | null, closed: string | null) => invoke<SyncApplied>("sync_project", { opened, closed }),
+  syncOpenElsewhere: (path: string) => invoke<string | null>("sync_open_elsewhere", { path }),
+  syncSetPref: (key: string, value: unknown) => invoke<void>("sync_set_pref", { key, value }),
+  syncPrefs: () => invoke<Record<string, unknown>>("sync_prefs"),
   getProject: () => invoke<Snapshot>("get_project"),
   importMedia: (paths: string[]) => invoke<Snapshot>("import_media", { paths }),
   execute: (command: Command) => invoke<Snapshot>("execute", { command }),

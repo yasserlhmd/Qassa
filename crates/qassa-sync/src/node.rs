@@ -161,7 +161,34 @@ async fn bind(network: Network, key: SecretKey, alpns: Vec<Vec<u8>>) -> Result<E
         Network::Test => b.clear_ip_transports().bind_addr("127.0.0.1:0").map_err(|e| e.to_string())?,
         _ => b.address_lookup(iroh_mdns_address_lookup::MdnsAddressLookup::builder()),
     };
-    b.bind().await.map_err(|e| format!("could not start sync networking: {e}"))
+    let endpoint = b.bind().await.map_err(|e| format!("could not start sync networking: {e}"))?;
+    book_write(network, &endpoint);
+    Ok(endpoint)
+}
+
+/// In tests, devices find each other through a shared folder of addresses
+/// (`QASSA_SYNC_TEST_BOOK`) instead of the network's lookup.
+fn test_book() -> Option<PathBuf> {
+    std::env::var_os("QASSA_SYNC_TEST_BOOK").map(PathBuf::from)
+}
+
+fn book_write(network: Network, endpoint: &Endpoint) {
+    if network != Network::Test {
+        return;
+    }
+    if let Some(book) = test_book() {
+        let _ = std::fs::create_dir_all(&book);
+        if let Ok(json) = serde_json::to_vec(&endpoint.addr()) {
+            let _ = std::fs::write(book.join(format!("{}.json", endpoint.id())), json);
+        }
+    }
+}
+
+fn book_read(network: Network, id: &EndpointId) -> Option<EndpointAddr> {
+    if network != Network::Test {
+        return None;
+    }
+    serde_json::from_slice(&std::fs::read(test_book()?.join(format!("{id}.json"))).ok()?).ok()
 }
 
 async fn timeout<T, E: std::fmt::Display>(d: Duration, f: impl std::future::Future<Output = Result<T, E>>, what: &str) -> Result<T, String> {
@@ -475,7 +502,8 @@ impl Node {
     /// Syncs with one device now.
     pub async fn sync_with(&self, id: &str) -> Result<(), String> {
         let endpoint_id = EndpointId::from_str(id).map_err(|e| e.to_string())?;
-        let addr = lock(&self.inner.hints).get(id).cloned().unwrap_or_else(|| EndpointAddr::from(endpoint_id));
+        let hint = lock(&self.inner.hints).get(id).cloned();
+        let addr = hint.or_else(|| book_read(self.inner.cfg.network, &endpoint_id)).unwrap_or_else(|| EndpointAddr::from(endpoint_id));
         let result = async {
             let conn: Connection = timeout(Duration::from_secs(20), self.inner.endpoint.connect(addr, SYNC_ALPN), "reaching the device").await?;
             let (mut send, mut recv) = conn.open_bi().await.map_err(|e| e.to_string())?;
@@ -623,7 +651,8 @@ impl Node {
             return Err("this device already syncs with other devices: add the new device from here instead".into());
         }
         let keys = tokio::task::spawn_blocking(move || pair::keys_for(&code)).await.map_err(|e| e.to_string())?;
-        let addr = hint.unwrap_or_else(|| EndpointAddr::from(keys.endpoint.public()));
+        let target = keys.endpoint.public();
+        let addr = hint.or_else(|| book_read(self.inner.cfg.network, &target)).unwrap_or_else(|| EndpointAddr::from(target));
         let conn = timeout(Duration::from_secs(45), self.inner.endpoint.connect(addr, PAIR_ALPN), "finding the other device")
             .await
             .map_err(|_| "could not find a device showing that code: check the digits and that both devices are online".to_owned())?;

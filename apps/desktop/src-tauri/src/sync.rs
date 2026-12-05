@@ -1,0 +1,219 @@
+//! "Your devices": the desktop side of built-in sync (`qassa-sync`).
+//!
+//! Shared: the brand kit folder, the projects in the library (top-level
+//! `.qassa` files, with the media they point at), and a few settings the UI
+//! passes in. Kept per device: AI models, the device profile, the own key.
+//! Settings for sync itself live in `sync/settings.json`.
+
+use qassa_sync::node::{Config, Event, InviteInfo, Network, Node, Status};
+use qassa_sync::{Applied, Collection, Policy};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
+use tauri::{AppHandle, Emitter, Manager, State};
+
+#[derive(Default)]
+pub struct SyncState(Mutex<Option<Node>>);
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Settings {
+    /// "everywhere" or "localOnly".
+    network: String,
+    name: Option<String>,
+}
+
+impl Default for Settings {
+    fn default() -> Settings {
+        Settings { network: "everywhere".into(), name: None }
+    }
+}
+
+fn sync_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    match std::env::var_os("QASSA_PROJECTS_DIR") {
+        Some(d) => Ok(PathBuf::from(d).join(".sync")),
+        None => Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join("sync")),
+    }
+}
+
+fn load_settings(dir: &Path) -> Settings {
+    std::fs::read(dir.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+fn save_settings(dir: &Path, s: &Settings) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join("settings.json"), serde_json::to_vec_pretty(s).unwrap_or_default()).map_err(|e| e.to_string())
+}
+
+/// This computer's name as people know it, e.g. "kubuntu-desk".
+fn host_name() -> String {
+    sysinfo::System::host_name().filter(|h| !h.trim().is_empty()).unwrap_or_else(|| "My computer".into())
+}
+
+fn network(s: &Settings) -> Network {
+    match (std::env::var("QASSA_SYNC_NETWORK").as_deref(), s.network.as_str()) {
+        (Ok("test"), _) => Network::Test,
+        (_, "localOnly") => Network::LocalOnly,
+        _ => Network::Everywhere,
+    }
+}
+
+async fn start_node(app: AppHandle) -> Result<Node, String> {
+    let dir = sync_dir(&app)?;
+    let settings = load_settings(&dir);
+    let collections = vec![
+        Collection::new("brand", crate::brand::kit_dir(&app)?, Policy::LastWins).depth(0),
+        Collection::new("projects", crate::projects::projects_dir(&app)?, Policy::KeepBoth).only(&["qassa"]).with_media().depth(0),
+    ];
+    let cfg = Config {
+        dir,
+        name: settings.name.clone().unwrap_or_else(host_name),
+        platform: std::env::consts::OS.into(),
+        collections,
+        network: network(&settings),
+        interval: Duration::from_secs(20),
+    };
+    let events = app.clone();
+    Node::start(cfg, move |e| {
+        let _ = match &e {
+            Event::Changed { applied, .. } => events.emit("sync-changed", applied),
+            Event::JoinRequest { device } => events.emit("sync-join-request", device),
+            Event::Status => events.emit("sync-status", ()),
+        };
+    })
+    .await
+}
+
+/// Starts sync in the background; the app works the same until it is up.
+pub fn start(app: &AppHandle) {
+    if std::env::var("QASSA_SYNC").as_deref() == Ok("0") {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        match start_node(app.clone()).await {
+            Ok(node) => {
+                *app.state::<SyncState>().0.lock().unwrap_or_else(PoisonError::into_inner) = Some(node);
+                let _ = app.emit("sync-status", ());
+            }
+            Err(e) => eprintln!("sync: {e}"),
+        }
+    });
+}
+
+fn node(state: &State<SyncState>) -> Result<Node, String> {
+    state.0.lock().unwrap_or_else(PoisonError::into_inner).clone().ok_or_else(|| "Sync is still starting. Try again in a moment.".into())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncView {
+    #[serde(flatten)]
+    status: Status,
+    ready: bool,
+    local_only: bool,
+}
+
+#[tauri::command]
+pub fn sync_status(state: State<SyncState>) -> Option<SyncView> {
+    let n = node(&state).ok()?;
+    let status = n.status();
+    let local_only = status.network == Network::LocalOnly;
+    Some(SyncView { status, ready: true, local_only })
+}
+
+#[tauri::command]
+pub async fn sync_invite(state: State<'_, SyncState>) -> Result<InviteInfo, String> {
+    node(&state)?.invite().await
+}
+
+#[tauri::command]
+pub fn sync_cancel_invite(state: State<SyncState>) {
+    if let Ok(n) = node(&state) {
+        n.cancel_invite();
+    }
+}
+
+#[tauri::command]
+pub fn sync_answer(state: State<SyncState>, allow: bool) {
+    if let Ok(n) = node(&state) {
+        n.answer(allow);
+    }
+}
+
+/// Joins the devices of the computer or phone showing `code`; returns its name.
+#[tauri::command]
+pub async fn sync_join(state: State<'_, SyncState>, code: String) -> Result<String, String> {
+    node(&state)?.join(&code).await
+}
+
+#[tauri::command]
+pub fn sync_now(state: State<SyncState>) {
+    if let Ok(n) = node(&state) {
+        n.sync_now();
+    }
+}
+
+#[tauri::command]
+pub fn sync_remove(state: State<SyncState>, id: String) -> Result<(), String> {
+    node(&state)?.remove(&id);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn sync_rename(app: AppHandle, state: State<SyncState>, name: String) -> Result<(), String> {
+    let dir = sync_dir(&app)?;
+    let mut s = load_settings(&dir);
+    s.name = Some(name.trim().chars().take(60).collect());
+    save_settings(&dir, &s)?;
+    node(&state)?.rename(&name);
+    Ok(())
+}
+
+/// Internet too, or the local network only. Restarts sync.
+#[tauri::command]
+pub async fn sync_set_local_only(app: AppHandle, state: State<'_, SyncState>, local_only: bool) -> Result<(), String> {
+    let dir = sync_dir(&app)?;
+    let mut s = load_settings(&dir);
+    s.network = if local_only { "localOnly" } else { "everywhere" }.into();
+    save_settings(&dir, &s)?;
+    let old = state.0.lock().unwrap_or_else(PoisonError::into_inner).take();
+    if let Some(old) = old {
+        old.shutdown().await;
+    }
+    let fresh = start_node(app.clone()).await?;
+    *state.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(fresh);
+    let _ = app.emit("sync-status", ());
+    Ok(())
+}
+
+/// A project was opened here (`opened`) and/or the previous one closed.
+#[tauri::command]
+pub fn sync_project(state: State<SyncState>, opened: Option<String>, closed: Option<String>) -> Applied {
+    let Ok(n) = node(&state) else { return Applied::default() };
+    let applied = closed.map(|c| n.closed(Path::new(&c))).unwrap_or_default();
+    if let Some(o) = opened {
+        n.opened(Path::new(&o));
+    }
+    applied
+}
+
+/// Another device's name if it has this project open right now.
+#[tauri::command]
+pub fn sync_open_elsewhere(state: State<SyncState>, path: String) -> Option<String> {
+    node(&state).ok()?.open_elsewhere(Path::new(&path))
+}
+
+#[tauri::command]
+pub fn sync_set_pref(state: State<SyncState>, key: String, value: serde_json::Value) {
+    if let Ok(n) = node(&state) {
+        n.set_pref(&key, value);
+    }
+}
+
+#[tauri::command]
+pub fn sync_prefs(state: State<SyncState>) -> HashMap<String, serde_json::Value> {
+    node(&state).map(|n| n.prefs()).unwrap_or_default()
+}

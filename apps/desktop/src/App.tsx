@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { Editor } from "./components/Editor";
 import { Home } from "./components/Home";
 import { LangContext, initialLang, type Lang } from "./i18n";
 import type { Snapshot } from "./types";
 import { Mark } from "./components/Logo";
+import { JoinRequest } from "./components/YourDevices";
+import { startPrefSync } from "./syncedPrefs";
 
 /** Home screen when no project is open, the editor otherwise. */
 export default function App() {
@@ -27,6 +29,17 @@ export default function App() {
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
   }, [lang]);
+
+  // Sync: other devices' changes to the open project wait until it closes,
+  // and a few settings follow the person to every device.
+  const openPath = snap?.projectPath ?? null;
+  const lastPath = useRef<string | null>(null);
+  useEffect(() => {
+    if (openPath === lastPath.current) return;
+    api.syncProject(openPath, lastPath.current).catch(() => {});
+    lastPath.current = openPath;
+  }, [openPath]);
+  useEffect(() => startPrefSync((l) => (l === "en" || l === "ar") && setLangState(l)), []);
 
   const fail = useCallback((e: unknown) => {
     setMessage(String(e));
@@ -65,6 +78,7 @@ export default function App() {
           onError={fail}
         />
       )}
+      <JoinRequest />
       {message && (
         <div className="toast toast-error" role="alert">
           {message}
