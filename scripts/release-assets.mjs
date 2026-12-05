@@ -123,6 +123,8 @@ const TEMPLATES = [
   ["packaging/homebrew/qassa.rb", "homebrew/Casks/qassa.rb"],
   ["packaging/aur/PKGBUILD", "aur/PKGBUILD"],
   ["packaging/aur/.SRCINFO", "aur/.SRCINFO"],
+  ["packaging/aur-appimage/PKGBUILD", "aur-appimage/PKGBUILD"],
+  ["packaging/aur-appimage/.SRCINFO", "aur-appimage/.SRCINFO"],
   ["packaging/snap/snapcraft.yaml", "snap/snapcraft.yaml"],
   ["packaging/flatpak/io.github.yasserlhmd.Qassa.metainfo.xml", "flatpak/io.github.yasserlhmd.Qassa.metainfo.xml"],
   // packaging/msix/AppxManifest.xml is filled by packaging/msix/build-msix.ps1.

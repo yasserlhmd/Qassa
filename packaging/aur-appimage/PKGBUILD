@@ -1,0 +1,48 @@
+# Maintainer: Yaser <https://github.com/yasserlhmd>
+#
+# AUR package qassa-appimage: Qassa from the AppImage on the GitHub Release.
+# This is the one to recommend on Arch: the AppImage carries its own FFmpeg, so
+# it works whatever FFmpeg version Arch has (qassa-bin needs FFmpeg 6.1).
+# Template: {{VERSION}} and {{SHA256_APPIMAGE}} are filled by scripts/release-assets.mjs.
+# After changing this file by hand, regenerate .SRCINFO with
+#   makepkg --printsrcinfo > .SRCINFO
+
+pkgname=qassa-appimage
+pkgver={{VERSION}}
+pkgrel=1
+pkgdesc="Free AI video editor for content creators, in Arabic and English (AppImage)"
+arch=('x86_64')
+url="https://github.com/yasserlhmd/Qassa"
+license=('GPL-3.0-or-later')
+depends=('fuse2' 'zlib' 'glibc')
+provides=('qassa')
+conflicts=('qassa' 'qassa-bin')
+options=('!strip' '!debug')
+_appimage="Qassa_${pkgver}_amd64.AppImage"
+source_x86_64=("${_appimage}::https://github.com/yasserlhmd/Qassa/releases/download/v${pkgver}/${_appimage}")
+sha256sums_x86_64=('{{SHA256_APPIMAGE}}')
+noextract=("${_appimage}")
+
+prepare() {
+  chmod +x "${_appimage}"
+  # Only the menu entry and icons are taken out; the program runs from the AppImage.
+  ./"${_appimage}" --appimage-extract '*.desktop' > /dev/null
+  ./"${_appimage}" --appimage-extract 'usr/share/icons' > /dev/null
+}
+
+package() {
+  install -Dm755 "${_appimage}" "${pkgdir}/opt/qassa/Qassa.AppImage"
+  # pacman updates Qassa here, so the app's own updater stays off.
+  install -Dm755 /dev/stdin "${pkgdir}/usr/bin/qassa" <<'SH'
+#!/bin/sh
+QASSA_NO_UPDATE=1 exec /opt/qassa/Qassa.AppImage "$@"
+SH
+  local desktop
+  desktop=$(find squashfs-root -maxdepth 1 -name '*.desktop' | head -n1)
+  install -Dm644 "${desktop}" "${pkgdir}/usr/share/applications/qassa.desktop"
+  sed -i 's|^Exec=.*|Exec=qassa %F|' "${pkgdir}/usr/share/applications/qassa.desktop"
+  if [ -d squashfs-root/usr/share/icons ]; then
+    cp -r squashfs-root/usr/share/icons "${pkgdir}/usr/share/"
+    chmod -R u=rwX,go=rX "${pkgdir}/usr/share/icons"
+  fi
+}

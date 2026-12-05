@@ -1,0 +1,20 @@
+pkgbase = qassa-appimage
+	pkgdesc = Free AI video editor for content creators, in Arabic and English (AppImage)
+	pkgver = {{VERSION}}
+	pkgrel = 1
+	url = https://github.com/yasserlhmd/Qassa
+	arch = x86_64
+	license = GPL-3.0-or-later
+	depends = fuse2
+	depends = zlib
+	depends = glibc
+	provides = qassa
+	conflicts = qassa
+	conflicts = qassa-bin
+	noextract = Qassa_{{VERSION}}_amd64.AppImage
+	options = !strip
+	options = !debug
+	source_x86_64 = Qassa_{{VERSION}}_amd64.AppImage::https://github.com/yasserlhmd/Qassa/releases/download/v{{VERSION}}/Qassa_{{VERSION}}_amd64.AppImage
+	sha256sums_x86_64 = {{SHA256_APPIMAGE}}
+
+pkgname = qassa-appimage

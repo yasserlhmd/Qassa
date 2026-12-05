@@ -161,7 +161,17 @@ Every release: steps 3–4. (To automate later: `snapcraft export-login` →
 secret `SNAPCRAFT_STORE_CREDENTIALS` and an upload step; left out so nothing
 is published without you.)
 
-### Linux: AUR (`qassa-bin`)
+### Linux: AUR (`qassa-appimage`, recommended, and `qassa-bin`)
+Publish **`qassa-appimage`** first: it wraps the AppImage, which carries its own
+FFmpeg, so it keeps working whatever FFmpeg version Arch moves to. Same steps as
+below with `qassa-appimage` in place of `qassa-bin` and the files from
+`channel-manifests/aur-appimage/`. Its `qassa` launcher sets `QASSA_NO_UPDATE=1`
+so the app leaves updating to pacman.
+
+`qassa-bin` (from the .deb, smaller) needs FFmpeg 6.1 libraries; the AUR has
+`ffmpeg6.1`, which compiles FFmpeg on the user's machine. Publish it only if
+people ask for it.
+
 First time:
 1. Make the AUR account and add your SSH key (above).
 2. `git clone ssh://aur@aur.archlinux.org/qassa-bin.git` (an empty repo is fine).
