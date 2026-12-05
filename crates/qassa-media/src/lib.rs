@@ -12,7 +12,7 @@ pub mod picture;
 
 pub use audio::AudioDecoder;
 pub use audio_out::AudioWriter;
-pub use encode::{Mp4Writer, VideoQuality};
+pub use encode::{encoder_report, test_encode, EncoderReport, Mp4Writer, VideoEncoder, VideoQuality};
 use ffmpeg_next as ff;
 use qassa_timeline::{Asset, AssetKind, AudioSetup, Ears, Id, Rational, Time, TICKS_PER_SECOND};
 use std::path::Path;
