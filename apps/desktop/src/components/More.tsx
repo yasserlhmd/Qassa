@@ -32,7 +32,7 @@ export function MoreMenu(p: { disabled: boolean; onPick: (what: MoreItem) => voi
               data-more={m.what}
             >
               <span>{t(m.name)}</span>
-              <kbd>{m.key}</kbd>
+              {m.key && <kbd>{m.key}</kbd>}
             </button>
           ))}
         </div>
@@ -41,7 +41,8 @@ export function MoreMenu(p: { disabled: boolean; onPick: (what: MoreItem) => voi
   );
 }
 
-export type MoreItem = "freeze" | "marker" | "voice" | "speak" | "postKit" | "cover" | "fullscreen" | "shortcuts";
+// v1.7: "checkClips" runs the clip check on demand.
+export type MoreItem = "freeze" | "marker" | "voice" | "speak" | "postKit" | "cover" | "fullscreen" | "shortcuts" | "checkClips";
 const MORE: { what: MoreItem; name: Key; key: string }[] = [
   { what: "voice", name: "voiceOver", key: "R" },
   { what: "speak", name: "speakTitle", key: "T" },
@@ -49,6 +50,7 @@ const MORE: { what: MoreItem; name: Key; key: string }[] = [
   { what: "cover", name: "coverTitle", key: "K" },
   { what: "freeze", name: "freezeFrame", key: "Shift F" },
   { what: "marker", name: "addMarker", key: "M" },
+  { what: "checkClips", name: "clipCheckMenu", key: "" },
   { what: "fullscreen", name: "fullScreen", key: "F" },
   { what: "shortcuts", name: "shortcuts", key: "?" },
 ];

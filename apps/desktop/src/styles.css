@@ -994,3 +994,23 @@ button.mini-btn { padding: 4px 8px; font-size: 12px; }
 .sync-privacy { margin: 0; font-size: 12px; }
 .sync-count { margin-inline-start: 6px; padding: 0 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; }
 .sync-ask { width: min(440px, calc(100% - 32px)); display: grid; gap: 12px; }
+
+/* ---------- v1.7: clip check (after import) ---------- */
+.stage { position: relative; }
+.clip-check {
+  position: absolute; top: 12px; inset-inline-start: 28px; z-index: 12;
+  width: min(290px, calc(100% - 56px)); max-height: calc(100% - 24px); overflow: auto;
+  display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px;
+  background: var(--surface-2); border-radius: 14px; box-shadow: 0 10px 30px rgb(0 0 0 / 0.4);
+  border-inline-start: 4px solid #f5b14c;
+}
+.clip-check-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.clip-check-list { display: flex; flex-direction: column; gap: 10px; }
+.clip-check-clip { display: flex; flex-direction: column; gap: 6px; }
+.clip-check-name { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clip-check-issue { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 1.45; }
+.clip-fix { flex: none; padding: 4px 10px; font-size: 13px; }
+.clip-fixed { flex: none; color: var(--ok); font-size: 13px; }
+.clip-again { margin-inline-start: 6px; font-size: 11px; }
+.panel-note.ok { color: var(--ok); }
+

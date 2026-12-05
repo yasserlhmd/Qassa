@@ -163,6 +163,29 @@ test("opening files starts a saved project with them on the timeline", async () 
   await shot("editor-first-tip");
 });
 
+// v1.7: the clip check looks at clips as they come in.
+test("the clip check flags the dark clip, brightens it in one click, and undoes", async () => {
+  // The blue test clip is dark (little light anywhere); the red one is fine.
+  const card = () => browser.$('[data-testid="clip-check"]');
+  await (await card()).waitForExist({ timeout: 30000, timeoutMsg: "no clip check card after import" });
+  const dark = () => browser.$('[data-testid="clip-issue"][data-code="dark"]');
+  await (await dark()).waitForExist({ timeout: 30000, timeoutMsg: "the dark clip was not flagged" });
+  assert.equal((await browser.$$(".clip-check-clip")).length, 1, "only the blue clip has something to fix");
+  assert.ok((await text('[data-testid="clip-check"]')).includes("blue.mp4"));
+  await shot("clip-check");
+  const blueLook = async () => (await project()).timeline.tracks[0].clips[1].look ?? null;
+  assert.equal(await blueLook(), null);
+  await (await dark()).$('[data-testid="clip-fix"]').click();
+  await browser.waitUntil(async () => (await blueLook()) !== null, { timeout: 10000, timeoutMsg: "brighten did not change the look" });
+  assert.ok((await blueLook()).light > 0, "brighter");
+  await (await dark()).$(".clip-fixed").waitForExist();
+  // One undo takes it back.
+  await browser.$('[data-testid="undo"]').click();
+  await browser.waitUntil(async () => (await blueLook()) === null, { timeoutMsg: "undo did not take the look off" });
+  await browser.$('[data-testid="clip-check-close"]').click();
+  assert.equal(await (await card()).isExisting(), false);
+});
+
 test("first-use tips walk through play, cut and delete, then go away", async () => {
   const tip = () => browser.$('[data-testid="tip"]');
   await (await tip()).waitForExist();

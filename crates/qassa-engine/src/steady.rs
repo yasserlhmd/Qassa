@@ -288,6 +288,36 @@ impl Grey {
     }
 }
 
+// --- Clip check (v1.7): measuring shake on a few seconds, for the import check. ---
+
+/// How far the picture's content moved from `prev` to `next` (frames of the
+/// same size), as shares of the width and height. Used to measure shake on
+/// a few short stretches of a clip, without measuring all of it.
+pub fn moved_between(prev: &RgbaFrame, next: &RgbaFrame) -> (f32, f32) {
+    let (a, b) = (Grey::of(prev), Grey::of(next));
+    if a.w != b.w || a.h != b.h || a.w < 32 || a.h < 32 {
+        return (0.0, 0.0);
+    }
+    let (dx, dy) = b.moved_from(&a);
+    (dx / b.w as f32, dy / b.h as f32)
+}
+
+/// How shaky a camera path is (steps 1/30 s apart, shares of the frame):
+/// the typical size of the move steadying would make, ignoring slow pans.
+pub fn shakiness(path_x: &[f32], path_y: &[f32]) -> f32 {
+    if path_x.len() < 3 {
+        return 0.0;
+    }
+    let s = steady(path_x, path_y);
+    let sum: f32 = s.dx.iter().zip(&s.dy).map(|(x, y)| x * x + y * y).sum();
+    (sum / s.dx.len() as f32).sqrt()
+}
+
+/// Measured at this width for [`moved_between`]; frames for it are asked at this size.
+pub const SHAKE_SIZE: u32 = SIZE;
+/// Steps a second of a camera path for [`shakiness`].
+pub const SHAKE_RATE: f64 = RATE;
+
 /// Moves `frame` by (`dx`, `dy`) shares of its size and zooms it in to hide
 /// the edges.
 pub fn apply(frame: &mut RgbaFrame, dx: f32, dy: f32) {

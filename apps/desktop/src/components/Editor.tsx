@@ -40,6 +40,8 @@ import { VerticalButton } from "./Vertical";
 import { BackgroundButton } from "./Background";
 import { LookButton } from "./Look";
 import { ClickTest } from "./ClickTest";
+// v1.7: clip check after import.
+import { ClipCheckCard, type ClipCheckAsk } from "./ClipCheck";
 
 const MEDIA_EXTENSIONS = [
   "mp4", "mov", "mkv", "webm", "avi", "m4v",
@@ -69,6 +71,7 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
   /** Export progress from 0 to 1, or null when no export is running. */
   const [exportProgress, setExportProgress] = useState<number | null>(null);
   const [panel, setPanel] = useState<"captions" | "text" | "shorts" | "titles" | "music" | "library" | "style" | "chat" | null>(null);
+  const [clipAsk, setClipAsk] = useState<ClipCheckAsk | null>(null);
   const [shortsFound, setShortsFound] = useState<ShortsFound | null>(null);
   // Suggestions belong to the video they were found in.
   useEffect(() => setShortsFound(null), [snap.projectPath]);
@@ -282,6 +285,10 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
         } else if (what === "cover") {
           setPlaying(false);
           setCoverOpen(true);
+        } else if (what === "checkClips") {
+          // v1.7: the clip check on the selected clips' files, or on all of them.
+          const picked = snap.timeline.tracks.flatMap((tr) => tr.clips).filter((c) => state.current.selected.includes(c.id)).map((c) => c.asset);
+          setClipAsk((a) => ({ assets: picked, n: (a?.n ?? 0) + 1 }));
         } else if (what === "fullscreen") {
           const el = document.querySelector(".preview");
           if (document.fullscreenElement) await document.exitFullscreen();
@@ -667,6 +674,8 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
             onClose={() => setPanel(null)}
           />
         )}
+        {/* v1.7: clip check after import */}
+        {!empty && <ClipCheckCard snap={snap} ask={clipAsk} onSnap={update} onError={onError} />}
         {panel === "shorts" && !empty && (
           <ShortsPanel
             snap={snap}

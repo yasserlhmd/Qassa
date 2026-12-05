@@ -1,0 +1,18 @@
+[package]
+name = "qassa-checks"
+description = "Qassa's checks: the clip check on import (dark, shaky, sideways, quiet, distorted, face cut off)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+qassa-timeline = { path = "../qassa-timeline" }
+qassa-media = { path = "../qassa-media" }
+qassa-engine = { path = "../qassa-engine" }
+
+[lints]
+workspace = true

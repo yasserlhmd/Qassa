@@ -58,6 +58,26 @@ impl FaceFinder {
         Some((best.bbox().height() as f32 / frame.height.max(1) as f32).clamp(0.0, 1.0))
     }
 
+    /// Every face in the picture, biggest first, as (left, top, width,
+    /// height) shares of the picture. Used by the clip check and the
+    /// ready-to-post check (captions over a face, a face cut off).
+    pub fn face_boxes(&mut self, frame: &RgbaFrame) -> Vec<[f32; 4]> {
+        let (w, h) = (frame.width.max(1) as f32, frame.height.max(1) as f32);
+        let gray: Vec<u8> = frame.data.chunks_exact(4).map(|p| ((p[0] as u32 * 77 + p[1] as u32 * 150 + p[2] as u32 * 29) >> 8) as u8).collect();
+        let image = rustface::ImageData::new(&gray, frame.width, frame.height);
+        let mut faces: Vec<[f32; 4]> = self
+            .detector
+            .detect(&image)
+            .iter()
+            .map(|f| {
+                let b = f.bbox();
+                [b.x() as f32 / w, b.y() as f32 / h, b.width() as f32 / w, b.height() as f32 / h]
+            })
+            .collect();
+        faces.sort_by(|a, b| (b[2] * b[3]).total_cmp(&(a[2] * a[3])));
+        faces
+    }
+
     /// Looks for the face in `[from, to)` of a video every [`FACE_STEP`].
     /// `progress` gets 0..1 and returns false to stop.
     pub fn track(

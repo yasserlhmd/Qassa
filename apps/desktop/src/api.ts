@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { AudioSetup, Brand, CaptionStyle, Command, Id, Library, Look, Snapshot, Time } from "./types";
+import type { ClipReport } from "./types";
 import type { Moment } from "./shortsMath";
 import type { Outline } from "./outlineMath";
 import type { ChatPlan } from "./chatRun";
@@ -340,4 +341,10 @@ export const adsApi = {
   caption: (card: ProductCard, brief: AdBrief, platform: Placement, lang: AdLang) => invoke<string>("ads_caption", { card, brief, platform, lang }),
   /** Puts the draft on the open project's timeline, as one undo step. */
   draft: (draft: Draft) => invoke<Snapshot>("ads_draft", { draft }),
+};
+
+// v1.7: clip check (after import).
+export const checksApi = {
+  /** What is worth fixing in these video files (all of them when empty); progress as "clip-check-progress". */
+  clipCheck: (assets: Id[]) => invoke<ClipReport[]>("clip_check", { assets }),
 };

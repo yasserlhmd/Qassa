@@ -176,3 +176,17 @@ export function formatClock(t: Time): string {
 
 /** How a cleaned voice sounds. */
 export type VoicePreset = "studio" | "natural" | "podcast";
+
+// ---- v1.7: clip check (after import) ----
+
+/** The one-click fix for a clip problem, using a tool Qassa already has. */
+export type ClipFix =
+  | { kind: "brighten" }
+  | { kind: "steady" }
+  | { kind: "turn"; rotate: number }
+  | { kind: "louder"; volume: number }
+  | { kind: "makeVertical" };
+export type ClipIssueCode = "dark" | "shaky" | "sideways" | "shape" | "quiet" | "distorted" | "faceCut";
+export interface ClipIssue { code: ClipIssueCode; fix: ClipFix | null; filmAgain: boolean }
+export interface ClipReport { asset: Id; name: string; issues: ClipIssue[]; noFaces: boolean }
+
