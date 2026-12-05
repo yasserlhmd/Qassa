@@ -4,7 +4,7 @@
 #              packaging/flatpak/io.github.yasserlhmd.Qassa.yml and signed with our GPG key.
 #
 # Runs when you publish a release (after release.yml made the draft and you clicked
-# Publish), when site/ changes on main, or by hand. The Flatpak is rebuilt only for
+# Publish), or by hand. (Redeploying when site/ changes is switched off until v1.8.) The Flatpak is rebuilt only for
 # a release or when asked; otherwise the one already on the site is kept.
 #
 # The site lives on the gh-pages branch, rewritten as one fresh commit each time so
@@ -16,9 +16,10 @@ name: Pages
 on:
   release:
     types: [published]
-  push:
-    branches: [main]
-    paths: ["site/**", "packaging/flatpak/qassa.flatpakrepo", ".github/workflows/pages.yml"]
+  # Turn on when the site goes live in v1.8:
+  # push:
+  #   branches: [main]
+  #   paths: ["site/**", "packaging/flatpak/qassa.flatpakrepo", ".github/workflows/pages.yml"]
   workflow_dispatch:
     inputs:
       flatpak:
