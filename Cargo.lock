@@ -5431,6 +5431,7 @@ name = "qassa-desktop"
 version = "0.1.0-dev"
 dependencies = [
  "cpal",
+ "encoding_rs",
  "keyring",
  "qassa-ads",
  "qassa-director",
@@ -5453,6 +5454,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-opener",
  "ureq",
+ "url",
  "webkit2gtk",
 ]
 

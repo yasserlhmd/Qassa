@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  adErrorCode,
   addBenefit,
+  amountText,
+  checkRuns,
   beatSeconds,
   cardEmpty,
   confirmFact,
@@ -11,14 +14,20 @@ import {
   finalScript,
   makeDraft,
   mergeCards,
+  mergeIssues,
   mergePhotoFacts,
   num,
+  priceText,
   productName,
+  remapClips,
   removeFact,
   shapesFor,
+  sizeText,
   sortIssues,
   unconfirmed,
+  unusedPhotoFacts,
   type AdHook,
+  type Angle,
   type AdIssue,
   type AdScript,
   type ProductCard,
@@ -73,15 +82,18 @@ describe("make an ad: the product card", () => {
     expect(addBenefit(card(), "")).toEqual(card());
   });
 
-  it("photo facts are marked as from a photo and leave colours out", () => {
-    const facts = { what: "a stainless steel water bottle", words: "KEEP COLD 24H", colours: "silver", setting: "kitchen" };
+  it("photo facts are marked as from a photo and wait to be confirmed", () => {
+    const facts = { what: "a stainless steel water bottle", words: "KEEP COLD 24H" };
     const fresh = mergePhotoFacts(emptyCard(), facts);
     expect(fresh.name).toEqual({ text: "a stainless steel water bottle", source: "photo", confirmed: false });
     expect(fresh.benefits).toEqual([{ text: "KEEP COLD 24H", source: "photo", confirmed: false }]);
     const named = mergePhotoFacts(card(), facts);
     expect(named.name?.source).toBe("page");
     expect(named.description?.source).toBe("photo");
-    expect(JSON.stringify(named)).not.toContain("silver");
+    expect(named.images).toEqual([]);
+    expect(unusedPhotoFacts(named)).toBe(2);
+    expect(unusedPhotoFacts(confirmFact(named, "description"))).toBe(1);
+    expect(unusedPhotoFacts(card())).toBe(0);
   });
 
   it("merges what was read into what is known, keeping what is known", () => {
@@ -149,8 +161,75 @@ describe("make an ad: script, draft and finish", () => {
     expect(sorted.map((i) => i.code)).toEqual(["cureClaim", "experience", "superlative", "length"]);
   });
 
-  it("writes numbers in Arabic-Indic digits in Arabic", () => {
+  it("writes numbers in Arabic-Indic digits and the Arabic decimal mark in Arabic", () => {
     expect(num("ar", 15)).toBe("١٥");
     expect(num("en", 15)).toBe("15");
+    expect(num("ar", 2.5)).toBe("٢٫٥");
+    expect(num("en", 2.5)).toBe("2.5");
+  });
+
+  it("writes prices and download sizes for the interface's language", () => {
+    expect(amountText(149)).toBe("149");
+    expect(amountText(24.99)).toBe("24.99");
+    expect(amountText(12.5)).toBe("12.50");
+    expect(amountText(1.255)).toBe("1.255");
+    expect(priceText({ amount: 149, currency: "SAR" }, "ar")).toBe("١٤٩ ريال");
+    expect(priceText({ amount: 24.99, currency: "USD" }, "ar")).toBe("٢٤٫٩٩ دولار");
+    expect(priceText({ amount: 24.99, currency: "USD" }, "en")).toBe("USD 24.99");
+    expect(priceText({ amount: 30, currency: "" }, "ar")).toBe("٣٠");
+    expect(sizeText("en", 2_950_000_000)).toBe("3.0 GB");
+    expect(sizeText("ar", 1_560_000_000)).toBe("١٫٦ غيغابايت");
+    expect(sizeText("ar", 574_000_000)).toBe("٥٧٤ ميغابايت");
+  });
+
+  it("moves clips to the matching parts when the script changes", () => {
+    const moved = remapClips(["hook", "problem", "fix", "cta"], ["/h.mp4", "/p.mp4", null, "/c.mp4"], ["hook", "fix", "proof", "cta"]);
+    expect(moved.clips).toEqual(["/h.mp4", null, null, "/c.mp4"]);
+    expect(moved.dropped).toBe(1);
+    const same = remapClips(["hook", "fix"], ["/a.mp4", "/b.mp4"], ["hook", "fix"]);
+    expect(same).toEqual({ clips: ["/a.mp4", "/b.mp4"], dropped: 0 });
+  });
+
+  it("reads backend error codes", () => {
+    expect(adErrorCode("ads:private")).toEqual({ code: "private", detail: "" });
+    expect(adErrorCode("ads:status|404")).toEqual({ code: "status", detail: "404" });
+    expect(adErrorCode("ads:clipOpen|C:\\clips\\a.mp4|bad file")).toEqual({ code: "clipOpen", detail: "C:\\clips\\a.mp4|bad file" });
+    expect(adErrorCode("something else")).toBeNull();
+    expect(adErrorCode(new Error("ads:stopped"))).toEqual({ code: "stopped", detail: "" });
+  });
+});
+
+describe("make an ad: the check reads every version once", () => {
+  const second: AdHook = { id: "curiosity-2", family: "curiosity", spoken: "Guess what this does.", onScreen: "Guess", firstShot: "" };
+  const angle: Angle = {
+    id: "firstTry", name: "First try", reason: "", format: "firstTry", hooks: [hook, second], shots: [],
+    scripts: [script, { ...script, seconds: 30, beats: [...script.beats.slice(0, 2), { kind: "proof", spoken: "More.", onScreen: "" }, script.beats[2]] }],
+  };
+
+  it("checks each length's script once with its hook beat empty, and each hook as a hook", () => {
+    const runs = checkRuns(angle, [30, 15, 15], [hook, second], { "firstTry:15": { 1: "My own words." } });
+    expect(runs.map((r) => r.seconds)).toEqual([15, 30]);
+    for (const r of runs) {
+      expect(r.script.beats[0]).toMatchObject({ kind: "hook", spoken: "", onScreen: "" });
+      expect(r.hooks.map((h) => h.id)).toEqual([hook.id, second.id]);
+    }
+    expect(runs[0].script.beats[1].spoken).toBe("My own words.");
+    expect(runs[1].script.beats[1].spoken).toBe(script.beats[1].spoken);
+    // A rewritten opening line is checked as written.
+    expect(checkRuns(angle, [15], [hook], { "firstTry:15": { 0: "I swear by it" } })[0].script.beats[0].spoken).toBe("I swear by it");
+  });
+
+  it("keeps one copy of each problem, with its length and part", () => {
+    const runs = checkRuns(angle, [15, 30], [hook], {});
+    const issue = (code: string, beat: number | null, extra: Partial<AdIssue> = {}): AdIssue => ({ code, blocks: code !== "length", beat, text: { en: code, ar: code }, ...extra });
+    const merged = mergeIssues(runs, [
+      [issue("cureClaim", 1), issue("thirdPerson", null, { hookId: hook.id })],
+      [issue("cureClaim", 1), issue("thirdPerson", null, { hookId: hook.id }), issue("length", null, { text: { en: "30 s", ar: "30" } })],
+    ]);
+    expect(merged.map((i) => [i.code, i.seconds, i.beatKind])).toEqual([
+      ["cureClaim", 15, "fix"],
+      ["thirdPerson", 15, undefined],
+      ["length", 30, undefined],
+    ]);
   });
 });

@@ -211,7 +211,7 @@ export function Home({ onOpen, onError }: Props) {
           </span>
           <span className="project-name">{t("newVideo")}</span>
         </button>
-        <button className="project-card new-card ad-card" onClick={() => setAdMaker(true)} data-testid="make-ad">
+        <button className="project-card new-card make-ad-card" onClick={() => setAdMaker(true)} data-testid="make-ad">
           <span className="new-plus">
             <MegaphoneIcon size={36} />
           </span>

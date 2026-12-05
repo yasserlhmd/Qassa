@@ -321,8 +321,13 @@ export const adsApi = {
   readPage: (html: string, url: string | null) => invoke<ProductCard>("ads_read_page", { html, url }),
   readText: (text: string) => invoke<ProductCard>("ads_read_text", { text }),
   /** What product photos show, read on this computer (see "ads-see-progress"). */
-  readPhotos: (photos: string[], arabic: boolean) => invoke<PhotoFacts>("ads_read_photos", { photos, arabic }),
-  stopPhotos: () => invoke<void>("ads_stop_photos"),
+  readPhotos: (photos: string[], arabic: boolean, job: number) => invoke<PhotoFacts>("ads_read_photos", { photos, arabic, job }),
+  /** Stops reading `job`, even one that has not started yet. */
+  stopPhotos: (job: number) => invoke<void>("ads_stop_photos", { job }),
+  /** Whether reading photos downloads the model first, and about how big it is. */
+  visionModel: () => invoke<{ ready: boolean; bytes: number }>("ads_vision_model"),
+  /** Fails like `draft` would on a clip that can't be used, without changing anything. */
+  checkDraft: (draft: Draft) => invoke<void>("ads_check_draft", { draft }),
   questions: (card: ProductCard, brief: AdBrief, lang: AdLang) => invoke<AdQuestion[]>("ads_questions", { card, brief, lang }),
   answer: (card: ProductCard, brief: AdBrief, id: string, value: string) => invoke<{ card: ProductCard; brief: AdBrief }>("ads_answer", { card, brief, id, value }),
   plan: (card: ProductCard, brief: AdBrief, lang: AdLang) => invoke<AdPlan>("ads_plan", { card, brief, lang }),

@@ -43,6 +43,22 @@ fn salla_open_graph_in_arabic() {
     assert!(c.description.as_ref().unwrap().text.starts_with("عطر شرقي فاخر"));
     assert_eq!(c.images, vec!["https://cdn.salla.sa/abc/oud-main.jpg", "https://alward.salla.sa/abc/oud-gallery-2.jpg"]);
     assert_eq!(c.language, Lang::Ar);
+    assert_eq!(c.currency_hint, "SAR");
+    assert_eq!(p.source, qassa_ads::Source::Page);
+}
+
+#[test]
+fn the_shops_currency_is_kept_for_a_typed_price() {
+    // A shop in the Emirates whose page shows no price: a typed number
+    // takes the dirham, not a riyal guessed from the Arabic.
+    let html = r#"<html lang="ar-AE"><head><meta property="og:title" content="عطر"></head><body><h1>عطر</h1></body></html>"#;
+    let mut c = read_page(html, Some("https://shop.example/p/1"));
+    assert!(c.price.is_none());
+    assert_eq!(c.currency_hint, "AED");
+    let mut brief = qassa_ads::AdBrief::default();
+    qassa_ads::answer(&mut brief, &mut c, "price", "٢٥٠");
+    let p = c.price.as_ref().unwrap();
+    assert_eq!((p.amount, p.currency.as_str(), p.source), (250.0, "AED", qassa_ads::Source::User));
 }
 
 #[test]

@@ -1,6 +1,7 @@
 //! The Ad check. It runs while scripts are written and again before
 //! export. Only real problems block (first-person results without use,
-//! medical cure claims, a before and after without real use); everything
+//! medical cure claims, a before and after without real use, a number that
+//! isn't on the Product card, a made-up third-person story); everything
 //! else is a warning the user can dismiss, each explained in a sentence.
 
 use crate::brief::{AdBrief, Owner, Placement};
@@ -113,6 +114,19 @@ fn arabic_experience(folded: &str) -> bool {
     has_any(&t, EXPERIENCE_AR)
 }
 
+/// Whether a caption says it is paid: a whole "#ad", "#إعلان" or
+/// "#sponsored" tag (not "#adidas"), or the words "paid partnership" /
+/// "شراكة مدفوعة".
+fn paid_tagged(caption: &str) -> bool {
+    let c = fold(caption);
+    let tags = ["#ad", "#ads", "#اعلان", "#sponsored", "#paidpartnership", "#شراكه_مدفوعه"];
+    let tagged = c.match_indices('#').any(|(i, _)| {
+        let tag: String = c[i..].chars().take(1).chain(c[i + 1..].chars().take_while(|ch| ch.is_alphanumeric() || *ch == '_')).collect();
+        tags.contains(&tag.as_str())
+    });
+    tagged || c.contains("paid partnership") || c.contains("شراكه مدفوعه")
+}
+
 /// One piece of text the check reads, and where it sits.
 struct Piece<'a> {
     text: String,
@@ -179,7 +193,7 @@ pub fn check(card: &ProductCard, brief: &AdBrief, script: &Script, hooks: &[Hook
             if !known.iter().any(|k| (k - value).abs() < 1e-6) {
                 issues.push(issue(
                     "unsupportedNumber",
-                    false,
+                    true,
                     say(
                         format!("The number {raw} isn't on the Product card. Add it to the card if it's true, or take it out."),
                         format!("الرقم {raw} مو موجود في بطاقة المنتج. أضفه للبطاقة إذا صحيح، أو شيله."),
@@ -188,8 +202,21 @@ pub fn check(card: &ProductCard, brief: &AdBrief, script: &Script, hooks: &[Hook
                 ));
             }
         }
-        let third = p.hook.is_some_and(|h| h.family == HookFamily::ThirdPerson) || FRIEND_EN.is_match(&folded) || has_word(&folded, FRIEND_AR);
-        if third {
+        // A third-person hook template is a made-up story: it blocks. A
+        // friend or relative the person wrote in themselves may be true, so
+        // that only asks.
+        let template = p.hook.is_some_and(|h| h.family == HookFamily::ThirdPerson);
+        if template {
+            issues.push(issue(
+                "thirdPerson",
+                true,
+                say(
+                    "This hook tells a story about someone else that Qassa made up. Pick another hook, or write what really happened.",
+                    "هالهوك يحكي قصة عن شخص ثاني ألّفتها قصّة. اختر هوك ثاني، أو اكتب اللي صار فعلًا.",
+                ),
+                p,
+            ));
+        } else if FRIEND_EN.is_match(&folded) || has_word(&folded, FRIEND_AR) {
             issues.push(issue(
                 "thirdPerson",
                 false,
@@ -209,10 +236,7 @@ pub fn check(card: &ProductCard, brief: &AdBrief, script: &Script, hooks: &[Hook
 
     let whole = Piece { text: String::new(), beat: None, hook: None };
     let caption = ctx.caption.as_deref().unwrap_or("");
-    let caption_tagged = {
-        let c = caption.to_lowercase();
-        c.contains("#ad") || c.contains("#إعلان") || c.contains("#اعلان") || c.contains("#sponsored")
-    };
+    let caption_tagged = paid_tagged(caption);
     if brief.owner == Owner::Brand && (!ctx.paid_tag || (ctx.caption.is_some() && !caption_tagged)) {
         issues.push(issue(
             "paidTag",
@@ -265,7 +289,7 @@ mod tests {
     fn card() -> ProductCard {
         ProductCard {
             name: Some(Fact::page("Hydro Bottle 750ml")),
-            price: Some(Price { amount: 99.0, currency: "SAR".into() }),
+            price: Some(Price::new(99.0, "SAR".into())),
             benefits: vec![Fact::page("Keeps drinks cold for 24 hours")],
             ..ProductCard::default()
         }
@@ -321,18 +345,31 @@ mod tests {
         let ok = script(&["Cold for 24 hours.", "Only SAR 99.00, and 15% off.", "Hydro Bottle 750ml", "بـ ٩٩ ريال"]);
         assert!(check(&card(), &b, &ok, &[], &ctx()).is_empty(), "{:?}", check(&card(), &b, &ok, &[], &ctx()));
         let bad = check(&card(), &b, &script(&["Cold for 48 hours", "يبرد ٣٦ ساعة"]), &[], &ctx());
-        assert_eq!(codes(&bad), vec![("unsupportedNumber", false), ("unsupportedNumber", false)]);
+        assert_eq!(codes(&bad), vec![("unsupportedNumber", true), ("unsupportedNumber", true)]);
         assert_eq!(bad[1].beat, Some(1));
         assert!(bad[0].text.en.contains("48") && bad[1].text.ar.contains("36"));
     }
 
     #[test]
-    fn third_person_hooks_ask_and_before_after_needs_use() {
+    fn numbers_from_unconfirmed_photos_are_not_known() {
+        let b = AdBrief { used_it: Some(true), ..AdBrief::default() };
+        let mut c = card();
+        c.benefits.push(Fact::photo("KEEP COLD 48H"));
+        assert_eq!(codes(&check(&c, &b, &script(&["Cold for 48 hours"]), &[], &ctx())), vec![("unsupportedNumber", true)]);
+        c.confirm_all();
+        assert!(check(&c, &b, &script(&["Cold for 48 hours"]), &[], &ctx()).is_empty());
+    }
+
+    #[test]
+    fn third_person_hooks_block_friends_ask_and_before_after_needs_use() {
         let b = AdBrief { used_it: Some(false), ..AdBrief::default() };
         let hook = |family, spoken: &str| Hook { id: "x-1".into(), family, spoken: spoken.into(), on_screen: String::new(), first_shot: String::new() };
         let issues = check(&card(), &b, &script(&[]), &[hook(HookFamily::ThirdPerson, "My sister wouldn't stop sending me this.")], &ctx());
-        assert_eq!(codes(&issues), vec![("thirdPerson", false)]);
+        assert_eq!(codes(&issues), vec![("thirdPerson", true)]);
         assert_eq!(issues[0].hook_id.as_deref(), Some("x-1"));
+        // Written by the person: it may be true, so it only asks.
+        let issues = check(&card(), &b, &script(&["My sister showed me this bottle."]), &[], &ctx());
+        assert_eq!(codes(&issues), vec![("thirdPerson", false)]);
         let issues = check(&card(), &b, &script(&[]), &[hook(HookFamily::BeforeAfter, "Before. After.")], &ctx());
         assert_eq!(codes(&issues), vec![("beforeAfter", true)]);
     }
@@ -346,6 +383,15 @@ mod tests {
         assert!(check(&card(), &brand, &s, &[], &tagged).is_empty());
         let untagged_caption = CheckContext { paid_tag: true, caption: Some("Cold all day".into()), ..ctx() };
         assert_eq!(codes(&check(&card(), &brand, &s, &[], &untagged_caption)), vec![("paidTag", false)]);
+        for caption in ["New drop #adidas", "#adventure time", "#ADVERT"] {
+            let c = CheckContext { paid_tag: true, caption: Some(caption.into()), ..ctx() };
+            assert_eq!(codes(&check(&card(), &brand, &s, &[], &c)), vec![("paidTag", false)], "{caption}");
+        }
+        for caption in ["Cold all day #ad", "#AD: cold", "#إعلان بارد", "#اعلان", "Paid partnership with Hydro", "شراكة مدفوعة مع المتجر", "#sponsored."]
+        {
+            let c = CheckContext { paid_tag: true, caption: Some(caption.into()), ..ctx() };
+            assert!(check(&card(), &brand, &s, &[], &c).is_empty(), "{caption}");
+        }
 
         let mine = AdBrief { used_it: Some(true), ..AdBrief::default() };
         let long_caption = CheckContext { caption: Some("x".repeat(120)), placements: vec![Placement::TikTok], length_s: 12.0, paid_tag: false };
@@ -370,8 +416,7 @@ mod tests {
                     for a in &p.angles {
                         for s in &a.scripts {
                             let ctx = CheckContext { paid_tag: true, caption: Some("#ad".into()), length_s: 0.0, placements: vec![] };
-                            let blocking: Vec<_> =
-                                check(&card(), &brief, s, &a.hooks, &ctx).into_iter().filter(|i| i.blocks || i.code == "unsupportedNumber").collect();
+                            let blocking: Vec<_> = check(&card(), &brief, s, &a.hooks, &ctx).into_iter().filter(|i| i.blocks).collect();
                             assert!(blocking.is_empty(), "{dialect:?} {used:?} {:?}: {blocking:?}\n{s:?}\n{:?}", a.format, a.hooks);
                         }
                     }

@@ -21,6 +21,9 @@ pub enum ThinkError {
     Model(String),
     #[error("cancelled")]
     Cancelled,
+    /// The same model file is already being downloaded (by another job).
+    #[error("this AI model is already downloading; wait for it to finish")]
+    Busy,
 }
 
 /// Transcripts longer than this many words are read in parts, so each part

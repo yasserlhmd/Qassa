@@ -37,6 +37,9 @@ qassa-voice = { path = "../../../crates/qassa-voice" }
 # Font downloads (the same client the model downloads use).
 ureq = { version = "3", features = ["platform-verifier"] }
 qassa-sync = { path = "../../../crates/qassa-sync" }
+# Make an ad: the product page's address and its declared character set.
+url = "2"
+encoding_rs = "0.8"
 sysinfo = { version = "0.35", default-features = false, features = ["system", "disk"] }
 
 [features]

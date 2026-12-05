@@ -9,9 +9,11 @@ import { fileName } from "../types";
 import { Prompter } from "./Prompter";
 import {
   PLACEMENTS,
+  adErrorCode,
   addBenefit,
   beatSeconds,
   cardEmpty,
+  checkRuns,
   confirmFact,
   defaultBrief,
   editFact,
@@ -20,14 +22,18 @@ import {
   finalScript,
   makeDraft,
   mergeCards,
+  mergeIssues,
   mergePhotoFacts,
   num,
+  priceText,
   productName,
+  remapClips,
   removeFact,
   shapesFor,
   shotFor,
-  sortIssues,
+  sizeText,
   unconfirmed,
+  unusedPhotoFacts,
   type AdBrief,
   type AdHook,
   type AdIssue,
@@ -48,7 +54,14 @@ const BEAT_KEYS: Record<BeatKind, Key> = { hook: "adBeatHook", problem: "adBeatP
 const SOURCE_KEYS: Record<FactSource, Key> = { page: "adFromPage", photo: "adFromPhoto", user: "adFromYou" };
 const FIELD_KEYS: Record<string, Key> = { name: "adFactName", brand: "adFactBrand", description: "adFactAbout", benefit: "adFactBenefit" };
 const PLACE_KEYS: Record<Placement, Key> = { tikTok: "adPlaceTikTok", reels: "adPlaceReels", feed: "adPlaceFeed", shorts: "adPlaceShorts" };
+/** WebP and HEIC are turned into a temporary PNG on this computer before the model reads them. */
 const PHOTO_EXTENSIONS = ["jpg", "jpeg", "png", "webp", "heic"];
+/** Backend error codes ("ads:<code>|<detail>") and the words for them. */
+const ERROR_KEYS: Record<string, Key> = {
+  notHttp: "adErrNotHttp", notAddress: "adErrNotAddress", social: "adErrSocial", private: "adErrPrivate", status: "adErrStatus",
+  timeout: "adErrTimeout", open: "adErrOpen", redirects: "adErrRedirects", cut: "adErrCut", noPhoto: "adErrNoPhoto", busy: "adErrBusy",
+  see: "adErrSee", photoRead: "adErrPhotoRead", clipOpen: "adErrClipOpen", clipSound: "adErrClipSound",
+};
 const CLIP_EXTENSIONS = ["mp4", "mov", "m4v", "webm", "mkv", "avi", ...PHOTO_EXTENSIONS];
 
 /** End-to-end tests answer the file picker themselves. */
@@ -64,7 +77,21 @@ async function pickFiles(name: string, extensions: string[], multiple: boolean):
 export function AdMaker(p: { onClose: () => void; onOpen: (snap: Snapshot) => void; onError: (e: unknown) => void }) {
   const t = useT();
   const { lang } = useLang();
-  const { onError } = p;
+  const { onError: showError } = p;
+  // Backend errors in the app's language; a Stop the person pressed is not an error.
+  const onError = useCallback(
+    (e: unknown) => {
+      const err = adErrorCode(e);
+      if (!err) return showError(e);
+      if (err.code === "stopped") return;
+      const key = ERROR_KEYS[err.code];
+      if (!key) return showError(e);
+      const [first, second] = err.detail.split("|");
+      const name = fileName(first ?? "");
+      showError(t(key, { code: num(lang, first ?? ""), detail: err.code === "clipOpen" ? second ?? "" : err.detail, name }));
+    },
+    [showError, t, lang],
+  );
   const [step, setStep] = useState<Step>("product");
   const [card, setCard] = useState<ProductCard>(emptyCard);
   const [brief, setBrief] = useState<AdBrief>(() => defaultBrief(lang));
@@ -74,7 +101,12 @@ export function AdMaker(p: { onClose: () => void; onOpen: (snap: Snapshot) => vo
   const [link, setLink] = useState("");
   const [pasted, setPasted] = useState("");
   const [photos, setPhotos] = useState<string[]>([]);
-  const [seeing, setSeeing] = useState<number | null>(null);
+  const [seeing, setSeeing] = useState<{ stage: "download" | "see"; progress: number } | null>(null);
+  /** Photos waiting for the person to agree to the model download, and its size. */
+  const [askDownload, setAskDownload] = useState<{ paths: string[]; bytes: number } | null>(null);
+  /** The photo reading running now, by number, so Stop names it. */
+  const seeJob = useRef(0);
+  const [editingPrice, setEditingPrice] = useState<string | null>(null);
   const [newFact, setNewFact] = useState("");
   const [editing, setEditing] = useState<{ key: FactKey; text: string } | null>(null);
 
@@ -94,6 +126,9 @@ export function AdMaker(p: { onClose: () => void; onOpen: (snap: Snapshot) => vo
 
   // Film
   const [clips, setClips] = useState<(string | null)[]>([]);
+  /** Which script the clips were filmed for (idea, length and its parts). */
+  const filmedFor = useRef<{ key: string; kinds: BeatKind[] } | null>(null);
+  const [clipsNote, setClipsNote] = useState<string | null>(null);
   const [whole, setWhole] = useState<string | null>(null);
   const [prompting, setPrompting] = useState<number | "whole" | null>(null);
 
@@ -142,6 +177,22 @@ export function AdMaker(p: { onClose: () => void; onOpen: (snap: Snapshot) => vo
     }
   }
 
+  /** The person typed the price: theirs now. Empty takes it off the card. */
+  async function savePrice(text: string) {
+    setEditingPrice(null);
+    if (!text.trim()) {
+      setCard((c) => ({ ...c, price: null }));
+      return;
+    }
+    try {
+      const r = await adsApi.answer(card, brief, "price", text);
+      setCard(r.card);
+      setBrief(r.brief);
+    } catch (e) {
+      onError(e);
+    }
+  }
+
   async function readPasted() {
     if (!pasted.trim()) return;
     try {
@@ -156,21 +207,49 @@ export function AdMaker(p: { onClose: () => void; onOpen: (snap: Snapshot) => vo
     const paths = (await pickFiles(t("adPhotos"), PHOTO_EXTENSIONS, true)).slice(0, 5);
     if (paths.length === 0) return;
     setPhotos(paths);
-    setSeeing(0);
     try {
-      const facts = await adsApi.readPhotos(paths, lang === "ar");
-      setCard((c) => mergePhotoFacts({ ...c, images: [...c.images, ...paths.filter((x) => !c.images.includes(x))] }, facts));
+      // The first time, the model downloads (1.6 to 3 GB): ask first.
+      const model = await adsApi.visionModel();
+      if (!model.ready) {
+        setAskDownload({ paths, bytes: model.bytes });
+        return;
+      }
+    } catch (e) {
+      onError(e);
+      return;
+    }
+    await readPhotos(paths, "see");
+  }
+
+  async function readPhotos(paths: string[], stage: "download" | "see") {
+    setAskDownload(null);
+    const job = Date.now();
+    seeJob.current = job;
+    setSeeing({ stage, progress: 0 });
+    try {
+      const facts = await adsApi.readPhotos(paths, lang === "ar", job);
+      // Only what the photos show goes on the card, never the files themselves.
+      if (seeJob.current === job) setCard((c) => mergePhotoFacts(c, facts));
     } catch (e) {
       onError(e);
     } finally {
-      setSeeing(null);
+      if (seeJob.current === job) {
+        seeJob.current = 0;
+        setSeeing(null);
+      }
     }
   }
 
+  function stopPhotos() {
+    if (seeJob.current) adsApi.stopPhotos(seeJob.current).catch(onError);
+  }
+
   useEffect(() => {
-    const un = listen<AdSeeProgress>("ads-see-progress", (e) => setSeeing(e.payload.progress));
+    const un = listen<AdSeeProgress>("ads-see-progress", (e) => setSeeing((s) => (s ? { stage: e.payload.stage, progress: e.payload.progress } : s)));
     return () => {
       un.then((f) => f());
+      // Closing the wizard stops a reading or download still running.
+      if (seeJob.current) adsApi.stopPhotos(seeJob.current).catch(() => {});
     };
   }, []);
 
@@ -185,16 +264,32 @@ export function AdMaker(p: { onClose: () => void; onOpen: (snap: Snapshot) => vo
     }
   }
 
-  async function answer(id: string, value: string) {
-    if (!value.trim()) return;
-    try {
-      const r = await adsApi.answer(card, brief, id, value);
-      setCard(r.card);
-      setBrief(r.brief);
-      setPicked((m) => ({ ...m, [id]: value }));
-    } catch (e) {
-      onError(e);
-    }
+  // Answers go one after another, each on the card and brief the last one
+  // left, so quick taps never answer from an old copy.
+  const latest = useRef({ card, brief });
+  const pending = useRef(0);
+  const answers = useRef<Promise<void>>(Promise.resolve());
+  useEffect(() => {
+    if (pending.current === 0) latest.current = { card, brief };
+  }, [card, brief]);
+
+  function answer(id: string, value: string): Promise<void> {
+    if (!value.trim()) return answers.current;
+    pending.current += 1;
+    answers.current = answers.current.then(async () => {
+      try {
+        const r = await adsApi.answer(latest.current.card, latest.current.brief, id, value);
+        latest.current = { card: r.card, brief: r.brief };
+        setCard(r.card);
+        setBrief(r.brief);
+        setPicked((m) => ({ ...m, [id]: value }));
+      } catch (e) {
+        onError(e);
+      } finally {
+        pending.current -= 1;
+      }
+    });
+    return answers.current;
   }
 
   // ---- Plan ----
@@ -202,7 +297,9 @@ export function AdMaker(p: { onClose: () => void; onOpen: (snap: Snapshot) => vo
   async function toPlan() {
     setBusy("plan");
     try {
-      const made = await adsApi.plan(card, brief, lang);
+      // Taps still on their way count.
+      await answers.current;
+      const made = await adsApi.plan(latest.current.card, latest.current.brief, lang);
       setPlan(made);
       setAngleAt(0);
       setChosenHook({});
@@ -236,7 +333,25 @@ export function AdMaker(p: { onClose: () => void; onOpen: (snap: Snapshot) => vo
 
   function toFilm() {
     if (!script) return;
-    setClips((c) => script.beats.map((_, i) => c[i] ?? null));
+    const key = `${angle?.id}:${length}`;
+    const kinds = script.beats.map((b) => b.kind);
+    const before = filmedFor.current;
+    if (before && (before.key !== key || before.kinds.join() !== kinds.join())) {
+      // Another idea or length: clips go to the parts of the same kind.
+      const moved = remapClips(before.kinds, clips, kinds);
+      setClips(moved.clips);
+      const notes: string[] = [];
+      if (moved.dropped > 0) notes.push(t("adClipsMoved", { n: num(lang, moved.dropped) }));
+      if (whole) {
+        setWhole(null);
+        notes.push(t("adTakeCleared"));
+      }
+      setClipsNote(notes.length ? notes.join(" ") : null);
+    } else {
+      setClips((c) => kinds.map((_, i) => c[i] ?? null));
+      if (!before) setClipsNote(null);
+    }
+    filmedFor.current = { key, kinds };
     setStep("film");
   }
 
@@ -283,19 +398,22 @@ export function AdMaker(p: { onClose: () => void; onOpen: (snap: Snapshot) => vo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, card, brief, lang]);
 
+  // The check reads every version that will be made (each chosen hook at
+  // each chosen length) and the one going on the timeline.
   useEffect(() => {
-    if (step !== "finish" || !script) return;
+    if (step !== "finish" || !script || !angle) return;
     let live = true;
     const ctx = { caption: firstCaption, paidTag: brief.owner === "brand" && paidTag, lengthS: 0, placements };
-    adsApi
-      .check(card, brief, script, hook ? [hook] : [], ctx)
-      .then((found) => live && setIssues(sortIssues(found)))
+    const hooks = allHooks.filter((h) => h.id === hook?.id || variantHooks.includes(h.id));
+    const runs = checkRuns(angle, [length, ...lengths], hooks, edits);
+    Promise.all(runs.map((r) => adsApi.check(card, brief, r.script, r.hooks, ctx)))
+      .then((found) => live && setIssues(mergeIssues(runs, found)))
       .catch(onError);
     return () => {
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, script, hook, paidTag, firstCaption, card, brief]);
+  }, [step, script, hook, paidTag, firstCaption, card, brief, angle, allHooks, variantHooks, lengths, edits, length]);
 
   useEffect(() => {
     if (step !== "finish" || !angle) return;
@@ -321,8 +439,11 @@ export function AdMaker(p: { onClose: () => void; onOpen: (snap: Snapshot) => vo
     if (!script) return;
     setBusy("draft");
     try {
+      const draft = makeDraft(script, beatLabels, clips, whole, hook);
+      // Every clip must open before a project is made for it.
+      await adsApi.checkDraft(draft);
       await api.createProject("vertical", productName(card) || t("adDraftName"));
-      const snap = await adsApi.draft(makeDraft(script, beatLabels, clips, whole, hook));
+      const snap = await adsApi.draft(draft);
       setBusy(null);
       p.onOpen(snap);
     } catch (e) {
@@ -392,20 +513,38 @@ export function AdMaker(p: { onClose: () => void; onOpen: (snap: Snapshot) => vo
               <div className="ad-way">
                 <div className="field-label strong">{t("adPhotos")}</div>
                 <div className="ad-row">
-                  <button className="soft" onClick={addPhotos} disabled={seeing !== null} data-testid="ad-photos">
+                  <button className="soft" onClick={addPhotos} disabled={seeing !== null || askDownload !== null} data-testid="ad-photos">
                     {t("adAddPhotos")}
                   </button>
                   {seeing !== null && (
                     <>
-                      <span className="progress grow">
-                        <span className="progress-bar" style={{ width: `${Math.round(seeing * 100)}%` }} />
+                      <span className="progress grow" title={t(seeing.stage === "download" ? "adDownloadingModel" : "adReadingPhotos", { n: num(lang, Math.round(seeing.progress * 100)) })}>
+                        <span className="progress-bar" style={{ width: `${Math.round(seeing.progress * 100)}%` }} />
                       </span>
-                      <button className="ghost" onClick={() => adsApi.stopPhotos().catch(onError)}>
+                      <button className="ghost" onClick={stopPhotos} data-testid="ad-photos-stop">
                         {t("adStop")}
                       </button>
                     </>
                   )}
                 </div>
+                {seeing !== null && (
+                  <p className="panel-note" data-testid="ad-photos-stage" data-stage={seeing.stage}>
+                    {t(seeing.stage === "download" ? "adDownloadingModel" : "adReadingPhotos", { n: num(lang, Math.round(seeing.progress * 100)) })}
+                  </p>
+                )}
+                {askDownload && (
+                  <div className="ad-ask" data-testid="ad-download-ask">
+                    <p className="panel-note">{t("adDownloadAsk", { size: sizeText(lang, askDownload.bytes) })}</p>
+                    <div className="ad-row">
+                      <button className="primary" onClick={() => readPhotos(askDownload.paths, "download")} data-testid="ad-download-yes">
+                        {t("adDownloadYes")}
+                      </button>
+                      <button className="ghost" onClick={() => setAskDownload(null)}>
+                        {t("adDownloadNo")}
+                      </button>
+                    </div>
+                  </div>
+                )}
                 {photos.length > 0 && <p className="panel-note">{photos.map(fileName).join(" · ")}</p>}
                 <p className="panel-note">{t("adPhotosNote")}</p>
               </div>
@@ -471,11 +610,36 @@ export function AdMaker(p: { onClose: () => void; onOpen: (snap: Snapshot) => vo
                 </div>
               ))}
               {card.price && (
-                <div className="ad-fact">
+                <div className="ad-fact" data-testid="ad-price" data-source={card.price.source ?? "page"}>
+                  <span className={`ad-badge src-${card.price.source ?? "page"}`}>{t(SOURCE_KEYS[card.price.source ?? "page"])}</span>
                   <span className="ad-fact-field">{t("adFactPrice")}</span>
-                  <bdi className="ad-fact-text grow" dir="ltr">
-                    {`${card.price.currency} ${card.price.amount}`.trim()}
-                  </bdi>
+                  {editingPrice !== null ? (
+                    <input
+                      className="text-input grow"
+                      dir="auto"
+                      autoFocus
+                      value={editingPrice}
+                      placeholder={t("adPriceHint")}
+                      aria-label={t("adFactPrice")}
+                      onChange={(e) => setEditingPrice(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") savePrice(editingPrice);
+                        else if (e.key === "Escape") setEditingPrice(null);
+                      }}
+                      onBlur={() => savePrice(editingPrice)}
+                      data-testid="ad-price-input"
+                    />
+                  ) : (
+                    <bdi className="ad-fact-text grow" dir="auto">
+                      {priceText(card.price, lang)}
+                    </bdi>
+                  )}
+                  <button className="ghost mini-btn" onClick={() => card.price && setEditingPrice(`${card.price.amount} ${card.price.currency}`.trim())} data-testid="ad-price-edit">
+                    {t("adEdit")}
+                  </button>
+                  <button className="ghost mini-btn" onClick={() => setCard((c) => ({ ...c, price: null }))} aria-label={t("adRemove")} title={t("adRemove")} data-testid="ad-price-remove">
+                    ✕
+                  </button>
                 </div>
               )}
               <div className="ad-row">
@@ -506,6 +670,11 @@ export function AdMaker(p: { onClose: () => void; onOpen: (snap: Snapshot) => vo
                 </button>
               </div>
               {unconfirmed(card) > 0 && <p className="panel-note warn">{t("adUnconfirmed", { n: num(lang, unconfirmed(card)) })}</p>}
+              {unusedPhotoFacts(card) > 0 && (
+                <p className="panel-note warn" data-testid="ad-photo-unused">
+                  {t("adPhotoUnused", { n: num(lang, unusedPhotoFacts(card)) })}
+                </p>
+              )}
             </div>
           </section>
         )}
@@ -721,6 +890,11 @@ export function AdMaker(p: { onClose: () => void; onOpen: (snap: Snapshot) => vo
                 );
               })}
             </ol>
+            {clipsNote && (
+              <p className="panel-note warn" data-testid="ad-clips-moved">
+                {clipsNote}
+              </p>
+            )}
             <p className="panel-note">{filmed === 0 ? t("adNoClipsNote") : t("adDropNote")}</p>
           </section>
         )}
@@ -736,8 +910,16 @@ export function AdMaker(p: { onClose: () => void; onOpen: (snap: Snapshot) => vo
                   <span className={`ad-badge ${is.blocks ? "must" : "check"}`}>{t(is.blocks ? "adMustFix" : "adCheckIt")}</span>
                   <span className="grow">
                     {is.text[lang]}
-                    {is.beat !== null && script.beats[is.beat] && <span className="panel-note"> · {beatLabels[script.beats[is.beat].kind]}</span>}
-                    {is.hookId && is.beat === null && <span className="panel-note"> · {t("adBeatHook")}</span>}
+                    {is.beatKind && <span className="panel-note"> · {beatLabels[is.beatKind]}</span>}
+                    {is.hookId && is.beat === null && (
+                      <span className="panel-note">
+                        {" · "}
+                        {t("adHookN", { n: num(lang, allHooks.findIndex((h) => h.id === is.hookId) + 1) })}
+                      </span>
+                    )}
+                    {is.seconds !== undefined && (is.beatKind || is.code === "length") && new Set([length, ...lengths]).size > 1 && (
+                      <span className="panel-note"> · {t("adSeconds", { n: num(lang, is.seconds) })}</span>
+                    )}
                   </span>
                 </div>
               ))}
