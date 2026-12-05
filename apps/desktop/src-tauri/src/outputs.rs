@@ -104,9 +104,11 @@ pub fn export_many(app: AppHandle, engine: Shared, exporting: State<Exporting>, 
     let running = exporting.0.clone();
     std::thread::spawn(move || {
         let mut files = Vec::new();
-        let result = make_all(&timeline, Path::new(&path), &plan, &mut files, &mut |p| {
-            let _ = app.emit("export-progress", p);
-            running.load(Ordering::SeqCst)
+        let result = crate::crash::guard(|| {
+            make_all(&timeline, Path::new(&path), &plan, &mut files, &mut |p| {
+                let _ = app.emit("export-progress", p);
+                running.load(Ordering::SeqCst)
+            })
         });
         running.store(false, Ordering::SeqCst);
         let main = files.first().cloned().unwrap_or(path);

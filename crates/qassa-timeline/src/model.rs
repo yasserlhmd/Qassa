@@ -347,7 +347,121 @@ impl Timeline {
 
     pub fn from_json(s: &str) -> Result<Timeline, serde_json::Error> {
         // Version 1 is the first format; future migrations go here.
-        serde_json::from_str(s)
+        let mut tl: Timeline = serde_json::from_str(s)?;
+        tl.sanitize();
+        Ok(tl)
+    }
+
+    /// Repairs what a damaged or hand-edited project file could hold, so it
+    /// opens instead of breaking the app: impossible settings get defaults,
+    /// clips that can't play and items that can't show are left out, and
+    /// odd values come back into range. Returns how many things it changed.
+    pub fn sanitize(&mut self) -> usize {
+        let mut fixed = 0;
+        let defaults = Settings::default();
+        if self.settings.width < 16 || self.settings.width > 8192 || self.settings.height < 16 || self.settings.height > 8192 {
+            self.settings.width = defaults.width;
+            self.settings.height = defaults.height;
+            fixed += 1;
+        }
+        // Even sizes: video encoders need them.
+        if self.settings.width % 2 == 1 || self.settings.height % 2 == 1 {
+            self.settings.width -= self.settings.width % 2;
+            self.settings.height -= self.settings.height % 2;
+            fixed += 1;
+        }
+        let fps = &self.settings.fps;
+        if fps.num <= 0 || fps.den <= 0 || fps.num / fps.den > 240 || fps.num < fps.den {
+            self.settings.fps = defaults.fps;
+            fixed += 1;
+        }
+        if !(8_000..=192_000).contains(&self.settings.sample_rate) {
+            self.settings.sample_rate = defaults.sample_rate;
+            fixed += 1;
+        }
+        let before: usize = self.assets.len();
+        self.assets.retain(|_, a| !a.duration.is_negative());
+        fixed += before - self.assets.len();
+        let assets = self.assets.clone();
+        for track in &mut self.tracks {
+            let before = track.clips.len();
+            track.clips.retain(|c| {
+                let Some(a) = assets.get(&c.asset) else { return false };
+                let kind_fits = match (a.kind, track.kind) {
+                    (AssetKind::Video | AssetKind::Image, TrackKind::Video) | (AssetKind::Audio, TrackKind::Audio) => true,
+                    (AssetKind::Video, TrackKind::Audio) => a.has_audio,
+                    _ => false,
+                };
+                kind_fits && c.duration.0 > 0 && !c.start.is_negative() && !c.source_in.is_negative()
+            });
+            fixed += before - track.clips.len();
+            for c in &mut track.clips {
+                if !c.volume.is_finite() || !(0.0..=4.0).contains(&c.volume) {
+                    c.volume = if c.volume.is_finite() { c.volume.clamp(0.0, 4.0) } else { 1.0 };
+                    fixed += 1;
+                }
+                if !c.speed.is_finite() || !(0.1..=16.0).contains(&c.speed) {
+                    c.speed = 1.0;
+                    fixed += 1;
+                }
+                if c.look.as_ref().is_some_and(|l| l.validate().is_err()) {
+                    c.look = None;
+                    fixed += 1;
+                }
+                if c.picture.as_ref().is_some_and(|x| x.validate().is_err()) {
+                    c.picture = None;
+                    fixed += 1;
+                }
+                if c.layout.as_ref().is_some_and(|x| x.validate().is_err()) {
+                    c.layout = None;
+                    fixed += 1;
+                }
+                if c.motion.as_ref().is_some_and(|x| x.validate().is_err()) {
+                    c.motion = None;
+                    fixed += 1;
+                }
+                if c.transition.as_ref().is_some_and(|x| x.validate().is_err()) {
+                    c.transition = None;
+                    fixed += 1;
+                }
+                if c.green_screen.as_ref().is_some_and(|x| x.validate().is_err()) {
+                    c.green_screen = None;
+                    fixed += 1;
+                }
+                if c.backdrop.as_ref().is_some_and(|x| x.validate().is_err()) {
+                    c.backdrop = None;
+                    fixed += 1;
+                }
+            }
+            // In time order, and never two at once on a track: a clip that
+            // starts under the one before it is left out.
+            track.clips.sort_by_key(|c| c.start);
+            let before = track.clips.len();
+            let mut end = Time(i64::MIN);
+            track.clips.retain(|c| {
+                let ok = c.start >= end;
+                if ok {
+                    end = c.end();
+                }
+                ok
+            });
+            fixed += before - track.clips.len();
+        }
+        let n = self.titles.len() + self.stickers.len() + self.overlays.len() + self.markers.len();
+        self.titles.retain(|x| x.validate().is_ok());
+        self.stickers.retain(|x| x.validate().is_ok());
+        self.overlays.retain(|x| x.validate().is_ok());
+        self.markers.retain(|m| !m.at.is_negative());
+        fixed += n - (self.titles.len() + self.stickers.len() + self.overlays.len() + self.markers.len());
+        if self.captions.validate().is_err() {
+            self.captions = CaptionStyle { enabled: self.captions.enabled, ..CaptionStyle::default() };
+            fixed += 1;
+        }
+        if self.brand.as_ref().is_some_and(|b| b.validate().is_err()) {
+            self.brand = None;
+            fixed += 1;
+        }
+        fixed
     }
 }
 

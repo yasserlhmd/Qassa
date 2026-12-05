@@ -88,7 +88,7 @@ impl WhisperTranscriber {
         let cancel = Arc::new(AtomicBool::new(false));
         {
             let latest = latest.clone();
-            params.set_progress_callback_safe(move |p: i32| *latest.lock().unwrap() = p as f32 / 100.0);
+            params.set_progress_callback_safe(move |p: i32| *latest.lock().unwrap_or_else(|e| e.into_inner()) = p as f32 / 100.0);
         }
         {
             let cancel = cancel.clone();
@@ -98,7 +98,7 @@ impl WhisperTranscriber {
             let worker = s.spawn(|| state.full(params, pcm).map(|_| state));
             while !worker.is_finished() {
                 std::thread::sleep(std::time::Duration::from_millis(100));
-                if !progress(*latest.lock().unwrap()) {
+                if !progress(*latest.lock().unwrap_or_else(|e| e.into_inner())) {
                     cancel.store(true, Ordering::Relaxed);
                 }
             }

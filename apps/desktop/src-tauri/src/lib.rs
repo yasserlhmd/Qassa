@@ -9,6 +9,7 @@ mod brand;
 mod captions;
 mod chat;
 mod cover;
+mod crash;
 mod device;
 mod legacy;
 mod library;
@@ -432,7 +433,8 @@ fn cancel_export(exporting: State<Exporting>) {
 
 #[tauri::command(async)]
 fn render_frame(engine: Shared, time: i64, max_width: u32, max_height: u32) -> Result<Response, String> {
-    let frame = engine.lock().unwrap().render_frame(Time(time), max_width, max_height).map_err(|e| e.to_string())?;
+    let frame =
+        crash::guard(|| engine.lock().unwrap_or_else(PoisonError::into_inner).render_frame(Time(time), max_width, max_height).map_err(|e| e.to_string()))?;
     let mut bytes = Vec::with_capacity(8 + frame.data.len());
     bytes.extend_from_slice(&frame.width.to_le_bytes());
     bytes.extend_from_slice(&frame.height.to_le_bytes());
@@ -444,7 +446,9 @@ fn render_frame(engine: Shared, time: i64, max_width: u32, max_height: u32) -> R
 /// count, width, height (u32 each) then the RGBA pictures one after another.
 #[tauri::command(async)]
 fn look_previews(engine: Shared, time: i64, size: u32, clips: Vec<qassa_timeline::Id>, looks: Vec<Option<qassa_timeline::Look>>) -> Result<Response, String> {
-    let pics = engine.lock().unwrap_or_else(PoisonError::into_inner).look_previews(Time(time), size, size, &clips, &looks).map_err(|e| e.to_string())?;
+    let pics = crash::guard(|| {
+        engine.lock().unwrap_or_else(PoisonError::into_inner).look_previews(Time(time), size, size, &clips, &looks).map_err(|e| e.to_string())
+    })?;
     let (w, h) = pics.first().map(|p| (p.width, p.height)).unwrap_or((0, 0));
     let mut bytes = Vec::with_capacity(12 + pics.iter().map(|p| p.data.len()).sum::<usize>());
     for v in [pics.len() as u32, w, h] {
@@ -477,6 +481,9 @@ pub fn run() {
     }
     tauri::Builder::default()
         .setup(move |app| {
+            if let Ok(dir) = app.path().app_log_dir() {
+                crash::install(&dir);
+            }
             legacy::migrate(app.handle());
             recording::allow_camera(app);
             library::find(app);
@@ -548,6 +555,7 @@ pub fn run() {
             basics::make_slideshow,
             basics::cut_to_beats,
             basics::switch_cameras,
+            crash::crash_log,
             library::library,
             library::library_file,
             library::library_sound,
