@@ -397,6 +397,8 @@ impl Engine {
             }
         }
         let t0 = main.clip.start;
+        // The part of the timeline a camera's file can show.
+        let covered = |cam: &Camera| (cam.start - cam.clip.source_in, cam.start + (cam.clip.source_out() - cam.clip.source_in));
         for shot in &plan.shots {
             let cam = &plan.cameras[shot.camera];
             let from = t0 + Time::from_seconds(shot.from as f64 / FPS);
@@ -405,16 +407,38 @@ impl Engine {
             } else {
                 t0 + Time::from_seconds(shot.to as f64 / FPS)
             };
-            let mut c = cam.clip.clone();
-            c.id = self.new_id("clip");
-            c.source_in = cam.clip.source_in + (from - cam.start);
-            c.start = from;
-            c.duration = (to - from).min(cam.clip.source_out() - c.source_in);
-            c.volume = 0.0;
-            c.layout = None;
-            c.transition = None;
-            c.motion = None;
-            if c.duration > Time::ZERO && c.source_in >= Time::ZERO {
+            // A camera that started late or stopped early can't fill the
+            // whole shot: the main camera fills what it misses.
+            let (lo, hi) = covered(cam);
+            let (a, b) = (from.max(lo), to.min(hi));
+            let mut pieces = vec![];
+            if a < b {
+                pieces.push((shot.camera, a, b));
+            }
+            if shot.camera != 0 {
+                if a >= b {
+                    pieces.push((0, from, to));
+                } else {
+                    pieces.push((0, from, a));
+                    pieces.push((0, b, to));
+                }
+            }
+            for (k, from, to) in pieces {
+                let cam = &plan.cameras[k];
+                let (lo, hi) = covered(cam);
+                let (from, to) = (from.max(lo), to.min(hi));
+                if from >= to {
+                    continue;
+                }
+                let mut c = cam.clip.clone();
+                c.id = self.new_id("clip");
+                c.source_in = cam.clip.source_in + (from - cam.start);
+                c.start = from;
+                c.duration = to - from;
+                c.volume = 0.0;
+                c.layout = None;
+                c.transition = None;
+                c.motion = None;
                 ops.push(Op::InsertClip { track: main.track.clone(), clip: c });
             }
         }

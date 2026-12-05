@@ -76,7 +76,8 @@ export function LayoutControl(p: {
       setSize(SIZES.reduce((a, b) => (Math.abs(b.size - s * 1.2) < Math.abs(a.size - s * 1.2) ? b : a)).size);
     }
   }, [first, corner]);
-  const pair: Clip[] = p.clips.length === 2 ? p.clips : first && p.clips.length === 1 ? [first, clipBelow(p.tracks, first)].filter((c): c is Clip => c !== null) : [];
+  const two: Clip[] = p.clips.length === 2 ? p.clips : first && p.clips.length === 1 ? [first, clipBelow(p.tracks, first)].filter((c): c is Clip => c !== null) : [];
+  const pair = canSplit(p.tracks, two) ? two : [];
 
   async function addFile() {
     const hook = (window as { __qassaPickFile?: () => string }).__qassaPickFile;
@@ -194,4 +195,12 @@ export function LayoutControl(p: {
       )}
     </div>
   );
+}
+
+/** Split screen needs two clips that play together, one on top of the other. */
+export function canSplit(tracks: Track[], pair: Clip[]): boolean {
+  if (pair.length !== 2) return false;
+  const trackOf = (c: Clip) => tracks.findIndex((tr) => tr.clips.some((x) => x.id === c.id));
+  const [a, b] = pair;
+  return trackOf(a) !== trackOf(b) && a.start < b.start + b.duration && b.start < a.start + a.duration;
 }

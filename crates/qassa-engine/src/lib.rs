@@ -710,14 +710,32 @@ impl Renderer {
             px[3] = 255;
         }
         let tracks: Vec<&qassa_timeline::Track> = timeline.tracks.iter().rev().filter(|tr| tr.kind == TrackKind::Video && !tr.hidden).collect();
-        for track in tracks {
+        for (i, track) in tracks.into_iter().enumerate() {
             if let Some(x) = qassa_timeline::crossing_at(track, t).filter(|x| x.kind.is_effect()) {
                 // A cut in the middle, with the effect over it.
                 let p = x.progress(t);
                 let clip = if p < 0.5 { x.out } else { x.into };
-                let mut picture = canvas.clone();
-                self.draw_placed(&mut picture, timeline, clip, t)?;
-                canvas = effects::over_cut(&picture, x.kind, p, timeline.is_arabic());
+                if i == 0 {
+                    // The bottom track: the effect takes the whole frame.
+                    let mut picture = canvas.clone();
+                    self.draw_placed(&mut picture, timeline, clip, t)?;
+                    canvas = effects::over_cut(&picture, x.kind, p, timeline.is_arabic());
+                    for px in canvas.data.chunks_exact_mut(4) {
+                        px[3] = 255;
+                    }
+                } else {
+                    // A track on top: only its own picture shakes or spins,
+                    // over the tracks below.
+                    let mut layer = RgbaFrame { width: w, height: h, data: vec![0; canvas.data.len()], time: t };
+                    if clip.layout.is_none_or(|l| l.is_full()) && !see_through(clip) {
+                        for px in layer.data.chunks_exact_mut(4) {
+                            px[3] = 255;
+                        }
+                    }
+                    self.draw_placed(&mut layer, timeline, clip, t)?;
+                    let layer = effects::over_cut(&layer, x.kind, p, timeline.is_arabic());
+                    blit_transformed(&mut canvas, &layer, 1.0, 0.0, 0.0, 1.0);
+                }
             } else if let Some(x) = qassa_timeline::crossing_at(track, t) {
                 let (wa, wb) = x.weights(x.progress(t));
                 let mut a = canvas.clone();
@@ -1091,6 +1109,8 @@ fn paste_box(dst: &mut RgbaFrame, src: &RgbaFrame, x0: i64, y0: i64, radius: f32
             for c in 0..3 {
                 dst.data[o + c] = (dst.data[o + c] as f32 * (1.0 - a) + src.data[i + c] as f32 * a).round() as u8;
             }
+            // On a clear layer the box makes its own pixels solid.
+            dst.data[o + 3] = dst.data[o + 3].max((a * 255.0).round() as u8);
         }
     }
 }

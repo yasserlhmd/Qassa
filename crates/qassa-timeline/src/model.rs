@@ -320,6 +320,17 @@ impl Default for Timeline {
 }
 
 impl Timeline {
+    /// The same video in a frame of another shape (`w` by `h`): boxes on
+    /// the picture (picture in picture, split screen) are fitted again.
+    pub fn reshape(&mut self, w: u32, h: u32) {
+        let from = (self.settings.width, self.settings.height);
+        for c in self.tracks.iter_mut().flat_map(|t| t.clips.iter_mut()) {
+            c.layout = c.layout.map(|l| l.refit(from, (w, h)));
+        }
+        self.settings.width = w;
+        self.settings.height = h;
+    }
+
     pub fn duration(&self) -> Time {
         self.tracks.iter().map(Track::end).max().unwrap_or(Time::ZERO)
     }

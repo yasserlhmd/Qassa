@@ -184,6 +184,11 @@ pub enum Command {
     EditSticker {
         sticker: crate::graphics::Sticker,
     },
+    /// Set the loop a sticker keeps doing (None: still).
+    AnimateSticker {
+        id: Id,
+        animate: Option<crate::graphics::Animate>,
+    },
     AddOverlay {
         overlay: crate::graphics::Overlay,
     },
@@ -271,6 +276,7 @@ impl Command {
             Command::SetMotion { .. } => "Motion",
             Command::AutoZoom => "Auto zoom",
             Command::EditSticker { .. } => "Move sticker",
+            Command::AnimateSticker { .. } => "Sticker motion",
             Command::RemoveSticker { .. } => "Remove sticker",
             Command::AddOverlay { .. } => "Add from library",
             Command::EditOverlay { .. } => "Edit library item",
@@ -396,6 +402,12 @@ impl Command {
                 let mut stickers = tl.stickers.clone();
                 let slot = stickers.iter_mut().find(|s| s.id == sticker.id).ok_or_else(|| EditError::Invalid(format!("unknown sticker {}", sticker.id)))?;
                 *slot = sticker.clone();
+                Ok(vec![Op::SetStickers { stickers }])
+            }
+            Command::AnimateSticker { id, animate } => {
+                let mut stickers = tl.stickers.clone();
+                let slot = stickers.iter_mut().find(|s| &s.id == id).ok_or_else(|| EditError::Invalid(format!("unknown sticker {id}")))?;
+                slot.animate = *animate;
                 Ok(vec![Op::SetStickers { stickers }])
             }
             Command::AddMarker { marker } => {
@@ -669,8 +681,18 @@ fn place_ops(tl: &Timeline, clips: &[Id], place: crate::graphics::Place) -> Edit
             if found.len() != 2 {
                 return Err(EditError::Invalid("pick two clips for split screen".into()));
             }
+            // Two pictures at once: on different tracks, playing together.
+            let track_of = |c: &Clip| tl.tracks.iter().position(|t| t.clips.iter().any(|x| x.id == c.id));
+            if track_of(found[0]) == track_of(found[1]) {
+                return Err(EditError::Invalid("split screen needs one clip on top of the other".into()));
+            }
+            if found[0].start >= found[1].end() || found[1].start >= found[0].end() {
+                return Err(EditError::Invalid("the two clips must play at the same time for split screen".into()));
+            }
             let side_by_side = fw >= fh;
-            vec![Some(Layout::half(true, side_by_side)), Some(Layout::half(false, side_by_side))]
+            // Arabic reads right to left: the first picture goes on the right.
+            let first = !(side_by_side && tl.is_arabic());
+            vec![Some(Layout::half(first, side_by_side)), Some(Layout::half(!first, side_by_side))]
         }
     };
     Ok(found.iter().zip(layouts).map(|(c, layout)| Op::SetClipLayout { clip: c.id.clone(), layout }).collect())

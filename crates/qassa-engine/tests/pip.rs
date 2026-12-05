@@ -87,7 +87,8 @@ fn split_screen_shares_the_frame() {
     let f = e.render_frame(Time::from_seconds(0.5), 640, 360).unwrap();
     assert!(blue(px(&f, 0.25, 0.5)), "left half shows the first clip");
     assert!(red(px(&f, 0.75, 0.5)), "right half shows the second");
-    assert!(e.execute(&Command::Place { clips: vec![top], place: Place::Split }).is_err(), "split needs two clips");
+    assert!(e.execute(&Command::Place { clips: vec![top.clone()], place: Place::Split }).is_err(), "split needs two clips");
+    assert!(e.execute(&Command::Place { clips: vec![main.clone(), main.clone()], place: Place::Split }).is_err(), "one on top of the other");
 }
 
 #[test]
@@ -101,4 +102,25 @@ fn layouts_are_checked_and_saved() {
     let json = serde_json::to_string(e.timeline()).unwrap();
     let back: qassa_timeline::Timeline = serde_json::from_str(&json).unwrap();
     assert_eq!(back.clip(&clip).unwrap().layout, e.timeline().clip(&clip).unwrap().layout);
+}
+
+#[test]
+fn boxes_fit_again_in_another_shape() {
+    use qassa_timeline::{Corner, Layout};
+    // Split side by side in 16:9 turns into top and bottom in 9:16.
+    let mut tl = qassa_timeline::Timeline::default();
+    tl.settings.width = 1920;
+    tl.settings.height = 1080;
+    let left = Layout::half(true, true);
+    assert_eq!(left.refit((1920, 1080), (1080, 1920)), Layout::half(true, false));
+    assert_eq!(Layout::half(false, true).refit((1920, 1080), (1080, 1920)), Layout::half(false, false));
+    // A corner box keeps its corner and its picture's shape.
+    let pip = Layout::corner(Corner::BottomRight, 0.35, 16.0 / 9.0, 1920, 1080);
+    let tall = pip.refit((1920, 1080), (1080, 1920));
+    assert!(tall.x + tall.w / 2.0 > 0.5 && tall.y + tall.h / 2.0 > 0.5, "still bottom right: {tall:?}");
+    let aspect = |l: &Layout, w: f32, h: f32| (l.w * w) / (l.h * h);
+    assert!((aspect(&tall, 1080.0, 1920.0) - 16.0 / 9.0).abs() < 0.05);
+    tall.validate().unwrap();
+    tl.reshape(1080, 1920);
+    assert_eq!((tl.settings.width, tl.settings.height), (1080, 1920));
 }

@@ -1141,6 +1141,7 @@ test("a sticker goes on the video, moves and comes off", async (t) => {
   await spin.click();
   await browser.waitUntil(async () => (await stickers())[0].animate === "spin", { timeout: 5000, timeoutMsg: "the sticker does not spin" });
   assert.equal(await spin.getAttribute("aria-checked"), "true");
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo sticker motion");
   await browser.pause(400);
   await shot("sticker");
   await box.click();

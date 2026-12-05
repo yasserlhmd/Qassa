@@ -181,13 +181,20 @@ fn export_path(app: AppHandle, engine: Shared) -> Result<String, String> {
         .and_then(|p| p.file_stem())
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_else(|| "My video".into());
-    let mut path = dir.join(format!("{name}.mp4"));
+    Ok(free_name(&dir, &name, &["mp4"])[0].display().to_string())
+}
+
+/// Files in `dir` named `name` (or "name 2", "name 3"…) with each of
+/// `exts`, where none of them is taken yet, so nothing is written over.
+fn free_name(dir: &std::path::Path, name: &str, exts: &[&str]) -> Vec<std::path::PathBuf> {
+    let with = |stem: &str| exts.iter().map(|e| dir.join(format!("{stem}.{e}"))).collect::<Vec<_>>();
+    let mut paths = with(name);
     let mut n = 2;
-    while path.exists() {
-        path = dir.join(format!("{name} {n}.mp4"));
+    while paths.iter().any(|p| p.exists()) {
+        paths = with(&format!("{name} {n}"));
         n += 1;
     }
-    Ok(path.display().to_string())
+    paths
 }
 
 /// Saves the captions as a subtitle file ("srt" or "vtt") in the Exports
@@ -211,8 +218,15 @@ fn save_captions(app: AppHandle, engine: Shared, format: String) -> Result<Strin
 /// project file's path.
 #[tauri::command]
 fn export_handoff(app: AppHandle, engine: Shared, format: String) -> Result<String, String> {
-    let video = std::path::PathBuf::from(export_path(app, engine.clone())?);
-    let name = video.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "My video".into());
+    let dir = projects::projects_dir(&app)?.join("Exports");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let name = engine
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .path()
+        .and_then(|p| p.file_stem())
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "My video".into());
     let engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
     let tl = engine.timeline();
     if tl.tracks.iter().all(|t| t.clips.is_empty()) {
@@ -224,11 +238,13 @@ fn export_handoff(app: AppHandle, engine: Shared, format: String) -> Result<Stri
         "mlt" => (qassa_handoff::to_mlt(tl, &name), "mlt"),
         _ => return Err("Unknown project type.".into()),
     };
-    let path = video.with_extension(ext);
+    // Never over a file already there (an earlier hand-off, saved captions).
+    let paths = free_name(&dir, &name, &[ext, "srt"]);
+    let path = paths[0].clone();
     std::fs::write(&path, text).map_err(|e| e.to_string())?;
     let subs = tl.subtitles(qassa_timeline::SubtitleFormat::Srt);
     if !subs.trim().is_empty() {
-        std::fs::write(video.with_extension("srt"), subs).map_err(|e| e.to_string())?;
+        std::fs::write(&paths[1], subs).map_err(|e| e.to_string())?;
     }
     Ok(path.display().to_string())
 }
@@ -409,18 +425,22 @@ fn export_video(app: AppHandle, engine: Shared, exporting: State<Exporting>, pat
     let running = exporting.0.clone();
     std::thread::spawn(move || {
         let mut last = -1.0f32;
-        let result = qassa_engine::export(&timeline, &path, Default::default(), |p| {
-            if p - last >= 0.005 || p >= 1.0 {
-                last = p;
-                let _ = app.emit("export-progress", p);
-            }
-            running.load(Ordering::SeqCst)
+        // A panic must still end the export, or every later one is "already running".
+        let result = crash::guard(|| {
+            Ok(qassa_engine::export(&timeline, &path, Default::default(), |p| {
+                if p - last >= 0.005 || p >= 1.0 {
+                    last = p;
+                    let _ = app.emit("export-progress", p);
+                }
+                running.load(Ordering::SeqCst)
+            }))
         });
         running.store(false, Ordering::SeqCst);
         let done = match result {
-            Ok(()) => ExportDone { path, error: None, cancelled: false },
-            Err(qassa_engine::ExportError::Cancelled) => ExportDone { path, error: None, cancelled: true },
-            Err(e) => ExportDone { path, error: Some(e.to_string()), cancelled: false },
+            Ok(Ok(())) => ExportDone { path, error: None, cancelled: false },
+            Ok(Err(qassa_engine::ExportError::Cancelled)) => ExportDone { path, error: None, cancelled: true },
+            Ok(Err(e)) => ExportDone { path, error: Some(e.to_string()), cancelled: false },
+            Err(broke) => ExportDone { path, error: Some(broke), cancelled: false },
         };
         let _ = app.emit("export-done", done);
     });
@@ -639,4 +659,19 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running Qassa");
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn hand_off_files_never_go_over_others() {
+        let dir = std::env::temp_dir().join(format!("qassa-free-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("Talk.srt"), "mine").unwrap();
+        let p = super::free_name(&dir, "Talk", &["fcpxml", "srt"]);
+        assert_eq!(p[0].file_name().unwrap(), "Talk 2.fcpxml");
+        assert_eq!(p[1].file_name().unwrap(), "Talk 2.srt");
+        assert_eq!(super::free_name(&dir, "Talk", &["mp4"])[0].file_name().unwrap(), "Talk.mp4");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

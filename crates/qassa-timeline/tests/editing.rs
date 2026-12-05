@@ -393,6 +393,11 @@ fn stickers_are_added_moved_removed_and_follow_the_picture() {
     // Cutting 2..4 s slides the later sticker left.
     ed.execute(&Command::CutSource { cuts: vec![AssetCuts { asset: "talk".into(), ranges: vec![(s(2.0), s(4.0))] }], reason: CutReason::Words }).unwrap();
     assert_eq!(ed.timeline().stickers[1].start.as_seconds(), 3.0);
+    ed.execute(&Command::AnimateSticker { id: "a".into(), animate: Some(qassa_timeline::Animate::Spin) }).unwrap();
+    assert_eq!(ed.undo_label(), Some("Sticker motion"));
+    assert_eq!(ed.timeline().stickers.iter().find(|s| s.id.0 == "a").unwrap().animate, Some(qassa_timeline::Animate::Spin));
+    assert!(ed.execute(&Command::AnimateSticker { id: "zz".into(), animate: None }).is_err());
+    assert!(ed.undo());
     ed.execute(&Command::RemoveSticker { id: "b".into() }).unwrap();
     assert_eq!(ed.timeline().stickers.len(), 1);
     assert!(ed.undo());

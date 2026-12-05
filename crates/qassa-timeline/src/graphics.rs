@@ -268,13 +268,19 @@ pub struct OverlayField {
     pub size: f32,
 }
 
+/// Whether `file` names a file inside the library folder: plain names
+/// joined by "/", so it can never leave the folder (no "..", no drive or
+/// root, on any system).
+pub fn is_library_path(file: &str) -> bool {
+    !file.is_empty()
+        && file
+            .split('/')
+            .all(|part| !part.is_empty() && part != "." && part != ".." && part.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')))
+}
+
 impl Overlay {
     pub fn validate(&self) -> Result<(), String> {
-        let file_ok = !self.file.is_empty()
-            && !self.file.starts_with('/')
-            && !self.file.contains('\\')
-            && self.file.split('/').all(|part| !part.is_empty() && part != "..")
-            && (self.file.ends_with(".svg") || self.file.ends_with(".json"));
+        let file_ok = is_library_path(&self.file) && (self.file.ends_with(".svg") || self.file.ends_with(".json"));
         if self.item.is_empty() || !file_ok {
             return Err("unknown library item".into());
         }
@@ -659,6 +665,30 @@ impl Layout {
         let x = if matches!(corner, Corner::TopLeft | Corner::BottomLeft) { mx } else { 1.0 - mx - w };
         let y = if matches!(corner, Corner::TopLeft | Corner::TopRight) { my } else { 1.0 - my - h };
         Layout { x, y, w, h, round: 0.08, border: true }
+    }
+
+    /// The same box for a frame of another shape: halves turn into the
+    /// halves that suit the new frame, and a box keeps its corner, its
+    /// picture's shape and its size against the frame's short side.
+    pub fn refit(&self, from: (u32, u32), to: (u32, u32)) -> Layout {
+        if self.is_full() {
+            return *self;
+        }
+        let half = self.round == 0.0 && !self.border && ((self.w == 0.5 && self.h == 1.0) || (self.w == 1.0 && self.h == 0.5));
+        if half {
+            return Layout::half(self.x == 0.0 && self.y == 0.0, to.0 >= to.1);
+        }
+        let (fw, fh) = (from.0.max(1) as f32, from.1.max(1) as f32);
+        let (pw, ph) = (self.w * fw, self.h * fh);
+        let size = (pw * ph).sqrt() / fw.min(fh);
+        let (cx, cy) = (self.x + self.w / 2.0, self.y + self.h / 2.0);
+        let corner = match (cx < 0.5, cy < 0.5) {
+            (true, true) => Corner::TopLeft,
+            (false, true) => Corner::TopRight,
+            (true, false) => Corner::BottomLeft,
+            (false, false) => Corner::BottomRight,
+        };
+        Layout { round: self.round, border: self.border, ..Layout::corner(corner, size, pw / ph.max(1.0), to.0, to.1) }
     }
 
     /// One half of the frame: left/right side by side, or top/bottom.

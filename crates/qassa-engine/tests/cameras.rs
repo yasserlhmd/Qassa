@@ -66,3 +66,25 @@ fn cuts_to_whoever_is_talking_with_the_sound_lined_up() {
     assert!(e.undo());
     assert!(e.timeline().track_index(&b_track).is_some());
 }
+
+#[test]
+fn a_camera_that_started_late_leaves_no_black_gap() {
+    let settings = qassa_timeline::Settings { width: 320, height: 180, ..Default::default() };
+    let mut e = Engine::new(qassa_timeline::Timeline { settings, ..Default::default() });
+    e.import(&[camera("cam-a", "red", true, 0.0)]).unwrap();
+    // B started 7 s in, a second after B begins talking.
+    e.add_on_top(camera("cam-b-late7", "blue", false, 7.0), Time::ZERO).unwrap();
+    let plan = qassa_engine::cameras::plan_cameras(e.timeline(), e.editor().revision(), None).unwrap();
+    // (Where it lines up doesn't matter here: wherever B can't show, A does.)
+    assert!(plan.cameras[1].start.as_seconds() > 5.0, "lined up at {}", plan.cameras[1].start.as_seconds());
+    e.switch_cameras(&plan).unwrap();
+    let tl = e.timeline();
+    let shots = &tl.tracks.iter().find(|t| t.kind == TrackKind::Video).unwrap().clips;
+    // Shot after shot, from the start to the end, with nothing missing.
+    assert!(shots[0].start.as_seconds().abs() < 0.01, "{shots:#?}");
+    for w in shots.windows(2) {
+        assert!((w[1].start - w[0].end()).as_seconds().abs() < 0.01, "a gap: {shots:#?}");
+    }
+    assert!((shots.last().unwrap().end().as_seconds() - 16.0).abs() < 0.1);
+    assert!(shots.iter().all(|c| c.source_in >= Time::ZERO));
+}

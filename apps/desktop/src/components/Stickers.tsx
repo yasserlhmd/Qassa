@@ -151,7 +151,7 @@ export function StickerOverlay(p: {
                 <span className="sticker-size" onPointerDown={(e) => drag(e, orig, "size")} title={t("stickerSize")} data-testid="sticker-size" />
                 {!draft && (
                   <div className={s.y > 0.7 ? "sticker-animate above" : "sticker-animate"}>
-                    <AnimateChips compact value={orig.animate} onPick={(animate) => p.onRun({ command: "editSticker", sticker: { ...orig, animate } })} testId="sticker-animate" />
+                    <AnimateChips compact value={orig.animate} onPick={(animate) => p.onRun({ command: "animateSticker", id: orig.id, animate: animate ?? null })} testId="sticker-animate" />
                   </div>
                 )}
               </>

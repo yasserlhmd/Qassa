@@ -53,7 +53,9 @@ impl StickerPainter {
     /// The emoji `px` pixels across, turned by `angle` degrees. A turned
     /// emoji sits in a bigger square so its corners fit.
     fn raster(&mut self, name: &str, px: u32, angle: i32) -> Option<&(u32, Vec<u8>)> {
-        if self.cache.len() > 256 {
+        // Under about 128 MB of pictures.
+        let bytes: usize = self.cache.values().flatten().map(|(_, px)| px.len()).sum();
+        if self.cache.len() > 256 || bytes > 128 << 20 {
             self.cache.clear();
         }
         self.cache

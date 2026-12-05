@@ -23,6 +23,16 @@ static LIBRARY_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
 /// Where the library's files are (the app's resources).
 pub fn set_library_dir(dir: impl Into<PathBuf>) {
     *LIBRARY_DIR.lock().unwrap_or_else(|e| e.into_inner()) = Some(dir.into());
+    FILES.lock().unwrap_or_else(|e| e.into_inner()).take();
+}
+
+/// Library files already read: they don't change while the app runs.
+static FILES: Mutex<Option<HashMap<String, Option<Arc<str>>>>> = Mutex::new(None);
+
+/// Like `read_file`, but each file is read from disk once.
+pub fn read_cached(file: &str) -> Option<Arc<str>> {
+    let mut files = FILES.lock().unwrap_or_else(|e| e.into_inner());
+    files.get_or_insert_with(HashMap::new).entry(file.to_string()).or_insert_with(|| read_file(file).map(Arc::from)).clone()
 }
 
 /// The library folder: as set, or the source tree's (tests, development).
@@ -38,8 +48,7 @@ pub fn library_dir() -> PathBuf {
 
 /// A library file's text, if the name is safe and the file is there.
 pub fn read_file(file: &str) -> Option<String> {
-    let safe = !file.is_empty() && !file.starts_with('/') && !file.contains('\\') && file.split('/').all(|p| !p.is_empty() && p != "..");
-    if !safe {
+    if !qassa_timeline::is_library_path(file) {
         return None;
     }
     std::fs::read_to_string(library_dir().join(file)).ok()
@@ -48,6 +57,44 @@ pub fn read_file(file: &str) -> Option<String> {
 /// Escapes text for SVG.
 fn escape(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
+/// The text an SVG holds, with its escapes turned back into letters.
+fn unescape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(at) = rest.find('&') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let Some(end) = rest.find(';').filter(|&e| e <= 10) else {
+            out.push('&');
+            rest = &rest[1..];
+            continue;
+        };
+        let name = &rest[1..end];
+        let letter = match name {
+            "amp" => Some('&'),
+            "lt" => Some('<'),
+            "gt" => Some('>'),
+            "quot" => Some('"'),
+            "apos" => Some('\''),
+            _ if name.starts_with("#x") || name.starts_with("#X") => u32::from_str_radix(&name[2..], 16).ok().and_then(char::from_u32),
+            _ if name.starts_with('#') => name[1..].parse().ok().and_then(char::from_u32),
+            _ => None,
+        };
+        match letter {
+            Some(c) => {
+                out.push(c);
+                rest = &rest[end + 1..];
+            }
+            None => {
+                out.push('&');
+                rest = &rest[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 /// A number attribute of an SVG tag (`name="12.5"`).
@@ -135,7 +182,7 @@ pub fn fill_svg(svg: &str, texts: &std::collections::BTreeMap<String, String>, f
         let close = rest[tag_end..].find("</text>").map(|i| tag_end + i);
         match (field, close) {
             (Some(id), Some(close)) => {
-                let text = texts.get(&id).cloned().unwrap_or_else(|| rest[tag_end..close].to_string());
+                let text = texts.get(&id).cloned().unwrap_or_else(|| unescape(&rest[tag_end..close]));
                 let size = attr(tag, "font-size").unwrap_or(48.0);
                 let (fit, lines) = fit_words(&text, fields.iter().find(|f| f.id == id), size);
                 out.push_str(&rest[..at]);
@@ -337,7 +384,7 @@ pub fn template_frame(template: &Value, o: &Overlay, t: f32, w: f32, h: f32, acc
             svg.push_str("</g>");
         } else if let Some(id) = layer["ref"].as_str() {
             let Some(info) = lib.get(id) else { continue };
-            let Some(source) = read_file(&info.file) else { continue };
+            let Some(source) = read_cached(&info.file) else { continue };
             // Bound fields take the template's words.
             let mut texts = std::collections::BTreeMap::new();
             for (theirs, ours) in layer["bind"].as_object().into_iter().flatten() {
@@ -384,7 +431,8 @@ pub(crate) struct OverlayPainter {
     options: usvg::Options<'static>,
     /// Pictures by (filled SVG, width, height): items that don't move.
     cache: HashMap<(u64, u32, u32), Option<(u32, u32, Vec<u8>)>>,
-    sources: HashMap<String, Option<Arc<str>>>,
+    /// Filled pictures by what went in: (SVG, its hash, width, height).
+    filled: HashMap<u64, (Arc<str>, u64, f32, f32)>,
     templates: HashMap<String, Option<Arc<Value>>>,
     /// The downloaded fonts' generation the fonts were loaded at.
     generation: u64,
@@ -394,7 +442,7 @@ impl Default for OverlayPainter {
     fn default() -> OverlayPainter {
         let generation = crate::fonts::generation();
         let options = usvg::Options { font_family: "Cairo".into(), fontdb: Arc::new(font_db()), ..usvg::Options::default() };
-        OverlayPainter { options, cache: HashMap::new(), sources: HashMap::new(), templates: HashMap::new(), generation }
+        OverlayPainter { options, cache: HashMap::new(), filled: HashMap::new(), templates: HashMap::new(), generation }
     }
 }
 
@@ -419,7 +467,7 @@ impl OverlayPainter {
     }
 
     fn source(&mut self, file: &str) -> Option<Arc<str>> {
-        self.sources.entry(file.to_string()).or_insert_with(|| read_file(file).map(Arc::from)).clone()
+        read_cached(file)
     }
 
     fn template(&mut self, file: &str) -> Option<Arc<Value>> {
@@ -470,14 +518,32 @@ impl OverlayPainter {
         }
         let Some(source) = self.source(&o.file) else { return };
         let accent = (!o.fixed_colours).then_some(accent.as_str());
-        let svg = fill_svg(&source, &o.texts, &o.fields, accent, font);
-        let (sw, sh) = svg_size(&svg);
-        let key_of = |w: u32, h: u32| {
+        // The filled picture is made once per set of words, colour and font.
+        let ask = {
             use std::hash::{Hash, Hasher};
             let mut s = std::collections::hash_map::DefaultHasher::new();
-            svg.hash(&mut s);
-            (s.finish(), w, h)
+            (&o.file, &o.texts, accent, font).hash(&mut s);
+            for f in &o.fields {
+                (&f.id, f.max_lines, f.w.to_bits(), f.size.to_bits()).hash(&mut s);
+            }
+            s.finish()
         };
+        if self.filled.len() > 128 {
+            self.filled.clear();
+        }
+        let (svg, hash, sw, sh) = self
+            .filled
+            .entry(ask)
+            .or_insert_with(|| {
+                use std::hash::{Hash, Hasher};
+                let svg = fill_svg(&source, &o.texts, &o.fields, accent, font);
+                let (sw, sh) = svg_size(&svg);
+                let mut s = std::collections::hash_map::DefaultHasher::new();
+                svg.hash(&mut s);
+                (Arc::from(svg), s.finish(), sw, sh)
+            })
+            .clone();
+        let key_of = |w: u32, h: u32| (hash, w, h);
         if o.full {
             // Fills the frame, cut to fit (cover).
             let k = (cw as f32 / sw).max(ch as f32 / sh);
@@ -521,8 +587,10 @@ impl OverlayPainter {
         }
     }
 
+    /// Keeps the pictures under about 256 MB (a 4K card is 33 MB).
     fn trim_cache(&mut self) {
-        if self.cache.len() > 64 {
+        let bytes: usize = self.cache.values().flatten().map(|(_, _, px)| px.len()).sum();
+        if self.cache.len() > 256 || bytes > 256 << 20 {
             self.cache.clear();
         }
     }
@@ -557,6 +625,14 @@ fn blend(canvas: &mut RgbaFrame, x0: i64, y0: i64, w: u32, h: u32, px: &[u8], al
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_pictures_own_words_are_not_escaped_twice() {
+        assert_eq!(unescape("We&#x27;ll be &amp; &lt;back&gt; &#39;x&#39; & co"), "We'll be & <back> 'x' & co");
+        let svg = r#"<svg viewBox="0 0 100 20"><text data-field="t" font-size="10">We&#x27;ll be right back</text></svg>"#;
+        let out = fill_svg(svg, &Default::default(), &[], None, None);
+        assert!(!out.contains("&amp;#x27;"), "{out}");
+    }
 
     #[test]
     fn words_go_into_their_field_and_shrink_to_fit() {

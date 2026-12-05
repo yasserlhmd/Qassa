@@ -20,7 +20,12 @@ pub const STILL: Motion = Motion { dx: 0.0, dy: 0.0, scale: 1.0, angle: 0.0 };
 /// The loop `kind` at `secs` seconds after the item's start. Every loop
 /// starts still, so the item sits where it was placed on its first frame.
 pub fn motion(kind: Option<Animate>, secs: f32) -> Motion {
-    let t = secs.max(0.0);
+    let m = loop_at(kind, secs.max(0.0));
+    // Sizes in 2% steps, so a pulsing item reuses its pictures.
+    Motion { scale: (m.scale * 50.0).round() / 50.0, ..m }
+}
+
+fn loop_at(kind: Option<Animate>, t: f32) -> Motion {
     match kind {
         None => STILL,
         // Hops up and lands, once every 0.6 s.

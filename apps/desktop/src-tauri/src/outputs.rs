@@ -183,8 +183,7 @@ pub fn make_all(timeline: &Timeline, main: &Path, plan: &ExportPlan, files: &mut
         for shape in shapes {
             let (w, h) = shape_size(shape, short).unwrap();
             let mut tl = timeline.clone();
-            tl.settings.width = w;
-            tl.settings.height = h;
+            tl.reshape(w, h);
             for (clip, f) in &framing {
                 if let Some(c) = tl.tracks.iter_mut().flat_map(|t| t.clips.iter_mut()).find(|c| &c.id == clip) {
                     c.framing = f.clone();

@@ -122,6 +122,7 @@ export type Command =
   | { command: "removeTitle"; id: Id }
   | { command: "addSticker"; sticker: Sticker }
   | { command: "editSticker"; sticker: Sticker }
+  | { command: "animateSticker"; id: Id; animate: Animate | null }
   | { command: "removeSticker"; id: Id }
   | { command: "setBrand"; brand: Brand | null }
   | { command: "setProgressBar"; bar: ProgressBar | null }

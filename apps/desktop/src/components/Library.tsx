@@ -104,7 +104,17 @@ export function LibraryPanel(p: Props) {
   const [picked, setPicked] = useState<string | null>(null);
   const [withSound, setWithSound] = useState(readWithSound);
   const [playing, setPlaying] = useState<string | null>(null);
-  const audio = useRef<HTMLAudioElement | null>(null);
+  const audio = useRef<{ a: HTMLAudioElement; url: string } | null>(null);
+  const listenAsk = useRef(0);
+  /** Stops the sound being listened to and lets go of its data. */
+  const stopListening = () => {
+    const now = audio.current;
+    audio.current = null;
+    if (now) {
+      now.a.pause();
+      URL.revokeObjectURL(now.url);
+    }
+  };
   const { onError } = p;
 
   useEffect(() => {
@@ -114,7 +124,15 @@ export function LibraryPanel(p: Props) {
       live = false;
     };
   }, [onError]);
-  useEffect(() => () => audio.current?.pause(), []);
+  useEffect(
+    () => () => {
+      listenAsk.current++;
+      const now = audio.current;
+      now?.a.pause();
+      if (now) URL.revokeObjectURL(now.url);
+    },
+    [],
+  );
 
   const shown = useMemo(() => (lib?.items ?? []).filter((i) => isShown(i.kind)), [lib]);
   const list = useMemo(() => (query.trim() ? search(shown, query) : shown.filter((i) => i.kind === kind)), [shown, query, kind]);
@@ -127,7 +145,8 @@ export function LibraryPanel(p: Props) {
   const current = overlays.find((o) => o.id === picked) ?? null;
 
   async function listen(item: LibraryItem) {
-    audio.current?.pause();
+    stopListening();
+    const ask = ++listenAsk.current;
     if (playing === item.id || !lib) {
       setPlaying(null);
       return;
@@ -135,13 +154,15 @@ export function LibraryPanel(p: Props) {
     setPlaying(item.id);
     try {
       const bytes = await api.librarySound(item.file);
+      // Another sound was clicked while this one loaded.
+      if (ask !== listenAsk.current) return;
       const url = URL.createObjectURL(new Blob([bytes], { type: "audio/ogg" }));
       const a = new Audio(url);
       a.onended = () => {
-        URL.revokeObjectURL(url);
+        stopListening();
         setPlaying((k) => (k === item.id ? null : k));
       };
-      audio.current = a;
+      audio.current = { a, url };
       await a.play();
     } catch (e) {
       setPlaying((k) => (k === item.id ? null : k));
@@ -161,7 +182,13 @@ export function LibraryPanel(p: Props) {
     const id = `overlay-${Date.now().toString(36)}`;
     const overlay = newOverlay(id, item, lang, p.playhead, timelineEnd(tl));
     setPicked(id);
-    await p.onRun({ command: "addOverlay", overlay });
+    // The card's sound only goes on when the card did.
+    try {
+      p.onSnap(await api.execute({ command: "addOverlay", overlay }));
+    } catch (e) {
+      onError(e);
+      return;
+    }
     const sound = item.sound ? byId.get(item.sound) : undefined;
     if (withSound && (item.kind === "card" || item.kind === "cta") && sound?.kind === "sound") await addSound(sound, overlay.start);
   }
@@ -459,10 +486,11 @@ function CommitSlider(p: { value: number; min: number; max: number; step: number
     setDraft(p.value);
   }
   // Letting go and leaving the slider both send; the same value goes once.
-  const sent = useRef<number | null>(null);
+  // What was sent, from which value: after an undo the same number can go again.
+  const sent = useRef<{ value: number; from: number } | null>(null);
   const commit = () => {
-    if (draft === p.value || draft === sent.current) return;
-    sent.current = draft;
+    if (draft === p.value || (sent.current?.value === draft && sent.current.from === p.value)) return;
+    sent.current = { value: draft, from: p.value };
     p.onCommit(draft);
   };
   return (

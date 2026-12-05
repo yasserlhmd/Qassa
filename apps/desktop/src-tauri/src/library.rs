@@ -42,7 +42,7 @@ pub fn library_file(file: String) -> Result<String, String> {
 }
 
 fn sound_path(file: &str) -> Result<std::path::PathBuf, String> {
-    let safe = file.starts_with("sounds/") && file.ends_with(".ogg") && !file.contains("..") && !file.contains('\\');
+    let safe = file.starts_with("sounds/") && file.ends_with(".ogg") && qassa_timeline::is_library_path(file);
     if !safe {
         return Err("not a library sound".into());
     }

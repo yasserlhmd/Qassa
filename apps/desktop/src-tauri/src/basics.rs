@@ -260,9 +260,9 @@ pub fn switch_cameras(engine: Shared, wide: Option<qassa_timeline::Id>) -> Resul
         let e = engine.lock().unwrap_or_else(PoisonError::into_inner);
         (e.timeline().clone(), e.editor().revision())
     };
-    let plan = qassa_engine::cameras::plan_cameras(&timeline, revision, wide.as_ref()).map_err(|e| e.to_string())?;
+    let plan = crate::crash::guard(|| qassa_engine::cameras::plan_cameras(&timeline, revision, wide.as_ref()).map_err(|e| e.to_string()))?;
     let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
-    let done = engine.switch_cameras(&plan).map_err(|e| e.to_string())?;
+    let done = crate::crash::guard(|| engine.switch_cameras(&plan).map_err(|e| e.to_string()))?;
     Ok(CameraCut { snap: snapshot(&engine), done })
 }
 
@@ -279,6 +279,6 @@ pub fn make_slideshow(engine: Shared, clips: Vec<qassa_timeline::Id>, seconds: f
 #[tauri::command(async)]
 pub fn add_on_top(engine: Shared, path: String, at: i64) -> Result<Snapshot, String> {
     let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
-    engine.add_on_top(&path, Time(at.max(0))).map_err(|e| e.to_string())?;
+    crate::crash::guard(|| engine.add_on_top(&path, Time(at.max(0))).map_err(|e| e.to_string()))?;
     Ok(snapshot(&engine))
 }

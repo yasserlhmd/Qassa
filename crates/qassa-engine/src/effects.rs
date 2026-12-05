@@ -48,7 +48,7 @@ pub fn over_cut(picture: &RgbaFrame, kind: TransitionKind, p: f32, rtl: bool) ->
 }
 
 /// Scaled by `scale` and turned by `angle` about the centre, then moved by
-/// (`dx`, `dy`) pixels. Outside the picture is black.
+/// (`dx`, `dy`) pixels. Outside the picture is clear (black, alpha 0).
 pub fn transform(src: &RgbaFrame, scale: f32, angle: f32, dx: f32, dy: f32) -> RgbaFrame {
     let (w, h) = (src.width as usize, src.height as usize);
     let mut out = RgbaFrame { width: src.width, height: src.height, data: vec![0; w * h * 4], time: src.time };
@@ -62,14 +62,13 @@ pub fn transform(src: &RgbaFrame, scale: f32, angle: f32, dx: f32, dy: f32) -> R
             let sx = (rx * cos + ry * sin) * k + cx - 0.5;
             let sy = (-rx * sin + ry * cos) * k + cy - 0.5;
             let o = (y * w + x) * 4;
-            out.data[o + 3] = 255;
             if sx < 0.0 || sy < 0.0 || sx > (w - 1) as f32 || sy > (h - 1) as f32 {
                 continue;
             }
             let (x0, y0) = (sx as usize, sy as usize);
             let (x1, y1) = ((x0 + 1).min(w - 1), (y0 + 1).min(h - 1));
             let (fx, fy) = (sx - x0 as f32, sy - y0 as f32);
-            for c in 0..3 {
+            for c in 0..4 {
                 let at = |xx: usize, yy: usize| src.data[(yy * w + xx) * 4 + c] as f32;
                 let top = at(x0, y0) * (1.0 - fx) + at(x1, y0) * fx;
                 let bottom = at(x0, y1) * (1.0 - fx) + at(x1, y1) * fx;
@@ -171,6 +170,10 @@ mod tests {
         let z = transform(&f, 2.0, 0.0, 0.0, 0.0);
         assert_eq!(px(&z, 20, 18), [255, 0, 0]);
         assert_eq!(px(&z, 40, 18), [0, 0, 255]);
+        // Shrunk, the edges are clear so the tracks below show.
+        let small = transform(&f, 0.5, 0.0, 0.0, 0.0);
+        assert_eq!(small.data[3], 0);
+        assert_eq!(small.data[((18 * 64 + 32) * 4 + 3) as usize], 255);
         // Half a turn swaps the sides.
         let s = transform(&f, 1.0, std::f32::consts::PI, 0.0, 0.0);
         assert_eq!(px(&s, 5, 18), [0, 0, 255]);
