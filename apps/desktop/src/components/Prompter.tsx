@@ -85,13 +85,18 @@ export async function openRecording(path: string, format: VideoFormat): Promise<
  * also given to `onSaved`, so it can still be found after closing. */
 export function Prompter(p: {
   onClose: () => void;
-  onOpen: (snap: Snapshot) => void;
+  /** Without it there is no "Open in the editor" (the recording goes to `onSaved`). */
+  onOpen?: (snap: Snapshot) => void;
   onError: (e: unknown) => void;
   onSaved?: (path: string, format: VideoFormat) => void;
+  /** Words to read (Make an ad's beats); the saved script is left as it was. */
+  script?: string;
+  /** A heading in place of "Read from a script". */
+  title?: string;
 }) {
   const t = useT();
   const [saved] = useState(load);
-  const [script, setScript] = useState(saved.script);
+  const [script, setScript] = useState(p.script ?? saved.script);
   const [wpm, setWpm] = useState(saved.wpm);
   const [size, setSize] = useState(saved.size);
   const [mirror, setMirror] = useState(saved.mirror);
@@ -118,13 +123,14 @@ export function Prompter(p: {
   const startingRec = useRef(false);
   const streamRef = useRef<MediaStream | null>(null);
 
+  const given = p.script;
   const words = countWords(script);
   const empty = words === 0;
   const wordsRef = useRef(words);
 
   useEffect(() => {
-    store({ script, wpm, size, mirror, countdown });
-  }, [script, wpm, size, mirror, countdown]);
+    store({ script: given === undefined ? script : saved.script, wpm, size, mirror, countdown });
+  }, [script, wpm, size, mirror, countdown, given, saved.script]);
   useEffect(() => {
     wpmRef.current = wpm;
     wordsRef.current = words;
@@ -318,7 +324,7 @@ export function Prompter(p: {
   }
 
   async function openInEditor() {
-    if (!recPath) return;
+    if (!recPath || !p.onOpen) return;
     try {
       p.onOpen(await openRecording(recPath, recFormat));
     } catch (e) {
@@ -358,10 +364,10 @@ export function Prompter(p: {
   const style = { "--prompter-size": `${size}px`, "--prompter-line": LINE } as CSSProperties;
 
   return (
-    <div className="prompter" data-testid="prompter" data-phase={phase} data-mirror={mirror ? "on" : "off"} style={style} role="dialog" aria-label={t("prompterTitle")}>
+    <div className="prompter" data-testid="prompter" data-phase={phase} data-mirror={mirror ? "on" : "off"} style={style} role="dialog" aria-label={p.title ?? t("prompterTitle")}>
       <header className="prompter-top">
         <div className="prompter-heading">
-          <div className="modal-title">{t("prompterTitle")}</div>
+          <div className="modal-title">{p.title ?? t("prompterTitle")}</div>
           <span className="panel-note">{t("prompterKeys")}</span>
         </div>
         <button className="ghost" onClick={close} data-testid="prompter-close">
@@ -415,9 +421,11 @@ export function Prompter(p: {
           {recPath && !recording && (
             <p className="panel-note prompter-saved" data-testid="prompter-saved">
               <span>{t("prompterSaved", { name: fileName(recPath) })}</span>
-              <button className="soft" onClick={openInEditor} data-testid="prompter-open">
-                {t("prompterOpenEditor")}
-              </button>
+              {p.onOpen && (
+                <button className="soft" onClick={openInEditor} data-testid="prompter-open">
+                  {t("prompterOpenEditor")}
+                </button>
+              )}
             </p>
           )}
         </div>

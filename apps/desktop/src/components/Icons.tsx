@@ -197,3 +197,12 @@ export const ChatIcon = (p: { size?: number }) => (
     <path d="M9 11h.01M12 11h.01M15 11h.01" />
   </Svg>
 );
+
+// Ad maker
+export const MegaphoneIcon = (p: { size?: number }) => (
+  <Svg size={p.size}>
+    <path d="M3 11v2a1 1 0 0 0 1 1h3l6 4V6L7 10H4a1 1 0 0 0-1 1z" />
+    <path d="M16.5 8.5a5 5 0 0 1 0 7" />
+    <path d="M19 6a8.5 8.5 0 0 1 0 12" />
+  </Svg>
+);

@@ -85,6 +85,8 @@ before(async () => {
     QASSA_FAKE_MIC: "1",
     // Read aloud makes a tone: Piper's voices can't be fetched here.
     QASSA_FAKE_TTS: "1",
+    // Make an ad reads photos with a stand-in: no vision model here.
+    QASSA_FAKE_SEE: "1",
     ...(matteModel ? { QASSA_MATTE_MODEL: matteModel } : {}),
   };
   driver = spawn("tauri-driver", [], { env, stdio: ["ignore", "ignore", "inherit"] });
@@ -658,7 +660,8 @@ test("the AI models screen picks a lighter model and deletes a download", async 
   writeFileSync(part, "x".repeat(50_000_000 / 1000));
   await browser.$('[data-testid="home-ai"]').click();
   await browser.$('[data-testid="ai-models"]').waitForExist();
-  assert.equal((await browser.$$('[data-testid="ai-pick"]')).length, 7);
+  // The captions and AI director models, plus the two that read product photos.
+  assert.equal((await browser.$$('[data-testid="ai-pick"]')).length, 9);
   await browser.$('[data-model="whisper-small"] [data-testid="ai-pick"]').click();
   await browser.waitUntil(async () => (await invoke("captions_model", {})).bytes === 190085487, { timeoutMsg: "captions did not switch to the lighter model" });
   await browser.$('[data-model="whisper-small"] [data-testid="ai-delete"]').waitForExist();
@@ -1480,4 +1483,128 @@ test("the first-click test records where people click and scores it", async () =
   // Nothing in the video changed during the test: the clicks were only noted.
   assert.equal((await project()).canUndo, false);
   await browser.$('[data-testid="ct-close"]').click();
+});
+
+test("Make an ad: product text and photos, questions, a plan, clips, the check and a draft", async () => {
+  await browser.$('[data-testid="back"]').click();
+  await browser.$('[data-testid="make-ad"]').click();
+  await browser.$('[data-testid="ad-maker"]').waitForExist();
+  const step = () => browser.$('[data-testid="ad-maker"]').getAttribute("data-step");
+  const setValue = (sel, value) =>
+    browser.execute(
+      (sel, value) => {
+        const el = document.querySelector(sel);
+        const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+        Object.getOwnPropertyDescriptor(proto, "value").set.call(el, value);
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      },
+      sel,
+      value,
+    );
+  const count = async (sel) => (await browser.$$(sel)).length;
+
+  // Product: pasted page text becomes page facts.
+  const pasted = "Hydro Bottle 750ml\nSAR 89\n- Keeps drinks cold for 24 hours\n- Leak-proof lid\nA stainless steel bottle that keeps your water cold all day at work.";
+  await setValue('[data-testid="ad-paste"]', pasted);
+  await browser.$('[data-testid="ad-read-text"]').click();
+  await browser.waitUntil(async () => (await count('[data-testid="ad-fact"][data-source="page"]')) >= 3, { timeoutMsg: "the pasted text gave no facts" });
+  assert.ok((await text('[data-testid="ad-card"]')).includes("Hydro Bottle 750ml"));
+  // Photos are read on this computer (a stand-in here) and marked as photo facts.
+  await browser.execute((p) => { window.__qassaPickFiles = () => [p]; }, logo);
+  await browser.$('[data-testid="ad-photos"]').click();
+  await browser.waitUntil(async () => (await count('[data-testid="ad-fact"][data-source="photo"]')) >= 1, { timeoutMsg: "no photo facts" });
+  // Confirm one, remove one, add one of your own.
+  const unconfirmedBefore = await count('[data-testid="ad-fact-confirm"]');
+  await browser.$('[data-testid="ad-fact-confirm"]').click();
+  await browser.waitUntil(async () => (await count('[data-testid="ad-fact-confirm"]')) === unconfirmedBefore - 1);
+  const facts = await count('[data-testid="ad-fact"]');
+  await browser.$('[data-testid="ad-fact"][data-source="photo"] [data-testid="ad-fact-remove"]').click();
+  await browser.waitUntil(async () => (await count('[data-testid="ad-fact"]')) === facts - 1);
+  await setValue('[data-testid="ad-new-fact"]', "Fits a car cup holder");
+  await browser.$('[data-testid="ad-new-fact"]').click();
+  await browser.keys("Enter");
+  await browser.waitUntil(async () => (await count('[data-testid="ad-fact"][data-source="user"]')) === 1, { timeoutMsg: "your own fact was not added" });
+  await shot("ad-product");
+
+  // Questions: at most five, only what is missing.
+  await browser.$('[data-testid="ad-next"]').click();
+  await browser.waitUntil(async () => (await step()) === "questions");
+  const asked = await browser.execute(() => [...document.querySelectorAll('[data-testid="ad-question"]')].map((q) => q.dataset.question));
+  assert.ok(asked.length > 0 && asked.length <= 5, JSON.stringify(asked));
+  assert.ok(asked.includes("usedIt") && !asked.includes("name") && !asked.includes("price"), JSON.stringify(asked));
+  // Not used yet: the plan stays a first impression.
+  await browser.$('[data-question="usedIt"] [data-testid="ad-chip"]:nth-child(2)').click();
+  await browser.waitUntil(async () => (await text('[data-question="usedIt"]')).includes("first impression"));
+  for (const q of asked.filter((id) => id !== "usedIt")) {
+    if (await browser.$(`[data-question="${q}"] [data-testid="ad-other"]`).isExisting() && q === "problem") {
+      await setValue(`[data-question="${q}"] [data-testid="ad-other"]`, "warm water at work");
+      await browser.$(`[data-question="${q}"] [data-testid="ad-other-ok"]`).click();
+    } else {
+      await browser.$(`[data-question="${q}"] [data-testid="ad-chip"]`).click();
+    }
+    await browser.waitUntil(async () => (await count(`[data-question="${q}"] .chip.on`)) > 0 || q === "problem");
+  }
+  // Made for a brand: the paid partnership reminder shows.
+  await browser.$('[data-testid="ad-owner-brand"]').click();
+  await browser.$('[data-testid="ad-paid-note"]').waitForExist();
+  await shot("ad-questions");
+
+  // Plan: three angles, hooks with "Another hook", a script and shots.
+  await browser.$('[data-testid="ad-next"]').click();
+  await browser.waitUntil(async () => (await step()) === "plan", { timeoutMsg: "no plan" });
+  assert.equal(await count('[data-testid="ad-angle"]'), 3);
+  const hooks = await count('[data-testid="ad-hook"]');
+  assert.equal(hooks, 5);
+  await browser.$('[data-testid="ad-another-hook"]').click();
+  await browser.waitUntil(async () => (await count('[data-testid="ad-hook"]')) === hooks + 1, { timeoutMsg: "Another hook added nothing" });
+  await browser.$('[data-testid="ad-hook"]').click();
+  await browser.$('[data-testid="ad-length-30"]').click();
+  assert.ok((await count('[data-testid="ad-beat"]')) >= 3);
+  const planText = await text(".ad-page");
+  assert.ok(!/\bI've been using\b|\bchanged my life\b/i.test(planText), "first-person results without use");
+  await shot("ad-plan");
+
+  // Film: a clip for the first two parts, in order.
+  await browser.$('[data-testid="ad-next"]').click();
+  await browser.waitUntil(async () => (await step()) === "film");
+  const beats = await count('[data-testid="ad-film-beat"]');
+  const red = join(work, "red.mp4");
+  const blue = join(work, "blue.mp4");
+  for (const [i, clip] of [red, blue].entries()) {
+    await browser.execute((p) => { window.__qassaPickFiles = () => [p]; }, clip);
+    await browser.execute((i) => document.querySelectorAll('[data-testid="ad-add-clip"]')[i].click(), i);
+    await browser.waitUntil(async () => (await count('[data-testid="ad-clip"]')) === i + 1);
+  }
+  await browser.execute(() => delete window.__qassaPickFiles);
+  await shot("ad-film");
+
+  // Finish: the check, the paid tag, captions and the versions to export.
+  await browser.$('[data-testid="ad-next"]').click();
+  await browser.waitUntil(async () => (await step()) === "finish");
+  await browser.waitUntil(async () => (await count('[data-testid="ad-issue"], [data-testid="ad-all-clear"]')) > 0, { timeoutMsg: "the Ad check never answered" });
+  await browser.$('[data-testid="ad-issue"][data-code="paidTag"]').waitForExist({ timeoutMsg: "no paid tag reminder for brand work" });
+  await browser.$('[data-testid="ad-paid-tag"]').click();
+  await browser.$('[data-testid="ad-issue"][data-code="paidTag"]').waitForExist({ reverse: true });
+  assert.equal(await browser.$('[data-testid="ad-issues"]').getAttribute("data-blocking"), "0");
+  assert.equal(await count('[data-testid="ad-caption"]'), 2);
+  await browser.waitUntil(async () => (await text('[data-platform="tikTok"] .ad-caption-text')).includes("#ad"), { timeoutMsg: "the brand caption has no #ad" });
+  await browser.waitUntil(async () => (await count(".ad-variants li")) === 1);
+  await browser.$$('[data-testid="ad-variant-hook"]')[1].click();
+  await browser.waitUntil(async () => (await count(".ad-variants li")) === 2, { timeoutMsg: "a second hook did not add a version" });
+  assert.match(await text(".ad-variants"), /Hydro.*Hook1_30s_9x16\.mp4/s);
+  await shot("ad-finish");
+
+  // The draft: clips in beat order, the hook as a title, a marker per part, one undo.
+  await browser.$('[data-testid="ad-draft"]').click();
+  await browser.waitUntil(async () => (await clips()).length === 2, { timeout: 15000, timeoutMsg: "the draft has no clips" });
+  const tl = (await project()).timeline;
+  const used = tl.tracks[0].clips.map((c) => tl.assets[c.asset].path);
+  assert.deepEqual(used, [red, blue]);
+  assert.equal(tl.titles.length, 1);
+  assert.equal(tl.markers.length, beats);
+  assert.ok(readdirSync(library).some((f) => f.startsWith("Hydro Bottle")), readdirSync(library).join(", "));
+  await shot("ad-draft");
+  await invoke("undo", {});
+  const undone = (await project()).timeline;
+  assert.equal(undone.tracks.flatMap((t) => t.clips).length + (undone.titles?.length ?? 0) + (undone.markers?.length ?? 0), 0, "the draft was more than one undo step");
 });
