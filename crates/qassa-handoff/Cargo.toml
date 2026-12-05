@@ -1,0 +1,18 @@
+[package]
+name = "qassa-handoff"
+description = "Qassa's hand-off: the timeline as an FCPXML, OpenTimelineIO or MLT project for Premiere, Resolve, Final Cut and Kdenlive"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+qassa-timeline = { path = "../qassa-timeline" }
+serde_json.workspace = true
+
+[dev-dependencies]
+roxmltree = "0.20"
+
+[lints]
+workspace = true

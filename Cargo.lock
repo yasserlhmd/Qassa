@@ -4299,6 +4299,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "qassa-handoff"
+version = "0.1.0-dev"
+dependencies = [
+ "qassa-timeline",
+ "roxmltree",
+ "serde_json",
+]
+
+[[package]]
 name = "qassa-matte"
 version = "0.1.0-dev"
 dependencies = [
