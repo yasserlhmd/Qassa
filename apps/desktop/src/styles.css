@@ -994,3 +994,11 @@ button.mini-btn { padding: 4px 8px; font-size: 12px; }
 .sync-privacy { margin: 0; font-size: 12px; }
 .sync-count { margin-inline-start: 6px; padding: 0 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; }
 .sync-ask { width: min(440px, calc(100% - 32px)); display: grid; gap: 12px; }
+/* Script-true captions */
+.script-check { display: grid; gap: 8px; padding: 10px 0 6px; border-bottom: 1px solid var(--line, rgba(255,255,255,0.08)); margin-bottom: 8px; }
+.script-check summary { cursor: pointer; font-weight: 600; }
+.script-check[open] summary { margin-bottom: 4px; }
+.script-text { width: 100%; resize: vertical; min-height: 80px; line-height: 1.6; }
+.script-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; }
+.script-lines li { padding: 6px 8px; background: var(--surface); border-radius: 8px; }
+.script-lines .ad-check-row { align-items: flex-start; }

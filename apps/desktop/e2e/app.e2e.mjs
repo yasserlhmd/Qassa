@@ -1634,3 +1634,65 @@ test("Make an ad: product text and photos, questions, a plan, clips, the check a
   const undone = (await project()).timeline;
   assert.equal(undone.tracks.flatMap((t) => t.clips).length + (undone.titles?.length ?? 0) + (undone.markers?.length ?? 0), 0, "the draft was more than one undo step");
 });
+
+// Script-true captions
+test("script-true captions: the script's words, a skipped line found, a new take put in its place", async () => {
+  const red = join(work, "red.mp4");
+  const blue = join(work, "blue.mp4");
+  // The stand-in transcriber hears "word1 word2 word3 um word5 word6" in the red clip.
+  const script = "Word1, word2!\nWord3 word5 word6.\nThis line was never said at all.";
+  // The teleprompter keeps each take's script beside it.
+  const kept = await invoke("script_remember", { path: red, script });
+  assert.ok(!kept?.error, kept?.error);
+  assert.equal(readFileSync(`${red}.script.txt`, "utf8"), script);
+  await browser.$('[data-testid="back"]').click();
+  await browser.$('[data-testid="new-video"]').click();
+  await browser.$('[data-format="vertical"]').click();
+  await browser.$(".empty").waitForExist();
+  const name = (await text(".project-title")) ?? "My video";
+  const imported = await invoke("import_media", { paths: [red] });
+  assert.ok(!imported.error, imported.error);
+  await browser.$('[data-testid="back"]').click();
+  await browser.$(`.project-card*=${name}`).click();
+  await browser.waitUntil(async () => (await clips()).length === 1, { timeout: 15000, timeoutMsg: "the take never opened" });
+  await browser.$('[data-testid="captions"]').click();
+  await browser.$("button=English").click();
+  await browser.$('[data-testid="add-captions"]').click();
+  await browser.$('[data-testid="script-check"]').waitForExist({ timeout: 20000, timeoutMsg: "no Match my script" });
+  // The teleprompter's script is filled in already.
+  await browser.waitUntil(async () => (await browser.$('[data-testid="script-text"]').getValue()) === script, { timeoutMsg: "the script was not filled in" });
+  await browser.$('[data-testid="script-apply"]').click();
+  await browser.$('[data-testid="script-problems"]').waitForExist({ timeoutMsg: "no lines to film again" });
+  const found = await browser.execute(() => [...document.querySelectorAll('[data-testid="script-line"]')].map((l) => [l.dataset.status, l.innerText.trim()]));
+  assert.equal(found.length, 1, JSON.stringify(found));
+  assert.equal(found[0][0], "skipped");
+  assert.ok(found[0][1].includes("This line was never said at all."));
+  const said = (await invoke("caption_lines", {})).map((l) => l.text).join(" ");
+  assert.ok(said.startsWith("Word1, word2! Word3"), said);
+  assert.ok(said.includes("word6."), said);
+  await shot("script-check");
+  // Film again: the teleprompter opens with just that line.
+  await browser.$('[data-testid="script-refilm"]').click();
+  await browser.$('[data-testid="prompter"]').waitForExist();
+  assert.equal(await browser.$('[data-testid="prompter-script"]').getValue(), "This line was never said at all.");
+  await browser.$('[data-testid="prompter-close"]').click();
+  await browser.$('[data-testid="prompter"]').waitForExist({ reverse: true });
+  // A new take (here the blue clip) goes in where the line belongs, as one undo step.
+  const before = (await project()).timeline;
+  const take = before.tracks[0].clips[0].asset;
+  const report = await invoke("script_captions", { asset: take, script });
+  const skipped = report.lines.find((l) => l.status === "skipped");
+  const spliced = await invoke("script_splice", { asset: take, lines: [{ text: skipped.text, from: skipped.from, to: skipped.to }], take: blue });
+  assert.ok(!spliced.error, spliced.error);
+  const parts = spliced.timeline.tracks[0].clips.map((c) => spliced.timeline.assets[c.asset].path);
+  assert.deepEqual(parts, [red, blue, red], JSON.stringify(parts));
+  const total = spliced.timeline.tracks[0].clips.reduce((n, c) => n + c.duration, 0) / TICKS;
+  assert.ok(Math.abs(total - 6) < 0.2, `4 s take + 2 s new take: ${total}`);
+  const newAsset = spliced.timeline.tracks[0].clips[1].asset;
+  // The new take gets its own captions (the stand-in hears "word1 word2…", not the line).
+  assert.ok(spliced.timeline.transcripts[newAsset]?.words.length > 0, "the new take has no captions");
+  assert.equal(spliced.undoLabel, "Re-record lines");
+  const undone = await invoke("undo", {});
+  assert.equal(undone.timeline.tracks[0].clips.length, 1);
+});
+

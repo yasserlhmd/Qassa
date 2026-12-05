@@ -341,3 +341,19 @@ export const adsApi = {
   /** Puts the draft on the open project's timeline, as one undo step. */
   draft: (draft: Draft) => invoke<Snapshot>("ads_draft", { draft }),
 };
+
+// Script-true captions
+export interface ScriptTake { asset: Id; path: string; script: string | null; hasWords: boolean }
+export type LineStatus = "good" | "unclear" | "skipped";
+export interface ScriptLine { index: number; text: string; status: LineStatus; said: number; words: number; from: Time; to: Time }
+export const scriptApi = {
+  /** Keeps the script a teleprompter take was read from, beside the take. */
+  remember: (path: string, script: string) => invoke<void>("script_remember", { path, script }),
+  /** Files with speech on the timeline, with the script each was read from when known. */
+  takes: () => invoke<ScriptTake[]>("script_takes"),
+  /** The script's words on the captions (one undo step), and how each line went. */
+  captions: (asset: Id, script: string) => invoke<{ snap: Snapshot; lines: ScriptLine[]; changed: number }>("script_captions", { asset, script }),
+  /** A new take of these lines, put in where they belong (one undo step). */
+  splice: (asset: Id, lines: { text: string; from: Time; to: Time }[], take: string) => invoke<Snapshot>("script_splice", { asset, lines, take }),
+};
+

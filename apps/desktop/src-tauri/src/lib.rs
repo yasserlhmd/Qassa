@@ -25,6 +25,8 @@ mod projects;
 mod proxies;
 mod recording;
 mod reframe;
+// Script-true captions
+mod script;
 mod shorts;
 mod steady;
 mod style;
@@ -633,6 +635,11 @@ pub fn run() {
             ads::ads_variants,
             ads::ads_caption,
             ads::ads_draft,
+            // Script-true captions
+            script::script_remember,
+            script::script_takes,
+            script::script_captions,
+            script::script_splice,
             updater::update_check,
             updater::update_install,
             style::style_presets,
