@@ -7,6 +7,7 @@ import type { Brand, Command, Snapshot, Time, Title, TitleLook, TitleMotion } fr
 import { DEFAULT_BRAND, TICKS_PER_SECOND, timelineEnd } from "../types";
 import { BrandForm } from "./BrandForm";
 import { BrandProfiles } from "./BrandProfiles";
+import { MoreOptions } from "./MoreOptions";
 import { FontPicker } from "./FontPicker";
 import { projectIsArabic } from "../fontMath";
 import { looksArabic as looksArabicText } from "../speakMath";
@@ -97,21 +98,24 @@ export function TitlesPanel(p: Props) {
             </button>
           ))}
         </div>
-        <div className="field-label">{t("titleComesIn")}</div>
-        <div className="chips">
-          {TITLE_MOTIONS.map((m) => (
-            <button key={m.motion} className={motion === m.motion ? "chip on" : "chip"} onClick={() => setMotion(m.motion)} data-title-motion={m.motion}>
-              {t(m.label)}
-            </button>
-          ))}
-        </div>
-        <FontPicker
-          font={tl.captions.font}
-          arabic={projectIsArabic(tl) || looksArabicText(text)}
-          onPick={(font) => p.onRun({ command: "setCaptionStyle", style: { ...tl.captions, font } })}
-          onError={onError}
-        />
-        <div className="field-row title-add-row">
+        <button className="primary title-add" onClick={add} disabled={!text.trim()} data-testid="title-add">
+          {t("titleAddAt", { t: clock(p.playhead) })}
+        </button>
+        <MoreOptions id="titles" hint="titlesMoreHint">
+          <div className="field-label">{t("titleComesIn")}</div>
+          <div className="chips">
+            {TITLE_MOTIONS.map((m) => (
+              <button key={m.motion} className={motion === m.motion ? "chip on" : "chip"} onClick={() => setMotion(m.motion)} data-title-motion={m.motion}>
+                {t(m.label)}
+              </button>
+            ))}
+          </div>
+          <FontPicker
+            font={tl.captions.font}
+            arabic={projectIsArabic(tl) || looksArabicText(text)}
+            onPick={(font) => p.onRun({ command: "setCaptionStyle", style: { ...tl.captions, font } })}
+            onError={onError}
+          />
           <div>
             <div className="field-label">{t("titleFor")}</div>
             <div className="chips" dir="ltr">
@@ -122,10 +126,7 @@ export function TitlesPanel(p: Props) {
               ))}
             </div>
           </div>
-          <button className="primary" onClick={add} disabled={!text.trim()} data-testid="title-add">
-            {t("titleAddAt", { t: clock(p.playhead) })}
-          </button>
-        </div>
+        </MoreOptions>
 
         <div className="field-label">{t("titleOnVideo")}</div>
         {titles.length === 0 ? (
@@ -138,44 +139,46 @@ export function TitlesPanel(p: Props) {
           </ol>
         )}
 
-        <div className="panel-section">
-          <label className="switch" title={t("progressHint")}>
-            <input
-              type="checkbox"
-              checked={!!tl.progress}
-              onChange={(e) => p.onRun({ command: "setProgressBar", bar: e.target.checked ? { place: tl.progress?.place ?? "bottom" } : null })}
-              data-testid="progress-bar"
-            />
-            <span>{t("progressBar")}</span>
-          </label>
-          {tl.progress && (
-            <div className="chips">
-              {(["top", "bottom"] as const).map((place) => (
-                <button key={place} className={tl.progress?.place === place ? "chip on" : "chip"} onClick={() => p.onRun({ command: "setProgressBar", bar: { place } })} data-progress-place={place}>
-                  {t(place === "top" ? "progressTop" : "progressBottom")}
-                </button>
-              ))}
-            </div>
-          )}
-          <p className="panel-note">{t("progressNote")}</p>
-        </div>
-
         <StickerPicker timeline={tl} playhead={p.playhead} onRun={p.onRun} onPick={p.onPickSticker} />
 
-        <div className="panel-section">
-          <div className="field-label strong">{t("yourBrand")}</div>
-          <p className="panel-note">{t("brandIntro")}</p>
-          <BrandProfiles
-            brand={brand}
-            apply
-            onBrand={(b, snap) => {
-              onSnap(snap);
-              setKit({ ...b, show: true });
-            }}
-            onError={onError}
-          />
-          <BrandForm brand={brand} onChange={saveBrand} showToggle />
-        </div>
+        <MoreOptions id="brand" label="brandAndBar" hint="brandAndBarHint">
+          <div className="panel-section">
+            <div className="field-label strong">{t("yourBrand")}</div>
+            <p className="panel-note">{t("brandIntro")}</p>
+            <BrandProfiles
+              brand={brand}
+              apply
+              onBrand={(b, snap) => {
+                onSnap(snap);
+                setKit({ ...b, show: true });
+              }}
+              onError={onError}
+            />
+            <BrandForm brand={brand} onChange={saveBrand} showToggle />
+          </div>
+          <div className="panel-section">
+            <label className="switch" title={t("progressHint")}>
+              <input
+                type="checkbox"
+                checked={!!tl.progress}
+                onChange={(e) => p.onRun({ command: "setProgressBar", bar: e.target.checked ? { place: tl.progress?.place ?? "bottom" } : null })}
+                data-testid="progress-bar"
+              />
+              <span>{t("progressBar")}</span>
+            </label>
+            {tl.progress && (
+              <div className="chips">
+                {(["top", "bottom"] as const).map((place) => (
+                  <button key={place} className={tl.progress?.place === place ? "chip on" : "chip"} onClick={() => p.onRun({ command: "setProgressBar", bar: { place } })} data-progress-place={place}>
+                    {t(place === "top" ? "progressTop" : "progressBottom")}
+                  </button>
+                ))}
+              </div>
+            )}
+            <p className="panel-note">{t("progressNote")}</p>
+          </div>
+
+        </MoreOptions>
       </div>
     </aside>
   );

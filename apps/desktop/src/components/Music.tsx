@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { MoreOptions } from "./MoreOptions";
 import { api } from "../api";
 import { useT, type Key } from "../i18n";
 import type { Snapshot, Time } from "../types";
@@ -172,38 +173,40 @@ export function MusicPanel(p: { snap: Snapshot; playhead: Time; onSnap: (s: Snap
           {busy ? t("musicWriting") : added ? t("musicReplace") : t("musicAdd")}
         </button>
         <p className="panel-note">{t("musicFits")}</p>
-        <div className="field-label">{t("beatCut")}</div>
-        <p className="panel-note">{t("beatCutNote")}</p>
-        <button onClick={cutToBeats} disabled={busy} data-testid="beat-cut">
-          {t("beatCut")}
-        </button>
-        {beatNote && (
-          <p className="panel-note" data-testid="beat-note">
-            {beatNote}
-          </p>
-        )}
-        <div className="field-label">{t("sfx")}</div>
-        <p className="panel-note">{t("sfxIntro")}</p>
-        <div className="sfx-grid">
-          {EFFECTS.map((x) => (
-            <div key={x.effect} className="sfx" data-sfx={x.effect}>
-              <button className="ghost sfx-hear" onClick={() => hear(x.effect)} title={t("musicListen")} aria-label={t("musicListen")}>
-                ▶
-              </button>
-              <button className="sfx-add" onClick={() => addEffects(x.effect)} disabled={busy} title={t("sfxAtPlayhead")} data-testid="sfx-add">
-                {t(x.name)} <span className="muted">+</span>
-              </button>
-            </div>
-          ))}
-        </div>
-        <button onClick={() => addEffects()} disabled={busy} data-testid="sfx-auto">
-          {t("sfxAuto")}
-        </button>
-        {sfxNote && (
-          <p className="panel-note" data-testid="sfx-note">
-            {sfxNote}
-          </p>
-        )}
+        <MoreOptions id="music" hint="musicMoreHint">
+          <div className="field-label">{t("beatCut")}</div>
+          <p className="panel-note">{t("beatCutNote")}</p>
+          <button onClick={cutToBeats} disabled={busy} data-testid="beat-cut">
+            {t("beatCut")}
+          </button>
+          {beatNote && (
+            <p className="panel-note" data-testid="beat-note">
+              {beatNote}
+            </p>
+          )}
+          <div className="field-label">{t("sfx")}</div>
+          <p className="panel-note">{t("sfxIntro")}</p>
+          <div className="sfx-grid">
+            {EFFECTS.map((x) => (
+              <div key={x.effect} className="sfx" data-sfx={x.effect}>
+                <button className="ghost sfx-hear" onClick={() => hear(x.effect)} title={t("musicListen")} aria-label={t("musicListen")}>
+                  ▶
+                </button>
+                <button className="sfx-add" onClick={() => addEffects(x.effect)} disabled={busy} title={t("sfxAtPlayhead")} data-testid="sfx-add">
+                  {t(x.name)} <span className="muted">+</span>
+                </button>
+              </div>
+            ))}
+          </div>
+          <button onClick={() => addEffects()} disabled={busy} data-testid="sfx-auto">
+            {t("sfxAuto")}
+          </button>
+          {sfxNote && (
+            <p className="panel-note" data-testid="sfx-note">
+              {sfxNote}
+            </p>
+          )}
+        </MoreOptions>
       </div>
     </aside>
   );

@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { MoreOptions } from "./MoreOptions";
 import { useT, type Key } from "../i18n";
 import { api, type ExportPlan } from "../api";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -160,128 +161,130 @@ export function ExportButton(p: {
               </button>
             ))}
           </div>
-          <div className="field-label">{t("exportSize")}</div>
-          <div className="chips">
-            {SIZES.map((s) => (
-              <button key={s.px} className={c.size === s.px ? "chip on" : "chip"} onClick={() => set({ size: s.px })} data-size={s.px}>
-                {s.label}
-              </button>
-            ))}
-          </div>
-          <div className="field-label">{t("exportTarget")}</div>
-          <div className="chips">
-            {TARGETS.map((x) => (
-              <button
-                key={x.mb ?? 0}
-                className={(c.targetMb ?? null) === x.mb ? "chip on" : "chip"}
-                onClick={() => set({ targetMb: x.mb })}
-                title={x.hint ? t(x.hint) : undefined}
-                data-target={x.mb ?? 0}
-              >
-                {t(x.label)}
-              </button>
-            ))}
-          </div>
-          {c.targetMb ? <p className="panel-note">{t("targetNote")}</p> : null}
-          <div className="field-label">{t("exportShapes")}</div>
-          <div className="export-list">
-            {SHAPES.map((s) => (
-              <label key={s.id} className="switch">
-                <input
-                  type="checkbox"
-                  checked={s.id === own || c.shapes.includes(s.id)}
-                  disabled={s.id === own}
-                  onChange={() => toggleShape(s.id)}
-                  data-shape-out={s.id}
-                />
-                <span>
-                  {t(s.label)} <span className="muted">{s.id}</span>
-                  {s.id === own ? <span className="muted"> · {t("shapeYours")}</span> : null}
-                </span>
-              </label>
-            ))}
-          </div>
-          {shapes.length > 0 && <p className="panel-note">{t("shapesNote")}</p>}
-          <div className="field-label">{t("exportAlso")}</div>
-          <div className="export-list">
-            <label className="switch">
-              <input type="checkbox" checked={c.audio} onChange={(e) => set({ audio: e.target.checked })} data-also="audio" />
-              <span>{t("alsoAudio")}</span>
-            </label>
-            <label className="switch">
-              <input type="checkbox" checked={c.gif} onChange={(e) => set({ gif: e.target.checked })} data-also="gif" />
-              <span>{t("alsoGif")}</span>
-            </label>
-            <label className="switch">
-              <input type="checkbox" checked={c.cover} onChange={(e) => set({ cover: e.target.checked })} data-also="cover" />
-              <span>{t("alsoCover")}</span>
-            </label>
-            <label className="switch" title={p.hasWords ? undefined : t("autoZoomNeedsWords")}>
-              <input type="checkbox" checked={c.captions && p.hasWords} disabled={!p.hasWords} onChange={(e) => set({ captions: e.target.checked })} data-also="captions" />
-              <span>{t("alsoCaptions")}</span>
-            </label>
-          </div>
-          <label className="switch">
-            <input type="checkbox" checked={tries !== null} onChange={(e) => setTries(e.target.checked ? startTries(p.hookText ?? "", savedTries(p.projectPath ?? null)) : null)} data-also="hooks" />
-            <span>{t("alsoHooks")}</span>
-          </label>
-          {tries && (
-            <div className="hook-tries" data-testid="hook-tries">
-              {tries.map((h, i) => (
-                <div key={i} className="hook-try">
-                  <span className="hook-letter" aria-hidden="true">
-                    {hookLetter(i)}
-                  </span>
-                  <input
-                    className="text-input grow"
-                    dir="auto"
-                    value={h.text}
-                    onChange={(e) => setTry(i, { text: e.target.value })}
-                    placeholder={i === 0 ? t("hookTryOwn") : t("hookTryOther")}
-                    aria-label={t("hookTryLabel", { letter: hookLetter(i) })}
-                    data-testid={`hook-text-${i}`}
-                  />
-                  <button className="chip mini" onClick={() => (h.opening ? setTry(i, { opening: null }) : pickOpening(i))} title={h.opening ?? t("hookOpeningHint")} data-testid={`hook-opening-${i}`}>
-                    {h.opening ? `${fileName(h.opening)} ✕` : t("hookOpening")}
-                  </button>
-                  {i >= 2 && (
-                    <button className="ghost mini-btn" onClick={() => setTries((all) => all && all.filter((_, j) => j !== i))} aria-label={t("adRemove")}>
-                      ✕
-                    </button>
-                  )}
-                </div>
-              ))}
-              {tries.length < MAX_TRIES && (
-                <button className="link hook-add" onClick={() => setTries((all) => all && [...all, { text: "", opening: null }])} data-testid="hook-add">
-                  {t("hookAdd")}
-                </button>
-              )}
-              <p className="panel-note">{triesToMake(tries).length >= 2 ? t("hooksNote") : t("hooksNeedTwo")}</p>
-            </div>
-          )}
-          <details className="handoff" data-testid="handoff">
-            <summary>{t("handoffTitle")}</summary>
-            <div className="chips">
-              {HANDOFF.map((h) => (
-                <button key={h.format} className="chip" onClick={() => handoff(h.format)} data-handoff={h.format}>
-                  {t(h.label)}
-                </button>
-              ))}
-            </div>
-            {handedOff ? (
-              <p className="panel-note" data-testid="handoff-saved">
-                {t("handoffSaved", { name: handedOff.split(/[\\/]/).pop() ?? handedOff })}{" "}
-                <button className="link" onClick={() => revealItemInDir(handedOff).catch(p.onError)}>
-                  {t("showInFolder")}
-                </button>
-              </p>
-            ) : (
-              <p className="panel-note">{t("handoffNote")}</p>
-            )}
-          </details>
           <button className="primary export-go" onClick={go} data-testid="export-go">
             {count > 1 ? t("exportFiles", { n: count }) : t("exportVideo")}
           </button>
+          <MoreOptions id="export" hint="exportMoreHint">
+            <div className="field-label">{t("exportSize")}</div>
+            <div className="chips">
+              {SIZES.map((s) => (
+                <button key={s.px} className={c.size === s.px ? "chip on" : "chip"} onClick={() => set({ size: s.px })} data-size={s.px}>
+                  {s.label}
+                </button>
+              ))}
+            </div>
+            <div className="field-label">{t("exportTarget")}</div>
+            <div className="chips">
+              {TARGETS.map((x) => (
+                <button
+                  key={x.mb ?? 0}
+                  className={(c.targetMb ?? null) === x.mb ? "chip on" : "chip"}
+                  onClick={() => set({ targetMb: x.mb })}
+                  title={x.hint ? t(x.hint) : undefined}
+                  data-target={x.mb ?? 0}
+                >
+                  {t(x.label)}
+                </button>
+              ))}
+            </div>
+            {c.targetMb ? <p className="panel-note">{t("targetNote")}</p> : null}
+            <div className="field-label">{t("exportShapes")}</div>
+            <div className="export-list">
+              {SHAPES.map((s) => (
+                <label key={s.id} className="switch">
+                  <input
+                    type="checkbox"
+                    checked={s.id === own || c.shapes.includes(s.id)}
+                    disabled={s.id === own}
+                    onChange={() => toggleShape(s.id)}
+                    data-shape-out={s.id}
+                  />
+                  <span>
+                    {t(s.label)} <span className="muted">{s.id}</span>
+                    {s.id === own ? <span className="muted"> · {t("shapeYours")}</span> : null}
+                  </span>
+                </label>
+              ))}
+            </div>
+            {shapes.length > 0 && <p className="panel-note">{t("shapesNote")}</p>}
+            <div className="field-label">{t("exportAlso")}</div>
+            <div className="export-list">
+              <label className="switch">
+                <input type="checkbox" checked={c.audio} onChange={(e) => set({ audio: e.target.checked })} data-also="audio" />
+                <span>{t("alsoAudio")}</span>
+              </label>
+              <label className="switch">
+                <input type="checkbox" checked={c.gif} onChange={(e) => set({ gif: e.target.checked })} data-also="gif" />
+                <span>{t("alsoGif")}</span>
+              </label>
+              <label className="switch">
+                <input type="checkbox" checked={c.cover} onChange={(e) => set({ cover: e.target.checked })} data-also="cover" />
+                <span>{t("alsoCover")}</span>
+              </label>
+              <label className="switch" title={p.hasWords ? undefined : t("autoZoomNeedsWords")}>
+                <input type="checkbox" checked={c.captions && p.hasWords} disabled={!p.hasWords} onChange={(e) => set({ captions: e.target.checked })} data-also="captions" />
+                <span>{t("alsoCaptions")}</span>
+              </label>
+            </div>
+            <label className="switch">
+              <input type="checkbox" checked={tries !== null} onChange={(e) => setTries(e.target.checked ? startTries(p.hookText ?? "", savedTries(p.projectPath ?? null)) : null)} data-also="hooks" />
+              <span>{t("alsoHooks")}</span>
+            </label>
+            {tries && (
+              <div className="hook-tries" data-testid="hook-tries">
+                {tries.map((h, i) => (
+                  <div key={i} className="hook-try">
+                    <span className="hook-letter" aria-hidden="true">
+                      {hookLetter(i)}
+                    </span>
+                    <input
+                      className="text-input grow"
+                      dir="auto"
+                      value={h.text}
+                      onChange={(e) => setTry(i, { text: e.target.value })}
+                      placeholder={i === 0 ? t("hookTryOwn") : t("hookTryOther")}
+                      aria-label={t("hookTryLabel", { letter: hookLetter(i) })}
+                      data-testid={`hook-text-${i}`}
+                    />
+                    <button className="chip mini" onClick={() => (h.opening ? setTry(i, { opening: null }) : pickOpening(i))} title={h.opening ?? t("hookOpeningHint")} data-testid={`hook-opening-${i}`}>
+                      {h.opening ? `${fileName(h.opening)} ✕` : t("hookOpening")}
+                    </button>
+                    {i >= 2 && (
+                      <button className="ghost mini-btn" onClick={() => setTries((all) => all && all.filter((_, j) => j !== i))} aria-label={t("adRemove")}>
+                        ✕
+                      </button>
+                    )}
+                  </div>
+                ))}
+                {tries.length < MAX_TRIES && (
+                  <button className="link hook-add" onClick={() => setTries((all) => all && [...all, { text: "", opening: null }])} data-testid="hook-add">
+                    {t("hookAdd")}
+                  </button>
+                )}
+                <p className="panel-note">{triesToMake(tries).length >= 2 ? t("hooksNote") : t("hooksNeedTwo")}</p>
+              </div>
+            )}
+            <details className="handoff" data-testid="handoff">
+              <summary>{t("handoffTitle")}</summary>
+              <div className="chips">
+                {HANDOFF.map((h) => (
+                  <button key={h.format} className="chip" onClick={() => handoff(h.format)} data-handoff={h.format}>
+                    {t(h.label)}
+                  </button>
+                ))}
+              </div>
+              {handedOff ? (
+                <p className="panel-note" data-testid="handoff-saved">
+                  {t("handoffSaved", { name: handedOff.split(/[\\/]/).pop() ?? handedOff })}{" "}
+                  <button className="link" onClick={() => revealItemInDir(handedOff).catch(p.onError)}>
+                    {t("showInFolder")}
+                  </button>
+                </p>
+              ) : (
+                <p className="panel-note">{t("handoffNote")}</p>
+              )}
+            </details>
+          </MoreOptions>
         </div>
       )}
     </div>

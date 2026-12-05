@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { MoreOptions } from "./MoreOptions";
 import { useT } from "../i18n";
 import type { AudioSetup, Clip, Ears, VoicePreset } from "../types";
 
@@ -127,41 +128,45 @@ export function VolumeControl(props: {
                 })}
               </div>
             )}
-            {props.audio && (props.audio.tracks ?? 1) > 1 && (
-              <div className="volume-pick">
-                <span className="volume-label">{t("soundTrack")}</span>
-                <div className="chips" role="radiogroup" aria-label={t("soundTrack")}>
-                  {Array.from({ length: props.audio.tracks ?? 1 }, (_, i) => {
-                    const on = (props.audio?.track ?? 0) === i;
-                    return (
-                      <button key={i} className={on ? "chip on" : "chip"} role="radio" aria-checked={on} onClick={() => !on && props.onAudio({ track: i })} data-track={i}>
-                        {t("trackN", { n: i + 1 })}
-                      </button>
-                    );
-                  })}
-                </div>
-                <p className="hint">{t("soundTrackHint")}</p>
-              </div>
-            )}
             {props.audio && (
-              <div className="volume-pick">
-                <span className="volume-label">{t("ears")}</span>
-                <div className="chips" role="radiogroup" aria-label={t("ears")}>
-                  {EARS.map((e) => {
-                    const on = (props.audio?.ears ?? "both") === e.id;
-                    return (
-                      <button key={e.id} className={on ? "chip on" : "chip"} role="radio" aria-checked={on} title={t(e.hint)} onClick={() => !on && props.onAudio({ ears: e.id })} data-ears={e.id}>
-                        {t(e.label)}
-                      </button>
-                    );
-                  })}
+              <MoreOptions id="volume" hint="volumeMoreHint">
+              {props.audio && (props.audio.tracks ?? 1) > 1 && (
+                <div className="volume-pick">
+                  <span className="volume-label">{t("soundTrack")}</span>
+                  <div className="chips" role="radiogroup" aria-label={t("soundTrack")}>
+                    {Array.from({ length: props.audio.tracks ?? 1 }, (_, i) => {
+                      const on = (props.audio?.track ?? 0) === i;
+                      return (
+                        <button key={i} className={on ? "chip on" : "chip"} role="radio" aria-checked={on} onClick={() => !on && props.onAudio({ track: i })} data-track={i}>
+                          {t("trackN", { n: i + 1 })}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="hint">{t("soundTrackHint")}</p>
                 </div>
-                {(props.audio.ears ?? "both") !== "both" && (
-                  <p className="hint" data-testid="ears-note">
-                    {t(props.audio.ears === "left" ? "earsLeftNote" : "earsRightNote")}
-                  </p>
-                )}
-              </div>
+              )}
+              {props.audio && (
+                <div className="volume-pick">
+                  <span className="volume-label">{t("ears")}</span>
+                  <div className="chips" role="radiogroup" aria-label={t("ears")}>
+                    {EARS.map((e) => {
+                      const on = (props.audio?.ears ?? "both") === e.id;
+                      return (
+                        <button key={e.id} className={on ? "chip on" : "chip"} role="radio" aria-checked={on} title={t(e.hint)} onClick={() => !on && props.onAudio({ ears: e.id })} data-ears={e.id}>
+                          {t(e.label)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {(props.audio.ears ?? "both") !== "both" && (
+                    <p className="hint" data-testid="ears-note">
+                      {t(props.audio.ears === "left" ? "earsLeftNote" : "earsRightNote")}
+                    </p>
+                  )}
+                </div>
+              )}
+              </MoreOptions>
             )}
             {props.duck !== null && (
               <label className="switch" title={t("duckMusicHint")}>

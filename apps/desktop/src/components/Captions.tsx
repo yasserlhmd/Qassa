@@ -10,6 +10,7 @@ import type { CaptionAnimation, CaptionLook, CaptionPlace, CaptionStyle, Command
 import { formatClock } from "../types";
 import { CaptionsIcon } from "./Icons";
 import { ListenBox } from "./Listen";
+import { MoreOptions } from "./MoreOptions";
 import { FontPicker } from "./FontPicker";
 import { projectIsArabic } from "../fontMath";
 // Script-true captions
@@ -245,8 +246,6 @@ export function CaptionsPanel(p: Props) {
             <input type="checkbox" checked={style.enabled} onChange={(e) => setStyle({ enabled: e.target.checked })} />
             <span>{t("showCaptions")}</span>
           </label>
-          <Translate snap={p.snap} onSnap={onSnap} onRun={p.onRun} onError={onError} />
-          <ScriptCheck snap={p.snap} onSnap={onSnap} onError={onError} />
           <div className="field-label">{t("captionLook")}</div>
           <div className="chips">
             {LOOKS.map((l) => (
@@ -260,67 +259,74 @@ export function CaptionsPanel(p: Props) {
               </button>
             ))}
           </div>
-          <FontPicker font={style.font} arabic={projectIsArabic(tl)} onPick={(font) => setStyle({ font })} onError={onError} />
-          <div className="field-row">
-            <div>
-              <div className="field-label">{t("captionPlace")}</div>
-              <div className="chips">
-                {PLACES.map((x) => (
-                  <button key={x.place} className={style.place === x.place ? "chip on" : "chip"} onClick={() => setStyle({ place: x.place })}>
-                    {t(x.label)}
-                  </button>
-                ))}
+          <MoreOptions id="captions" hint="captionsMoreHint">
+            <Translate snap={p.snap} onSnap={onSnap} onRun={p.onRun} onError={onError} />
+            <ScriptCheck snap={p.snap} onSnap={onSnap} onError={onError} />
+            <FontPicker font={style.font} arabic={projectIsArabic(tl)} onPick={(font) => setStyle({ font })} onError={onError} />
+            <div className="field-row">
+              <div>
+                <div className="field-label">{t("captionPlace")}</div>
+                <div className="chips">
+                  {PLACES.map((x) => (
+                    <button key={x.place} className={style.place === x.place ? "chip on" : "chip"} onClick={() => setStyle({ place: x.place })}>
+                      {t(x.label)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <div className="field-label">{t("captionSize")}</div>
+                <div className="chips">
+                  {SIZES.map((x) => (
+                    <button key={x.size} className={style.size === x.size ? "chip on" : "chip"} onClick={() => setStyle({ size: x.size })}>
+                      {t(x.label)}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
-            <div>
-              <div className="field-label">{t("captionSize")}</div>
-              <div className="chips">
-                {SIZES.map((x) => (
-                  <button key={x.size} className={style.size === x.size ? "chip on" : "chip"} onClick={() => setStyle({ size: x.size })}>
-                    {t(x.label)}
-                  </button>
-                ))}
-              </div>
+            <div className="field-label">{t("captionMotion")}</div>
+            <div className="chips">
+              {ANIMATIONS.map((x) => (
+                <button
+                  key={x.animation}
+                  className={(style.animation ?? "none") === x.animation ? "chip on" : "chip"}
+                  onClick={() => setStyle({ animation: x.animation })}
+                  title={t(x.hint)}
+                  data-animation={x.animation}
+                >
+                  {t(x.label)}
+                </button>
+              ))}
             </div>
-          </div>
-          <div className="field-label">{t("captionMotion")}</div>
-          <div className="chips">
-            {ANIMATIONS.map((x) => (
-              <button
-                key={x.animation}
-                className={(style.animation ?? "none") === x.animation ? "chip on" : "chip"}
-                onClick={() => setStyle({ animation: x.animation })}
-                title={t(x.hint)}
-                data-animation={x.animation}
-              >
-                {t(x.label)}
+            <label className="switch">
+              <input type="checkbox" checked={Boolean(style.keywords)} onChange={(e) => setStyle({ keywords: e.target.checked })} data-testid="caption-keywords" />
+              <span>{t("captionKeywords")}</span>
+            </label>
+            <label className="switch">
+              <input type="checkbox" checked={Boolean(style.emoji)} onChange={(e) => setStyle({ emoji: e.target.checked })} data-testid="caption-emoji" />
+              <span>{t("captionEmoji")}</span>
+            </label>
+            <div className="field-label">{t("captionFile")}</div>
+            <div className="chips">
+              <button className="chip" onClick={() => saveFile("srt")} data-testid="save-srt">SRT</button>
+              <button className="chip" onClick={() => saveFile("vtt")} data-testid="save-vtt">VTT</button>
+              <button className="chip" onClick={importFile} data-testid="import-subs" title={t("subsReplace")}>
+                {t("subsImport")}
               </button>
-            ))}
-          </div>
-          <label className="switch">
-            <input type="checkbox" checked={Boolean(style.keywords)} onChange={(e) => setStyle({ keywords: e.target.checked })} data-testid="caption-keywords" />
-            <span>{t("captionKeywords")}</span>
-          </label>
-          <label className="switch">
-            <input type="checkbox" checked={Boolean(style.emoji)} onChange={(e) => setStyle({ emoji: e.target.checked })} data-testid="caption-emoji" />
-            <span>{t("captionEmoji")}</span>
-          </label>
-          <div className="field-label">{t("captionFile")}</div>
-          <div className="chips">
-            <button className="chip" onClick={() => saveFile("srt")} data-testid="save-srt">SRT</button>
-            <button className="chip" onClick={() => saveFile("vtt")} data-testid="save-vtt">VTT</button>
-            <button className="chip" onClick={importFile} data-testid="import-subs" title={t("subsReplace")}>
-              {t("subsImport")}
+            </div>
+            {savedFile ? (
+              <p className="panel-note" data-testid="caption-file-saved">
+                {t("captionFileSaved", { name: savedFile.split(/[\\/]/).pop() ?? savedFile })}{" "}
+                <button className="link" onClick={() => revealItemInDir(savedFile).catch(onError)}>{t("showInFolder")}</button>
+              </p>
+            ) : (
+              <p className="panel-note">{t("captionFileHint")}</p>
+            )}
+            <button className="ghost" onClick={() => p.onRun({ command: "removeCaptions" })}>
+              {t("removeCaptions")}
             </button>
-          </div>
-          {savedFile ? (
-            <p className="panel-note" data-testid="caption-file-saved">
-              {t("captionFileSaved", { name: savedFile.split(/[\\/]/).pop() ?? savedFile })}{" "}
-              <button className="link" onClick={() => revealItemInDir(savedFile).catch(onError)}>{t("showInFolder")}</button>
-            </p>
-          ) : (
-            <p className="panel-note">{t("captionFileHint")}</p>
-          )}
+          </MoreOptions>
           <div className="field-label">{t("fixWords")}</div>
           <ol className="caption-lines" data-testid="caption-lines">
             {lines.map((line) => {
@@ -335,9 +341,6 @@ export function CaptionsPanel(p: Props) {
               );
             })}
           </ol>
-          <button className="ghost" onClick={() => p.onRun({ command: "removeCaptions" })}>
-            {t("removeCaptions")}
-          </button>
         </div>
       )}
     </aside>

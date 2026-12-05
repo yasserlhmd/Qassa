@@ -11,6 +11,7 @@
 //!   what it says against the transcript.
 
 pub mod chat;
+pub mod diagnose;
 mod llm;
 mod model;
 mod moments;

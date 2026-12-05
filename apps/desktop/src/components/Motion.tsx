@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { MoreOptions } from "./MoreOptions";
 import { useT, type Key } from "../i18n";
 import { PRESETS, changeHere, isStill, keyHere, motionAt, preset, toSource, toTimeline, withoutKey, type Preset } from "../motionMath";
 import type { Clip, Command, Motion, MotionKey, Time } from "../types";
@@ -70,54 +71,56 @@ export function MotionControl(p: { clip: Clip | null; hasWords: boolean; playhea
               </button>
             ))}
           </div>
-          <div className="motion-here">
-            <span className="motion-label">{here ? t("motionThisMoment") : t("motionChangeHere")}</span>
-            {FIELDS.map(({ f, name, min, max, step }) => {
-              const value = draft[f] ?? now[f];
-              return (
-                <label key={f} className="motion-row">
-                  <span>{t(name)}</span>
-                  <input
-                    type="range"
-                    min={min}
-                    max={max}
-                    step={step}
-                    value={value}
-                    dir="ltr"
-                    onChange={(e) => setDraft((d) => ({ ...d, [f]: Number(e.target.value) }))}
-                    onPointerUp={() => commit(f)}
-                    onKeyUp={() => commit(f)}
-                    onBlur={() => commit(f)}
-                    data-field={f}
-                  />
-                  <span className="motion-value" dir="ltr">
-                    {f === "scale" ? `${Math.round(value * 100)}%` : f === "opacity" ? `${Math.round(value * 100)}%` : `${Math.round(value * 100)}`}
-                  </span>
-                </label>
-              );
-            })}
-          </div>
-          <div className="motion-keys">
-            <button className="ghost" disabled={prev === undefined} onClick={() => prev !== undefined && p.onSeek(prev)} title={t("motionPrev")} aria-label={t("motionPrev")}>
-              ◂
-            </button>
-            <span className="motion-count" data-testid="motion-count">
-              <span className="diamond" aria-hidden /> {t("motionMoments", { n: keys.length })}
-            </span>
-            <button className="ghost" disabled={next === undefined} onClick={() => next !== undefined && p.onSeek(next)} title={t("motionNext")} aria-label={t("motionNext")}>
-              ▸
-            </button>
-            {here && (
-              <button className="ghost" onClick={() => m && set(withoutKey(m, here.at))} data-testid="motion-remove-key">
-                {t("motionRemoveMoment")}
+          <MoreOptions id="motion" label="motionByHand" hint="motionByHandHint">
+            <div className="motion-here">
+              <span className="motion-label">{here ? t("motionThisMoment") : t("motionChangeHere")}</span>
+              {FIELDS.map(({ f, name, min, max, step }) => {
+                const value = draft[f] ?? now[f];
+                return (
+                  <label key={f} className="motion-row">
+                    <span>{t(name)}</span>
+                    <input
+                      type="range"
+                      min={min}
+                      max={max}
+                      step={step}
+                      value={value}
+                      dir="ltr"
+                      onChange={(e) => setDraft((d) => ({ ...d, [f]: Number(e.target.value) }))}
+                      onPointerUp={() => commit(f)}
+                      onKeyUp={() => commit(f)}
+                      onBlur={() => commit(f)}
+                      data-field={f}
+                    />
+                    <span className="motion-value" dir="ltr">
+                      {f === "scale" ? `${Math.round(value * 100)}%` : f === "opacity" ? `${Math.round(value * 100)}%` : `${Math.round(value * 100)}`}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+            <div className="motion-keys">
+              <button className="ghost" disabled={prev === undefined} onClick={() => prev !== undefined && p.onSeek(prev)} title={t("motionPrev")} aria-label={t("motionPrev")}>
+                ◂
               </button>
-            )}
-            {keys.length > 0 && (
-              <button className="ghost" onClick={() => set(null)} data-testid="motion-clear">
-                {t("motionClear")}
+              <span className="motion-count" data-testid="motion-count">
+                <span className="diamond" aria-hidden /> {t("motionMoments", { n: keys.length })}
+              </span>
+              <button className="ghost" disabled={next === undefined} onClick={() => next !== undefined && p.onSeek(next)} title={t("motionNext")} aria-label={t("motionNext")}>
+                ▸
               </button>
-            )}
-          </div>
+              {here && (
+                <button className="ghost" onClick={() => m && set(withoutKey(m, here.at))} data-testid="motion-remove-key">
+                  {t("motionRemoveMoment")}
+                </button>
+              )}
+              {keys.length > 0 && (
+                <button className="ghost" onClick={() => set(null)} data-testid="motion-clear">
+                  {t("motionClear")}
+                </button>
+              )}
+            </div>
+          </MoreOptions>
           <p className="panel-note">{t("motionNote")}</p>
         </div>
       )}

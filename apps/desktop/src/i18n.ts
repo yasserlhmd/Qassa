@@ -1,10 +1,12 @@
 // Interface text in English and Arabic. Arabic switches the layout to
 // right-to-left; the timeline itself always runs left to right.
-import { createContext, useContext } from "react";
+import { createContext, useCallback, useContext } from "react";
+import { arChat, enChat } from "./i18nChat";
 
 export type Lang = "en" | "ar";
 
 const en = {
+  ...enChat,
   appTagline: "Make videos people want to watch",
   myVideos: "My videos",
   newVideo: "New video",
@@ -1208,6 +1210,7 @@ const en = {
 export type Key = keyof typeof en;
 
 const ar: Record<Key, string> = {
+  ...arChat,
   appTagline: "اصنع فيديوهات يحب الناس مشاهدتها",
   myVideos: "فيديوهاتي",
   newVideo: "فيديو جديد",
@@ -2450,7 +2453,8 @@ export const LangContext = createContext<{ lang: Lang; setLang: (l: Lang) => voi
 
 export function useT() {
   const { lang } = useContext(LangContext);
-  return (key: Key, vars?: Record<string, string | number>) => translate(lang, key, vars);
+  // Stable per language, so effects that use it don't re-run on every render.
+  return useCallback((key: Key, vars?: Record<string, string | number>) => translate(lang, key, vars), [lang]);
 }
 
 /** The app's language and a way to change it. */

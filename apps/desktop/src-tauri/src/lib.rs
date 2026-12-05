@@ -602,6 +602,7 @@ pub fn run() {
             library::add_library_sound,
             basics::add_on_top,
             chat::chat_plan,
+            chat::chat_diagnose,
             textedit::cut_words,
             reframe::make_vertical,
             reframe::cancel_vertical,

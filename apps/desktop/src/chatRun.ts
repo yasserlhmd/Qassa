@@ -1,6 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { api } from "./api";
-import { beatError } from "./chatMath";
+import { beatError, MUSIC_LOW } from "./chatMath";
 import { PRESETS as LOOKS } from "./lookMath";
 import { preset } from "./motionMath";
 import { newTitle } from "./titlesMath";
@@ -99,6 +99,23 @@ export async function runStep(step: ChatStep, ctx: RunContext): Promise<StepResu
         if (n === 0) return done(false, "nothingFound");
         ctx.update(await (step.tool === "takes" ? api.removeTakes() : step.tool === "pauses" ? api.removePauses() : api.removeFillers()));
         return done(true, `found:${n}`);
+      }
+      case "listen":
+        // Written down once for every step after it that needs the words.
+        if (hasWords(s)) return done(false, "alreadyThere");
+        return (await writeWords(ctx, v === "ar" || v === "en" ? v : null)) ?? done();
+      case "duck": {
+        const music = s.timeline.tracks.filter((t) => t.name === "Music" && t.clips.length > 0);
+        if (music.length === 0) return { ok: false, error: "needMusic" };
+        if (music.some((t) => !t.duck)) {
+          await exec(ctx, { command: "duckTracks", tracks: music.map((t) => t.id), duck: true });
+          return done();
+        }
+        // It already dips under the voice: turn the music itself down instead.
+        const loud = music.flatMap((t) => t.clips).filter((c) => c.volume > MUSIC_LOW);
+        if (loud.length === 0) return done(false, "alreadyThere");
+        await exec(ctx, { command: "setVolume", clips: loud.map((c) => c.id), volume: MUSIC_LOW * 0.8 });
+        return done();
       }
       case "captions": {
         if (hasWords(s) && s.timeline.captions) {
