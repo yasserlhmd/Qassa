@@ -5,6 +5,7 @@ import type { Moment } from "./shortsMath";
 import type { Outline } from "./outlineMath";
 import type { ChatPlan } from "./chatRun";
 import type { Strength, StyleApplied, StyleCard, StyleLine, StyleRecipe } from "./styleMath";
+import type { Series } from "./seriesMath";
 
 /** Engine frames: width and height as u32 little-endian, then RGBA. */
 function toImage(buf: ArrayBuffer): ImageData {
@@ -170,6 +171,8 @@ export const api = {
     return Array.from({ length: n }, (_, i) => new ImageData(new Uint8ClampedArray(buf, 12 + i * w * h * 4, w * h * 4), w, h));
   },
   autoLook: (clip: Id) => invoke<Look>("auto_look", { clip }),
+  /** Saves a look's colours as a .cube file in the Exports folder; its path. */
+  saveLookCube: (look: Look) => invoke<string>("save_look_cube", { look }),
   matteState: () => invoke<{ ready: boolean; bytes: number; pending: boolean }>("matte_state"),
   prepareBackground: () => invoke<void>("prepare_background"),
   cancelBackground: () => invoke<void>("cancel_background"),
@@ -185,6 +188,11 @@ export const api = {
   brandProfileUse: (id: string, apply: boolean) => invoke<[BrandProfiles, Snapshot]>("brand_profile_use", { id, apply }),
   brandProfileDelete: (id: string) => invoke<BrandProfiles>("brand_profile_delete", { id }),
   brandPalettes: (path: string) => invoke<Palette[]>("brand_palettes", { path }),
+  seriesList: () => invoke<{ list: Series[] }>("series_list").then((s) => s.list),
+  seriesSave: (series: Series) => invoke<{ list: Series[] }>("series_save", { series }).then((s) => s.list),
+  seriesDelete: (id: string) => invoke<{ list: Series[] }>("series_delete", { id }).then((s) => s.list),
+  /** Makes and opens episode `number` of a series; an empty title is "Episode N". */
+  seriesNewEpisode: (id: string, number: number, title: string) => invoke<Snapshot>("series_new_episode", { id, number, title }),
   renameProject: (name: string) => invoke<Snapshot>("rename_project", { name }),
   closeProject: () => invoke<Snapshot>("close_project"),
   exportPath: () => invoke<string>("export_path"),

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { useT } from "../i18n";
-import { PRESETS, SLIDERS, presetOf, sliderValue, withSlider, type Slider } from "../lookMath";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { FINISH_DEFAULT, PRESETS, SLIDERS, colourIsPlain, finishOf, keepFinish, presetOf, sliderValue, withFinish, withSlider, type Slider } from "../lookMath";
+import { MoreOptions } from "./MoreOptions";
 import type { Clip, Command, Look, Time } from "../types";
 import { LookIcon } from "./Icons";
 import { useDismiss } from "../hooks";
@@ -62,11 +64,24 @@ export function LookButton(p: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, ids, onError]);
 
+  // A ready-made look changes the colours; grain, edges and bars stay.
   async function choose(id: string) {
     const clips = p.clips.map((c) => c.id);
-    if (id === "auto" && auto) await p.onRun({ command: "setLook", clips, look: null, each: auto });
-    else await p.onRun({ command: "setLook", clips, look: PRESETS.find((x) => x.id === id)?.look ?? null });
+    if (id === "auto" && auto)
+      await p.onRun({ command: "setLook", clips, look: null, each: auto.map((l, i) => keepFinish(l, p.clips[i]?.look) ?? l) });
+    else await p.onRun({ command: "setLook", clips, look: keepFinish(PRESETS.find((x) => x.id === id)?.look ?? null, current) });
   }
+
+  const [savedCube, setSavedCube] = useState<string | null>(null);
+  async function saveCube() {
+    if (!current) return;
+    try {
+      setSavedCube(await api.saveLookCube(current));
+    } catch (e) {
+      onError(e);
+    }
+  }
+  const finish = finishOf(draft);
 
   const commit = (look: Look | null) => {
     if (JSON.stringify(look) !== JSON.stringify(current)) p.onRun({ command: "setLook", clips: p.clips.map((c) => c.id), look });
@@ -127,6 +142,65 @@ export function LookButton(p: {
               />
             </label>
           ))}
+          <MoreOptions id="look" hint="lookMoreHint">
+            {(["grain", "vignette"] as const).map((k) => (
+              <div key={k} className="look-finish">
+                <label className="switch">
+                  <input
+                    type="checkbox"
+                    checked={finish[k] > 0}
+                    onChange={(e) => {
+                      const next = withFinish(draft, { [k]: e.target.checked ? FINISH_DEFAULT[k] : 0 });
+                      setDraft(next);
+                      commit(next);
+                    }}
+                    data-testid={`look-${k}`}
+                  />
+                  <span>{t(k === "grain" ? "lookGrain" : "lookVignette")}</span>
+                </label>
+                {finish[k] > 0 && (
+                  <input
+                    type="range"
+                    min={5}
+                    max={100}
+                    step={1}
+                    value={Math.round(finish[k] * 100)}
+                    aria-label={t(k === "grain" ? "lookGrain" : "lookVignette")}
+                    onChange={(e) => setDraft(withFinish(draft, { [k]: Number(e.target.value) / 100 }))}
+                    onPointerUp={() => commit(draft)}
+                    onKeyUp={() => commit(draft)}
+                    data-slider={k}
+                    dir="ltr"
+                  />
+                )}
+              </div>
+            ))}
+            <label className="switch">
+              <input
+                type="checkbox"
+                checked={finish.letterbox}
+                onChange={(e) => {
+                  const next = withFinish(draft, { letterbox: e.target.checked });
+                  setDraft(next);
+                  commit(next);
+                }}
+                data-testid="look-letterbox"
+              />
+              <span>{t("lookLetterbox")}</span>
+            </label>
+            <div className="field-label">{t("lookOtherApps")}</div>
+            <button className="soft" onClick={saveCube} disabled={colourIsPlain(current)} data-testid="look-save-cube" title={t("lookSaveCubeHint")}>
+              {t("lookSaveCube")}
+            </button>
+            {savedCube ? (
+              <p className="panel-note" data-testid="look-cube-saved">
+                {t("lookCubeSaved", { name: savedCube.split(/[\\/]/).pop() ?? savedCube })}{" "}
+                <button className="link" onClick={() => revealItemInDir(savedCube).catch(onError)}>{t("showInFolder")}</button>
+              </p>
+            ) : (
+              <p className="panel-note">{t("lookCubeNote")}</p>
+            )}
+          </MoreOptions>
           <p className="panel-note">{t("lookNote")}</p>
         </div>
       )}

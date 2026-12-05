@@ -297,6 +297,9 @@ pub struct Timeline {
     /// A bar that fills as the video plays.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub progress: Option<crate::graphics::ProgressBar>,
+    /// Which series this video is an episode of, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub episode: Option<crate::Episode>,
 }
 
 impl Default for Timeline {
@@ -315,6 +318,7 @@ impl Default for Timeline {
             markers: Vec::new(),
             brand: None,
             progress: None,
+            episode: None,
         }
     }
 }
@@ -470,6 +474,10 @@ impl Timeline {
         }
         if self.brand.as_ref().is_some_and(|b| b.validate().is_err()) {
             self.brand = None;
+            fixed += 1;
+        }
+        if self.episode.as_ref().is_some_and(|e| e.validate().is_err()) {
+            self.episode = None;
             fixed += 1;
         }
         fixed

@@ -23,6 +23,9 @@ import { AdMaker } from "./AdMaker";
 // Make a video from an idea
 import { IdeaMaker } from "./IdeaMaker";
 import { BulbIcon } from "./Icons";
+// Series
+import { FilmIcon } from "./Icons";
+import { SeriesPanel } from "./Series";
 
 interface Props {
   /** `at`: where to put the playhead, when opened from a search. */
@@ -43,6 +46,8 @@ export function Home({ onOpen, onError }: Props) {
   const [adMaker, setAdMaker] = useState(false);
   // Make a video from an idea
   const [ideaMaker, setIdeaMaker] = useState(false);
+  // Series
+  const [series, setSeries] = useState(false);
   /** The last recording the teleprompter saved, still shown after it closes. */
   const [recording, setRecording] = useState<{ path: string; format: VideoFormat } | null>(null);
   const [devices, setDevices] = useState(false);
@@ -146,6 +151,7 @@ export function Home({ onOpen, onError }: Props) {
             synced={syncedWith}
             items={[
               { id: "home-brand", label: t("yourBrand"), go: openBrand },
+              { id: "home-series", label: t("yourSeries"), go: () => setSeries(true) },
               { id: "home-ai", label: t("aiModels"), go: () => setModels(true) },
               { id: "home-sync", label: t("syncTitle"), go: () => setDevices(true), badge: syncedWith > 0 ? syncedWith + 1 : 0 },
               { id: "home-device", label: t("devButton"), go: () => setDevice(true) },
@@ -232,6 +238,14 @@ export function Home({ onOpen, onError }: Props) {
           <span className="project-name">{t("ideaMake")}</span>
           <span className="project-meta">{t("ideaMakeHint")}</span>
         </button>
+        {/* Series */}
+        <button className="project-card new-card new-episode-card" onClick={() => setSeries(true)} data-testid="new-episode">
+          <span className="new-plus">
+            <FilmIcon size={36} />
+          </span>
+          <span className="project-name">{t("newEpisode")}</span>
+          <span className="project-meta">{t("newEpisodeHint")}</span>
+        </button>
         {projects?.map((p) => (
           <button key={p.path} className="project-card" onClick={() => open(p)} title={p.path}>
             <Thumbnail project={p} />
@@ -270,6 +284,16 @@ export function Home({ onOpen, onError }: Props) {
         <Prompter onClose={() => setPrompter(false)} onOpen={(snap) => onOpen(snap)} onError={onError} onSaved={(path, format) => setRecording({ path, format })} />
       )}
       {adMaker && <AdMaker onClose={() => setAdMaker(false)} onOpen={(snap) => onOpen(snap)} onError={onError} />}
+      {series && (
+        <SeriesPanel
+          onClose={() => setSeries(false)}
+          onOpen={(snap) => {
+            setSeries(false);
+            onOpen(snap);
+          }}
+          onError={onError}
+        />
+      )}
       {ideaMaker && <IdeaMaker onClose={() => setIdeaMaker(false)} onOpen={(snap) => onOpen(snap)} onError={onError} />}
       {branding && (
         <div className="modal-backdrop" onClick={() => setBranding(null)}>

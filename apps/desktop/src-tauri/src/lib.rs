@@ -33,6 +33,7 @@ mod recording;
 mod reframe;
 // Script-true captions
 mod script;
+mod series;
 mod shorts;
 mod steady;
 mod style;
@@ -222,6 +223,41 @@ fn save_captions(app: AppHandle, engine: Shared, format: String) -> Result<Strin
     let path = video.with_extension(if fmt == qassa_timeline::SubtitleFormat::Vtt { "vtt" } else { "srt" });
     std::fs::write(&path, text).map_err(|e| e.to_string())?;
     Ok(path.display().to_string())
+}
+
+/// Saves `look`'s colours as a .cube file (a 33-point 3D LUT other editors
+/// load) in the Exports folder, named after the video. Grain, dark edges
+/// and bars are not colour, so a LUT cannot carry them. Returns the path.
+#[tauri::command]
+fn save_look_cube(app: AppHandle, engine: Shared, look: qassa_timeline::Look) -> Result<String, String> {
+    look.validate()?;
+    if look.colour_is_plain() {
+        return Err("This look does not change the colours, so there is nothing to save.".into());
+    }
+    let dir = projects::projects_dir(&app)?.join("Exports");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let name = engine
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .path()
+        .and_then(|p| p.file_stem())
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "My video".into());
+    let text = qassa_engine::colour::cube(&look, &format!("{name} look"));
+    let path = cube_path(&dir, &name);
+    std::fs::write(&path, text).map_err(|e| format!("could not save {}: {e}", path.display()))?;
+    Ok(path.display().to_string())
+}
+
+/// "Trip look.cube", or "Trip look 2.cube" when that is taken; never
+/// characters a file name cannot have.
+fn cube_path(dir: &std::path::Path, name: &str) -> PathBuf {
+    let clean: String = name.chars().map(|c| if "/\\:*?\"<>|".contains(c) || c.is_control() { ' ' } else { c }).collect::<String>().trim().to_owned();
+    let base = if clean.is_empty() { "My video look".to_owned() } else { format!("{clean} look") };
+    std::iter::once(dir.join(format!("{base}.cube")))
+        .chain((2..).map(|n| dir.join(format!("{base} {n}.cube"))))
+        .find(|p| !p.exists())
+        .expect("some name is free")
 }
 
 /// Saves the project for another editor in the Exports folder: "fcpxml"
@@ -653,6 +689,11 @@ pub fn run() {
             brand::brand_profile_use,
             brand::brand_profile_delete,
             brand::brand_palettes,
+            save_look_cube,
+            series::series_list,
+            series::series_save,
+            series::series_delete,
+            series::series_new_episode,
             updater::update_install,
             style::style_presets,
             style::style_describe,
@@ -755,6 +796,18 @@ mod tests {
         assert_eq!(p[0].file_name().unwrap(), "Talk 2.fcpxml");
         assert_eq!(p[1].file_name().unwrap(), "Talk 2.srt");
         assert_eq!(super::free_name(&dir, "Talk", &["mp4"])[0].file_name().unwrap(), "Talk.mp4");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn look_files_get_free_safe_names() {
+        let dir = std::env::temp_dir().join(format!("qassa-cube-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(super::cube_path(&dir, "Trip").file_name().unwrap(), "Trip look.cube");
+        std::fs::write(dir.join("Trip look.cube"), "x").unwrap();
+        assert_eq!(super::cube_path(&dir, "Trip").file_name().unwrap(), "Trip look 2.cube");
+        assert_eq!(super::cube_path(&dir, "a/b").file_name().unwrap(), "a b look.cube");
+        assert_eq!(super::cube_path(&dir, " ").file_name().unwrap(), "My video look.cube");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

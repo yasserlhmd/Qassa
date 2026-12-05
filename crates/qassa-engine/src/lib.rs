@@ -155,12 +155,24 @@ impl Engine {
 
     /// Imports files and appends each one to the end of the matching main
     /// track, creating "Video 1" / "Audio 1" tracks when needed. One undo step.
+    /// In an episode of a series, new videos and pictures get the series'
+    /// look and go before its ending, which stays last.
     pub fn import(&mut self, paths: &[impl AsRef<Path>]) -> EngineResult<Vec<Id>> {
         let mut ops = Vec::new();
         let mut clip_ids = Vec::new();
         let mut video_track = self.first_track(TrackKind::Video);
         let mut audio_track = self.first_track(TrackKind::Audio);
-        let mut video_end = video_track.as_ref().and_then(|t| self.timeline().track(t)).map(Track::end).unwrap_or(Time::ZERO);
+        let episode = self.timeline().episode.clone();
+        let ending = match (&episode, &video_track) {
+            (Some(e), Some(t)) => e.ending_clip(self.timeline(), t),
+            _ => None,
+        };
+        let mut video_end = match &ending {
+            Some((start, _, _)) => *start,
+            None => video_track.as_ref().and_then(|t| self.timeline().track(t)).map(Track::end).unwrap_or(Time::ZERO),
+        };
+        let first_video_end = video_end;
+        let look = episode.as_ref().and_then(|e| e.look.clone()).filter(|l| !l.is_plain());
         let mut audio_end = audio_track.as_ref().and_then(|t| self.timeline().track(t)).map(Track::end).unwrap_or(Time::ZERO);
 
         for path in paths {
@@ -191,18 +203,30 @@ impl Engine {
                 }
             };
             let clip_id = self.new_id("clip");
-            let clip = Clip::new(clip_id.clone(), asset_id, *end, Time::ZERO, duration);
+            let mut clip = Clip::new(clip_id.clone(), asset_id, *end, Time::ZERO, duration);
+            if asset.kind != AssetKind::Audio {
+                clip.look = look.clone();
+            }
             *end = *end + duration;
             ops.push(Op::AddAsset { asset });
             ops.push(Op::InsertClip { track: track_id, clip });
             clip_ids.push(clip_id);
         }
+        // The series' ending moves after the new clips (first, so they fit).
+        if let (Some((_, outro, length)), Some(track)) = (&ending, &video_track) {
+            if video_end > first_video_end {
+                ops.insert(0, Op::MoveClip { clip: outro.clone(), track: track.clone(), start: video_end });
+                video_end = video_end + *length;
+            }
+        }
+        let card = episode.as_ref().and_then(|e| e.ending_card(self.timeline(), video_end.max(audio_end)));
         // Assets must exist before the clips that use them.
         ops.sort_by_key(|op| match op {
             Op::AddAsset { .. } => 0,
             Op::AddTrack { .. } => 1,
             _ => 2,
         });
+        ops.extend(card);
         self.editor.apply("Import", ops)?;
         Ok(clip_ids)
     }
@@ -926,12 +950,23 @@ impl Renderer {
                 if clip.steady {
                     self.steady(&mut frame, asset, src_t);
                 }
-                if let Some(l) = &clip.look {
-                    colour::apply(&mut frame, l);
+                let look = clip.look.as_ref();
+                if let Some(l) = look.filter(|l| !l.colour_is_plain()) {
+                    colour::apply_colour(&mut frame, l);
                 }
                 self.behind(&mut frame, clip, asset, src_t);
                 let (_, _, x, y) = cover_crop(frame.width, frame.height, w, h, framing.focus_at(src_t));
-                blit_crop(canvas, &frame, x, y, see_through(clip));
+                match look.filter(|l| l.has_finish()) {
+                    // Grain, edges and bars belong to what shows, not the whole covering frame.
+                    Some(l) => {
+                        let mut shown = crop(&frame, x, y, w, h);
+                        // Grain moves with the video's time, so stills get it too.
+                        shown.time = t;
+                        colour::finish(&mut shown, l);
+                        blit_crop(canvas, &shown, 0, 0, see_through(clip));
+                    }
+                    None => blit_crop(canvas, &frame, x, y, see_through(clip)),
+                }
             }
             _ => {
                 let mut frame = match picture {
@@ -941,10 +976,14 @@ impl Renderer {
                 if clip.steady {
                     self.steady(&mut frame, asset, src_t);
                 }
-                if let Some(l) = &clip.look {
-                    colour::apply(&mut frame, l);
+                if let Some(l) = clip.look.as_ref().filter(|l| !l.colour_is_plain()) {
+                    colour::apply_colour(&mut frame, l);
                 }
                 self.behind(&mut frame, clip, asset, src_t);
+                if let Some(l) = clip.look.as_ref().filter(|l| l.has_finish()) {
+                    frame.time = t;
+                    colour::finish(&mut frame, l);
+                }
                 blit_centered(canvas, &frame, see_through(clip));
             }
         }
@@ -1174,6 +1213,20 @@ fn put_row(dst: &mut [u8], src: &[u8], over: bool) {
     }
 }
 
+/// The `w` by `h` part of `src` at (`x`, `y`), kept inside `src` the way
+/// [`blit_crop`] does.
+fn crop(src: &RgbaFrame, x: u32, y: u32, w: u32, h: u32) -> RgbaFrame {
+    let (w, h) = (w.min(src.width), h.min(src.height));
+    let x = x.min(src.width - w) as usize;
+    let y = y.min(src.height - h) as usize;
+    let mut data = Vec::with_capacity((w * h * 4) as usize);
+    for row in 0..h as usize {
+        let s = ((y + row) * src.width as usize + x) * 4;
+        data.extend_from_slice(&src.data[s..s + w as usize * 4]);
+    }
+    RgbaFrame { width: w, height: h, data, time: src.time }
+}
+
 fn blit_crop(dst: &mut RgbaFrame, src: &RgbaFrame, x: u32, y: u32, over: bool) {
     let w = dst.width.min(src.width) as usize;
     let h = dst.height.min(src.height) as usize;
@@ -1248,4 +1301,24 @@ fn blit_transformed(dst: &mut RgbaFrame, src: &RgbaFrame, scale: f32, dx: f32, d
 
 fn file_name_of(path: &str) -> &str {
     path.rsplit(['/', '\\']).next().unwrap_or(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_crop_takes_the_part_asked_for_and_stays_inside() {
+        let mut data = Vec::new();
+        for i in 0..12u8 {
+            data.extend_from_slice(&[i, 0, 0, 255]);
+        }
+        let src = RgbaFrame { width: 4, height: 3, data, time: Time::ZERO };
+        let c = crop(&src, 1, 1, 2, 2);
+        assert_eq!((c.width, c.height), (2, 2));
+        assert_eq!([c.data[0], c.data[4], c.data[8], c.data[12]], [5, 6, 9, 10]);
+        // Too far right or down: moved back inside, like blit_crop.
+        let c = crop(&src, 9, 9, 2, 2);
+        assert_eq!(c.data[0], 6);
+    }
 }

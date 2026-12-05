@@ -20,7 +20,11 @@ export type TrackKind = "video" | "audio";
 export interface FocusKey { at: Time; x: number; y: number }
 export type TransitionKind = "fade" | "dip" | "flash" | "zoomPunch" | "shake" | "spin" | "whipPan" | "glitch";
 export interface Transition { kind: TransitionKind; duration: Time }
-export interface Look { preset?: string; light: number; contrast: number; colour: number; warmth: number; fade: number }
+export interface Look {
+  preset?: string; light: number; contrast: number; colour: number; warmth: number; fade: number;
+  /** Finishing touches, not colour (0 to 1; bars on or off). */
+  grain?: number; vignette?: number; letterbox?: boolean;
+}
 /** A green or blue screen taken out: the colour, and how wide a range of shades around it goes (0 to 1). */
 export type GreenScreen = { color: string; strength: number };
 
@@ -82,7 +86,10 @@ export interface Timeline {
   brand?: Brand | null;
   progress?: ProgressBar | null;
   overlays?: Overlay[];
+  episode?: Episode | null;
 }
+/** The series a video is an episode of: its look goes on clips added, its ending stays last. */
+export interface Episode { series: string; number: number; look?: Look | null; outro?: Id | null }
 
 /** The starter library (assets/library/manifest.json). */
 export type LibraryKind = "shape" | "text-holder" | "card" | "cta" | "intro" | "outro" | "transition" | "sticker" | "sound" | "font";

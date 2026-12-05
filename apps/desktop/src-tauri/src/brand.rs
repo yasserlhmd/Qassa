@@ -34,7 +34,7 @@ pub fn saved(app: &AppHandle) -> Option<Brand> {
 
 /// A kit synced from another device names the logo by that device's path;
 /// the same file sits in this device's kit folder, so point there.
-fn local_logo(dir: &Path, logo: &str) -> String {
+pub(crate) fn local_logo(dir: &Path, logo: &str) -> String {
     let src = Path::new(logo);
     if src.is_file() {
         return logo.to_owned();

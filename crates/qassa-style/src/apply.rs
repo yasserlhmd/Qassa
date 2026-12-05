@@ -98,7 +98,15 @@ pub fn look_at(recipe: &StyleRecipe, strength: Strength) -> Look {
     let k = strength.amount();
     let l = &recipe.look;
     let s = |v: f32| ((v * k).clamp(-1.0, 1.0) * 100.0).round() / 100.0;
-    Look { preset: Some("style".into()), light: s(l.light), contrast: s(l.contrast), colour: s(l.colour), warmth: s(l.warmth), fade: s(l.fade).max(0.0) }
+    Look {
+        preset: Some("style".into()),
+        light: s(l.light),
+        contrast: s(l.contrast),
+        colour: s(l.colour),
+        warmth: s(l.warmth),
+        fade: s(l.fade).max(0.0),
+        ..Default::default()
+    }
 }
 
 /// The words of the hook: the video's first sentence (up to seven words),

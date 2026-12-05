@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PRESETS, presetOf, sliderValue, withSlider } from "../lookMath";
+import { FINISH_DEFAULT, PLAIN, PRESETS, colourIsPlain, finishOf, hasFinish, isPlain, keepFinish, presetOf, sliderValue, withFinish, withSlider } from "../lookMath";
 
 describe("looks", () => {
   it("ready-made looks are mild and valid", () => {
@@ -43,5 +43,42 @@ describe("transitions and speed", () => {
   it("labels speeds plainly", () => {
     expect(speedLabel(2)).toBe("2×");
     expect(speedLabel(0.75)).toBe("0.75×");
+  });
+});
+
+describe("finishing touches", () => {
+  const warm = PRESETS.find((p) => p.id === "warm")!.look!;
+
+  it("grain and dark edges keep the colours and the ready-made name", () => {
+    const grainy = withFinish(warm, { grain: FINISH_DEFAULT.grain })!;
+    expect(grainy.preset).toBe("warm");
+    expect(grainy.warmth).toBe(warm.warmth);
+    expect(grainy.grain).toBe(0.3);
+    expect(presetOf(grainy)).toBe("warm");
+    expect(withFinish(grainy, { grain: 7 })!.grain).toBe(1);
+    expect(withFinish(grainy, { grain: 0 })!.grain).toBeUndefined();
+  });
+
+  it("touches alone are a look; taking them away is no look", () => {
+    const bars = withFinish(null, { letterbox: true })!;
+    expect(bars).not.toBeNull();
+    expect(colourIsPlain(bars)).toBe(true);
+    expect(hasFinish(bars)).toBe(true);
+    expect(isPlain(bars)).toBe(false);
+    expect(withFinish(bars, { letterbox: false })).toBeNull();
+    expect(finishOf(null)).toEqual({ grain: 0, vignette: 0, letterbox: false });
+    // A slider back to zero keeps the touches.
+    expect(withSlider(bars, "light", 0)?.letterbox).toBe(true);
+  });
+
+  it("picking another look keeps the touches", () => {
+    const from = withFinish(warm, { vignette: 0.4, letterbox: true });
+    const cool = PRESETS.find((p) => p.id === "cool")!.look!;
+    const next = keepFinish(cool, from)!;
+    expect(next.preset).toBe("cool");
+    expect(next.vignette).toBe(0.4);
+    expect(next.letterbox).toBe(true);
+    expect(keepFinish(null, from)).toEqual({ ...PLAIN, vignette: 0.4, letterbox: true });
+    expect(keepFinish(cool, warm)).toBe(cool);
   });
 });

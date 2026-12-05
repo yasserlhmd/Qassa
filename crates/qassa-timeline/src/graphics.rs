@@ -405,12 +405,28 @@ pub struct Look {
     /// Lifts the blacks for a soft, filmic look (0 to 1).
     #[serde(default)]
     pub fade: f32,
+    /// Film grain, a fine moving noise (0 to 1). Not colour: a LUT cannot hold it.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub grain: f32,
+    /// Darker edges that draw the eye to the middle (0 to 1).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub vignette: f32,
+    /// Black bars above and below for a 2.39:1 cinema frame.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub letterbox: bool,
 }
+
+fn is_zero(v: &f32) -> bool {
+    *v == 0.0
+}
+
+/// The width-to-height shape inside letterbox bars.
+pub const LETTERBOX_ASPECT: f32 = 2.39;
 
 impl Look {
     pub fn validate(&self) -> Result<(), String> {
-        let all = [self.light, self.contrast, self.colour, self.warmth, self.fade];
-        if all.iter().any(|v| !v.is_finite() || !(-1.0..=1.0).contains(v)) || self.fade < 0.0 {
+        let all = [self.light, self.contrast, self.colour, self.warmth, self.fade, self.grain, self.vignette];
+        if all.iter().any(|v| !v.is_finite() || !(-1.0..=1.0).contains(v)) || self.fade < 0.0 || self.grain < 0.0 || self.vignette < 0.0 {
             return Err("look amounts go from -1 to 1".into());
         }
         Ok(())
@@ -418,7 +434,29 @@ impl Look {
 
     /// True when it changes nothing.
     pub fn is_plain(&self) -> bool {
+        self.colour_is_plain() && !self.has_finish()
+    }
+
+    /// True when it leaves the colours alone (grain, edges and bars aside).
+    pub fn colour_is_plain(&self) -> bool {
         [self.light, self.contrast, self.colour, self.warmth, self.fade].iter().all(|v| v.abs() < 1e-4)
+    }
+
+    /// True when it adds grain, dark edges or bars.
+    pub fn has_finish(&self) -> bool {
+        self.grain > 1e-4 || self.vignette > 1e-4 || self.letterbox
+    }
+
+    /// The letterbox bar height in pixels for a `w` by `h` picture: what
+    /// leaves a 2.39:1 band in the middle, or 0 when the picture is already
+    /// that wide or wider.
+    pub fn letterbox_bar(w: u32, h: u32) -> u32 {
+        let band = (w as f32 / LETTERBOX_ASPECT).round() as u32;
+        if band >= h {
+            0
+        } else {
+            (h - band) / 2
+        }
     }
 }
 

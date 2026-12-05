@@ -1171,6 +1171,59 @@ test("a look colours the video, shown on your own frame first", async (t) => {
   await browser.keys("Escape");
 });
 
+test("look extras: film grain, dark edges and cinema bars, and the colours saved for other apps", async (t) => {
+  if (!player) return t.skip("no photo to colour");
+  const look = async () => (await project()).timeline.tracks[0].clips[0].look ?? null;
+  const light = () =>
+    browser.execute(() => {
+      const c = document.querySelector(".preview-canvas");
+      const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+      let s = 0;
+      for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2];
+      return s / (d.length / 4);
+    });
+  const before = await light();
+  await browser.$('[data-testid="look"]').click();
+  await browser.$('[data-testid="look-pop"]').waitForExist();
+  await more("look");
+  // Colours untouched: nothing to save for other apps yet.
+  assert.equal(await browser.$('[data-testid="look-save-cube"]').isEnabled(), false);
+  await browser.$('[data-testid="look-grain"]').click();
+  await browser.waitUntil(async () => (await look())?.grain === 0.3, { timeoutMsg: "no grain" });
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo look");
+  await browser.$('[data-testid="look-vignette"]').click();
+  await browser.waitUntil(async () => (await look())?.vignette === 0.4, { timeoutMsg: "no dark edges" });
+  await browser.$('[data-testid="look-letterbox"]').click();
+  await browser.waitUntil(async () => (await look())?.letterbox === true, { timeoutMsg: "no cinema bars" });
+  // The engine draws them: dark edges and black bars make the frame darker.
+  await browser.waitUntil(async () => (await light()) < before - 15, { timeout: 10000, timeoutMsg: "the preview did not change" });
+  await shot("look-extras");
+  // A ready-made look changes the colours and keeps the touches.
+  await browser.$('[data-look="warm"]').scrollIntoView({ block: "center" });
+  await browser.$('[data-look="warm"]').click();
+  await browser.waitUntil(async () => (await look())?.preset === "warm");
+  const warm = await look();
+  assert.deepEqual([warm.grain, warm.vignette, warm.letterbox], [0.3, 0.4, true]);
+  // The colours go out as a 33-point .cube file another editor can load.
+  await browser.$('[data-testid="look-save-cube"]').scrollIntoView({ block: "center" });
+  await browser.$('[data-testid="look-save-cube"]').click();
+  await browser.$('[data-testid="look-cube-saved"]').waitForExist({ timeoutMsg: "the .cube was not saved" });
+  const cube = readdirSync(join(library, "Exports")).find((f) => f.endsWith(".cube"));
+  assert.ok(cube, "a .cube in Exports");
+  const lines = readFileSync(join(library, "Exports", cube), "utf8").split("\n");
+  assert.ok(lines.includes("LUT_3D_SIZE 33"));
+  assert.equal(lines.filter((l) => /^\d\.\d{6} \d\.\d{6} \d\.\d{6}$/.test(l)).length, 33 ** 3);
+  // Back to the clip as filmed.
+  for (const id of ["grain", "vignette", "letterbox"]) {
+    await browser.$(`[data-testid="look-${id}"]`).scrollIntoView({ block: "center" });
+    await browser.$(`[data-testid="look-${id}"]`).click();
+  }
+  await browser.$('[data-look="original"]').scrollIntoView({ block: "center" });
+  await browser.$('[data-look="original"]').click();
+  await browser.waitUntil(async () => !(await look()), { timeoutMsg: "the look did not come off" });
+  await browser.keys("Escape");
+});
+
 test("a transition between two clips, and a faster clip", async (t) => {
   if (!player) return t.skip("no photo clip");
   const brightness = () =>
@@ -2019,4 +2072,76 @@ test("video from an idea: questions, a plan from the person's points, and a text
   await shot("idea-draft");
   const undone = await invoke("undo", {});
   assert.equal(undone.timeline.tracks.flatMap((t) => t.clips).length + (undone.timeline.titles?.length ?? 0) + (undone.timeline.markers?.length ?? 0), 0, "the draft was more than one undo step");
+});
+
+test("a series: a new episode has the opening, ending, look, captions and the next number", async () => {
+  const tl = async () => (await project()).timeline;
+  await browser.$('[data-testid="back"]').click();
+  // Setting a series up lives in Settings too; "New episode" is on Home.
+  await home("home-series");
+  await browser.$('[data-testid="series-modal"]').waitForExist();
+  await browser.$('[data-testid="series-close"]').click();
+  await browser.$('[data-testid="new-episode"]').click();
+  await browser.$('[data-testid="series-add"]').click();
+  await setInput('[data-testid="series-name"]', "Kitchen stories");
+  await browser.execute((p) => { window.__qassaPickFile = () => p; }, join(work, "red.mp4"));
+  await browser.$('[data-testid="series-intro"] [data-part="file"]').click();
+  await browser.execute(() => { delete window.__qassaPickFile; });
+  await browser.$('[data-testid="series-outro"] [data-part^="outro-"]').waitForExist({ timeoutMsg: "no ending cards" });
+  await browser.$('[data-testid="series-outro"] [data-part^="outro-"]').click();
+  await more("series");
+  await browser.$('[data-series-look="warm"]').click();
+  await browser.$('[data-series-captions="vlog"]').click();
+  await setInput('[data-testid="series-next"]', "3");
+  await shot("series-form");
+  await browser.$('[data-testid="series-save"]').click();
+  await browser.waitUntil(async () => (await text('[data-testid="series-row"]'))?.includes("Next: Episode 3"), { timeoutMsg: "the series was not saved" });
+
+  // The number goes up by itself; the person can change it.
+  await browser.$('[data-testid="series-new-episode"]').click();
+  assert.equal(await browser.$('[data-testid="episode-number"]').getValue(), "3");
+  assert.equal(await browser.$('[data-testid="episode-title"]').getValue(), "Episode 3");
+  await setInput('[data-testid="episode-number"]', "4");
+  await browser.waitUntil(async () => (await browser.$('[data-testid="episode-title"]').getValue()) === "Episode 4");
+  await shot("series-episode");
+  await browser.$('[data-testid="episode-make"]').click();
+  await browser.$('[data-testid="series-modal"]').waitForExist({ reverse: true, timeout: 20000 });
+  let t = await tl();
+  assert.equal(t.episode.number, 4);
+  assert.equal(t.episode.look.preset, "warm");
+  assert.equal(t.captions.look, "yellow", "the series' caption style");
+  const intro = t.tracks[0].clips[0];
+  assert.equal(Math.round(intro.duration / TICKS), 4, "the opening clip comes first");
+  assert.equal(t.titles[0].text, "Episode 4");
+  assert.equal(t.titles[0].start, intro.duration, "the title shows once the opening is over");
+  const ending = t.overlays.find((o) => o.id === t.episode.outro);
+  assert.ok(ending?.item.startsWith("outro-"), JSON.stringify(t.overlays));
+  assert.ok(readdirSync(library).some((f) => f.startsWith("Kitchen stories - Episode 4")), readdirSync(library).join(", "));
+  await shot("series-new-episode");
+
+  // Clips added get the series' look and the ending card moves to the new end.
+  const imported = await invoke("import_media", { paths: [join(work, "blue.mp4")] });
+  assert.ok(!imported.error, imported.error);
+  t = await tl();
+  assert.equal(t.tracks[0].clips[1].look?.preset, "warm");
+  const end = Math.max(...t.tracks.flatMap((tr) => tr.clips.map((c) => c.start + c.duration)));
+  const moved = t.overlays.find((o) => o.id === t.episode.outro);
+  assert.equal(moved.start + moved.duration, end);
+
+  // Next time it is episode 5; in Arabic the words and digits are Arabic.
+  await browser.$('[data-testid="back"]').click();
+  await browser.$('[data-testid="new-episode"]').click();
+  await browser.waitUntil(async () => (await text('[data-testid="series-row"]'))?.includes("Next: Episode 5"), { timeoutMsg: "the count did not go up" });
+  await browser.$('[data-testid="series-edit"]').click();
+  await more("series");
+  await browser.$('[data-series-lang="ar"]').click();
+  await browser.$('[data-testid="series-save"]').click();
+  await browser.$('[data-testid="series-new-episode"]').waitForExist();
+  await browser.$('[data-testid="series-new-episode"]').click();
+  assert.equal(await browser.$('[data-testid="episode-title"]').getValue(), "الحلقة ٥");
+  await browser.$('[data-testid="episode-make"]').click();
+  await browser.$('[data-testid="series-modal"]').waitForExist({ reverse: true, timeout: 20000 });
+  t = await tl();
+  assert.equal(t.titles[0].text, "الحلقة ٥");
+  assert.equal(t.episode.number, 5);
 });

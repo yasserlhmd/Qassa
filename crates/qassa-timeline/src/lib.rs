@@ -19,6 +19,7 @@ pub mod hooks;
 mod model;
 mod ops;
 pub mod search;
+mod series;
 mod story;
 mod takes;
 mod time;
@@ -45,4 +46,5 @@ pub use graphics::{
 pub use model::{Asset, AssetKind, AudioSetup, Clip, Ears, Id, Settings, Timeline, Track, TrackKind, VoicePreset, FORMAT_VERSION, MAX_SPEED, MIN_SPEED};
 pub use motion::{Motion, MotionKey, MAX_SCALE, MIN_SCALE};
 pub use ops::{EditError, EditResult, Op};
+pub use series::{arabic_digits, episode_title, Episode};
 pub use time::{Rational, Time, TICKS_PER_SECOND};

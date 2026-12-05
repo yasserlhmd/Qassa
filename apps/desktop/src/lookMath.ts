@@ -29,8 +29,51 @@ export function presetOf(look: Look | null | undefined): string {
 export function withSlider(look: Look | null | undefined, key: Slider, value: number): Look | null {
   const next: Look = { ...PLAIN, ...(look ?? {}), [key]: Math.max(-1, Math.min(1, value / 100)) };
   delete next.preset;
-  const plain = SLIDERS.every((k) => Math.abs(next[k]) < 0.005) && Math.abs(next.fade) < 0.005;
-  return plain ? null : next;
+  return isPlain(next) ? null : next;
+}
+
+/** True when the colours are left as they are (grain, edges and bars aside). */
+export const colourIsPlain = (look: Look | null | undefined) =>
+  !look || (SLIDERS.every((k) => Math.abs(look[k] ?? 0) < 0.005) && Math.abs(look.fade ?? 0) < 0.005);
+
+/** True when the look changes nothing at all. */
+export const isPlain = (look: Look | null | undefined) => colourIsPlain(look) && !hasFinish(look);
+
+// ---- Finishing touches: film grain, dark edges, cinema bars ----
+
+export interface Finish { grain: number; vignette: number; letterbox: boolean }
+/** What each touch starts at when switched on: noticeable, never heavy. */
+export const FINISH_DEFAULT = { grain: 0.3, vignette: 0.4 } as const;
+
+export const finishOf = (look: Look | null | undefined): Finish => ({
+  grain: look?.grain ?? 0,
+  vignette: look?.vignette ?? 0,
+  letterbox: look?.letterbox ?? false,
+});
+
+export const hasFinish = (look: Look | null | undefined) => {
+  const f = finishOf(look);
+  return f.grain > 0.005 || f.vignette > 0.005 || f.letterbox;
+};
+
+/** The look with some touches changed. The colours (and the ready-made
+ * look's name) stay; nothing left at all is no look. */
+export function withFinish(look: Look | null | undefined, patch: Partial<Finish>): Look | null {
+  const next: Look = { ...PLAIN, ...(look ?? {}), ...patch };
+  for (const k of ["grain", "vignette"] as const) {
+    const v = Math.max(0, Math.min(1, next[k] ?? 0));
+    if (v < 0.005) delete next[k];
+    else next[k] = Math.round(v * 100) / 100;
+  }
+  if (!next.letterbox) delete next.letterbox;
+  return isPlain(next) ? null : next;
+}
+
+/** A newly picked look keeps the touches the clips had. */
+export function keepFinish(next: Look | null, from: Look | null | undefined): Look | null {
+  if (!hasFinish(from)) return next;
+  const f = finishOf(from);
+  return withFinish(next, { grain: f.grain, vignette: f.vignette, letterbox: f.letterbox });
 }
 
 /** Slider position (-100 to 100) for a look. */
