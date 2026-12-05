@@ -37,6 +37,15 @@ impl Fact {
     pub fn user(text: impl Into<String>) -> Fact {
         Fact { text: text.into(), source: Source::User, confirmed: true }
     }
+
+    /// Whether an ad may say it. Page facts are traced to the page the
+    /// person gave us and what they typed is theirs, so both may be used.
+    /// What the vision model thinks a photo shows is only a guess until the
+    /// person taps "True" (or rewrites it), so an unconfirmed photo fact
+    /// never reaches a script, a caption or the Ad check's known numbers.
+    pub fn usable(&self) -> bool {
+        self.source != Source::Photo || self.confirmed
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -46,9 +55,17 @@ pub struct Price {
     /// An ISO code such as "SAR", "AED", "KWD" or "USD"; empty when the
     /// page did not say.
     pub currency: String,
+    /// Where it came from: the page, or the person (typed or edited).
+    #[serde(default)]
+    pub source: Source,
 }
 
 impl Price {
+    /// A price read from a page.
+    pub fn new(amount: f64, currency: String) -> Price {
+        Price { amount, currency, source: Source::Page }
+    }
+
     /// "149" or "24.99": no ".00" on whole amounts.
     pub fn amount_text(&self) -> String {
         if (self.amount - self.amount.round()).abs() < 0.005 {
@@ -108,7 +125,8 @@ pub struct ProductCard {
     /// Bullet points: features and benefits, as written.
     #[serde(default)]
     pub benefits: Vec<Fact>,
-    /// Image addresses, best first.
+    /// The page's product image addresses, best first (never local files:
+    /// photos the person adds stay on their computer and off the card).
     #[serde(default)]
     pub images: Vec<String>,
     pub rating: Option<Rating>,
@@ -116,6 +134,11 @@ pub struct ProductCard {
     #[serde(default)]
     pub language: Lang,
     pub url: Option<String>,
+    /// The shop's currency as the page shows it (its price, or its
+    /// country), for a price the person types without one. Empty when
+    /// unknown: then a typed number stays without a currency.
+    #[serde(default)]
+    pub currency_hint: String,
 }
 
 impl ProductCard {
@@ -134,7 +157,7 @@ impl ProductCard {
         self.description = user_fact(text);
     }
     pub fn set_price(&mut self, amount: f64, currency: &str) {
-        self.price = Some(Price { amount, currency: currency.trim().to_uppercase() });
+        self.price = Some(Price { amount, currency: currency.trim().to_uppercase(), source: Source::User });
     }
     /// Adds a benefit the user typed (ignored when empty or already there).
     pub fn add_benefit(&mut self, text: &str) {
@@ -164,8 +187,9 @@ impl ProductCard {
 
     /// The product's name as said in an ad: the part before " - ", " | " or
     /// a bracket, at most six words.
+    /// An unconfirmed name read from a photo is not used.
     pub fn short_name(&self) -> Option<String> {
-        let name = self.name.as_ref()?.text.trim();
+        let name = self.name.as_ref().filter(|n| n.usable())?.text.trim();
         let mut cut_at = name.len();
         for sep in [" | ", " - ", " – ", " — ", " (", "(", "، ", ", "] {
             if let Some(i) = name.find(sep) {
@@ -178,10 +202,10 @@ impl ProductCard {
         (!short.is_empty()).then(|| short.join(" "))
     }
 
-    /// All fact texts, plus the price and rating written out: what a number
-    /// in a script has to be found in.
+    /// All usable fact texts, plus the price and rating written out: what a
+    /// number in a script has to be found in.
     pub fn fact_texts(&self) -> Vec<String> {
-        let mut out: Vec<String> = self.facts().map(|f| f.text.clone()).collect();
+        let mut out: Vec<String> = self.usable_facts().map(|f| f.text.clone()).collect();
         if let Some(p) = &self.price {
             out.push(p.amount_text());
         }
@@ -196,6 +220,21 @@ impl ProductCard {
 
     pub(crate) fn facts(&self) -> impl Iterator<Item = &Fact> {
         self.name.iter().chain(&self.brand).chain(&self.description).chain(&self.benefits)
+    }
+
+    /// The facts an ad may use (see [`Fact::usable`]).
+    pub fn usable_facts(&self) -> impl Iterator<Item = &Fact> {
+        self.facts().filter(|f| f.usable())
+    }
+
+    /// The benefits an ad may use, in order.
+    pub fn usable_benefits(&self) -> impl Iterator<Item = &Fact> {
+        self.benefits.iter().filter(|f| f.usable())
+    }
+
+    /// Takes the price off the card (it was wrong or out of date).
+    pub fn remove_price(&mut self) {
+        self.price = None;
     }
 
     fn facts_mut(&mut self) -> impl Iterator<Item = &mut Fact> {
@@ -238,15 +277,34 @@ mod tests {
     }
 
     #[test]
+    fn photo_facts_need_confirming_but_page_facts_do_not() {
+        let mut c = ProductCard {
+            name: Some(Fact::photo("a steel bottle")),
+            benefits: vec![Fact::page("Cold for 24 hours"), Fact::photo("KEEP COLD 48H")],
+            ..ProductCard::default()
+        };
+        assert_eq!(c.short_name(), None, "an unconfirmed photo name is not said");
+        assert_eq!(c.usable_benefits().map(|b| b.text.as_str()).collect::<Vec<_>>(), vec!["Cold for 24 hours"]);
+        assert!(c.fact_texts().iter().all(|t| !t.contains("48")));
+        c.confirm_all();
+        assert_eq!(c.short_name().as_deref(), Some("a steel bottle"));
+        assert!(c.fact_texts().iter().any(|t| t.contains("48")));
+        c.set_price(12.0, "kwd");
+        assert_eq!(c.price.as_ref().map(|p| (p.currency.as_str(), p.source)), Some(("KWD", Source::User)));
+        c.remove_price();
+        assert!(c.price.is_none());
+    }
+
+    #[test]
     fn short_names_and_prices() {
         let mut c = ProductCard { name: Some(Fact::page("Hydro Bottle 750ml - Matte Black | Acme Store")), ..ProductCard::default() };
         assert_eq!(c.short_name().as_deref(), Some("Hydro Bottle 750ml"));
         c.name = Some(Fact::page("عطر العود الملكي (100 مل)"));
         assert_eq!(c.short_name().as_deref(), Some("عطر العود الملكي"));
-        let p = Price { amount: 149.0, currency: "SAR".into() };
+        let p = Price::new(149.0, "SAR".into());
         assert_eq!(p.display(Lang::En), "SAR 149");
         assert_eq!(p.display(Lang::Ar), "149 ريال");
-        assert_eq!(Price { amount: 24.99, currency: "USD".into() }.display(Lang::En), "$24.99");
-        assert_eq!(Price { amount: 12.5, currency: "KWD".into() }.amount_text(), "12.50");
+        assert_eq!(Price::new(24.99, "USD".into()).display(Lang::En), "$24.99");
+        assert_eq!(Price::new(12.5, "KWD".into()).amount_text(), "12.50");
     }
 }

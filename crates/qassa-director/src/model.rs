@@ -6,6 +6,7 @@ use sha2::{Digest, Sha256};
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct LanguageModel {
@@ -100,8 +101,33 @@ impl LanguageModel {
     }
 }
 
+/// The `.part` files being written right now, so that two jobs (photos and
+/// Shorts, or two taps) never append to the same file at once.
+static DOWNLOADING: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+/// Holds a `.part` file for one download; lets it go when dropped.
+struct PartLock(PathBuf);
+
+impl PartLock {
+    fn take(part: &Path) -> Option<PartLock> {
+        let mut busy = DOWNLOADING.lock().unwrap_or_else(PoisonError::into_inner);
+        if busy.iter().any(|p| p == part) {
+            return None;
+        }
+        busy.push(part.to_owned());
+        Some(PartLock(part.to_owned()))
+    }
+}
+
+impl Drop for PartLock {
+    fn drop(&mut self) {
+        DOWNLOADING.lock().unwrap_or_else(PoisonError::into_inner).retain(|p| p != &self.0);
+    }
+}
+
 /// Downloads `model` from `url` into `dir`. `progress(done, total)` returns
-/// false to stop; a stopped download resumes next time.
+/// false to stop; a stopped download resumes next time. While one download
+/// of a file runs, another of the same file gets [`ThinkError::Busy`].
 pub fn download_model(model: &LanguageModel, url: &str, dir: &Path, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<PathBuf, ThinkError> {
     fs::create_dir_all(dir)?;
     let target = model.path_in(dir);
@@ -109,6 +135,10 @@ pub fn download_model(model: &LanguageModel, url: &str, dir: &Path, progress: &m
         return Ok(target);
     }
     let part = dir.join(format!("{}.part", model.file));
+    let _lock = PartLock::take(&part).ok_or(ThinkError::Busy)?;
+    if model.is_ready_in(dir) {
+        return Ok(target);
+    }
     let mut have = fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
     if model.bytes > 0 && have > model.bytes {
         fs::remove_file(&part)?;
@@ -187,4 +217,24 @@ fn sha256_of(path: &Path) -> std::io::Result<String> {
 fn agent() -> ureq::Agent {
     use ureq::tls::{RootCerts, TlsConfig};
     ureq::Agent::config_builder().tls_config(TlsConfig::builder().root_certs(RootCerts::PlatformVerifier).build()).build().new_agent()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_download_of_a_file_at_a_time() {
+        let dir = std::env::temp_dir().join(format!("qassa-part-lock-{}", std::process::id()));
+        let model = LanguageModel { file: "lock-test.gguf", url: "http://127.0.0.1:9/never", bytes: 10, sha256: "" };
+        let part = dir.join("lock-test.gguf.part");
+        let held = PartLock::take(&part).expect("free at first");
+        assert!(PartLock::take(&part).is_none(), "a second download of the same file");
+        // Refused before any request is made.
+        let second = download_model(&model, model.url, &dir, &mut |_, _| true);
+        assert!(matches!(second, Err(ThinkError::Busy)), "{second:?}");
+        drop(held);
+        assert!(PartLock::take(&part).is_some(), "free again once the first is done");
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

@@ -162,7 +162,8 @@ pub struct Question {
 pub fn questions(card: &ProductCard, brief: &AdBrief, lang: Lang) -> Vec<Question> {
     let open = |id: &str| !brief.was_answered(id);
     let mut out = Vec::new();
-    if card.name.is_none() && open("name") {
+    // A name only guessed from a photo still counts as missing.
+    if !card.name.as_ref().is_some_and(|n| n.usable()) && open("name") {
         out.push(ask(lang, "name", "ما اسم المنتج؟", "What is the product called?", &[], true));
     }
     if brief.used_it.is_none() {
@@ -182,9 +183,9 @@ pub fn questions(card: &ProductCard, brief: &AdBrief, lang: Lang) -> Vec<Questio
         let chips: &[(&str, &str)] = &[("ضيق الوقت", "no time"), ("الفوضى", "clutter"), ("الأسعار الغالية", "high prices"), ("الجودة الضعيفة", "poor quality")];
         out.push(ask(lang, "problem", "وش المشكلة اللي يحلها؟", "What problem does it solve?", chips, true));
     }
-    let page_benefits = card.benefits.len();
+    let page_benefits = card.usable_benefits().count();
     if brief.difference.is_none() && page_benefits < 2 && open("difference") {
-        let mut chips: Vec<String> = card.benefits.iter().take(2).map(|b| crate::text::cut(&b.text, 40)).collect();
+        let mut chips: Vec<String> = card.usable_benefits().take(2).map(|b| crate::text::cut(&b.text, 40)).collect();
         for (ar, en) in [("سعر أفضل", "better price"), ("جودة أعلى", "better quality"), ("صناعة محلية", "made locally"), ("توصيل سريع", "fast delivery")]
         {
             chips.push(lang.pick(ar, en).to_owned());
@@ -242,8 +243,13 @@ pub fn answer(brief: &mut AdBrief, card: &mut ProductCard, id: &str, value: &str
             if let Some(p) = find_price(value) {
                 card.set_price(p.amount, &p.currency);
             } else if let Some(amount) = parse_amount(value) {
-                let currency = card.price.as_ref().map(|p| p.currency.clone()).filter(|c| !c.is_empty());
-                card.set_price(amount, &currency.unwrap_or_else(|| if card.language == Lang::Ar { "SAR".into() } else { String::new() }));
+                // A bare number: the card's own currency, else the shop's
+                // (from its page), else none at all rather than a guess.
+                let currency =
+                    card.price.as_ref().map(|p| p.currency.clone()).filter(|c| !c.is_empty()).unwrap_or_else(|| card.currency_hint.trim().to_owned());
+                card.set_price(amount, &currency);
+            } else {
+                return;
             }
         }
         "owner" => brief.owner = if is_one_of(value, &["brand", "Brand"]) { Owner::Brand } else { Owner::Mine },
@@ -304,7 +310,7 @@ mod tests {
     fn asks_only_what_is_missing() {
         let mut card = ProductCard {
             name: Some(Fact::page("Hydro Bottle")),
-            price: Some(Price { amount: 25.0, currency: "USD".into() }),
+            price: Some(Price::new(25.0, "USD".into())),
             benefits: vec![Fact::page("Cold for 24 hours"), Fact::page("Leak-proof")],
             ..ProductCard::default()
         };
@@ -338,9 +344,27 @@ mod tests {
         }
         assert_eq!(ids(&questions(&card, &brief, Lang::En)), vec!["usedIt"]);
         assert_eq!(card.price.as_ref().unwrap().currency, "SAR");
+        assert_eq!(card.price.as_ref().unwrap().source, crate::card::Source::User);
         answer(&mut brief, &mut card, "usedIt", "Yes, I have");
         assert_eq!(brief.used_it, Some(true));
         assert!(questions(&card, &brief, Lang::En).is_empty());
+    }
+
+    #[test]
+    fn a_typed_number_takes_the_shops_currency_or_none() {
+        let mut brief = AdBrief::default();
+        // An Arabic card from nowhere in particular: no Saudi riyal guess.
+        let mut card = ProductCard { language: Lang::Ar, ..ProductCard::default() };
+        answer(&mut brief, &mut card, "price", "١٤٩");
+        assert_eq!(card.price.as_ref().map(|p| (p.amount, p.currency.as_str())), Some((149.0, "")));
+        // The page said the shop is in Kuwait.
+        let mut card = ProductCard { language: Lang::Ar, currency_hint: "KWD".into(), ..ProductCard::default() };
+        answer(&mut brief, &mut card, "price", "12.5");
+        assert_eq!(card.price.as_ref().map(|p| (p.amount, p.currency.as_str())), Some((12.5, "KWD")));
+        // Words that aren't a price change nothing.
+        let before = card.clone();
+        answer(&mut brief, &mut card, "price", "cheap");
+        assert_eq!(card, before);
     }
 
     #[test]

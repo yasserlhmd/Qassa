@@ -324,13 +324,13 @@ impl Slots {
         put("offer", brief.offer_text().map(|o| soften(o, lang)));
         put("price", card.price.as_ref().filter(|p| p.amount > 0.0).map(|p| p.display(lang)));
         let mut benefits: Vec<String> = Vec::new();
-        for b in brief.difference.iter().cloned().chain(card.benefits.iter().map(|b| b.text.clone())) {
+        for b in brief.difference.iter().cloned().chain(card.usable_benefits().map(|b| b.text.clone())) {
             let short = soften(&shorten(&b), lang);
             if !short.is_empty() && !benefits.iter().any(|x| x.eq_ignore_ascii_case(&short)) {
                 benefits.push(short);
             }
         }
-        let fact = card.benefits.iter().filter(|b| b.source == Source::Page && b.text.chars().any(|c| c.is_numeric())).map(|b| shorten(&b.text)).next();
+        let fact = card.usable_benefits().filter(|b| b.source == Source::Page && b.text.chars().any(|c| c.is_numeric())).map(|b| shorten(&b.text)).next();
         put("fact", fact);
         let mut it = benefits.into_iter();
         put("benefit", it.next());
@@ -485,10 +485,13 @@ impl<'a> Ctx<'a> {
         self.ui.shots.get(key).cloned().unwrap_or_default()
     }
 
-    fn family_allowed(&self, family: HookFamily, third_person: bool) -> bool {
+    /// Third-person hooks ("my sister wouldn't stop sending me this") tell
+    /// a story Qassa can't know happened, so they are never written; the
+    /// library keeps them only for the Ad check's tests.
+    fn family_allowed(&self, family: HookFamily) -> bool {
         match family {
             HookFamily::BeforeAfter => self.used(),
-            HookFamily::ThirdPerson => third_person,
+            HookFamily::ThirdPerson => false,
             _ => true,
         }
     }
@@ -538,7 +541,7 @@ fn take_hooks(mut pools: Vec<Vec<Hook>>, count: usize, pattern: &[usize]) -> Vec
 fn plan_hooks(ctx: &Ctx, prefs: &[HookFamily], exclude: &HashSet<String>) -> Vec<Hook> {
     let mut order: Vec<HookFamily> = Vec::new();
     for f in prefs.iter().chain(HookFamily::ALL.iter()) {
-        if ctx.family_allowed(*f, false) && !order.contains(f) {
+        if ctx.family_allowed(*f) && !order.contains(f) {
             order.push(*f);
         }
     }
@@ -608,7 +611,7 @@ fn build_script(ctx: &Ctx, data: &FormatData, hook: Option<&Hook>, seconds: u32)
 
 /// Words that hint at the kind of product, for ranking.
 fn kind_of(card: &ProductCard) -> HashSet<&'static str> {
-    let all = fold(&card.facts().map(|f| f.text.as_str()).collect::<Vec<_>>().join(" "));
+    let all = fold(&card.usable_facts().map(|f| f.text.as_str()).collect::<Vec<_>>().join(" "));
     let mut out = HashSet::new();
     let groups: [(&str, &[&str]); 4] = [
         (
@@ -670,7 +673,7 @@ fn condition(ctx: &Ctx, kinds: &HashSet<&str>, when: &str) -> bool {
         "brand" => b.owner == Owner::Brand,
         "expensive" => expensive(ctx.card),
         "url" => ctx.card.url.is_some(),
-        "benefits" => ctx.card.benefits.len() >= 2,
+        "benefits" => ctx.card.usable_benefits().count() >= 2,
         k => kinds.contains(k),
     }
 }
@@ -678,7 +681,7 @@ fn condition(ctx: &Ctx, kinds: &HashSet<&str>, when: &str) -> bool {
 fn score(ctx: &Ctx, kinds: &HashSet<&str>, format: Format) -> i32 {
     let b = ctx.brief;
     let card = ctx.card;
-    let page_benefits = card.benefits.len().min(3) as i32;
+    let page_benefits = card.usable_benefits().count().min(3) as i32;
     match format {
         Format::HonestReview => 5,
         Format::ProblemFix => 4 + if b.problem.is_some() { 3 } else { 0 },
@@ -772,12 +775,12 @@ impl Rng {
 }
 
 /// Five more hooks for an angle, different for each seed, avoiding the
-/// angle's own hooks when there are enough others. Third-person proof hooks
-/// can appear here; the Ad check then asks if it really happened.
+/// angle's own hooks when there are enough others. Like the plan, never a
+/// third-person story or a before and after without real use.
 pub fn more_hooks(card: &ProductCard, brief: &AdBrief, angle: &Angle, lang: Lang, seed: u64) -> Vec<Hook> {
     let ctx = Ctx::new(card, brief, lang);
     let mut rng = Rng(seed ^ 0x5151_A11D_0000_0000);
-    let mut families: Vec<HookFamily> = HookFamily::ALL.iter().copied().filter(|f| ctx.family_allowed(*f, true)).collect();
+    let mut families: Vec<HookFamily> = HookFamily::ALL.iter().copied().filter(|f| ctx.family_allowed(*f)).collect();
     rng.shuffle(&mut families);
     let own: HashSet<String> = angle.hooks.iter().map(|h| h.id.clone()).collect();
     let build = |skip: &HashSet<String>, rng: &mut Rng| -> Vec<Vec<Hook>> {
@@ -809,7 +812,7 @@ mod tests {
     fn full_card() -> ProductCard {
         ProductCard {
             name: Some(Fact::page("Hydro Bottle 750ml - Matte Black")),
-            price: Some(Price { amount: 99.0, currency: "SAR".into() }),
+            price: Some(Price::new(99.0, "SAR".into())),
             benefits: vec![
                 Fact::page("Keeps drinks cold for 24 hours with double-wall steel"),
                 Fact::page("Leak-proof lid"),
@@ -823,7 +826,7 @@ mod tests {
     fn arabic_card() -> ProductCard {
         ProductCard {
             name: Some(Fact::page("عطر العود الملكي")),
-            price: Some(Price { amount: 149.0, currency: "SAR".into() }),
+            price: Some(Price::new(149.0, "SAR".into())),
             benefits: vec![Fact::page("ثبات يدوم 12 ساعة"), Fact::page("تغليف هدية مجاني")],
             language: Lang::Ar,
             ..ProductCard::default()
@@ -968,6 +971,7 @@ mod tests {
                                 assert_filled(&h.spoken, "more hook");
                                 assert_filled(&h.on_screen, "more hook on screen");
                                 assert!(brief.used_it == Some(true) || h.family != HookFamily::BeforeAfter);
+                                assert_ne!(h.family, HookFamily::ThirdPerson, "a third-person story Qassa can't know");
                             }
                         }
                     }
@@ -989,6 +993,31 @@ mod tests {
         let en_ui = plan(&arabic_card(), &gulf, Lang::En);
         assert!(en_ui.angles[0].name.is_ascii());
         assert!(en_ui.angles[0].hooks[0].first_shot.is_ascii());
+    }
+
+    #[test]
+    fn unconfirmed_photo_facts_stay_out_of_the_plan_and_captions() {
+        let brief = AdBrief { used_it: Some(false), dialect: Dialect::English, ..AdBrief::default() };
+        let mut card = ProductCard { name: Some(Fact::page("Hydro Bottle")), benefits: vec![Fact::photo("Glows in the dark")], ..ProductCard::default() };
+        let said = |card: &ProductCard| {
+            let p = plan(card, &brief, Lang::En);
+            let mut all = String::new();
+            for a in &p.angles {
+                for b in a.scripts.iter().flat_map(|s| &s.beats) {
+                    all.push_str(&format!("{} {} ", b.spoken, b.on_screen));
+                }
+                for h in a.hooks.iter().chain(&more_hooks(card, &brief, a, Lang::En, 1)) {
+                    all.push_str(&format!("{} {} ", h.spoken, h.on_screen));
+                }
+            }
+            for pl in Placement::ALL {
+                all.push_str(&crate::variants::caption(card, &brief, pl, Lang::En));
+            }
+            all.to_lowercase()
+        };
+        assert!(!said(&card).contains("glows"), "a guess from a photo reached the ad");
+        card.confirm_all();
+        assert!(said(&card).contains("glows in the dark"), "a confirmed photo fact can be used");
     }
 
     #[test]

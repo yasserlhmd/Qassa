@@ -72,7 +72,7 @@ pub fn read_page(html: &str, url: Option<&str>) -> ProductCard {
     if card.price.is_none() {
         if let Some(amount) = meta(&["product:price:amount", "og:price:amount", "price"]).and_then(|a| parse_amount(&a)) {
             let currency = meta(&["product:price:currency", "og:price:currency", "priceCurrency"]).unwrap_or_default();
-            card.price = Some(Price { amount, currency: text::currency_code(&currency) });
+            card.price = Some(Price::new(amount, text::currency_code(&currency)));
         }
     }
     for s in ["meta[property=\"og:image\"]", "meta[property=\"og:image:secure_url\"]", "meta[name=\"twitter:image\"]"] {
@@ -123,11 +123,13 @@ pub fn read_page(html: &str, url: Option<&str>) -> ProductCard {
         card.language = if lang.to_lowercase().starts_with("ar") { Lang::Ar } else { card.language };
     }
 
+    let shop_currency = currency_hint.as_deref().map(text::currency_code).filter(|c| !c.is_empty()).or_else(|| guess_currency(&doc, url));
     if let Some(p) = card.price.as_mut() {
         if p.currency.is_empty() {
-            p.currency = currency_hint.clone().or_else(|| guess_currency(&doc, url)).unwrap_or_default();
+            p.currency = shop_currency.clone().unwrap_or_default();
         }
     }
+    card.currency_hint = card.price.as_ref().map(|p| p.currency.clone()).filter(|c| !c.is_empty()).or(shop_currency).unwrap_or_default();
 
     // Images: absolute, no duplicates, best first.
     let mut seen = std::collections::HashSet::new();
@@ -159,6 +161,7 @@ pub fn read_text(pasted: &str) -> ProductCard {
         card.name = Some(Fact::page(cut(plain[at], 120)));
         card.description = plain[at + 1..].iter().find(|l| l.chars().count() >= 30).map(|l| Fact::page(cut(l, 500)));
     }
+    card.currency_hint = card.price.as_ref().map(|p| p.currency.clone()).unwrap_or_default();
     card.guess_language();
     card
 }
@@ -260,7 +263,7 @@ fn read_product(p: &Value, card: &mut ProductCard, images: &mut Vec<String>, cur
         .or_else(|| p.get("hasVariant").and_then(|v| offer_price(v.as_array().and_then(|a| a.first()).and_then(|f| f.get("offers")))));
     if let Some((amount, currency)) = offer {
         *currency_hint = currency.clone();
-        card.price = Some(Price { amount, currency: currency.map(|c| text::currency_code(&c)).unwrap_or_default() });
+        card.price = Some(Price::new(amount, currency.map(|c| text::currency_code(&c)).unwrap_or_default()));
     }
     if let Some(r) = p.get("aggregateRating") {
         if let Some(value) = num_of(r.get("ratingValue")) {
@@ -416,7 +419,7 @@ fn price_in_page(doc: &Html) -> Option<Price> {
             continue;
         }
         if let Some(content) = el.value().attr("content").and_then(parse_amount) {
-            return Some(Price { amount: content, currency: String::new() });
+            return Some(Price::new(content, String::new()));
         }
         let t: String = el.text().collect();
         if let Some(p) = find_price(&t) {

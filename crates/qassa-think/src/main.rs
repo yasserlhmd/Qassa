@@ -188,6 +188,10 @@ fn see<'a>(
         .tokenize(MtmdInputText { text: req.prompt.clone(), add_special: false, parse_special: true }, &refs)
         .map_err(|e| format!("could not read the pictures: {e}"))?;
     let n_ctx = (chunks.total_tokens() as u32 + req.max_tokens + 64).min(req.context.max(4096));
+    // Like the text path: pictures and prompt must leave room to answer.
+    if chunks.total_tokens() as u32 + 16 > n_ctx {
+        return Err(format!("the pictures are too much for the model at once ({} tokens); try fewer photos", chunks.total_tokens()));
+    }
     let cparams =
         LlamaContextParams::default().with_n_ctx(NonZeroU32::new(n_ctx)).with_n_batch(batch as u32).with_n_threads(threads).with_n_threads_batch(threads);
     let mut ctx = model.new_context(backend, cparams).map_err(|e| format!("could not start the model: {e}"))?;

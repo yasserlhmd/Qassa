@@ -540,7 +540,7 @@ pub fn run() {
         .manage(Mutex::new(engine))
         .manage(AudioPlayer::new())
         .manage(Exporting::default())
-        .manage(ads::Seeing(Default::default()))
+        .manage(ads::Seeing::default())
         .manage(style::Studying::default())
         .manage(captions::Captioning::default())
         .manage(reframe::Reframing::default())
@@ -615,6 +615,8 @@ pub fn run() {
             ads::ads_fetch_page,
             ads::ads_read_photos,
             ads::ads_stop_photos,
+            ads::ads_vision_model,
+            ads::ads_check_draft,
             // Ad maker
             ads::ads_read_page,
             ads::ads_read_text,

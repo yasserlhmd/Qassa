@@ -138,7 +138,7 @@ pub fn caption(card: &ProductCard, brief: &AdBrief, platform: Placement, lang: L
         .difference
         .iter()
         .cloned()
-        .chain(card.benefits.iter().map(|b| b.text.clone()))
+        .chain(card.usable_benefits().map(|b| b.text.clone()))
         .map(|b| cut(b.trim().trim_end_matches('.'), 70))
         .filter(|b| !b.is_empty())
         .collect();
@@ -335,7 +335,7 @@ mod tests {
     fn card() -> ProductCard {
         ProductCard {
             name: Some(Fact::page("Hydro Bottle 750ml - Matte Black")),
-            price: Some(Price { amount: 99.0, currency: "SAR".into() }),
+            price: Some(Price::new(99.0, "SAR".into())),
             benefits: vec![
                 Fact::page("Keeps drinks cold for 24 hours with double-wall stainless steel and a powder coat that does not sweat"),
                 Fact::page("Leak-proof lid"),

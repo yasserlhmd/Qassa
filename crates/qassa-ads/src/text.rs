@@ -117,7 +117,7 @@ pub(crate) fn find_price(text: &str) -> Option<Price> {
         (a, b) => a.or(b)?,
     };
     let amount = parse_amount(&amount)?;
-    (amount > 0.0).then(|| Price { amount, currency: currency_code(&symbol) })
+    (amount > 0.0).then(|| Price::new(amount, currency_code(&symbol)))
 }
 
 static TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)<[^>]*>").unwrap());
