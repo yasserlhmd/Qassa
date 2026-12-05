@@ -4,7 +4,7 @@ import { LangContext, ago, useT } from "../i18n";
 import { useContext } from "react";
 import type { Snapshot } from "../types";
 import { fileName, formatClock } from "../types";
-import { PlusIcon } from "./Icons";
+import { MegaphoneIcon, PlusIcon } from "./Icons";
 import { BrandForm } from "./BrandForm";
 import { AiModels } from "./AiModels";
 import { DeviceScreen } from "./DeviceScreen";
@@ -13,6 +13,8 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { TEMPLATES, type Template } from "../titlesMath";
 import { DEFAULT_BRAND, type Brand } from "../types";
 import { Logo } from "./Logo";
+// Ad maker
+import { AdMaker } from "./AdMaker";
 
 interface Props {
   /** `at`: where to put the playhead, when opened from a search. */
@@ -30,6 +32,7 @@ export function Home({ onOpen, onError }: Props) {
   const [models, setModels] = useState(false);
   const [device, setDevice] = useState(false);
   const [prompter, setPrompter] = useState(false);
+  const [adMaker, setAdMaker] = useState(false);
   /** The last recording the teleprompter saved, still shown after it closes. */
   const [recording, setRecording] = useState<{ path: string; format: VideoFormat } | null>(null);
   const [query, setQuery] = useState("");
@@ -184,6 +187,13 @@ export function Home({ onOpen, onError }: Props) {
           </span>
           <span className="project-name">{t("newVideo")}</span>
         </button>
+        <button className="project-card new-card ad-card" onClick={() => setAdMaker(true)} data-testid="make-ad">
+          <span className="new-plus">
+            <MegaphoneIcon size={36} />
+          </span>
+          <span className="project-name">{t("adMake")}</span>
+          <span className="project-meta">{t("adMakeHint")}</span>
+        </button>
         {projects?.map((p) => (
           <button key={p.path} className="project-card" onClick={() => open(p)} title={p.path}>
             <Thumbnail project={p} />
@@ -219,6 +229,7 @@ export function Home({ onOpen, onError }: Props) {
       {prompter && (
         <Prompter onClose={() => setPrompter(false)} onOpen={(snap) => onOpen(snap)} onError={onError} onSaved={(path, format) => setRecording({ path, format })} />
       )}
+      {adMaker && <AdMaker onClose={() => setAdMaker(false)} onOpen={(snap) => onOpen(snap)} onError={onError} />}
       {branding && (
         <div className="modal-backdrop" onClick={() => setBranding(null)}>
           <div className="modal brand-modal" onClick={(e) => e.stopPropagation()} data-testid="brand-modal">

@@ -2,11 +2,16 @@
 //! page the person pasted (only that link, from their computer) and reading
 //! product photos with the optional model that sees.
 
+use crate::{Shared, Snapshot};
+use qassa_ads::{AdBrief, AdPlan, Angle, CheckContext, Hook, Issue, Lang, Placement, ProductCard, Question, Script, Shape, Variant};
 use qassa_director::{PhotoFacts, ThinkError, Thinker};
-use serde::Serialize;
+use qassa_engine::Engine;
+use qassa_timeline::{Asset, AssetKind, Clip, Marker, Op, Time, Title, TitleLook, TitleMotion, Track, TrackKind};
+use serde::{Deserialize, Serialize};
 use std::io::Read;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::PoisonError;
 use tauri::{AppHandle, Emitter};
 
 /// Pages bigger than this are cut: a product page's facts are near the top.
@@ -130,9 +135,205 @@ fn vision_thinker(app: &AppHandle, running: &AtomicBool, emit: &dyn Fn(&'static 
     Ok((Thinker::new(helper, vision.model.path_in(&dir)).with_gpu(crate::shorts::gpu_helper()), vision.projector.path_in(&dir)))
 }
 
+// ---- The wizard's steps (pure logic from qassa-ads) ----
+
+/// Reads the HTML of a product page the app fetched.
+#[tauri::command]
+pub fn ads_read_page(html: String, url: Option<String>) -> ProductCard {
+    qassa_ads::read_page(&html, url.as_deref())
+}
+
+/// Reads text the person pasted from a product page.
+#[tauri::command]
+pub fn ads_read_text(text: String) -> ProductCard {
+    qassa_ads::read_text(&text)
+}
+
+/// At most five questions, only for what is still missing.
+#[tauri::command]
+pub fn ads_questions(card: ProductCard, brief: AdBrief, lang: Lang) -> Vec<Question> {
+    qassa_ads::questions(&card, &brief, lang)
+}
+
+#[derive(Serialize)]
+pub struct Answered {
+    card: ProductCard,
+    brief: AdBrief,
+}
+
+/// Puts one answer into the brief (or the card, for the name and price).
+#[tauri::command]
+pub fn ads_answer(mut card: ProductCard, mut brief: AdBrief, id: String, value: String) -> Answered {
+    qassa_ads::answer(&mut brief, &mut card, &id, &value);
+    Answered { card, brief }
+}
+
+/// Three angles with scripts, hooks and a shot list.
+#[tauri::command]
+pub fn ads_plan(card: ProductCard, brief: AdBrief, lang: Lang) -> AdPlan {
+    qassa_ads::plan(&card, &brief, lang)
+}
+
+/// Five more hooks for an angle ("Another hook").
+#[tauri::command]
+pub fn ads_more_hooks(card: ProductCard, brief: AdBrief, angle: Angle, lang: Lang, seed: u64) -> Vec<Hook> {
+    qassa_ads::more_hooks(&card, &brief, &angle, lang, seed)
+}
+
+/// The Ad check on one script and its hooks.
+#[tauri::command]
+pub fn ads_check(card: ProductCard, brief: AdBrief, script: Script, hooks: Vec<Hook>, ctx: CheckContext) -> Vec<Issue> {
+    qassa_ads::check(&card, &brief, &script, &hooks, &ctx)
+}
+
+/// The files to export: every hook × length × shape.
+#[tauri::command]
+pub fn ads_variants(product: String, angle: Angle, hooks: Vec<Hook>, lengths: Vec<u32>, shapes: Vec<Shape>) -> Vec<Variant> {
+    let hooks: Vec<&Hook> = hooks.iter().collect();
+    qassa_ads::grid(&product, &angle, &hooks, &lengths, &shapes)
+}
+
+/// A caption for one platform.
+#[tauri::command]
+pub fn ads_caption(card: ProductCard, brief: AdBrief, platform: Placement, lang: Lang) -> String {
+    qassa_ads::caption(&card, &brief, platform, lang)
+}
+
+/// One beat of the script, for the draft.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DraftBeat {
+    /// The marker's note, such as "Hook".
+    pub label: String,
+    /// How long the beat runs in the script.
+    pub seconds: f64,
+    /// The clip filmed or dropped for it, if any.
+    pub clip: Option<String>,
+}
+
+/// What goes on the timeline: the clips in beat order (or one take of the
+/// whole script) and the hook as a title.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Draft {
+    pub beats: Vec<DraftBeat>,
+    /// One recording of the whole script, used instead of the beats' clips.
+    pub whole: Option<String>,
+    /// The hook's words on screen.
+    pub hook: String,
+}
+
+/// Shortest a photo stays on screen in the draft.
+const MIN_PHOTO_SECONDS: f64 = 1.5;
+/// How long the hook title shows.
+const HOOK_SECONDS: f64 = 3.0;
+pub const DRAFT_LABEL: &str = "Ad draft";
+
+/// The edits that put a draft on the timeline. `assets` holds each file's
+/// asset, read already (`None` when the beat has no clip), in beat order;
+/// with a whole take it holds just that one.
+pub fn draft_ops(engine: &mut Engine, draft: &Draft, assets: Vec<Option<Asset>>) -> Vec<Op> {
+    let tl = engine.timeline().clone();
+    let mut ops = Vec::new();
+    let track = match tl.tracks.iter().find(|t| t.kind == TrackKind::Video) {
+        Some(t) => t.id.clone(),
+        None => {
+            let id = engine.new_id("track");
+            let mut t = Track::new(id.clone(), TrackKind::Video);
+            t.name = "Video 1".into();
+            ops.push(Op::AddTrack { index: 0, track: t });
+            id
+        }
+    };
+    let mut end = tl.tracks.iter().find(|t| t.id == track).map(Track::end).unwrap_or(Time::ZERO);
+    let start = end;
+    let mut markers = tl.markers.clone();
+    let mut add_marker = |engine: &mut Engine, at: Time, label: &str| {
+        let label: String = label.chars().take(200).collect();
+        markers.push(Marker { id: engine.new_id("marker"), at, label });
+    };
+    let mut clip_ops = Vec::new();
+    let mut put = |engine: &mut Engine, asset: Asset, seconds: f64, end: &mut Time| {
+        let duration = if asset.kind == AssetKind::Image { Time::from_seconds(seconds.max(MIN_PHOTO_SECONDS)) } else { asset.duration };
+        let clip = Clip::new(engine.new_id("clip"), asset.id.clone(), *end, Time::ZERO, duration);
+        *end = *end + duration;
+        ops.push(Op::AddAsset { asset });
+        clip_ops.push(Op::InsertClip { track: track.clone(), clip });
+    };
+    let script_seconds: f64 = draft.beats.iter().map(|b| b.seconds.max(0.0)).sum();
+    if draft.whole.is_some() {
+        if let Some(Some(asset)) = assets.into_iter().next() {
+            put(engine, asset, script_seconds, &mut end);
+        }
+        // Beat markers where the script says each beat starts, fitted to the take.
+        let scale = if script_seconds > 0.0 { (end - start).as_seconds() / script_seconds } else { 0.0 };
+        let mut at = 0.0;
+        for b in &draft.beats {
+            add_marker(engine, start + Time::from_seconds(at * scale), &b.label);
+            at += b.seconds.max(0.0);
+        }
+    } else {
+        let mut assets = assets.into_iter();
+        for b in &draft.beats {
+            add_marker(engine, end, &b.label);
+            if let Some(Some(asset)) = assets.next() {
+                put(engine, asset, b.seconds, &mut end);
+            }
+        }
+    }
+    // Assets first, then tracks, then the clips that need both.
+    ops.sort_by_key(|op| match op {
+        Op::AddAsset { .. } => 0,
+        _ => 1,
+    });
+    ops.extend(clip_ops);
+    markers.sort_by_key(|m| m.at);
+    ops.push(Op::SetMarkers { markers });
+    let hook: String = draft.hook.trim().chars().take(200).collect();
+    if !hook.is_empty() {
+        let mut titles = tl.titles.clone();
+        titles.push(Title {
+            id: engine.new_id("title"),
+            text: hook,
+            start,
+            duration: Time::from_seconds(HOOK_SECONDS),
+            look: TitleLook::Hook,
+            motion: TitleMotion::Pop,
+        });
+        ops.push(Op::SetTitles { titles });
+    }
+    ops
+}
+
+/// Puts the ad on the open project's timeline as a draft, in one undo step.
+#[tauri::command(async)]
+pub(crate) fn ads_draft(engine: Shared, draft: Draft) -> Result<Snapshot, String> {
+    let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
+    let paths: Vec<Option<String>> = match &draft.whole {
+        Some(w) => vec![Some(w.clone())],
+        None => draft.beats.iter().map(|b| b.clip.clone()).collect(),
+    };
+    let mut assets = Vec::new();
+    for path in paths {
+        assets.push(match path {
+            Some(p) => {
+                let asset = qassa_media::asset_from_file(engine.new_id("asset"), &p).map_err(|e| format!("Could not open {p}: {e}"))?;
+                if asset.kind == AssetKind::Audio {
+                    return Err(format!("{p} has sound only. Pick a video or a photo for this part."));
+                }
+                Some(asset)
+            }
+            None => None,
+        });
+    }
+    let ops = draft_ops(&mut engine, &draft, assets);
+    engine.apply_ops(DRAFT_LABEL, ops).map_err(|e| e.to_string())?;
+    Ok(crate::snapshot(&engine))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::may_fetch;
+    use super::*;
 
     #[test]
     fn only_shop_pages_on_the_internet_are_read() {
@@ -145,5 +346,74 @@ mod tests {
         assert!(may_fetch("https://192.168.1.4/").is_err());
         assert!(may_fetch("https://user@172.20.0.1/").is_err());
         assert!(may_fetch("javascript:alert(1)").is_err());
+    }
+
+    fn asset(id: &str, kind: AssetKind, seconds: f64) -> Asset {
+        Asset {
+            id: id.into(),
+            kind,
+            path: format!("/videos/{id}.mp4"),
+            duration: if kind == AssetKind::Image { Time::ZERO } else { Time::from_seconds(seconds) },
+            width: 1080,
+            height: 1920,
+            has_audio: kind == AssetKind::Video,
+            audio: Default::default(),
+        }
+    }
+
+    fn beat(label: &str, seconds: f64, clip: bool) -> DraftBeat {
+        DraftBeat { label: label.into(), seconds, clip: clip.then(|| format!("/videos/{label}.mp4")) }
+    }
+
+    #[test]
+    fn the_draft_puts_clips_in_beat_order_with_the_hook_as_one_undo_step() {
+        let mut engine = Engine::default();
+        let draft =
+            Draft { beats: vec![beat("Hook", 3.0, true), beat("Problem", 4.0, false), beat("Fix", 5.0, true)], whole: None, hook: "Stop scrolling".into() };
+        let assets = vec![Some(asset("a1", AssetKind::Video, 2.0)), None, Some(asset("a2", AssetKind::Image, 0.0))];
+        let ops = draft_ops(&mut engine, &draft, assets);
+        engine.apply_ops(DRAFT_LABEL, ops).unwrap();
+        let tl = engine.timeline();
+        let clips = &tl.tracks[0].clips;
+        assert_eq!(clips.len(), 2);
+        assert_eq!(clips[0].asset.0, "a1");
+        assert_eq!(clips[1].asset.0, "a2");
+        assert!((clips[1].start.as_seconds() - 2.0).abs() < 1e-6);
+        // A photo stays for its beat's length.
+        assert!((clips[1].duration.as_seconds() - 5.0).abs() < 1e-6);
+        let labels: Vec<(&str, f64)> = tl.markers.iter().map(|m| (m.label.as_str(), (m.at.as_seconds() * 10.0).round() / 10.0)).collect();
+        assert_eq!(labels, vec![("Hook", 0.0), ("Problem", 2.0), ("Fix", 2.0)]);
+        assert_eq!(tl.titles.len(), 1);
+        assert_eq!(tl.titles[0].text, "Stop scrolling");
+        assert_eq!(tl.titles[0].motion, TitleMotion::Pop);
+        assert_eq!(engine.editor().undo_label(), Some(DRAFT_LABEL));
+        assert!(engine.undo());
+        assert!(engine.timeline().tracks.is_empty() && engine.timeline().titles.is_empty() && engine.timeline().markers.is_empty());
+    }
+
+    #[test]
+    fn one_take_gets_beat_markers_fitted_to_its_length() {
+        let mut engine = Engine::default();
+        let draft = Draft { beats: vec![beat("Hook", 5.0, false), beat("Cta", 5.0, false)], whole: Some("/videos/take.mp4".into()), hook: String::new() };
+        let ops = draft_ops(&mut engine, &draft, vec![Some(asset("take", AssetKind::Video, 20.0))]);
+        engine.apply_ops(DRAFT_LABEL, ops).unwrap();
+        let tl = engine.timeline();
+        assert_eq!(tl.tracks[0].clips.len(), 1);
+        let at: Vec<f64> = tl.markers.iter().map(|m| m.at.as_seconds().round()).collect();
+        assert_eq!(at, vec![0.0, 10.0]);
+        assert!(tl.titles.is_empty());
+    }
+
+    #[test]
+    fn with_nothing_filmed_the_draft_is_the_hook_and_beat_markers() {
+        let mut engine = Engine::default();
+        let draft = Draft { beats: vec![beat("Hook", 3.0, false), beat("Cta", 3.0, false)], whole: None, hook: "Hi".into() };
+        let ops = draft_ops(&mut engine, &draft, vec![None, None]);
+        engine.apply_ops(DRAFT_LABEL, ops).unwrap();
+        let tl = engine.timeline();
+        assert_eq!(tl.tracks.len(), 1);
+        assert!(tl.tracks[0].clips.is_empty());
+        assert_eq!(tl.markers.len(), 2);
+        assert_eq!(tl.titles.len(), 1);
     }
 }

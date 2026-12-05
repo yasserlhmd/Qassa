@@ -4273,6 +4273,7 @@ version = "0.1.0-dev"
 dependencies = [
  "cpal",
  "keyring",
+ "qassa-ads",
  "qassa-director",
  "qassa-engine",
  "qassa-handoff",

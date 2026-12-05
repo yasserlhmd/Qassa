@@ -30,6 +30,7 @@ rtrb = "0.4"
 tauri-plugin-opener = "2"
 qassa-speech = { path = "../../../crates/qassa-speech", default-features = false }
 qassa-director = { path = "../../../crates/qassa-director" }
+qassa-ads = { path = "../../../crates/qassa-ads" }
 qassa-music = { path = "../../../crates/qassa-music" }
 qassa-style = { path = "../../../crates/qassa-style" }
 qassa-voice = { path = "../../../crates/qassa-voice" }

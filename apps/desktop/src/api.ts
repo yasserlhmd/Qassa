@@ -285,3 +285,25 @@ export interface AiModelsState {
 }
 /** `key` undefined keeps the saved key; "" removes it. */
 export interface ServiceForm { baseUrl: string; model: string; key?: string }
+
+// Ad maker
+import type { AdBrief, AdHook, AdIssue, AdLang, AdPlan, AdQuestion, AdScript, AdVariant, Angle, CheckContext, Draft, PhotoFacts, Placement, ProductCard, Shape } from "./adsMath";
+export interface AdSeeProgress { stage: "download" | "see"; progress: number }
+export const adsApi = {
+  /** The product page's HTML (only that one link). */
+  fetchPage: (url: string) => invoke<string>("ads_fetch_page", { url }),
+  readPage: (html: string, url: string | null) => invoke<ProductCard>("ads_read_page", { html, url }),
+  readText: (text: string) => invoke<ProductCard>("ads_read_text", { text }),
+  /** What product photos show, read on this computer (see "ads-see-progress"). */
+  readPhotos: (photos: string[], arabic: boolean) => invoke<PhotoFacts>("ads_read_photos", { photos, arabic }),
+  stopPhotos: () => invoke<void>("ads_stop_photos"),
+  questions: (card: ProductCard, brief: AdBrief, lang: AdLang) => invoke<AdQuestion[]>("ads_questions", { card, brief, lang }),
+  answer: (card: ProductCard, brief: AdBrief, id: string, value: string) => invoke<{ card: ProductCard; brief: AdBrief }>("ads_answer", { card, brief, id, value }),
+  plan: (card: ProductCard, brief: AdBrief, lang: AdLang) => invoke<AdPlan>("ads_plan", { card, brief, lang }),
+  moreHooks: (card: ProductCard, brief: AdBrief, angle: Angle, lang: AdLang, seed: number) => invoke<AdHook[]>("ads_more_hooks", { card, brief, angle, lang, seed }),
+  check: (card: ProductCard, brief: AdBrief, script: AdScript, hooks: AdHook[], ctx: CheckContext) => invoke<AdIssue[]>("ads_check", { card, brief, script, hooks, ctx }),
+  variants: (product: string, angle: Angle, hooks: AdHook[], lengths: number[], shapes: Shape[]) => invoke<AdVariant[]>("ads_variants", { product, angle, hooks, lengths, shapes }),
+  caption: (card: ProductCard, brief: AdBrief, platform: Placement, lang: AdLang) => invoke<string>("ads_caption", { card, brief, platform, lang }),
+  /** Puts the draft on the open project's timeline, as one undo step. */
+  draft: (draft: Draft) => invoke<Snapshot>("ads_draft", { draft }),
+};
