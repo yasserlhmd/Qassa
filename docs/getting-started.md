@@ -57,12 +57,14 @@ The first time, three short tips point at the main controls. Here is the whole s
 | **Next:** | Qassa's suggestion for the most useful next step. Click it to do it, or ✕ to hide it |
 | **Top right** | **Ask Qassa**, **Undo**, **Redo**, **Export** |
 | **Middle** | The preview of your video |
-| **Bottom bar, left** | **+** Add clips, **Captions**, **Text**, **Titles**, **Music**, **Shorts**, **Vertical**, **Look**, **Background** |
+| **Bottom bar, left** | **+** Add clips, **Captions**, **Text**, **Titles**, **Music**, and **More tools**, which shows **Library**, **Copy a style**, **Shorts**, **Vertical**, **Look**, **Background**, **Layout**, **Crop** and **Motion** |
 | **Bottom bar, middle** | Play/pause and the time |
-| **Bottom bar, right** | **Crop**, **Motion**, **Speed**, **Volume**, **Cut**, **Delete**, **More** (⋯) |
+| **Bottom bar, right** | **Speed**, **Volume**, **Cut**, **Delete**, **More** (⋯) |
 | **Timeline** | Your clips in order. The **white line** is the playhead: where you are in the video |
 
 On smaller screens some buttons show only their icon. Point at any button to see its name and keyboard key.
+
+Qassa shows the tools most videos need first. Click **More tools** once to see the rest; Qassa remembers. Inside panels, less common settings wait under **More options**, already set to good defaults. Things you set up once (your brand, AI models, your devices) are under **Settings** on the home screen.
 
 ## 5. The quick way: Make it ready
 

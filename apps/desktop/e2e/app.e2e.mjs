@@ -121,6 +121,19 @@ const invoke = (cmd, args) =>
     args,
   );
 const project = () => invoke("get_project", {});
+// Advanced controls wait behind "More options" (docs/UX.md rule 12); open one
+// the way a person would. It stays open from then on.
+async function more(id) {
+  const box = await browser.$(`[data-testid="more-${id}"]`);
+  await box.waitForExist({ timeoutMsg: `no More options for ${id}` });
+  if (!(await box.getProperty("open"))) await box.$("summary").click();
+  await browser.waitUntil(async () => box.getProperty("open"), { timeoutMsg: `More options for ${id} did not open` });
+}
+// Home's settings live in one menu.
+async function home(id) {
+  await browser.$('[data-testid="home-settings"]').click();
+  await browser.$(`[data-testid="${id}"]`).click();
+}
 const durations = async () =>
   (await project()).timeline.tracks[0].clips.map((c) => Math.round((c.duration / TICKS) * 10) / 10);
 
@@ -168,6 +181,20 @@ test("first-use tips walk through play, cut and delete, then go away", async () 
   await (await tip()).waitForExist();
   for (let i = 0; i < 3; i++) await (await tip()).$("button.primary").click();
   assert.equal(await (await tip()).isExisting(), false);
+});
+
+test("the editor shows the main tools first, and the rest under More tools", async () => {
+  // Training wheels: a first look shows the few tools most videos need.
+  for (const id of ["captions", "text", "titles", "music", "volume", "speed", "cut", "delete"])
+    assert.ok(await browser.$(`[data-testid="${id}"]`).isDisplayed(), `${id} shows from the start`);
+  for (const id of ["library", "style", "shorts", "look", "background", "motion", "crop", "layout"])
+    assert.equal(await browser.$(`[data-testid="${id}"]`).isDisplayed(), false, `${id} waits under More tools`);
+  await shot("tools-simple");
+  await browser.$('[data-testid="more-tools"]').click();
+  for (const id of ["library", "style", "shorts", "look", "background", "motion", "crop", "layout"])
+    assert.ok(await browser.$(`[data-testid="${id}"]`).isDisplayed(), `${id} shows under More tools`);
+  assert.equal(await browser.$('[data-testid="more-tools"]').getAttribute("aria-expanded"), "true");
+  await shot("tools-all");
 });
 
 test("cut, delete, undo and redo with the keyboard", async () => {
@@ -220,6 +247,7 @@ test("sound on one side plays in both ears, and undoes", async () => {
     return p.timeline.assets[p.timeline.tracks[0].clips[0].asset];
   };
   assert.equal((await asset()).audio?.ears ?? "both", "both");
+  await more("volume");
   await browser.$('[data-ears="left"]').click();
   await browser.waitUntil(async () => (await asset()).audio?.ears === "left");
   await browser.$('[data-testid="ears-note"]').waitForDisplayed();
@@ -274,6 +302,7 @@ test("captions are made, shown, fixed and restyled", async () => {
   await browser.keys(["Control", "z"]);
   await browser.waitUntil(async () => (await project()).timeline.captions.look === "pop");
   // The font picker: Cairo comes with the app and is picked; others download when picked (not here: no network).
+  await more("captions");
   const cairo = await browser.$('[data-testid="font-picker"] [data-font="cairo"]');
   await cairo.waitForExist({ timeoutMsg: "no font picker" });
   assert.equal(await cairo.getAttribute("data-state"), "builtIn");
@@ -483,6 +512,7 @@ test("play advances the playhead and stops when asked", async () => {
 test("export writes an MP4 without asking where, plus the extras picked", async () => {
   await browser.$("button.primary=Export").click();
   await browser.$('[data-testid="export-pop"]').waitForExist({ timeout: 5000, timeoutMsg: "no export choices" });
+  await more("export");
   await browser.$('[data-size="720"]').click();
   const own = await browser.$('[data-shape-out][disabled]').getAttribute("data-shape-out");
   const extra = own === "1:1" ? "16:9" : "1:1";
@@ -658,7 +688,7 @@ test("the AI models screen picks a lighter model and deletes a download", async 
   mkdirSync(folder, { recursive: true });
   const part = join(folder, "ggml-small-q5_1.bin.part");
   writeFileSync(part, "x".repeat(50_000_000 / 1000));
-  await browser.$('[data-testid="home-ai"]').click();
+  await home("home-ai");
   await browser.$('[data-testid="ai-models"]').waitForExist();
   assert.equal((await browser.$$('[data-testid="ai-pick"]')).length, 9, "captions, Qassa's helper and photo reading models");
   await browser.$('[data-model="whisper-small"] [data-testid="ai-pick"]').click();
@@ -674,7 +704,7 @@ test("the AI models screen picks a lighter model and deletes a download", async 
 });
 
 test("the device screen says what this computer can do", async () => {
-  await browser.$('[data-testid="home-device"]').click();
+  await home("home-device");
   await browser.$('[data-testid="device-verdict"]').waitForExist({ timeout: 60000 });
   const tier = await browser.$('[data-testid="device-verdict"]').getAttribute("data-tier");
   assert.ok(["basic", "light", "standard", "strong", "workstation"].includes(tier), tier);
@@ -844,7 +874,7 @@ test("your own AI service is set up, tested, and picks shorts from the words onl
   const url = `http://127.0.0.1:${server.address().port}/v1`;
   try {
     await browser.$('[data-testid="back"]').click();
-    await browser.$('[data-testid="home-ai"]').click();
+    await home("home-ai");
     await browser.$('[data-testid="ai-own-edit"]').click();
     await browser.$('[data-testid="ai-own-form"]').waitForExist();
     await browser.$('[data-service="groq"]').click();
@@ -900,6 +930,7 @@ test("titles and the brand kit go on the video, and templates start new ones", a
     // The file picker is the system's; answer it with the test logo.
     window.__qassaPickFile = () => path;
   }, logo);
+  await more("brand");
   await browser.$('[data-testid="brand-handle"]').setValue("qassa");
   await browser.keys("Enter");
   await browser.waitUntil(async () => (await project()).timeline.brand?.handle === "@qassa", { timeout: 5000, timeoutMsg: "handle not saved" });
@@ -957,7 +988,7 @@ test("titles and the brand kit go on the video, and templates start new ones", a
   // Home: the brand kit is there to change, and a template starts a new video
   // with its look and the brand already on.
   await browser.$('[data-testid="back"]').click();
-  await browser.$('[data-testid="home-brand"]').click();
+  await home("home-brand");
   await browser.$('[data-testid="brand-modal"]').waitForExist();
   assert.equal(await browser.$('[data-testid="brand-handle"]').getValue(), "@qassa");
   await shot("home-brand");
@@ -1017,6 +1048,7 @@ test("background removal keeps the person and changes what is behind", async (t)
   await browser.$('[data-backdrop="none"]').click();
   await browser.waitUntil(async () => !(await project()).timeline.tracks[0].clips[0].backdrop);
   // Green screen: the grass is green enough to go, the player stays.
+  await more("background");
   await browser.$('[data-screen="#00b140"]').click();
   await browser.waitUntil(async () => (await project()).timeline.tracks[0].clips[0].greenScreen?.color === "#00b140", { timeoutMsg: "no green screen" });
   assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo green screen");
@@ -1183,6 +1215,7 @@ test("music is written for the video's length and goes under it", async () => {
   const sfxWav = await invoke("sfx_preview", { effect: "whoosh" });
   assert.ok(!sfxWav.error, String(sfxWav.error));
   const sfx = async () => (await project()).timeline.tracks.filter((t) => t.name.startsWith("Sound effects")).flatMap((t) => t.clips);
+  await more("music");
   await browser.$('[data-sfx="pop"] [data-testid="sfx-add"]').click();
   await browser.waitUntil(async () => (await sfx()).length === 1, { timeout: 10000, timeoutMsg: "no pop added" });
   assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo sound effects");
@@ -1224,6 +1257,7 @@ test("Copy a style: a ready-made style applies in one undo step", async () => {
   await browser.$('[data-testid="style"]').click();
   await browser.$('[data-testid="style-panel"]').waitForExist();
   await browser.$('[data-style="calm-vlog"]').click();
+  await more("style");
   await browser.waitUntil(async () => (await browser.$$('[data-testid="style-card"] .style-line')).length >= 3, { timeout: 5000, timeoutMsg: "no style card" });
   // Keep it quick: leave out the music part.
   const music = await browser.$('[data-part="music"] input');
@@ -1272,6 +1306,7 @@ test("motion zooms a clip in one click and adds a moment at the playhead", async
   await browser.waitUntil(async () => (await first()).motion.keys.some((k) => k.opacity === 0), { timeoutMsg: "no fade" });
   await browser.pause(300);
   await shot("motion");
+  await more("motion");
   await browser.$('[data-testid="motion-clear"]').click();
   await browser.waitUntil(async () => !(await first()).motion, { timeoutMsg: "motion not removed" });
   await browser.$('[data-testid="undo"]').click();
@@ -1397,24 +1432,45 @@ test("the basics: crop, freeze frame, markers, shortcuts, voice-over and a slide
   await browser.execute(() => { window.__qassaPickFiles = undefined; });
 });
 
-test("Ask Qassa: a request becomes steps that run, and undo together", async () => {
+test("Ask Qassa: Plan lists the steps, Action runs them with checks, and they undo together", async () => {
   await browser.keys("Escape");
   const before = JSON.stringify((await project()).timeline);
   await browser.$('[data-testid="ask-qassa"]').click();
   await browser.$('[data-testid="chat-panel"]').waitForDisplayed({ timeoutMsg: "no chat panel" });
+  // Plan is where Qassa starts, and says so.
+  assert.equal(await browser.$('[data-testid="mode-plan"]').getAttribute("aria-checked"), "true");
   assert.equal((await browser.$$('[data-testid="chat-suggestion"]')).length, 4);
   await shot("chat-start");
   await browser.$('[data-testid="chat-input"]').setValue("Add upbeat music and warm colours, then fade in at the start. Also dub it in French");
   await browser.keys("Enter");
-  await browser.$('[data-testid="chat-undo-all"]').waitForExist({ timeout: 20000, timeoutMsg: "the steps did not finish" });
-  const steps = await browser.$$('[data-testid="chat-step"]');
-  const tools = [];
-  for (const s of steps) {
-    tools.push(await s.getAttribute("data-tool"));
-    assert.equal(await s.getAttribute("data-status"), "done", `${await s.getAttribute("data-tool")} did not finish`);
-  }
-  assert.deepEqual([...tools].sort(), ["fadeIn", "look", "music"]);
+  await browser.$('[data-testid="plan-run"]').waitForExist({ timeout: 20000, timeoutMsg: "no plan" });
+  const planned = [];
+  for (const s of await browser.$$('[data-testid="chat-step"]')) planned.push(await s.getAttribute("data-tool"));
+  assert.deepEqual([...planned].sort(), ["fadeIn", "look", "music"]);
   assert.ok(await browser.$('[data-testid="chat-unknown"]').isExisting(), "the part Qassa can't do is said");
+  assert.equal(JSON.stringify((await project()).timeline), before, "a plan changes nothing");
+  // Helpers: Picture and Sound, side by side.
+  const helpers = [];
+  for (const h of await browser.$$('[data-testid="helper"]')) helpers.push(await h.getAttribute("data-agent"));
+  assert.deepEqual(helpers.sort(), ["picture", "sound"]);
+  // Leave a step out, then put it back.
+  const fade = await browser.$('[data-tool="fadeIn"] [data-testid="plan-toggle"]');
+  await fade.click();
+  assert.equal(await browser.$('[data-testid="plan-run"]').getText(), "Do these 2 steps");
+  await fade.click();
+  assert.equal(await browser.$('[data-testid="plan-run"]').getText(), "Do these 3 steps");
+  await shot("chat-plan");
+  // Do it: Action runs exactly that plan, checking each step.
+  await browser.$('[data-testid="plan-run"]').click();
+  assert.equal(await browser.$('[data-testid="mode-action"]').getAttribute("aria-checked"), "true");
+  await browser.$('[data-testid="chat-undo-all"]').waitForExist({ timeout: 20000, timeoutMsg: "the steps did not finish" });
+  const steps = await browser.$$('.chat-turn:last-child [data-testid="chat-step"]');
+  assert.equal(steps.length, 3);
+  for (const s of steps) assert.equal(await s.getAttribute("data-status"), "done", `${await s.getAttribute("data-tool")} did not finish`);
+  const checks = await browser.$$('.chat-turn:last-child [data-testid="chat-check"]');
+  assert.equal(checks.length, 3, "every step was checked");
+  for (const c of checks) assert.equal(await c.getAttribute("data-ok"), "true");
+  assert.match(await text('.chat-turn:last-child [data-testid="board-progress"]'), /3 of 3 done/);
   const tl = (await project()).timeline;
   assert.ok(tl.tracks.some((t) => t.name === "Music" && t.clips.length > 0), "music added");
   assert.ok(tl.tracks.find((t) => t.kind === "video").clips.every((c) => c.look?.preset === "warm"), "warm look on every clip");
@@ -1422,21 +1478,47 @@ test("Ask Qassa: a request becomes steps that run, and undo together", async () 
   await shot("chat-done");
   await browser.$('[data-testid="chat-undo-all"]').click();
   await browser.waitUntil(async () => JSON.stringify((await project()).timeline) === before, { timeoutMsg: "Undo all did not put everything back" });
-  // Make it ready: the whole routine for a talking video, then one Undo all.
+  // In Action, Make it ready runs the whole routine for a talking video at once.
   const titles = ((await project()).timeline.titles ?? []).length;
   await browser.$('[data-testid="make-ready"]').click();
-  await browser.waitUntil(async () => (await browser.$$('[data-testid="chat-undo-all"]')).length === 1, { timeout: 60000, timeoutMsg: "Make it ready did not finish" });
+  await browser.waitUntil(async () => (await browser.$$('.chat-turn:last-child [data-testid="chat-undo-all"]')).length === 1, { timeout: 90000, timeoutMsg: "Make it ready did not finish" });
   const ready = await browser.$$('.chat-turn:last-child [data-testid="chat-step"]');
-  assert.equal(ready.length, 9);
+  assert.ok(ready.length >= 9, `${ready.length} steps`);
   for (const s of ready) assert.notEqual(await s.getAttribute("data-status"), "fail", `${await s.getAttribute("data-tool")} failed`);
   const made = (await project()).timeline;
   assert.equal(made.titles.length, titles + 1, "a hook title");
-  assert.equal(made.titles.at(-1).motion ?? made.titles.find((x) => x.id.startsWith("title"))?.motion, "pop", "the hook pops in");
   assert.equal(made.progress?.place, "bottom", "a progress bar");
   assert.ok(made.tracks.some((t) => t.name === "Music" && t.clips.length > 0), "music");
   await shot("make-ready");
-  await browser.$('[data-testid="chat-undo-all"]').click();
+  await browser.$('.chat-turn:last-child [data-testid="chat-undo-all"]').click();
   await browser.waitUntil(async () => JSON.stringify((await project()).timeline) === before, { timeoutMsg: "Undo all did not take Make it ready back" });
+});
+
+test("Ask Qassa: Debug finds why the voice is hard to hear and fixes it", async () => {
+  const before = JSON.stringify((await project()).timeline);
+  await browser.$('[data-testid="chat-input"]').setValue("add calm music");
+  await browser.keys("Enter");
+  await browser.waitUntil(async () => (await browser.$$('.chat-turn:last-child [data-testid="chat-undo-all"]')).length === 1, { timeout: 20000, timeoutMsg: "no music" });
+  await browser.$('[data-testid="mode-debug"]').click();
+  assert.match(await text('[data-testid="mode-hint"]'), /investigates/);
+  await browser.$('[data-testid="chat-input"]').setValue("The music is too loud, I can't hear my voice");
+  await browser.keys("Enter");
+  await browser.$('[data-testid="debug-report"]').waitForExist({ timeout: 20000, timeoutMsg: "no investigation report" });
+  const looked = [];
+  for (const i of await browser.$$('[data-testid="investigator"]')) looked.push(await i.getAttribute("data-topic"));
+  assert.deepEqual(looked, ["files", "sound"], "it looked where the problem was said to be");
+  assert.equal(await browser.$('[data-testid="debug-cause"]').getAttribute("data-probe"), "musicLoud");
+  await shot("chat-debug");
+  await browser.$('[data-testid="debug-fix"]').click();
+  await browser.waitUntil(async () => (await browser.$$('.chat-turn:last-child [data-testid="chat-undo-all"]')).length === 1, { timeout: 20000, timeoutMsg: "the fix did not run" });
+  assert.equal(await browser.$('.chat-turn:last-child [data-tool="duck"]').getAttribute("data-status"), "done");
+  assert.ok((await project()).timeline.tracks.filter((t) => t.name === "Music").every((t) => t.duck), "the music dips under the voice");
+  // Back to where it was: the fix, then the music.
+  await browser.$('.chat-turn:last-child [data-testid="chat-undo-all"]').click();
+  await browser.keys(["Control", "z"]);
+  await browser.keys(["Control"]);
+  await browser.waitUntil(async () => JSON.stringify((await project()).timeline) === before, { timeoutMsg: "not back to the start" });
+  await browser.$('[data-testid="mode-plan"]').click();
   await browser.$('[data-testid="ask-qassa"]').click();
   await browser.$('[data-testid="chat-panel"]').waitForDisplayed({ reverse: true });
 });

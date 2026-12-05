@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { MoreOptions } from "./MoreOptions";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
@@ -137,39 +138,40 @@ export function BackgroundButton(p: {
               />
             ))}
           </div>
-          <div className="field-label">{t("gs")}</div>
-          <div className="chips">
-            <button className={screen === null ? "chip on" : "chip"} onClick={() => key(null)} data-screen="none">
-              {t("gsOff")}
-            </button>
-            {SCREENS.map((s) => (
-              <button
-                key={s.color}
-                className={screen?.color === s.color ? "chip on" : "chip"}
-                onClick={() => key({ color: s.color, strength: screen?.strength ?? 0.5 })}
-                data-screen={s.color}
-              >
-                {t(s.name)}
+          <MoreOptions id="background" label="gs" hint="gsMoreHint">
+            <div className="chips">
+              <button className={screen === null ? "chip on" : "chip"} onClick={() => key(null)} data-screen="none">
+                {t("gsOff")}
               </button>
-            ))}
-          </div>
-          {screen && (
-            <label className="look-slider">
-              <span>{t("gsStrength")}</span>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                defaultValue={screen.strength}
-                key={screen.color}
-                onPointerUp={(e) => key({ ...screen, strength: Number((e.target as HTMLInputElement).value) })}
-                onKeyUp={(e) => key({ ...screen, strength: Number((e.target as HTMLInputElement).value) })}
-                data-testid="gs-strength"
-              />
-            </label>
-          )}
-          <p className="panel-note">{t(screen ? "gsNoteOn" : "gsNote")}</p>
+              {SCREENS.map((s) => (
+                <button
+                  key={s.color}
+                  className={screen?.color === s.color ? "chip on" : "chip"}
+                  onClick={() => key({ color: s.color, strength: screen?.strength ?? 0.5 })}
+                  data-screen={s.color}
+                >
+                  {t(s.name)}
+                </button>
+              ))}
+            </div>
+            {screen && (
+              <label className="look-slider">
+                <span>{t("gsStrength")}</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  defaultValue={screen.strength}
+                  key={screen.color}
+                  onPointerUp={(e) => key({ ...screen, strength: Number((e.target as HTMLInputElement).value) })}
+                  onKeyUp={(e) => key({ ...screen, strength: Number((e.target as HTMLInputElement).value) })}
+                  data-testid="gs-strength"
+                />
+              </label>
+            )}
+            <p className="panel-note">{t(screen ? "gsNoteOn" : "gsNote")}</p>
+          </MoreOptions>
           {work ? (
             <div className="bg-work" role="status" data-testid="background-work">
               <span>{t(work.stage === "download" ? "bgDownloading" : "bgFinding", { pct })}</span>

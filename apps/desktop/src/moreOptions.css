@@ -1,0 +1,28 @@
+/* "More options": the advanced layer of a panel, closed until asked for. */
+.more-options { border-top: 1px solid var(--line); padding-top: 4px; }
+.more-options-summary {
+  display: flex; align-items: center; gap: 8px; padding: 8px 2px; cursor: pointer;
+  list-style: none; color: var(--muted); font-size: 13px; font-weight: 600; border-radius: 8px;
+}
+.more-options-summary::-webkit-details-marker { display: none; }
+.more-options-summary:hover { color: var(--text); }
+.more-options-summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.more-options-chevron {
+  width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg); transition: transform 0.15s; margin-inline-end: 2px;
+}
+[dir="rtl"] .more-options-chevron { transform: rotate(135deg); }
+.more-options[open] > .more-options-summary .more-options-chevron { transform: rotate(45deg); }
+.more-options-hint { margin-inline-start: auto; font-weight: 400; font-size: 12px; }
+.more-options-body { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 8px; }
+
+/* The editor's extra tools: a second row that opens under the main tools. */
+.tools-extra { display: contents; }
+.tools-extra[hidden] { display: none; }
+.tools-toggle.active { box-shadow: inset 0 0 0 1.5px var(--accent); }
+@media (prefers-reduced-motion: reduce) { .more-options-chevron { transition: none; } }
+
+/* Home's settings menu opens downwards, under its button. */
+.settings-pop { top: calc(100% + 8px); bottom: auto; z-index: 50; }
+.settings-pop .more-item { justify-content: space-between; }
+.export-pop .more-options { border-top: 0; }

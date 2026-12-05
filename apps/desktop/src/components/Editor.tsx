@@ -40,6 +40,7 @@ import { VerticalButton } from "./Vertical";
 import { BackgroundButton } from "./Background";
 import { LookButton } from "./Look";
 import { ClickTest } from "./ClickTest";
+import "../moreOptions.css";
 
 const MEDIA_EXTENSIONS = [
   "mp4", "mov", "mkv", "webm", "avi", "m4v",
@@ -78,6 +79,23 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
   const [exportedOnce, setExportedOnce] = useState(false);
   const [exportedFiles, setExportedFiles] = useState<string[]>([]);
   const [clickTest, setClickTest] = useState(false);
+  // Training wheels (docs/UX.md rules 8 and 12): the main tools first; the
+  // rest wait behind "More tools" until someone asks, and stay once they do.
+  const [moreTools, setMoreTools] = useState(() => {
+    try {
+      return localStorage.getItem("qassa.moreTools") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const showMoreTools = (on: boolean) => {
+    setMoreTools(on);
+    try {
+      localStorage.setItem("qassa.moreTools", on ? "1" : "0");
+    } catch {
+      /* storage unavailable */
+    }
+  };
   const [voiceAt, setVoiceAt] = useState<Time | null>(null);
   const [speakAt, setSpeakAt] = useState<Time | null>(null);
   const [postKitOpen, setPostKitOpen] = useState(false);
@@ -731,55 +749,68 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
             <span>{t("music")}</span>
           </button>
           <button
-            className={panel === "library" ? "soft icon-text active" : "soft icon-text"}
-            onClick={() => togglePanel("library")}
+            className={moreTools ? "soft icon-text tools-toggle active" : "soft icon-text tools-toggle"}
+            onClick={() => showMoreTools(!moreTools)}
             disabled={empty}
-            title={t("libraryHint")}
-            aria-pressed={panel === "library"}
-            data-testid="library"
+            aria-expanded={moreTools}
+            title={t("moreToolsHint")}
+            data-testid="more-tools"
           >
-            <LibraryIcon />
-            <span>{t("library")}</span>
+            <PlusIcon />
+            <span>{moreTools ? t("fewerTools") : t("moreTools")}</span>
           </button>
-          <button
-            className={panel === "style" ? "soft icon-text wide-label active" : "soft icon-text wide-label"}
-            onClick={() => togglePanel("style")}
-            disabled={empty}
-            title={t("styleHint")}
-            aria-pressed={panel === "style"}
-            data-testid="style"
-          >
-            <StyleIcon />
-            <span>{t("style")}</span>
-          </button>
-          <button
-            className={panel === "shorts" ? "soft icon-text active" : "soft icon-text"}
-            onClick={() => togglePanel("shorts")}
-            disabled={empty}
-            title={t("shortsHint")}
-            aria-pressed={panel === "shorts"}
-            data-testid="shorts"
-          >
-            <SparkIcon />
-            <span>{t("shorts")}</span>
-          </button>
-          <VerticalButton disabled={empty} onSnap={update} onError={onError} />
-          <LookButton
-            clips={backdropClips}
-            scope={pickedVideo.length ? "selected" : "all"}
-            time={playhead}
-            disabled={empty || backdropClips.length === 0}
-            onRun={run}
-            onError={onError}
-          />
-          <BackgroundButton
-            clips={backdropClips}
-            scope={pickedVideo.length ? "selected" : "all"}
-            disabled={empty || backdropClips.length === 0}
-            onRun={run}
-            onFound={onMasks}
-            onError={onError}
-          />
+          <span className="tools-extra" hidden={!moreTools} data-testid="tools-extra">
+            <button
+              className={panel === "library" ? "soft icon-text active" : "soft icon-text"}
+              onClick={() => togglePanel("library")}
+              disabled={empty}
+              title={t("libraryHint")}
+              aria-pressed={panel === "library"}
+              data-testid="library"
+            >
+              <LibraryIcon />
+              <span>{t("library")}</span>
+            </button>
+            <button
+              className={panel === "style" ? "soft icon-text wide-label active" : "soft icon-text wide-label"}
+              onClick={() => togglePanel("style")}
+              disabled={empty}
+              title={t("styleHint")}
+              aria-pressed={panel === "style"}
+              data-testid="style"
+            >
+              <StyleIcon />
+              <span>{t("style")}</span>
+            </button>
+            <button
+              className={panel === "shorts" ? "soft icon-text active" : "soft icon-text"}
+              onClick={() => togglePanel("shorts")}
+              disabled={empty}
+              title={t("shortsHint")}
+              aria-pressed={panel === "shorts"}
+              data-testid="shorts"
+            >
+              <SparkIcon />
+              <span>{t("shorts")}</span>
+            </button>
+            <VerticalButton disabled={empty} onSnap={update} onError={onError} />
+            <LookButton
+              clips={backdropClips}
+              scope={pickedVideo.length ? "selected" : "all"}
+              time={playhead}
+              disabled={empty || backdropClips.length === 0}
+              onRun={run}
+              onError={onError}
+            />
+            <BackgroundButton
+              clips={backdropClips}
+              scope={pickedVideo.length ? "selected" : "all"}
+              disabled={empty || backdropClips.length === 0}
+              onRun={run}
+              onFound={onMasks}
+              onError={onError}
+            />
+          </span>
         </div>
         <div className="controls-center">
           <button
@@ -797,15 +828,17 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
           </span>
         </div>
         <div className="controls-side controls-end">
-          <LayoutControl clips={pickedPictures} tracks={tl.tracks} assets={tl.assets} playhead={playhead} onRun={run} onSnap={pickAdded} onCut={update} addOnTop={api.addOnTop} onError={onError} />
-          <CropControl
-            clips={pickedPictures.length ? pickedPictures : motionClip ? [motionClip] : []}
-            assets={tl.assets}
-            onRun={run}
-            onSteadied={onMasks}
-            onError={onError}
-          />
-          <MotionControl clip={motionClip} hasWords={Object.keys(tl.transcripts ?? {}).length > 0} playhead={playhead} onRun={run} onSeek={seek} />
+          <span className="tools-extra" hidden={!moreTools}>
+            <LayoutControl clips={pickedPictures} tracks={tl.tracks} assets={tl.assets} playhead={playhead} onRun={run} onSnap={pickAdded} onCut={update} addOnTop={api.addOnTop} onError={onError} />
+            <CropControl
+              clips={pickedPictures.length ? pickedPictures : motionClip ? [motionClip] : []}
+              assets={tl.assets}
+              onRun={run}
+              onSteadied={onMasks}
+              onError={onError}
+            />
+            <MotionControl clip={motionClip} hasWords={Object.keys(tl.transcripts ?? {}).length > 0} playhead={playhead} onRun={run} onSeek={seek} />
+          </span>
           <SpeedControl clips={speedClips} onSet={(speed) => run({ command: "setSpeed", clips: speedClips.map((c) => c.id), speed })} />
           <VolumeControl
             clips={selectedClips}

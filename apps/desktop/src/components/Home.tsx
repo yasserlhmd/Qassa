@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useDismiss } from "../hooks";
 import { api, type FoundVideo, type ProjectSummary, type VideoFormat } from "../api";
 import { LangContext, ago, useT } from "../i18n";
 import { useContext } from "react";
@@ -135,19 +136,15 @@ export function Home({ onOpen, onError }: Props) {
           <button className="soft" onClick={() => setPrompter(true)} data-testid="home-prompter">
             {t("prompterButton")}
           </button>
-          <button className="soft" onClick={() => setDevices(true)} data-testid="home-sync">
-            {t("syncTitle")}
-            {syncedWith > 0 && <span className="sync-count" aria-label={t("syncCount", { n: syncedWith + 1 })}>{syncedWith + 1}</span>}
-          </button>
-          <button className="soft" onClick={() => setDevice(true)} data-testid="home-device">
-            {t("devButton")}
-          </button>
-          <button className="soft" onClick={() => setModels(true)} data-testid="home-ai">
-            {t("aiModels")}
-          </button>
-          <button className="soft" onClick={openBrand} data-testid="home-brand">
-            {t("yourBrand")}
-          </button>
+          <SettingsMenu
+            synced={syncedWith}
+            items={[
+              { id: "home-brand", label: t("yourBrand"), go: openBrand },
+              { id: "home-ai", label: t("aiModels"), go: () => setModels(true) },
+              { id: "home-sync", label: t("syncTitle"), go: () => setDevices(true), badge: syncedWith > 0 ? syncedWith + 1 : 0 },
+              { id: "home-device", label: t("devButton"), go: () => setDevice(true) },
+            ]}
+          />
           <button className="ghost" onClick={() => setLang(lang === "ar" ? "en" : "ar")}>
             {t("language")}
           </button>
@@ -342,6 +339,42 @@ function Thumbnail({ project }: { project: ProjectSummary }) {
   return (
     <span className="thumb">
       <canvas ref={ref} className={portrait ? "thumb-portrait" : "thumb-wide"} />
+    </span>
+  );
+}
+
+/** Home's settings: things set up once (brand, AI, devices) wait behind one
+ * button, so the home screen leads with making a video (docs/UX.md rule 13). */
+function SettingsMenu(p: { synced: number; items: { id: string; label: string; go: () => void; badge?: number }[] }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  useDismiss(open, box, () => setOpen(false));
+  return (
+    <span className="volume settings-menu" ref={box}>
+      <button className="soft" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu" data-testid="home-settings">
+        {t("settings")}
+        {p.synced > 0 && <span className="sync-count" aria-label={t("syncCount", { n: p.synced + 1 })}>{p.synced + 1}</span>}
+      </button>
+      {open && (
+        <div className="volume-pop more-pop settings-pop" role="menu" data-testid="settings-pop">
+          {p.items.map((x) => (
+            <button
+              key={x.id}
+              role="menuitem"
+              className="more-item"
+              onClick={() => {
+                setOpen(false);
+                x.go();
+              }}
+              data-testid={x.id}
+            >
+              <span>{x.label}</span>
+              {x.badge ? <span className="sync-count">{x.badge}</span> : null}
+            </button>
+          ))}
+        </div>
+      )}
     </span>
   );
 }
