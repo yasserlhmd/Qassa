@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "id": "meme-edit",
+  "name": {
+    "en": "Meme edit",
+    "ar": "مونتاج ميم"
+  },
+  "shotSeconds": 1.2,
+  "cutsPerMinute": 45,
+  "onBeat": {
+    "on": true,
+    "share": 0.6
+  },
+  "zoom": {
+    "everySeconds": 2.5,
+    "scale": 1.25
+  },
+  "transition": {
+    "kind": "shake",
+    "seconds": 0.3
+  },
+  "captions": {
+    "place": "middle",
+    "size": 1.6,
+    "highlight": "#ffd60a",
+    "animation": "pop"
+  },
+  "hookTitle": true,
+  "look": {
+    "light": 0.05,
+    "contrast": 0.3,
+    "colour": 0.3,
+    "warmth": 0,
+    "fade": 0
+  },
+  "framing": {
+    "shape": "9:16",
+    "tight": true
+  },
+  "music": {
+    "mood": "upbeat",
+    "bpm": 128,
+    "duck": true
+  },
+  "sfxOnCuts": true,
+  "pauseThreshold": 0.3,
+  "wordsPerMinute": 190
+}

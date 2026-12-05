@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "id": "explainer",
+  "name": {
+    "en": "Explainer",
+    "ar": "شرح"
+  },
+  "shotSeconds": 3.5,
+  "cutsPerMinute": 16,
+  "onBeat": {
+    "on": false,
+    "share": 0
+  },
+  "zoom": {
+    "everySeconds": 4,
+    "scale": 1.15
+  },
+  "captions": {
+    "place": "bottom",
+    "size": 1.2,
+    "highlight": "#ffd60a",
+    "animation": "pop"
+  },
+  "hookTitle": true,
+  "look": {
+    "light": 0.05,
+    "contrast": 0.1,
+    "colour": 0.05,
+    "warmth": 0,
+    "fade": 0
+  },
+  "framing": {
+    "shape": "9:16",
+    "tight": false
+  },
+  "music": {
+    "mood": "calm",
+    "bpm": 70,
+    "duck": true
+  },
+  "sfxOnCuts": true,
+  "pauseThreshold": 0.45,
+  "wordsPerMinute": 165,
+  "ending": "outro-follow-card"
+}

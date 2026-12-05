@@ -166,6 +166,14 @@ pub enum Command {
     /// A short push-in on numbers, questions and strong words, found from
     /// the words, on every clip that doesn't move yet.
     AutoZoom,
+    /// Auto zoom with its own rhythm (a copied style): push-ins to `scale`
+    /// at least `gap` seconds apart, on the words where there are words and
+    /// every `gap` seconds on clips without any. [`Command::AutoZoom`] is
+    /// this with 3.5 s and 1.15 on words only.
+    AutoZoomEvery {
+        gap: f64,
+        scale: f32,
+    },
     /// Turn, mirror or crop the clips' picture (None: as filmed).
     SetPicture {
         clips: Vec<Id>,
@@ -274,7 +282,7 @@ impl Command {
             Command::Place { place: crate::graphics::Place::Split, .. } => "Split screen",
             Command::SetMotion { motion: None, .. } => "Remove motion",
             Command::SetMotion { .. } => "Motion",
-            Command::AutoZoom => "Auto zoom",
+            Command::AutoZoom | Command::AutoZoomEvery { .. } => "Auto zoom",
             Command::EditSticker { .. } => "Move sticker",
             Command::AnimateSticker { .. } => "Sticker motion",
             Command::RemoveSticker { .. } => "Remove sticker",
@@ -393,6 +401,12 @@ impl Command {
             Command::Place { clips, place } => place_ops(tl, clips, *place),
             Command::SetMotion { clip, motion } => get_clip(tl, clip).map(|_| vec![Op::SetClipMotion { clip: clip.clone(), motion: motion.clone() }]),
             Command::AutoZoom => Ok(tl.auto_zooms().into_iter().map(|(clip, motion)| Op::SetClipMotion { clip, motion: Some(motion) }).collect()),
+            Command::AutoZoomEvery { gap, scale } => {
+                if !gap.is_finite() || !scale.is_finite() || *gap <= 0.0 || *scale < 1.0 {
+                    return Err(EditError::Invalid("a zoom needs a gap in seconds and a scale of 1 or more".into()));
+                }
+                Ok(tl.auto_zooms_with(*gap, *scale, true).into_iter().map(|(clip, motion)| Op::SetClipMotion { clip, motion: Some(motion) }).collect())
+            }
             Command::AddSticker { sticker } => {
                 let mut stickers = tl.stickers.clone();
                 stickers.push(sticker.clone());

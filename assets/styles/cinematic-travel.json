@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "id": "cinematic-travel",
+  "name": {
+    "en": "Cinematic travel",
+    "ar": "سفر سينمائي"
+  },
+  "shotSeconds": 3,
+  "cutsPerMinute": 18,
+  "onBeat": {
+    "on": true,
+    "share": 0.65
+  },
+  "zoom": {
+    "everySeconds": 6,
+    "scale": 1.08
+  },
+  "transition": {
+    "kind": "fade",
+    "seconds": 0.6
+  },
+  "hookTitle": false,
+  "look": {
+    "light": -0.05,
+    "contrast": 0.15,
+    "colour": -0.1,
+    "warmth": 0.15,
+    "fade": 0.2
+  },
+  "framing": {
+    "shape": "16:9",
+    "tight": false
+  },
+  "music": {
+    "mood": "inspiring",
+    "bpm": 90,
+    "duck": false
+  },
+  "sfxOnCuts": false,
+  "pauseThreshold": 1.0,
+  "ending": "outro-thanks-minimal"
+}

@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "id": "documentary",
+  "name": {
+    "en": "Documentary",
+    "ar": "وثائقي"
+  },
+  "shotSeconds": 6,
+  "cutsPerMinute": 9,
+  "onBeat": {
+    "on": false,
+    "share": 0
+  },
+  "zoom": {
+    "everySeconds": 8,
+    "scale": 1.06
+  },
+  "transition": {
+    "kind": "dip",
+    "seconds": 0.8
+  },
+  "captions": {
+    "place": "bottom",
+    "size": 0.9,
+    "animation": "none"
+  },
+  "hookTitle": false,
+  "look": {
+    "light": -0.05,
+    "contrast": 0.1,
+    "colour": -0.15,
+    "warmth": 0,
+    "fade": 0.1
+  },
+  "framing": {
+    "shape": "16:9",
+    "tight": false
+  },
+  "music": {
+    "mood": "inspiring",
+    "bpm": 86,
+    "duck": true
+  },
+  "sfxOnCuts": false,
+  "pauseThreshold": 0.9,
+  "wordsPerMinute": 130,
+  "ending": "outro-subscribe-next"
+}

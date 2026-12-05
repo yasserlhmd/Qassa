@@ -21,7 +21,7 @@ mod story;
 mod takes;
 mod time;
 mod zooms;
-pub use zooms::{emoji_for, emphasis, is_key_word, Emphasis, ZOOM_GAP, ZOOM_SCALE};
+pub use zooms::{emoji_for, emphasis, emphasis_spaced, is_key_word, Emphasis, ZOOM_GAP, ZOOM_MIN_GAP, ZOOM_SCALE};
 
 pub use captions::{
     decode_subtitle_bytes, group_pages, guess_language, page_at, parse_subtitles, retime_line, transcript_from_cues, CaptionAnimation, CaptionLook,

@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "id": "gulf-storytelling",
+  "name": {
+    "en": "Gulf storytelling",
+    "ar": "حكواتي"
+  },
+  "shotSeconds": 4,
+  "cutsPerMinute": 14,
+  "onBeat": {
+    "on": false,
+    "share": 0
+  },
+  "zoom": {
+    "everySeconds": 5,
+    "scale": 1.1
+  },
+  "transition": {
+    "kind": "fade",
+    "seconds": 0.4
+  },
+  "captions": {
+    "place": "bottom",
+    "size": 1.2,
+    "highlight": "#ffb347",
+    "animation": "words",
+    "font": "Reem Kufi"
+  },
+  "hookTitle": true,
+  "look": {
+    "light": 0.05,
+    "contrast": 0.1,
+    "colour": 0.05,
+    "warmth": 0.35,
+    "fade": 0.1
+  },
+  "framing": {
+    "shape": "9:16",
+    "tight": false
+  },
+  "music": {
+    "mood": "arabic",
+    "bpm": 96,
+    "duck": true
+  },
+  "sfxOnCuts": false,
+  "pauseThreshold": 0.6,
+  "wordsPerMinute": 140,
+  "ending": "outro-follow-card",
+  "language": "ar"
+}

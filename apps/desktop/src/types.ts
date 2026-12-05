@@ -134,6 +134,7 @@ export type Command =
   | { command: "setSpeed"; clips: Id[]; speed: number }
   | { command: "setMotion"; clip: Id; motion: Motion | null }
   | { command: "autoZoom" }
+  | { command: "autoZoomEvery"; gap: number; scale: number }
   | { command: "setPicture"; clips: Id[]; picture: Picture | null }
   | { command: "place"; clips: Id[]; place: Place }
   | { command: "addMarker"; marker: Marker }

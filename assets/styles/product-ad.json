@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "id": "product-ad",
+  "name": {
+    "en": "Product ad",
+    "ar": "إعلان منتج"
+  },
+  "shotSeconds": 1.8,
+  "cutsPerMinute": 30,
+  "onBeat": {
+    "on": true,
+    "share": 0.7
+  },
+  "zoom": {
+    "everySeconds": 3,
+    "scale": 1.15
+  },
+  "transition": {
+    "kind": "whipPan",
+    "seconds": 0.4
+  },
+  "captions": {
+    "place": "middle",
+    "size": 1.3,
+    "highlight": "#ffd60a",
+    "animation": "pop"
+  },
+  "hookTitle": true,
+  "look": {
+    "light": 0.1,
+    "contrast": 0.2,
+    "colour": 0.15,
+    "warmth": 0.05,
+    "fade": 0
+  },
+  "framing": {
+    "shape": "9:16",
+    "tight": false
+  },
+  "music": {
+    "mood": "upbeat",
+    "bpm": 116,
+    "duck": true
+  },
+  "sfxOnCuts": true,
+  "pauseThreshold": 0.35,
+  "wordsPerMinute": 170,
+  "ending": "cta-shop-now"
+}

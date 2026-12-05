@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "id": "motivational",
+  "name": {
+    "en": "Motivational",
+    "ar": "تحفيزي"
+  },
+  "shotSeconds": 2.5,
+  "cutsPerMinute": 22,
+  "onBeat": {
+    "on": true,
+    "share": 0.6
+  },
+  "zoom": {
+    "everySeconds": 4,
+    "scale": 1.12
+  },
+  "transition": {
+    "kind": "dip",
+    "seconds": 0.5
+  },
+  "captions": {
+    "place": "middle",
+    "size": 1.4,
+    "highlight": "#ffd60a",
+    "animation": "words"
+  },
+  "hookTitle": true,
+  "look": {
+    "light": -0.05,
+    "contrast": 0.25,
+    "colour": -0.1,
+    "warmth": 0.1,
+    "fade": 0.1
+  },
+  "framing": {
+    "shape": "9:16",
+    "tight": false
+  },
+  "music": {
+    "mood": "inspiring",
+    "bpm": 86,
+    "duck": true
+  },
+  "sfxOnCuts": false,
+  "pauseThreshold": 0.5,
+  "wordsPerMinute": 150,
+  "ending": "outro-follow-card"
+}

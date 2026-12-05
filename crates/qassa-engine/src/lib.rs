@@ -211,9 +211,17 @@ impl Engine {
     /// `qassa-music`, file names starting `qassa-music-`) is replaced, so
     /// trying another mood is one step and one undo.
     pub fn add_music(&mut self, path: impl AsRef<Path>) -> EngineResult<Id> {
+        let tl = self.timeline().clone();
+        let (ops, clip_id) = self.music_ops(&tl, path.as_ref())?;
+        self.editor.apply("Add music", ops)?;
+        Ok(clip_id)
+    }
+
+    /// The ops of [`Engine::add_music`] on `tl` (the project, or a copy that
+    /// other edits of the same step changed first), and the new clip's id.
+    pub fn music_ops(&mut self, tl: &Timeline, path: &Path) -> EngineResult<(Vec<Op>, Id)> {
         let asset_id = self.new_id("asset");
-        let asset = qassa_media::asset_from_file(asset_id.clone(), path.as_ref())?;
-        let tl = self.timeline();
+        let asset = qassa_media::asset_from_file(asset_id.clone(), path)?;
         let ours = |c: &Clip| tl.assets.get(&c.asset).is_some_and(|a| file_name_of(&a.path).starts_with("qassa-music-"));
         let existing = tl.tracks.iter().find(|t| t.kind == TrackKind::Audio && t.name == "Music" && t.clips.iter().all(&ours));
         let mut ops = vec![Op::AddAsset { asset: asset.clone() }];
@@ -230,19 +238,29 @@ impl Engine {
                 let mut t = Track::new(id.clone(), TrackKind::Audio);
                 t.name = "Music".into();
                 t.duck = true;
-                ops.push(Op::AddTrack { index: self.timeline().tracks.len(), track: t });
+                ops.push(Op::AddTrack { index: tl.tracks.len(), track: t });
                 id
             }
         };
         let clip_id = self.new_id("clip");
         // Never longer than the video (very short videos get a 2 s piece).
-        let length = self.length();
+        let length = length_of(tl);
         let duration = if length > Time::ZERO { asset.duration.min(length) } else { asset.duration };
         let mut clip = Clip::new(clip_id.clone(), asset_id, Time::ZERO, Time::ZERO, duration);
         clip.volume = 0.35;
         ops.push(Op::InsertClip { track: track_id, clip });
-        self.editor.apply("Add music", ops)?;
-        Ok(clip_id)
+        Ok((ops, clip_id))
+    }
+
+    /// Applies ops made by the `*_ops` helpers (and commands planned with
+    /// [`Editor::ops_for_all`]) as one undo step called `label`.
+    pub fn apply_ops(&mut self, label: &str, ops: Vec<Op>) -> EngineResult<()> {
+        Ok(self.editor.apply(label, ops)?)
+    }
+
+    /// Runs several commands as one undo step called `label`.
+    pub fn execute_all(&mut self, label: &str, commands: &[Command]) -> EngineResult<()> {
+        Ok(self.editor.execute_all(label, commands)?)
     }
 
     /// Puts a video or picture over the main video at `at`, small in the
@@ -367,6 +385,17 @@ impl Engine {
     /// Returns how many were placed.
     pub fn add_sound_effects(&mut self, placed: &[(PathBuf, Time)]) -> EngineResult<usize> {
         let tl = self.timeline().clone();
+        let (ops, count) = self.sound_effect_ops(&tl, placed)?;
+        if count == 0 {
+            return Ok(0);
+        }
+        self.editor.apply("Add sound effects", ops)?;
+        Ok(count)
+    }
+
+    /// The ops of [`Engine::add_sound_effects`] on `tl`, and how many
+    /// effects they place (no ops when none fit).
+    pub fn sound_effect_ops(&mut self, tl: &Timeline, placed: &[(PathBuf, Time)]) -> EngineResult<(Vec<Op>, usize)> {
         let mut ops = Vec::new();
         let track = match tl.tracks.iter().find(|t| t.kind == TrackKind::Audio && t.name == "Sound effects" && !t.locked) {
             Some(t) => t.clone(),
@@ -405,10 +434,9 @@ impl Engine {
             count += 1;
         }
         if count == 0 {
-            return Ok(0);
+            ops.clear();
         }
-        self.editor.apply("Add sound effects", ops)?;
-        Ok(count)
+        Ok((ops, count))
     }
 
     /// Turns still pictures into a slideshow: each shows for `each`, gently
@@ -469,13 +497,7 @@ impl Engine {
 
     /// How long the video is (the end of the last picture, or of anything).
     pub fn length(&self) -> Time {
-        let tl = self.timeline();
-        let video = tl.tracks.iter().filter(|t| t.kind == TrackKind::Video).map(Track::end).max().unwrap_or(Time::ZERO);
-        if video > Time::ZERO {
-            video
-        } else {
-            tl.tracks.iter().map(Track::end).max().unwrap_or(Time::ZERO)
-        }
+        length_of(self.timeline())
     }
 
     fn first_track(&self, kind: TrackKind) -> Option<Id> {
@@ -648,6 +670,16 @@ impl Engine {
         let mut decoder = VideoDecoder::open(&asset.path)?;
         let frame = decoder.frame_at(mid, 320, 320)?;
         Ok(colour::auto_look(&frame))
+    }
+}
+
+/// How long a timeline's video is (the end of the last picture, or of anything).
+fn length_of(tl: &Timeline) -> Time {
+    let video = tl.tracks.iter().filter(|t| t.kind == TrackKind::Video).map(Track::end).max().unwrap_or(Time::ZERO);
+    if video > Time::ZERO {
+        video
+    } else {
+        tl.tracks.iter().map(Track::end).max().unwrap_or(Time::ZERO)
     }
 }
 

@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "id": "tutorial",
+  "name": {
+    "en": "Tutorial",
+    "ar": "درس تعليمي"
+  },
+  "shotSeconds": 5,
+  "cutsPerMinute": 10,
+  "onBeat": {
+    "on": false,
+    "share": 0
+  },
+  "zoom": {
+    "everySeconds": 6,
+    "scale": 1.2
+  },
+  "captions": {
+    "place": "bottom",
+    "size": 1.0,
+    "animation": "none"
+  },
+  "hookTitle": true,
+  "look": {
+    "light": 0.05,
+    "contrast": 0,
+    "colour": 0,
+    "warmth": 0,
+    "fade": 0
+  },
+  "framing": {
+    "shape": "16:9",
+    "tight": false
+  },
+  "music": {
+    "mood": "calm",
+    "bpm": 68,
+    "duck": true
+  },
+  "sfxOnCuts": false,
+  "pauseThreshold": 0.5,
+  "wordsPerMinute": 150,
+  "ending": "outro-subscribe-next"
+}
