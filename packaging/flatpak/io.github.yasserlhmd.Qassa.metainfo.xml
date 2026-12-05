@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  AppStream metadata for Qassa in QASSA'S OWN FLATPAK REPOSITORY
+  (https://yasserlhmd.github.io/Qassa/flatpak/), built by .github/workflows/pages.yml.
+  Not for Flathub. {{VERSION}} and {{DATE}} are filled by scripts/release-assets.mjs
+  before the build; add older releases below the newest by hand if you want them listed.
+-->
+<component type="desktop-application">
+  <id>io.github.yasserlhmd.Qassa</id>
+  <name>Qassa</name>
+  <name xml:lang="ar">قصّة</name>
+  <summary>Free AI video editor for content creators</summary>
+  <summary xml:lang="ar">محرر فيديو مجاني بالذكاء الاصطناعي لصناع المحتوى</summary>
+  <developer id="io.github.yasserlhmd">
+    <name>Yaser</name>
+  </developer>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <description>
+    <p>Qassa is a free and open-source video editor for content creators, in Arabic and English.
+    Import your clips, cut them on a timeline, add captions, music and titles, and export a video
+    ready for TikTok, Reels, Shorts or YouTube. AI features run on your own computer.</p>
+  </description>
+  <launchable type="desktop-id">io.github.yasserlhmd.Qassa.desktop</launchable>
+  <url type="homepage">https://yasserlhmd.github.io/Qassa/</url>
+  <url type="bugtracker">https://github.com/yasserlhmd/Qassa/issues</url>
+  <url type="vcs-browser">https://github.com/yasserlhmd/Qassa</url>
+  <categories>
+    <category>AudioVideo</category>
+    <category>Video</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="{{VERSION}}" date="{{DATE}}">
+      <url type="details">https://github.com/yasserlhmd/Qassa/releases/tag/v{{VERSION}}</url>
+    </release>
+  </releases>
+  <branding>
+    <color type="primary" scheme_preference="light">#ffd9c4</color>
+    <color type="primary" scheme_preference="dark">#7a2a14</color>
+  </branding>
+</component>

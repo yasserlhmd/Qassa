@@ -1,0 +1,43 @@
+# Maintainer: Yaser <https://github.com/yasserlhmd>
+#
+# AUR package qassa-bin: Qassa from the .deb on the GitHub Release.
+# Template: {{VERSION}} and {{SHA256_DEB}} are filled by scripts/release-assets.mjs.
+# After changing this file by hand, regenerate .SRCINFO with
+#   makepkg --printsrcinfo > .SRCINFO
+#
+# FFmpeg: the .deb is built on Ubuntu 24.04 against FFmpeg 6.1 (libavcodec.so.60).
+# Arch's own ffmpeg package is newer (7.x, libavcodec.so.61), so this depends on a
+# package with the FFmpeg 6.1 libraries ('ffmpeg6.1' below). CHECK BEFORE THE FIRST
+# UPLOAD that this package exists (repos or AUR) and that `ldd /usr/bin/qassa-desktop`
+# finds every libav* library; see packaging/README.md for the alternatives.
+
+pkgname=qassa-bin
+pkgver={{VERSION}}
+pkgrel=1
+pkgdesc="Free AI video editor for content creators, in Arabic and English"
+arch=('x86_64')
+url="https://github.com/yasserlhmd/Qassa"
+license=('GPL-3.0-or-later')
+depends=(
+  'webkit2gtk-4.1'
+  'gtk3'
+  'libayatana-appindicator'
+  'alsa-lib'
+  'gcc-libs'
+  'glibc'
+  'vulkan-icd-loader'
+  'ffmpeg6.1' # FFmpeg 6.1 libraries (libavcodec.so.60), see the note at the top
+)
+provides=('qassa')
+conflicts=('qassa')
+options=('!strip' '!debug')
+source_x86_64=("Qassa_${pkgver}_amd64.deb::https://github.com/yasserlhmd/Qassa/releases/download/v${pkgver}/Qassa_${pkgver}_amd64.deb")
+sha256sums_x86_64=('{{SHA256_DEB}}')
+
+package() {
+  # Tauri's .deb layout: the program and its AI helpers in /usr/bin, the menu
+  # entry and icons under /usr/share. GPL-3.0 is a common licence on Arch, so no
+  # licence file needs installing.
+  bsdtar -xf data.tar.* -C "${pkgdir}"
+  chmod -R u=rwX,go=rX "${pkgdir}/usr"
+}

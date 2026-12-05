@@ -1,0 +1,10 @@
+[Flatpak Repo]
+Title=Qassa
+Comment=Qassa's own Flatpak repository (not Flathub)
+Url=https://yasserlhmd.github.io/Qassa/flatpak/repo/
+Homepage=https://yasserlhmd.github.io/Qassa/
+Icon=https://yasserlhmd.github.io/Qassa/qassa-icon.svg
+# The GNOME runtime Qassa runs on comes from Flathub.
+RuntimeRepo=https://dl.flathub.org/repo/flathub.flatpakrepo
+# Filled by .github/workflows/pages.yml with the public key (base64, one line).
+GPGKey={{GPG_KEY}}

@@ -1,0 +1,23 @@
+pkgbase = qassa-bin
+	pkgdesc = Free AI video editor for content creators, in Arabic and English
+	pkgver = {{VERSION}}
+	pkgrel = 1
+	url = https://github.com/yasserlhmd/Qassa
+	arch = x86_64
+	license = GPL-3.0-or-later
+	depends = webkit2gtk-4.1
+	depends = gtk3
+	depends = libayatana-appindicator
+	depends = alsa-lib
+	depends = gcc-libs
+	depends = glibc
+	depends = vulkan-icd-loader
+	depends = ffmpeg6.1
+	provides = qassa
+	conflicts = qassa
+	options = !strip
+	options = !debug
+	source_x86_64 = Qassa_{{VERSION}}_amd64.deb::https://github.com/yasserlhmd/Qassa/releases/download/v{{VERSION}}/Qassa_{{VERSION}}_amd64.deb
+	sha256sums_x86_64 = {{SHA256_DEB}}
+
+pkgname = qassa-bin
