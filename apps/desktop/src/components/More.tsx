@@ -4,6 +4,7 @@ import { useT, type Key } from "../i18n";
 import { api } from "../api";
 import type { Snapshot, Time } from "../types";
 import { formatClock } from "../types";
+import { isPhone } from "../platform";
 
 /** The "More" menu: tools used now and then, each with its key shown so the
  * shortcut is learned by using the menu. */
@@ -19,7 +20,7 @@ export function MoreMenu(p: { disabled: boolean; onPick: (what: MoreItem) => voi
       </button>
       {open && (
         <div className="volume-pop more-pop" role="menu" data-testid="more-pop">
-          {MORE.map((m) => (
+          {MORE.filter((m) => !(isPhone() && ON_COMPUTERS.includes(m.what))).map((m) => (
             <button
               key={m.what}
               role="menuitem"
@@ -56,6 +57,9 @@ const MORE: { what: MoreItem; name: Key; key: string }[] = [
   { what: "fullscreen", name: "fullScreen", key: "F" },
   { what: "shortcuts", name: "shortcuts", key: "?" },
 ];
+
+/** Not on a phone: no keyboard, and Piper (read aloud) is a program a phone cannot run. */
+const ON_COMPUTERS: MoreItem[] = ["shortcuts", "speak"];
 
 /** Every key, in plain words. */
 export const SHORTCUTS: { keys: string; name: Key }[] = [

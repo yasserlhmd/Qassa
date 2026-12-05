@@ -195,7 +195,7 @@ export function LookButton(p: {
             {savedCube ? (
               <p className="panel-note" data-testid="look-cube-saved">
                 {t("lookCubeSaved", { name: savedCube.split(/[\\/]/).pop() ?? savedCube })}{" "}
-                <button className="link" onClick={() => revealItemInDir(savedCube).catch(onError)}>{t("showInFolder")}</button>
+                <button className="link desktop-only" onClick={() => revealItemInDir(savedCube).catch(onError)}>{t("showInFolder")}</button>
               </p>
             ) : (
               <p className="panel-note">{t("lookCubeNote")}</p>

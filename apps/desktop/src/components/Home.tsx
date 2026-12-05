@@ -182,7 +182,7 @@ export function Home({ onOpen, onError }: Props) {
           >
             {t("prompterOpenEditor")}
           </button>
-          <button className="link" onClick={() => revealItemInDir(recording.path).catch(onError)}>
+          <button className="link desktop-only" onClick={() => revealItemInDir(recording.path).catch(onError)}>
             {t("showInFolder")}
           </button>
           <button className="ghost" onClick={() => setRecording(null)} aria-label={t("close")} title={t("close")}>

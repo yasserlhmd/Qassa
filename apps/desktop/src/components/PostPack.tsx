@@ -1,3 +1,4 @@
+import { isPhone } from "../platform";
 import { useCallback, useEffect, useState } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { packApi, type PackCaption, type PackPlatform } from "../api";
@@ -14,7 +15,8 @@ const BEFORE: { minutes: number; label: Key }[] = [
 
 /** Opens the folder (end-to-end tests turn this off). */
 function openFolder(file: string) {
-  if ((window as { __qassaNoOpen?: boolean }).__qassaNoOpen) return Promise.resolve();
+  // A phone has no folders to show: the file stays in the Qassa folder.
+  if ((window as { __qassaNoOpen?: boolean }).__qassaNoOpen || isPhone()) return Promise.resolve();
   return revealItemInDir(file);
 }
 
@@ -125,7 +127,7 @@ export function PostPack(p: { files: string[]; onClose: () => void; onError: (e:
         {done && (
           <p className="panel-note ok" data-testid="pack-done">
             {t("packDone", { name: fileName(done.folder) })}{" "}
-            <button className="link" onClick={() => done.files[0] && openFolder(done.files[0]).catch(onError)}>
+            <button className="link desktop-only" onClick={() => done.files[0] && openFolder(done.files[0]).catch(onError)}>
               {t("showInFolder")}
             </button>
           </p>

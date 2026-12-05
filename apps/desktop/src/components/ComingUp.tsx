@@ -1,3 +1,4 @@
+import { isPhone } from "../platform";
 import { useMemo, useState } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { comingApi } from "../api";
@@ -42,7 +43,8 @@ function loadPrefs(lang: string): ComingPrefs {
 
 /** Opens the folder (end-to-end tests turn this off). */
 function reveal(file: string) {
-  if ((window as { __qassaNoOpen?: boolean }).__qassaNoOpen) return Promise.resolve();
+  // A phone has no folders to show: the file stays in the Qassa folder.
+  if ((window as { __qassaNoOpen?: boolean }).__qassaNoOpen || isPhone()) return Promise.resolve();
   return revealItemInDir(file);
 }
 

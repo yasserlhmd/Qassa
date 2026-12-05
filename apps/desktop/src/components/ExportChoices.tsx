@@ -265,7 +265,7 @@ export function ExportButton(p: {
                 <p className="panel-note">{triesToMake(tries).length >= 2 ? t("hooksNote") : t("hooksNeedTwo")}</p>
               </div>
             )}
-            <details className="handoff" data-testid="handoff">
+            <details className="handoff desktop-only" data-testid="handoff">
               <summary>{t("handoffTitle")}</summary>
               <div className="chips">
                 {HANDOFF.map((h) => (

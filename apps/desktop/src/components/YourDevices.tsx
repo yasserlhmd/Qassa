@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { api, type SyncDevice, type SyncView } from "../api";
 import { ago, useLang, useT, type Key } from "../i18n";
 import { deviceState, percent, readCode } from "../syncMath";
+import { codeFromScan, isPhone } from "../platform";
 
 const STATE: Record<ReturnType<typeof deviceState>, { label: Key; cls: string }> = {
   me: { label: "syncThisDevice", cls: "lighter" },
@@ -44,6 +45,7 @@ export function YourDevices(p: { onClose: () => void; onError: (e: unknown) => v
   const [joined, setJoined] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const { onError } = p;
+  const phone = isPhone();
 
   const invite = useCallback(() => {
     setBusy(true);
@@ -53,8 +55,8 @@ export function YourDevices(p: { onClose: () => void; onError: (e: unknown) => v
       .finally(() => setBusy(false));
   }, [onError]);
 
-  async function join() {
-    const c = readCode(code);
+  async function join(scanned?: string) {
+    const c = scanned ?? readCode(code);
     if (!c) return;
     setBusy(true);
     try {
@@ -65,6 +67,30 @@ export function YourDevices(p: { onClose: () => void; onError: (e: unknown) => v
       onError(e);
     } finally {
       setBusy(false);
+    }
+  }
+
+  // A phone scans the code the computer shows (the barcode scanner plugin
+  // exists only in the phone build, so it is loaded only here).
+  async function scanCode() {
+    try {
+      const bs = await import("@tauri-apps/plugin-barcode-scanner");
+      let perm = await bs.checkPermissions();
+      if (perm !== "granted") perm = await bs.requestPermissions();
+      if (perm !== "granted") {
+        onError(t("syncScanNoCamera"));
+        setTyping(true);
+        return;
+      }
+      const found = await bs.scan({ formats: [bs.Format.QRCode], windowed: false });
+      const c = codeFromScan(found.content);
+      if (!c) {
+        onError(t("syncScanBad"));
+        return;
+      }
+      await join(c);
+    } catch (e) {
+      onError(e);
     }
   }
 
@@ -120,6 +146,12 @@ export function YourDevices(p: { onClose: () => void; onError: (e: unknown) => v
           <>
             <p className="sync-lead">{t("syncLead")}</p>
             <div className="sync-choices">
+              {phone && (
+                <button className="sync-choice" disabled={busy} onClick={scanCode} data-testid="sync-scan">
+                  <span className="sync-choice-title">{t("syncScan")}</span>
+                  <span className="sync-choice-hint">{t("syncScanHint")}</span>
+                </button>
+              )}
               <button className="sync-choice" disabled={busy} onClick={invite} data-testid="sync-add">
                 <span className="sync-choice-title">{t("syncAdd")}</span>
                 <span className="sync-choice-hint">{t("syncAddHint")}</span>
@@ -134,7 +166,13 @@ export function YourDevices(p: { onClose: () => void; onError: (e: unknown) => v
 
         {view?.invite && (
           <div className="sync-invite" data-testid="sync-invite">
-            <p>{t("syncShowCode")}</p>
+            {!phone && view.invite.qr && (
+              <>
+                <p>{t("syncShowQr")}</p>
+                <img className="sync-qr" width={200} height={200} src={`data:image/svg+xml;utf8,${encodeURIComponent(view.invite.qr)}`} alt={view.invite.code} data-testid="sync-qr" />
+              </>
+            )}
+            <p>{!phone && view.invite.qr ? t("syncOrType") : t("syncShowCode")}</p>
             <bdi dir="ltr" className="sync-code" data-testid="sync-code">
               {view.invite.code}
             </bdi>
@@ -165,7 +203,7 @@ export function YourDevices(p: { onClose: () => void; onError: (e: unknown) => v
               <button className="ghost" onClick={() => setTyping(false)}>
                 {t("cancel")}
               </button>
-              <button className="primary" disabled={busy || !readCode(code)} onClick={join} data-testid="sync-join">
+              <button className="primary" disabled={busy || !readCode(code)} onClick={() => join()} data-testid="sync-join">
                 {t("syncJoin")}
               </button>
             </div>

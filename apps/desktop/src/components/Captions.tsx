@@ -318,7 +318,7 @@ export function CaptionsPanel(p: Props) {
             {savedFile ? (
               <p className="panel-note" data-testid="caption-file-saved">
                 {t("captionFileSaved", { name: savedFile.split(/[\\/]/).pop() ?? savedFile })}{" "}
-                <button className="link" onClick={() => revealItemInDir(savedFile).catch(onError)}>{t("showInFolder")}</button>
+                <button className="link desktop-only" onClick={() => revealItemInDir(savedFile).catch(onError)}>{t("showInFolder")}</button>
               </p>
             ) : (
               <p className="panel-note">{t("captionFileHint")}</p>

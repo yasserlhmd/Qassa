@@ -565,7 +565,7 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
   return (
     <div className={`app ${dropping ? "dropping" : ""}`} data-drop-text={t("dropOverlay")}>
       <header className="toolbar">
-        <button className="ghost icon-text" onClick={onClose} data-testid="back">
+        <button className="ghost icon-text" onClick={onClose} aria-label={t("back")} data-testid="back">
           <BackIcon />
           <span>{t("back")}</span>
         </button>
@@ -1105,7 +1105,7 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
               {exportedFiles.length > 1 ? t("showFiles", { n: exportedFiles.length, path: fileName(exported) }) : t("showFile", { path: fileName(exported) })}
             </div>
           </div>
-          <button className="soft icon-text" onClick={() => revealItemInDir(exported).catch(onError)}>
+          <button className="soft icon-text desktop-only" onClick={() => revealItemInDir(exported).catch(onError)}>
             <FolderIcon />
           </button>
           {/* Post pack folder */}

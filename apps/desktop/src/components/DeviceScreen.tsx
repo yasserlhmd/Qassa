@@ -29,7 +29,9 @@ const TIP: Record<string, Key> = { plugIn: "devTipPlugIn", nvidiaDriver: "devTip
 const COMING = ["yourVoice", "presenter"];
 
 /** Why a feature is slower or missing here, and the way out. */
-function reason(feature: string, level: Level): Key | null {
+function reason(feature: string, level: Level, phone = false): Key | null {
+  // On a phone the way out is a paired computer, or the person's own AI key.
+  if (phone && level === "notHere") return feature === "shorts" || feature === "translate" ? "devWhyPhoneKey" : "devWhyPhone";
   // Not made yet: say what it will need, without telling anyone to buy a computer.
   if (COMING.includes(feature)) return level === "fast" ? null : "devWhyComing";
   if (level === "notHere") return "devWhyMemory";
@@ -57,6 +59,8 @@ export function DeviceScreen(p: { onClose: () => void; onError: (e: unknown) => 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const f = view?.profile.facts;
+  // A phone: no presenter row (voice only), and its own verdict.
+  const phone = f?.os === "android" || f?.os === "ios";
   const details = f
     ? [
         `${t("devCpu")}: ${f.cpu} (${f.cores})`,
@@ -76,11 +80,11 @@ export function DeviceScreen(p: { onClose: () => void; onError: (e: unknown) => 
         {view && (
           <>
             <p className="device-verdict" data-testid="device-verdict" data-tier={view.tier}>
-              {t(view.weak === 0 ? "devVerdictAll" : "devVerdictSome", { tier: t(`devTier_${view.tier}` as Key) })}
+              {t(phone ? "devVerdictPhone" : view.weak === 0 ? "devVerdictAll" : "devVerdictSome", { tier: t(`devTier_${view.tier}` as Key) })}
             </p>
             <ul className="device-rows">
-              {view.verdicts.map((v) => {
-                const why = reason(v.feature, v.level);
+              {view.verdicts.filter((v) => !(phone && v.feature === "presenter")).map((v) => {
+                const why = reason(v.feature, v.level, phone);
                 return (
                   <li key={v.feature} data-feature={v.feature} data-level={v.level}>
                     <span className="device-name">{t(FEATURE[v.feature] ?? "devExport")}</span>
@@ -149,7 +153,7 @@ function CrashLog(p: { onError: (e: unknown) => void }) {
   return (
     <div className="crash-log" data-testid="crash-log">
       {log ? (
-        <button className="link" onClick={() => revealItemInDir(log).catch(p.onError)} title={t("crashLogHint")} data-testid="crash-log-show">
+        <button className="link desktop-only" onClick={() => revealItemInDir(log).catch(p.onError)} title={t("crashLogHint")} data-testid="crash-log-show">
           {t("crashLogShow")}
         </button>
       ) : (
