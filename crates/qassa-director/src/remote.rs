@@ -62,7 +62,11 @@ impl Remote {
         }
         let agent: ureq::Agent = ureq::Agent::config_builder()
             // The computer's own certificates too: company networks, local servers.
-            .tls_config(ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build())
+            .tls_config(
+                ureq::tls::TlsConfig::builder()
+                    .root_certs(if cfg!(target_os = "android") { ureq::tls::RootCerts::WebPki } else { ureq::tls::RootCerts::PlatformVerifier })
+                    .build(),
+            )
             .timeout_global(Some(Duration::from_secs(180)))
             .http_status_as_error(false)
             .build()

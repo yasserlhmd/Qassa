@@ -5,14 +5,18 @@
 //! the AppImage. Stores and package managers (Microsoft Store, Snap, Flatpak,
 //! AUR, Homebrew, .deb/.rpm) update it themselves, so the check stays off
 //! there. A build without the public key (QASSA_UPDATER_PUBKEY at build time)
-//! never checks.
+//! never checks. Phones never do: the APK or the store updates them.
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
+#[cfg(desktop)]
+use tauri::Emitter;
+#[cfg(desktop)]
 use tauri_plugin_updater::UpdaterExt;
 
 /// The minisign public key the releases are signed with, set by CI.
 pub const PUBKEY: Option<&str> = option_env!("QASSA_UPDATER_PUBKEY");
+#[cfg(desktop)]
 const ENDPOINT: &str = "https://github.com/yasserlhmd/Qassa/releases/latest/download/latest.json";
 
 /// Why this copy of Qassa does or doesn't update itself.
@@ -28,6 +32,9 @@ fn can_update(pubkey: Option<&str>, no_update: bool, appimage: bool, store: bool
 }
 
 fn this_copy_updates() -> bool {
+    if cfg!(mobile) {
+        return false;
+    }
     let exe = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default();
     // Microsoft Store apps live under WindowsApps; Homebrew can update the cask too,
     // but the cask allows the app's own updates.
@@ -37,12 +44,14 @@ fn this_copy_updates() -> bool {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(mobile, allow(dead_code))]
 pub struct UpdateInfo {
     version: String,
     current: String,
     notes: Option<String>,
 }
 
+#[cfg(desktop)]
 fn updater(app: &AppHandle) -> Result<tauri_plugin_updater::Updater, String> {
     let url = ENDPOINT.parse().map_err(|e| format!("{e}"))?;
     app.updater_builder().pubkey(PUBKEY.unwrap_or_default()).endpoints(vec![url]).map_err(|e| e.to_string())?.build().map_err(|e| e.to_string())
@@ -54,8 +63,18 @@ pub async fn update_check(app: AppHandle) -> Result<Option<UpdateInfo>, String> 
     if !this_copy_updates() {
         return Ok(None);
     }
-    let found = updater(&app)?.check().await.map_err(|e| e.to_string())?;
+    check(&app).await
+}
+
+#[cfg(desktop)]
+async fn check(app: &AppHandle) -> Result<Option<UpdateInfo>, String> {
+    let found = updater(app)?.check().await.map_err(|e| e.to_string())?;
     Ok(found.map(|u| UpdateInfo { version: u.version.clone(), current: u.current_version.clone(), notes: u.body.clone() }))
+}
+
+#[cfg(mobile)]
+async fn check(_app: &AppHandle) -> Result<Option<UpdateInfo>, String> {
+    Ok(None)
 }
 
 /// Downloads and installs the newer version (progress as "update-progress",
@@ -65,6 +84,16 @@ pub async fn update_install(app: AppHandle) -> Result<(), String> {
     if !this_copy_updates() {
         return Err("This copy of Qassa is updated by the store or package manager it came from.".into());
     }
+    install(app).await
+}
+
+#[cfg(mobile)]
+async fn install(_app: AppHandle) -> Result<(), String> {
+    Err("On a phone, Qassa is updated by the store or APK it came from.".into())
+}
+
+#[cfg(desktop)]
+async fn install(app: AppHandle) -> Result<(), String> {
     let Some(update) = updater(&app)?.check().await.map_err(|e| e.to_string())? else {
         return Err("Qassa is already up to date.".into());
     };

@@ -50,7 +50,7 @@ pub struct Gpu {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Facts {
-    /// "linux", "windows" or "macos".
+    /// "linux", "windows", "macos", "android" or "ios".
     pub os: String,
     pub cpu: String,
     pub cores: u32,
@@ -74,6 +74,11 @@ impl Facts {
 
     fn best_gpu_memory(&self) -> f32 {
         self.gpus.iter().filter(|g| g.discrete).filter_map(|g| g.memory_gb).fold(0.0, f32::max)
+    }
+
+    /// A phone or tablet: Android or iOS.
+    pub fn phone(&self) -> bool {
+        matches!(self.os.as_str(), "android" | "ios")
     }
 
     fn intel_mac(&self) -> bool {
@@ -133,9 +138,15 @@ impl Profile {
 }
 
 /// The tier from memory and graphics card, one step down when the speed
-/// test is slow. Intel Macs are Light at most.
+/// test is slow. Intel Macs are Light at most. Phones are Basic or Light:
+/// even a fast phone gets hot and slows down on long AI jobs, and it runs on
+/// battery, so it is never placed with desktop computers.
 pub fn tier_of(facts: &Facts, speed: &Speed) -> Tier {
     let ram = facts.memory_gb;
+    if facts.phone() {
+        let slow = speed.encode_fps > 0.0 && speed.encode_fps < 10.0;
+        return if ram < 5.5 || slow { Tier::Basic } else { Tier::Light };
+    }
     let card = facts.best_gpu_memory();
     let mut tier = if ram < 6.0 {
         Tier::Basic
@@ -206,6 +217,9 @@ fn verdict(feature: &str, level: Level, model: Option<&str>, minutes: Option<f32
 
 /// Every feature's row for this profile.
 pub fn verdicts(p: &Profile) -> Vec<Verdict> {
+    if p.facts.phone() {
+        return phone_verdicts(p);
+    }
     let tier = p.tier();
     let hw = p.encoder != "x264" && !p.encoder.is_empty();
     // Export renders, mixes and encodes: about half the encoder's raw speed.
@@ -244,6 +258,35 @@ pub fn verdicts(p: &Profile) -> Vec<Verdict> {
     ]
 }
 
+/// The rows on a phone. Editing, captions (with a smaller model), voice
+/// clean-up and export run on the phone. The language model, Piper's read
+/// aloud and the presenter need programs or memory a phone does not have:
+/// there the way out is your own AI key, or doing that step on a paired
+/// computer.
+fn phone_verdicts(p: &Profile) -> Vec<Verdict> {
+    let tier = p.tier();
+    let light = tier >= Tier::Light;
+    let render_fps = if p.speed.encode_fps > 0.0 { (p.speed.encode_fps.min(p.speed.decode_fps.max(1.0)) * 0.5).max(1.0) } else { 8.0 };
+    let export_min = 10.0 * 30.0 / render_fps;
+    let whisper = p.overrides.get("captions").map(String::as_str).unwrap_or(whisper_for(tier));
+    let own = p.overrides.get("shorts").is_some_and(|m| m == "own");
+    // Shorts and translating need the language model: only through your own key here.
+    let thinking = |feature: &str| if own { verdict(feature, Level::Fast, Some("own"), Some(1.0)) } else { verdict(feature, Level::NotHere, None, None) };
+    vec![
+        verdict("export", if export_min <= 10.0 { Level::Fast } else { Level::Slower }, None, Some(export_min)),
+        verdict("preview4k", Level::Slower, None, None),
+        verdict("captions", Level::Lighter, Some(whisper), Some(if light { 4.0 } else { 6.0 })),
+        thinking("shorts"),
+        verdict("background", if light { Level::Slower } else { Level::NotHere }, None, Some(15.0)),
+        verdict("voice", if light { Level::Fast } else { Level::Slower }, None, Some(2.0)),
+        verdict("steady", Level::Slower, None, Some(3.0)),
+        thinking("translate"),
+        verdict("readAloud", Level::NotHere, None, None),
+        verdict("yourVoice", if light { Level::Slower } else { Level::NotHere }, None, None),
+        verdict("presenter", Level::NotHere, None, None),
+    ]
+}
+
 /// Short tips that are true for this device, as keys the front end words:
 /// "plugIn", "nvidiaDriver", "freeMemory", "lowDisk".
 pub fn tips(p: &Profile) -> Vec<&'static str> {
@@ -255,7 +298,8 @@ pub fn tips(p: &Profile) -> Vec<&'static str> {
     if f.nouveau {
         out.push("nvidiaDriver");
     }
-    if f.memory_gb < 11.5 {
+    // Phones manage their own memory: closing other apps is not the person's job.
+    if f.memory_gb < 11.5 && !f.phone() {
         out.push("freeMemory");
     }
     if f.free_disk_gb.is_some_and(|d| d < 10.0) {

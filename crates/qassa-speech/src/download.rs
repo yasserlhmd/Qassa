@@ -89,5 +89,8 @@ fn sha1_of(path: &Path) -> std::io::Result<String> {
 /// downloads work behind company networks and antivirus that check HTTPS.
 fn agent() -> ureq::Agent {
     use ureq::tls::{RootCerts, TlsConfig};
-    ureq::Agent::config_builder().tls_config(TlsConfig::builder().root_certs(RootCerts::PlatformVerifier).build()).build().new_agent()
+    // Android's own certificate check needs its Java side set up first:
+    // there the built-in list is used.
+    let roots = if cfg!(target_os = "android") { RootCerts::WebPki } else { RootCerts::PlatformVerifier };
+    ureq::Agent::config_builder().tls_config(TlsConfig::builder().root_certs(roots).build()).build().new_agent()
 }

@@ -1,0 +1,182 @@
+# Qassa for Android: a test APK on every push to the Android branch, and on
+# tags the same APK (plus a signed release APK and an App Bundle for Google
+# Play when the signing secrets exist) on the draft GitHub Release.
+#
+# Signing secrets (all four, or none): ANDROID_KEYSTORE_BASE64 (the .jks file,
+# base64), ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD.
+# Without them the release build is skipped and only the test APK is made.
+name: Android
+
+on:
+  push:
+    branches: [claude/android]
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  NDK_VERSION: 27.2.12479018
+  # Phones from Android 8.0 (Oreo) on, the same as minSdk in tauri.android.conf.json.
+  ANDROID_API: "26"
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space (the NDK, Gradle and two Rust targets need it)
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/local/share/boost
+          df -h /
+
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: android-actions/setup-android@v3
+      - name: Android NDK
+        run: |
+          sdkmanager --install "ndk;$NDK_VERSION" > /dev/null
+          NDK="$ANDROID_HOME/ndk/$NDK_VERSION"
+          SYSROOT="$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+          {
+            echo "NDK_HOME=$NDK"
+            echo "ANDROID_NDK_HOME=$NDK"
+            echo "ANDROID_NDK_ROOT=$NDK"
+            # ffmpeg-sys-next and bindgen read the phone's system headers here.
+            echo "CARGO_NDK_SYSROOT_PATH=$SYSROOT"
+            echo "BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android=--sysroot=$SYSROOT"
+            echo "BINDGEN_EXTRA_CLANG_ARGS_x86_64_linux_android=--sysroot=$SYSROOT"
+          } >> "$GITHUB_ENV"
+          # whisper.cpp builds with CMake: the NDK's toolchain, per phone type.
+          mkdir -p "$RUNNER_TEMP/cmake"
+          for pair in aarch64:arm64-v8a x86_64:x86_64; do
+            t=${pair%%:*}; abi=${pair##*:}
+            f="$RUNNER_TEMP/cmake/$t.cmake"
+            printf 'set(ANDROID_ABI %s)\nset(ANDROID_PLATFORM android-%s)\ninclude(%s/build/cmake/android.toolchain.cmake)\n' "$abi" "$ANDROID_API" "$NDK" > "$f"
+            echo "CMAKE_TOOLCHAIN_FILE_${t}_linux_android=$f" >> "$GITHUB_ENV"
+          done
+
+      # FFmpeg and x264 for the phone, built once and kept until the script changes.
+      - name: FFmpeg for Android (cache)
+        id: ffmpeg-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/android-ffmpeg
+          key: android-ffmpeg-${{ env.NDK_VERSION }}-${{ hashFiles('scripts/android-ffmpeg.sh') }}
+      - name: Build FFmpeg for Android
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update && sudo apt-get install -y nasm pkg-config
+          scripts/android-ffmpeg.sh arm64-v8a "$RUNNER_TEMP/ff-arm64"
+          scripts/android-ffmpeg.sh x86_64 "$RUNNER_TEMP/ff-x64"
+          # One folder for both: the headers are the same, the libraries per type.
+          mkdir -p ~/android-ffmpeg/lib
+          cp -r "$RUNNER_TEMP/ff-arm64/include" ~/android-ffmpeg/
+          cp -r "$RUNNER_TEMP/ff-arm64/lib" ~/android-ffmpeg/lib/arm64
+          cp -r "$RUNNER_TEMP/ff-x64/lib" ~/android-ffmpeg/lib/x64
+      - run: echo "FFMPEG_DIR=$HOME/android-ffmpeg" >> "$GITHUB_ENV"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: "aarch64-linux-android,x86_64-linux-android" }
+      - uses: Swatinem/rust-cache@v2
+        with: { key: android }
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm, cache-dependency-path: apps/desktop/pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile
+        working-directory: apps/desktop
+
+      # whisper.cpp is C++: the NDK's C++ library goes into the APK beside Qassa.
+      - name: Put the C++ library in the app
+        run: |
+          LIBS="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib"
+          J=apps/desktop/src-tauri/gen/android/app/src/main/jniLibs
+          mkdir -p "$J/arm64-v8a" "$J/x86_64"
+          cp "$LIBS/aarch64-linux-android/libc++_shared.so" "$J/arm64-v8a/"
+          cp "$LIBS/x86_64-linux-android/libc++_shared.so" "$J/x86_64/"
+
+      # The test APK: phones (arm64) and the emulator (x86_64), signed with the
+      # usual debug key so it installs. Rust is optimised (a debug build of the
+      # engine is too slow to edit video on a phone) but keeps its checks.
+      - name: Build the test APK
+        working-directory: apps/desktop
+        env:
+          CARGO_PROFILE_DEV_OPT_LEVEL: "2"
+          CARGO_PROFILE_DEV_DEBUG: "0"
+          CARGO_INCREMENTAL: "0"
+        run: pnpm tauri android build --debug --apk --ci --target aarch64 x86_64
+      - name: Name the APK
+        run: |
+          mkdir -p out
+          apk=$(find apps/desktop/src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -n1)
+          echo "Built $apk ($(du -h "$apk" | cut -f1))"
+          cp "$apk" "out/Qassa-android-test-${GITHUB_SHA::7}.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qassa-android-test-apk
+          path: out/*.apk
+
+      # Release: only with all four signing secrets. Never for a plain push.
+      - name: Signed release APK and App Bundle
+        id: release
+        if: startsWith(github.ref, 'refs/tags/v')
+        working-directory: apps/desktop
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ]; then
+            echo "::warning::No Android signing secrets: no release APK or App Bundle, only the test APK."
+            exit 0
+          fi
+          G=src-tauri/gen/android
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/qassa.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/qassa.jks"
+            echo "password=$KEYSTORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+          } > "$G/keystore.properties"
+          pnpm tauri android build --apk --aab --ci --target aarch64
+          rm -f "$G/keystore.properties" "$RUNNER_TEMP/qassa.jks"
+          V=${GITHUB_REF_NAME#v}
+          mkdir -p ../../out
+          cp "$(find $G/app/build/outputs/apk -name '*release*.apk' | head -n1)" "../../out/Qassa-$V-android-arm64.apk"
+          cp "$(find $G/app/build/outputs/bundle -name '*.aab' | head -n1)" "../../out/Qassa-$V-android.aab"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.release.outputs.signed == 'true'
+        with:
+          name: qassa-android-release
+          path: |
+            out/*-android-arm64.apk
+            out/*.aab
+
+      # Same rule as release.yml: only ever a draft, never a published release.
+      - name: Put the APK on the draft GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # The signed APK when there is one, else the test APK.
+          files=$(ls out/*-android-arm64.apk 2>/dev/null || ls out/*.apk)
+          state=$(gh release view "$TAG" --json isDraft -q .isDraft 2>/dev/null || echo none)
+          if [ "$state" = none ]; then
+            gh release create "$TAG" $files --draft --title "Qassa ${TAG#v}" --notes "Android files for $TAG." --target "$GITHUB_SHA" \
+              || gh release upload "$TAG" $files --clobber
+          elif [ "$state" = true ]; then
+            gh release upload "$TAG" $files --clobber
+          else
+            echo "::warning::Release $TAG is already published; the APK stays a workflow artifact."
+          fi

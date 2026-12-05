@@ -48,6 +48,11 @@ pub(crate) fn gpu_helper() -> Option<PathBuf> {
 }
 
 fn beside_app(name: &str) -> Option<PathBuf> {
+    // A phone cannot start helper programs: there the language model is off,
+    // and Shorts use Quick picks or the person's own AI key.
+    if cfg!(mobile) {
+        return None;
+    }
     let exe = std::env::current_exe().ok()?;
     let name = if cfg!(windows) { format!("{name}.exe") } else { name.to_owned() };
     let p = exe.parent()?.join(name);

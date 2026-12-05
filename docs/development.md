@@ -79,6 +79,34 @@ CUDA libraries to start, so it is only a manual test build in CI.
 `scripts/helper.mjs` picks the Shorts helper's graphics path the same way
 (`QASSA_THINK_BACKEND=vulkan|metal|cuda` to choose by hand, `QASSA_THINK_GPU=0` for none).
 
+### Android (v2.0, in progress)
+
+The Android project is `apps/desktop/src-tauri/gen/android` (made by `tauri android init`,
+then given Qassa's icons, permissions, Arabic name and right-to-left support).
+`tauri.android.conf.json` turns off what a phone cannot have: the `qassa-think` helper
+(no helper programs on Android: Shorts use Quick picks or your own AI key), the updater
+and the bundled library resources.
+
+GitHub Actions (`.github/workflows/android.yml`) builds a test APK for phones (arm64)
+and the emulator (x86_64) on every push to `claude/android` and on tags. To build it
+yourself you need the Android SDK and NDK 27, Java 17 and the Rust targets
+`aarch64-linux-android` and `x86_64-linux-android`, then:
+
+```sh
+scripts/android-ffmpeg.sh arm64-v8a ~/ff-arm64     # FFmpeg 7.1 + x264, static, for the phone
+mkdir -p ~/android-ffmpeg/lib && cp -r ~/ff-arm64/include ~/android-ffmpeg/ && cp -r ~/ff-arm64/lib ~/android-ffmpeg/lib/arm64
+export FFMPEG_DIR=~/android-ffmpeg CARGO_NDK_SYSROOT_PATH=$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot
+cd apps/desktop && pnpm tauri android build --debug --apk --target aarch64
+```
+
+android.yml also sets the CMake toolchain whisper.cpp needs and copies the NDK's
+`libc++_shared.so` into the app; see the workflow for the exact steps.
+
+The phone layout (bottom toolbar, panels as bottom sheets, bigger touch targets) is in
+`src/phone.css` and applies when `src/platform.ts` sees a phone. To try it on a
+computer, add `?phone=1` to the address in `pnpm dev`, or run the smoke test:
+`pnpm build && pnpm phone-smoke` (needs Playwright).
+
 ### Release builds
 
 ```sh

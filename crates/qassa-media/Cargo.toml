@@ -12,5 +12,10 @@ ffmpeg-next = "9"
 thiserror.workspace = true
 qassa-timeline = { path = "../qassa-timeline" }
 
+# On Android, FFmpeg is built for the phone and linked into the app
+# (FFMPEG_DIR, see .github/workflows/android.yml and scripts/android-ffmpeg.sh).
+[target.'cfg(target_os = "android")'.dependencies]
+ffmpeg-next = { version = "9", features = ["static"] }
+
 [lints]
 workspace = true

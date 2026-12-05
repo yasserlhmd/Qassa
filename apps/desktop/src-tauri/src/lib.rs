@@ -27,6 +27,8 @@ mod myvoice;
 mod outputs;
 // Post pack folder
 mod pack;
+// Files picked on a phone (content:// addresses)
+mod phone_files;
 mod player;
 mod postkit;
 mod projects;
@@ -96,7 +98,8 @@ fn get_project(engine: Shared) -> Snapshot {
 }
 
 #[tauri::command(async)]
-fn import_media(engine: Shared, paths: Vec<String>) -> Result<Snapshot, String> {
+fn import_media(app: AppHandle, engine: Shared, paths: Vec<String>) -> Result<Snapshot, String> {
+    let paths = phone_files::local_copies(&app, &paths)?;
     let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
     engine.import(&paths).map_err(|e| e.to_string())?;
     Ok(snapshot(&engine))
@@ -550,7 +553,13 @@ pub fn run() {
             Err(e) => eprintln!("could not open {p}: {e}"),
         }
     }
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Computers update themselves; phones scan the pairing code instead.
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().pubkey(updater::PUBKEY.unwrap_or_default()).build());
+    #[cfg(mobile)]
+    let builder = builder.plugin(tauri_plugin_barcode_scanner::init()).plugin(tauri_plugin_fs::init());
+    builder
         .setup(move |app| {
             if let Ok(dir) = app.path().app_log_dir() {
                 crash::install(&dir);
@@ -559,6 +568,7 @@ pub fn run() {
             recording::allow_camera(app);
             library::find(app);
             fonts::set_dir(app);
+            models::set_key_dir(app.handle());
             // Cleaned voices are a cache: keep them with the app's other caches.
             if let Ok(dir) = app.path().app_cache_dir() {
                 qassa_engine::voice::set_cache_dir(dir.join("voice"));
@@ -586,7 +596,6 @@ pub fn run() {
         })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_updater::Builder::new().pubkey(updater::PUBKEY.unwrap_or_default()).build())
         .manage(Mutex::new(engine))
         .manage(AudioPlayer::new())
         .manage(Exporting::default())

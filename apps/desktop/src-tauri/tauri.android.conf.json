@@ -1,0 +1,15 @@
+{
+  "build": {
+    "beforeBuildCommand": "pnpm build"
+  },
+  "bundle": {
+    "externalBin": null,
+    "resources": null,
+    "android": {
+      "minSdkVersion": 26
+    }
+  },
+  "plugins": {
+    "updater": null
+  }
+}

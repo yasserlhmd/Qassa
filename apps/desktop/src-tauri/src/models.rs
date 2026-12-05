@@ -347,7 +347,10 @@ pub fn ai_delete(app: AppHandle, id: String) -> Result<ModelsState, String> {
 /// The choice id for "use my own AI service" (Shorts picks and hooks).
 pub const OWN: &str = "own";
 
+// Computers keep the key in the system keychain; phones in a private file.
+#[cfg_attr(mobile, allow(dead_code))]
 const KEYCHAIN_SERVICE: &str = "Qassa";
+#[cfg_attr(mobile, allow(dead_code))]
 const KEYCHAIN_USER: &str = "ai-service-key";
 
 /// In tests (`QASSA_PROJECTS_DIR`) the key is kept in a file beside the
@@ -356,10 +359,42 @@ fn test_key_file() -> Option<PathBuf> {
     std::env::var_os("QASSA_PROJECTS_DIR").map(|d| PathBuf::from(d).join(".ai-key"))
 }
 
+/// Phones have no system keychain Qassa can reach: the key is kept in the
+/// app's private folder, which other apps cannot read.
+#[cfg(mobile)]
+static PHONE_KEY_FILE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// At start-up on a phone: where the own-key setting keeps the key.
+pub fn set_key_dir(app: &AppHandle) {
+    #[cfg(mobile)]
+    if let Ok(dir) = app.path().app_config_dir() {
+        let _ = PHONE_KEY_FILE.set(dir.join(".ai-key"));
+    }
+    let _ = app;
+}
+
+fn key_file() -> Option<PathBuf> {
+    #[cfg(mobile)]
+    if let Some(f) = PHONE_KEY_FILE.get() {
+        return Some(test_key_file().unwrap_or_else(|| f.clone()));
+    }
+    test_key_file()
+}
+
 fn load_key(_app: &AppHandle) -> Option<String> {
-    if let Some(f) = test_key_file() {
+    if let Some(f) = key_file() {
         return std::fs::read_to_string(f).ok().filter(|k| !k.is_empty());
     }
+    keychain_load()
+}
+
+#[cfg(mobile)]
+fn keychain_load() -> Option<String> {
+    None
+}
+
+#[cfg(desktop)]
+fn keychain_load() -> Option<String> {
     if let Some(k) = keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_USER).ok()?.get_password().ok().filter(|k| !k.is_empty()) {
         return Some(k);
     }
@@ -373,15 +408,30 @@ fn load_key(_app: &AppHandle) -> Option<String> {
 }
 
 fn store_key(key: Option<&str>) -> Result<(), String> {
-    if let Some(f) = test_key_file() {
+    if let Some(f) = key_file() {
         return match key {
-            Some(k) => std::fs::write(f, k).map_err(|e| e.to_string()),
+            Some(k) => {
+                if let Some(dir) = f.parent() {
+                    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+                }
+                std::fs::write(f, k).map_err(|e| e.to_string())
+            }
             None => {
                 let _ = std::fs::remove_file(f);
                 Ok(())
             }
         };
     }
+    keychain_store(key)
+}
+
+#[cfg(mobile)]
+fn keychain_store(_key: Option<&str>) -> Result<(), String> {
+    Err("This phone could not keep the key.".into())
+}
+
+#[cfg(desktop)]
+fn keychain_store(key: Option<&str>) -> Result<(), String> {
     let entry = keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_USER).map_err(|e| e.to_string())?;
     match key {
         Some(k) => entry.set_password(k).map_err(|e| {

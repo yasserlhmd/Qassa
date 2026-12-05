@@ -246,7 +246,10 @@ impl HwDecode {
 
     /// Worth trying on this system, best first.
     pub fn candidates() -> &'static [HwDecode] {
-        if cfg!(target_os = "macos") {
+        if cfg!(target_os = "android") {
+            // Phone decoders (MediaCodec) are not used yet: software decoding.
+            &[]
+        } else if cfg!(target_os = "macos") {
             &[HwDecode::VideoToolbox]
         } else if cfg!(windows) {
             &[HwDecode::D3d11, HwDecode::Cuda]

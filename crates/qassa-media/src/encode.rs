@@ -115,7 +115,10 @@ impl VideoEncoder {
 
     /// Hardware encoders worth trying on this system, best first.
     pub fn candidates() -> &'static [VideoEncoder] {
-        if cfg!(target_os = "macos") {
+        if cfg!(target_os = "android") {
+            // The phone's own encoder (MediaCodec) is not used yet: x264.
+            &[]
+        } else if cfg!(target_os = "macos") {
             &[VideoEncoder::VideoToolbox]
         } else if cfg!(windows) {
             &[VideoEncoder::Nvenc, VideoEncoder::Amf, VideoEncoder::Qsv, VideoEncoder::MediaFoundation]

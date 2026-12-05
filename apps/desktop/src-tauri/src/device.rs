@@ -43,6 +43,10 @@ fn vendor_of(name: &str) -> &'static str {
 /// Graphics cards, from the tools each system has.
 fn gpus() -> Vec<Gpu> {
     let mut out: Vec<Gpu> = Vec::new();
+    // A phone's graphics share its memory and have no tools to ask.
+    if cfg!(mobile) {
+        return out;
+    }
     // NVIDIA's own tool knows the card's memory on every system.
     if let Some(text) = run("nvidia-smi", &["--query-gpu=name,memory.total", "--format=csv,noheader,nounits"]) {
         for line in text.lines() {

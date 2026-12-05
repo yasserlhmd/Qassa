@@ -73,6 +73,45 @@ fn every_feature_gets_a_row() {
     assert!(basic.iter().filter_map(|v| v.minutes_per_10).all(|m| m >= 1.0 && (m * 2.0).fract() == 0.0));
 }
 
+fn phone(ram: f32) -> Facts {
+    Facts { os: "android".into(), arm: true, on_battery: Some(true), ..facts(ram, None) }
+}
+
+#[test]
+fn phones_are_basic_or_light() {
+    assert_eq!(tier_of(&phone(4.0), &fast()), Tier::Basic);
+    assert_eq!(tier_of(&phone(8.0), &fast()), Tier::Light);
+    // Even a phone with a lot of memory is not placed with desktop computers.
+    assert_eq!(tier_of(&phone(16.0), &fast()), Tier::Light);
+    assert_eq!(tier_of(&phone(12.0), &Speed { encode_fps: 6.0, decode_fps: 20.0 }), Tier::Basic);
+    assert!(phone(8.0).phone() && !facts(8.0, None).phone());
+}
+
+#[test]
+fn on_a_phone_the_heavy_ai_has_a_way_out() {
+    let p = profile(phone(8.0), Speed { encode_fps: 40.0, decode_fps: 80.0 }, "x264");
+    let v = verdicts(&p);
+    assert_eq!(v.len(), 11, "the same rows as on a computer");
+    let row = |v: &[Verdict], f: &str| v.iter().find(|r| r.feature == f).unwrap().clone();
+    assert_eq!(row(&v, "captions").model.as_deref(), Some("small"));
+    assert_eq!(row(&v, "captions").level, Level::Lighter);
+    for f in ["shorts", "translate", "readAloud", "presenter"] {
+        assert_eq!(row(&v, f).level, Level::NotHere, "{f}");
+    }
+    assert_eq!(row(&v, "yourVoice").level, Level::Slower, "voice only, no presenter");
+    // With their own AI key, Shorts and translating work on the phone too.
+    let mut own = p.clone();
+    own.overrides.insert("shorts".into(), "own".into());
+    let v = verdicts(&own);
+    assert_eq!(row(&v, "shorts").level, Level::Fast);
+    assert_eq!(row(&v, "translate").level, Level::Fast);
+    // A small phone gets the smallest captions model and no background.
+    let small = verdicts(&profile(phone(4.0), fast(), "x264"));
+    assert_eq!(row(&small, "captions").model.as_deref(), Some("base"));
+    assert_eq!(row(&small, "background").level, Level::NotHere);
+    assert!(!tips(&profile(phone(4.0), fast(), "x264")).contains(&"freeMemory"));
+}
+
 #[test]
 fn a_chosen_model_shows_in_its_row() {
     let mut p = profile(facts(32.0, Some(16.0)), fast(), "nvenc");
