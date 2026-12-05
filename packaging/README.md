@@ -44,7 +44,7 @@ Once a release is published, apps that already have Qassa see the update
 | `../scripts/release-assets.mjs` | Release file names in one place; renames the bundles, writes `SHA256SUMS.txt`, `latest.json`, and fills the channel files below. |
 | `../.github/workflows/release.yml` | Tag `v*` or by hand → builds everything → **draft** release. |
 | `../.github/workflows/pages.yml` | On publish → download site + own Flatpak repository on GitHub Pages. |
-| `../.github/workflows/docker.yml` | By hand only, for later: Docker image of the command line (TODO, see Docker). |
+| `../.github/workflows/docker.yml` | Docker image of the `qassa` command line, on every release tag. |
 | `winget/*.yaml` | winget manifests (version, installer, en-US locale) with `{{placeholders}}`. |
 | `homebrew/qassa.rb` | Homebrew cask for our own tap `yasserlhmd/qassa`. |
 | `snap/snapcraft.yaml` | Snap built from the release .deb. |
@@ -53,7 +53,7 @@ Once a release is published, apps that already have Qassa see the update
 | `flatpak/io.github.yasserlhmd.Qassa.metainfo.xml`, `.desktop` | App info and menu entry for that Flatpak. |
 | `flatpak/qassa.flatpakrepo`, `io.github.yasserlhmd.Qassa.flatpakref` | What users add / click; `pages.yml` fills in the public key. |
 | `msix/AppxManifest.xml`, `msix/build-msix.ps1` | Microsoft Store package (MSIX) and the script that builds it. |
-| `docker/Dockerfile` | Headless `qassa` command line image (TODO: `qassa-cli` doesn't exist yet). |
+| `docker/Dockerfile` | Headless `qassa` command line image (`crates/qassa-cli`). |
 | `appimagehub/Qassa` | The one-line file for the AppImageHub listing. |
 | `../site/` | The download page (English/Arabic, picks the right download). |
 
@@ -251,11 +251,13 @@ Linux everything except the AppImage (Flatpak, Snap, .deb, .rpm, AUR; the AUR
 AppImage launcher sets `QASSA_NO_UPDATE=1`). People can say "Skip this version";
 `QASSA_NO_UPDATE=1` turns it off for good.
 
-### Docker (later)
-`docker/Dockerfile` and `.github/workflows/docker.yml` are ready for a future
-headless `qassa` command line (`crates/qassa-cli`, a binary called `qassa`).
-**TODO:** the crate doesn't exist, so the workflow only runs by hand and stops
-with a message. When the crate is there: build locally with
-`docker build -f packaging/docker/Dockerfile -t qassa .`, then add the tag
-trigger described at the top of `docker.yml`. Images go to
-`ghcr.io/yasserlhmd/qassa`; make the package public in its GitHub settings.
+### Docker
+`crates/qassa-cli` builds the `qassa` command line: `export` a saved project,
+`make` a video from files with a style, `batch` a whole folder, `styles`, `info`
+(`qassa --help` for all options). Every release tag also builds
+`ghcr.io/yasserlhmd/qassa` (`docker.yml`). **First time:** after the first
+image is pushed, open github.com/yasserlhmd?tab=packages → qassa → Package
+settings → Change visibility → Public.
+
+Try it locally: `docker build -f packaging/docker/Dockerfile -t qassa .` then
+`docker run --rm -v "$PWD:/work" qassa make clip.mp4 -o out.mp4 --style fast-hype`.

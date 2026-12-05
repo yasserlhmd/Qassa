@@ -1,0 +1,24 @@
+[package]
+name = "qassa-cli"
+description = "Qassa without a window: export projects and make videos from files in batches, for scripts, servers and Docker"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "qassa"
+path = "src/main.rs"
+
+[dependencies]
+pico-args = "0.5"
+serde_json.workspace = true
+qassa-timeline = { path = "../qassa-timeline" }
+qassa-media = { path = "../qassa-media" }
+qassa-engine = { path = "../qassa-engine" }
+qassa-music = { path = "../qassa-music" }
+qassa-style = { path = "../qassa-style" }
+
+[lints]
+workspace = true
