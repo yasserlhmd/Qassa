@@ -243,6 +243,29 @@ pub fn cut_to_beats(engine: Shared) -> Result<BeatCut, String> {
     Ok(BeatCut { snap: snapshot(&engine), bpm: done.bpm, clips: done.clips })
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CameraCut {
+    snap: Snapshot,
+    #[serde(flatten)]
+    done: qassa_engine::cameras::CameraCut,
+}
+
+/// Lines up the cameras of a podcast by their sound and cuts to whoever is
+/// talking. `wide` is the track of a camera that films everyone. One undo step.
+#[tauri::command(async)]
+pub fn switch_cameras(engine: Shared, wide: Option<qassa_timeline::Id>) -> Result<CameraCut, String> {
+    // Reading every camera's sound takes a while: on a copy.
+    let (timeline, revision) = {
+        let e = engine.lock().unwrap_or_else(PoisonError::into_inner);
+        (e.timeline().clone(), e.editor().revision())
+    };
+    let plan = qassa_engine::cameras::plan_cameras(&timeline, revision, wide.as_ref()).map_err(|e| e.to_string())?;
+    let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
+    let done = engine.switch_cameras(&plan).map_err(|e| e.to_string())?;
+    Ok(CameraCut { snap: snapshot(&engine), done })
+}
+
 /// Turns the given pictures into a slideshow, `seconds` each.
 #[tauri::command(async)]
 pub fn make_slideshow(engine: Shared, clips: Vec<qassa_timeline::Id>, seconds: f64) -> Result<Snapshot, String> {

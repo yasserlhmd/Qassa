@@ -769,7 +769,7 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
           </span>
         </div>
         <div className="controls-side controls-end">
-          <LayoutControl clips={pickedPictures} tracks={tl.tracks} playhead={playhead} onRun={run} onSnap={pickAdded} addOnTop={api.addOnTop} onError={onError} />
+          <LayoutControl clips={pickedPictures} tracks={tl.tracks} assets={tl.assets} playhead={playhead} onRun={run} onSnap={pickAdded} onCut={update} addOnTop={api.addOnTop} onError={onError} />
           <CropControl
             clips={pickedPictures.length ? pickedPictures : motionClip ? [motionClip] : []}
             assets={tl.assets}

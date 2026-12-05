@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useT, type Key } from "../i18n";
-import type { Clip, Command, Corner, Snapshot, Time, Track } from "../types";
+import type { Asset, Clip, Command, Corner, Id, Snapshot, Time, Track } from "../types";
+import { api } from "../api";
 import { LayoutIcon } from "./Icons";
 import { useDismiss } from "../hooks";
 
@@ -37,15 +38,27 @@ export function clipBelow(tracks: Track[], clip: Clip): Clip | null {
   return null;
 }
 
+/** Picture tracks that hold a recording with sound: the cameras of a
+ * podcast, as the engine picks them (at most four). */
+export function cameraTracks(tracks: Track[], assets: Record<Id, Asset>): Track[] {
+  return tracks
+    .filter((tr) => tr.kind === "video" && !tr.locked && !tr.hidden)
+    .filter((tr) => tr.clips.some((c) => assets[c.asset]?.kind === "video" && assets[c.asset]?.hasAudio))
+    .slice(-4);
+}
+
 /** "Layout": put a video on top (picture in picture), move it to a corner,
  * size it, share the frame (split screen) or fill the frame again. */
 export function LayoutControl(p: {
   clips: Clip[];
   tracks: Track[];
+  assets: Record<Id, Asset>;
   playhead: Time;
   onRun: (c: Command) => Promise<void> | void;
   onSnap: (s: Snapshot) => void;
   addOnTop: (path: string, at: Time) => Promise<Snapshot>;
+  /** After cutting between cameras. */
+  onCut: (s: Snapshot) => void;
   onError: (e: unknown) => void;
 }) {
   const t = useT();
@@ -78,6 +91,24 @@ export function LayoutControl(p: {
     }
   }
   const ids = p.clips.map((c) => c.id);
+  const cams = cameraTracks(p.tracks, p.assets);
+  const pickedCam = p.clips.length === 1 ? cams.find((tr) => tr.clips.some((c) => c.id === first?.id)) : undefined;
+  const [wide, setWide] = useState(false);
+  const [cutting, setCutting] = useState(false);
+  const [camNote, setCamNote] = useState<string | null>(null);
+  async function switchCameras() {
+    setCutting(true);
+    setCamNote(null);
+    try {
+      const r = await api.switchCameras(wide && pickedCam ? pickedCam.id : null);
+      p.onCut(r.snap);
+      setCamNote(t(r.unsure ? "camerasUnsure" : r.shots === 1 ? "camerasOneShot" : "camerasDone", { n: r.cameras, shots: r.shots }));
+    } catch (e) {
+      p.onError(e);
+    } finally {
+      setCutting(false);
+    }
+  }
   return (
     <div className="volume" ref={box}>
       <button
@@ -96,6 +127,19 @@ export function LayoutControl(p: {
             {t("addOnTop")}
           </button>
           <p className="panel-note">{t("addOnTopNote")}</p>
+          <span className="motion-label">{t("camerasTitle")}</span>
+          <button className="chip" disabled={cams.length < 2 || cutting} onClick={switchCameras} data-testid="switch-cameras">
+            {cutting ? t("camerasWorking") : t("camerasSwitch")}
+          </button>
+          {pickedCam && cams.length >= 3 && (
+            <label className="switch">
+              <input type="checkbox" checked={wide} onChange={(e) => setWide(e.target.checked)} data-testid="cameras-wide" />
+              {t("camerasWide")}
+            </label>
+          )}
+          <p className="panel-note" data-testid="cameras-note">
+            {camNote ?? (cams.length < 2 ? t("camerasNeedTwo") : t("camerasNote", { n: cams.length }))}
+          </p>
           {p.clips.length > 0 && (
             <>
               <span className="motion-label">{t("layoutCorner")}</span>

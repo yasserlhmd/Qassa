@@ -549,6 +549,28 @@ test("picture in picture: a video on top, moved, split screen, full frame", asyn
   await browser.keys("Escape");
 });
 
+test("podcast cameras: cut to whoever is talking", async () => {
+  await browser.$('[data-testid="layout"]').click();
+  assert.match(await browser.$('[data-testid="cameras-note"]').getText(), /two or more cameras/);
+  await browser.execute((p) => { window.__qassaPickFile = () => p; }, join(work, "blue.mp4"));
+  await browser.$('[data-testid="add-on-top"]').click();
+  await browser.waitUntil(async () => (await project()).timeline.tracks[0].name === "On top", { timeoutMsg: "no second camera" });
+  await browser.execute(() => { delete window.__qassaPickFile; });
+  if (!(await browser.$('[data-testid="layout-pop"]').isExisting())) await browser.$('[data-testid="layout"]').click();
+  await browser.$('[data-testid="switch-cameras"]').click();
+  await browser.waitUntil(async () => (await project()).timeline.tracks.some((t) => t.name === "Camera 2 sound"), { timeout: 30000, timeoutMsg: "cameras not cut" });
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo show whoever is talking");
+  assert.match(await browser.$('[data-testid="cameras-note"]').getText(), /^Done/);
+  await browser.pause(300);
+  await shot("podcast-cameras");
+  await browser.keys("Escape");
+  for (let i = 0; i < 2; i++) {
+    await browser.$('[data-testid="undo"]').click();
+    await browser.pause(150);
+  }
+  await browser.waitUntil(async () => (await project()).timeline.tracks.every((t) => t.name !== "On top" && !t.name.startsWith("Camera")), { timeoutMsg: "cameras not undone" });
+});
+
 test("the project can be finished in another editor", async () => {
   await browser.$("button.primary=Export").click();
   await browser.$('[data-testid="handoff"] summary').click();
