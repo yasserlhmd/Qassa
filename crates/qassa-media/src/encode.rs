@@ -25,11 +25,13 @@ pub struct VideoQuality {
     pub bitrate: Option<u64>,
     /// Use the graphics card's encoder when one works here.
     pub hardware: bool,
+    /// A whole picture at least this often (frames), for quick seeking.
+    pub keyframe_every: Option<u32>,
 }
 
 impl Default for VideoQuality {
     fn default() -> VideoQuality {
-        VideoQuality { crf: 20, preset: "veryfast", bitrate: None, hardware: true }
+        VideoQuality { crf: 20, preset: "veryfast", bitrate: None, hardware: true, keyframe_every: None }
     }
 }
 
@@ -263,11 +265,15 @@ impl VideoOut {
                 None => opts.set("crf", &quality.crf.to_string()),
             }
             opts.set("preset", quality.preset);
+            if let Some(g) = quality.keyframe_every {
+                enc.set_gop(g);
+                opts.set("keyint_min", &g.to_string());
+            }
         } else {
             let b = quality.bits_per_second(width, height, fps_f);
             enc.set_bit_rate(b as usize);
             enc.set_max_bit_rate((b * 3 / 2) as usize);
-            enc.set_gop((fps_f * 2.0).round().max(1.0) as u32);
+            enc.set_gop(quality.keyframe_every.unwrap_or((fps_f * 2.0).round().max(1.0) as u32));
             enc.set_max_b_frames(0);
             match kind {
                 VideoEncoder::Nvenc => {

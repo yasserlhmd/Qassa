@@ -147,6 +147,29 @@ pub fn lonely_ear(path: impl AsRef<Path>) -> MediaResult<Ears> {
     })
 }
 
+/// Copies a picture from the graphics card into ordinary memory (NV12 or
+/// P010), keeping its time and colour details. A picture already in
+/// ordinary memory (FFmpeg fell back by itself) is returned as it is.
+fn download(frame: &ff::frame::Video) -> MediaResult<ff::frame::Video> {
+    // SAFETY: both frames are ours; FFmpeg allocates the new one's planes.
+    unsafe {
+        let src = frame.as_ptr();
+        if (*src).hw_frames_ctx.is_null() {
+            return Ok(frame.clone());
+        }
+        let mut soft = ff::frame::Video::empty();
+        let r = ff::ffi::av_hwframe_transfer_data(soft.as_mut_ptr(), src, 0);
+        if r < 0 {
+            return Err(ff::Error::from(r).into());
+        }
+        let r = ff::ffi::av_frame_copy_props(soft.as_mut_ptr(), src);
+        if r < 0 {
+            return Err(ff::Error::from(r).into());
+        }
+        Ok(soft)
+    }
+}
+
 /// A decoded picture, tightly packed RGBA (4 bytes per pixel, no padding).
 #[derive(Clone, Debug)]
 pub struct RgbaFrame {
@@ -182,6 +205,133 @@ pub struct VideoDecoder {
     scaler: Option<Scaler>,
     /// Clockwise turn that shows the picture upright.
     rotation: u32,
+    /// The file, to start again without the graphics card if it fails.
+    path: std::path::PathBuf,
+    /// The graphics card decodes; pictures are copied back before scaling.
+    hw: Option<HwDecode>,
+}
+
+/// Graphics card video decoding (NVDEC, VA-API, D3D11VA, VideoToolbox).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HwDecode {
+    Cuda,
+    Vaapi,
+    D3d11,
+    VideoToolbox,
+}
+
+impl HwDecode {
+    fn device_type(self) -> ff::ffi::AVHWDeviceType {
+        use ff::ffi::AVHWDeviceType::*;
+        match self {
+            HwDecode::Cuda => AV_HWDEVICE_TYPE_CUDA,
+            HwDecode::Vaapi => AV_HWDEVICE_TYPE_VAAPI,
+            HwDecode::D3d11 => AV_HWDEVICE_TYPE_D3D11VA,
+            HwDecode::VideoToolbox => AV_HWDEVICE_TYPE_VIDEOTOOLBOX,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            HwDecode::Cuda => "nvdec",
+            HwDecode::Vaapi => "vaapi",
+            HwDecode::D3d11 => "d3d11va",
+            HwDecode::VideoToolbox => "videotoolbox",
+        }
+    }
+
+    /// Worth trying on this system, best first.
+    pub fn candidates() -> &'static [HwDecode] {
+        if cfg!(target_os = "macos") {
+            &[HwDecode::VideoToolbox]
+        } else if cfg!(windows) {
+            &[HwDecode::D3d11, HwDecode::Cuda]
+        } else {
+            &[HwDecode::Cuda, HwDecode::Vaapi]
+        }
+    }
+}
+
+/// Set once graphics card decoding failed in this run: later files decode
+/// in software straight away.
+static HW_DECODE_FAILED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether new decoders may try the graphics card: not after a failure,
+/// and not when `QASSA_HWDECODE=0`.
+pub fn hw_decode_allowed() -> bool {
+    !HW_DECODE_FAILED.load(std::sync::atomic::Ordering::Relaxed) && std::env::var("QASSA_HWDECODE").map_or(true, |v| v != "0")
+}
+
+/// Turns graphics card decoding off for the rest of this run.
+pub fn disable_hw_decode() {
+    HW_DECODE_FAILED.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Picks the graphics card's picture format when FFmpeg offers it.
+unsafe extern "C" fn pick_hw_format(_ctx: *mut ff::ffi::AVCodecContext, formats: *const ff::ffi::AVPixelFormat) -> ff::ffi::AVPixelFormat {
+    use ff::ffi::AVPixelFormat::*;
+    let mut first_soft = AV_PIX_FMT_NONE;
+    let mut p = formats;
+    // SAFETY: FFmpeg passes a list ended by AV_PIX_FMT_NONE.
+    unsafe {
+        while *p != AV_PIX_FMT_NONE {
+            match *p {
+                AV_PIX_FMT_CUDA | AV_PIX_FMT_VAAPI | AV_PIX_FMT_D3D11 | AV_PIX_FMT_VIDEOTOOLBOX => return *p,
+                f if first_soft == AV_PIX_FMT_NONE => first_soft = f,
+                _ => {}
+            }
+            p = p.add(1);
+        }
+    }
+    first_soft
+}
+
+/// Attaches a graphics card decoder to `ctx` if the codec and the card
+/// both support it. Only for pictures of 720p and up, where it pays.
+fn attach_hw(ctx: &mut ff::codec::context::Context, params: &ff::codec::Parameters) -> Option<HwDecode> {
+    use ff::codec::Id;
+    if !hw_decode_allowed() || !matches!(params.id(), Id::H264 | Id::HEVC | Id::VP9 | Id::AV1) {
+        return None;
+    }
+    // SAFETY: reading plain fields of FFmpeg structs we own or borrow.
+    unsafe {
+        let par = params.as_ptr();
+        if ((*par).width as i64) * ((*par).height as i64) < 1280 * 720 {
+            return None;
+        }
+        let codec = ff::ffi::avcodec_find_decoder((*par).codec_id);
+        if codec.is_null() {
+            return None;
+        }
+        for &hw in HwDecode::candidates() {
+            // The codec must list this kind of device.
+            let mut i = 0;
+            let mut supported = false;
+            loop {
+                let cfg = ff::ffi::avcodec_get_hw_config(codec, i);
+                if cfg.is_null() {
+                    break;
+                }
+                if (*cfg).device_type == hw.device_type() && ((*cfg).methods & ff::ffi::AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX as i32) != 0 {
+                    supported = true;
+                    break;
+                }
+                i += 1;
+            }
+            if !supported {
+                continue;
+            }
+            let mut device = std::ptr::null_mut();
+            if ff::ffi::av_hwdevice_ctx_create(&mut device, hw.device_type(), std::ptr::null(), std::ptr::null_mut(), 0) < 0 {
+                continue;
+            }
+            let c = ctx.as_mut_ptr();
+            (*c).hw_device_ctx = device;
+            (*c).get_format = Some(pick_hw_format);
+            return Some(hw);
+        }
+    }
+    None
 }
 
 // SAFETY: FFmpeg demuxer, decoder and swscale contexts are not tied to the
@@ -193,7 +343,13 @@ unsafe impl Send for VideoDecoder {}
 const FORWARD_DECODE_LIMIT: Time = Time(2 * TICKS_PER_SECOND);
 
 impl VideoDecoder {
+    /// Opens the file, decoding on the graphics card when that is allowed.
     pub fn open(path: impl AsRef<Path>) -> MediaResult<VideoDecoder> {
+        VideoDecoder::open_with(path, true)
+    }
+
+    /// `hardware` false always decodes in software.
+    pub fn open_with(path: impl AsRef<Path>, hardware: bool) -> MediaResult<VideoDecoder> {
         init();
         let path = path.as_ref();
         let input = ff::format::input(path)?;
@@ -202,10 +358,49 @@ impl VideoDecoder {
         let time_base = stream.time_base();
         let rotation = picture::rotation(&stream);
         let mut ctx = ff::codec::context::Context::from_parameters(stream.parameters())?;
-        ctx.set_threading(ff::threading::Config { kind: ff::threading::Type::Frame, count: 0 });
-        let decoder = ctx.decoder().video()?;
         let is_image = path.extension().and_then(|e| e.to_str()).map(|e| IMAGE_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str())).unwrap_or(false);
-        Ok(VideoDecoder { input, decoder, stream_index, time_base, is_image, current: None, pending: None, eof: false, drained: false, scaler: None, rotation })
+        let hw = if hardware && !is_image { attach_hw(&mut ctx, &stream.parameters()) } else { None };
+        if hw.is_none() {
+            ctx.set_threading(ff::threading::Config { kind: ff::threading::Type::Frame, count: 0 });
+        }
+        let decoder = match ctx.decoder().video() {
+            Ok(d) => d,
+            Err(_) if hw.is_some() => {
+                disable_hw_decode();
+                return VideoDecoder::open_with(path, false);
+            }
+            Err(e) => return Err(e.into()),
+        };
+        Ok(VideoDecoder {
+            input,
+            decoder,
+            stream_index,
+            time_base,
+            is_image,
+            current: None,
+            pending: None,
+            eof: false,
+            drained: false,
+            scaler: None,
+            rotation,
+            path: path.to_path_buf(),
+            hw,
+        })
+    }
+
+    /// The graphics card decoder in use, if any.
+    pub fn hardware(&self) -> Option<HwDecode> {
+        self.hw
+    }
+
+    /// After a graphics card failure: the same file in software, from the
+    /// start; the next frame request seeks where it needs.
+    fn fall_back_to_software(&mut self) -> MediaResult<()> {
+        disable_hw_decode();
+        let rotation = self.rotation;
+        *self = VideoDecoder::open_with(self.path.clone(), false)?;
+        self.rotation = rotation;
+        Ok(())
     }
 
     /// The picture's size as shown (turned upright).
@@ -235,7 +430,13 @@ impl VideoDecoder {
 
     /// The frame at `t`, scaled to the size `size` picks from the source size.
     pub fn frame_sized(&mut self, t: Time, size: impl Fn(u32, u32) -> (u32, u32)) -> MediaResult<RgbaFrame> {
-        self.advance_to(t)?;
+        if let Err(e) = self.advance_to(t) {
+            if self.hw.is_none() {
+                return Err(e);
+            }
+            self.fall_back_to_software()?;
+            self.advance_to(t)?;
+        }
         let (time, frame) = self.current.as_ref().ok_or(MediaError::NoFrame)?;
         let time = *time;
         let (dw, dh) = self.upright(frame.width(), frame.height());
@@ -312,6 +513,9 @@ impl VideoDecoder {
         loop {
             let mut frame = ff::frame::Video::empty();
             if self.decoder.receive_frame(&mut frame).is_ok() {
+                if self.hw.is_some() {
+                    frame = download(&frame)?;
+                }
                 let pts = frame.timestamp().or(frame.pts()).unwrap_or(0);
                 let time = Time((pts as i128 * TICKS_PER_SECOND as i128 * self.time_base.numerator() as i128 / self.time_base.denominator() as i128) as i64);
                 self.pending = Some((time, frame));

@@ -17,6 +17,7 @@ mod outputs;
 mod player;
 mod postkit;
 mod projects;
+mod proxies;
 mod reframe;
 mod shorts;
 mod steady;
@@ -449,7 +450,9 @@ pub fn run() {
                 qassa_engine::voice::set_cache_dir(dir.join("voice"));
                 qassa_matte::set_cache_dir(dir.join("masks"));
                 qassa_engine::steady::set_cache_dir(dir.join("steady"));
+                qassa_engine::proxy::set_cache_dir(dir.join("proxies"));
             }
+            proxies::start(app.handle().clone());
             // Media files start a new video named after the first one.
             if let Some(first) = media.first() {
                 let name = std::path::Path::new(first).file_stem().unwrap_or_default().to_string_lossy().into_owned();

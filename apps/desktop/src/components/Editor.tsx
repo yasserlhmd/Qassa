@@ -204,6 +204,20 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
   const [masksMade, setMasksMade] = useState(0);
   const onMasks = useCallback(() => setMasksMade((n) => n + 1), []);
 
+  // Smooth preview copies of heavy footage, made in the background.
+  const [copying, setCopying] = useState<number | null>(null);
+  useEffect(() => {
+    const unP = listen<{ progress: number; left: number }>("proxy-progress", (e) => setCopying(e.payload.progress));
+    const unD = listen<number>("proxy-done", (e) => {
+      if (e.payload === 0) setCopying(null);
+      setMasksMade((n) => n + 1);
+    });
+    return () => {
+      unP.then((f) => f());
+      unD.then((f) => f());
+    };
+  }, []);
+
   // Voices being cleaned in the background; playback switches over by itself.
   const [cleaning, setCleaning] = useState(false);
   useEffect(() => {
@@ -476,6 +490,11 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
             </>
           )}
         </span>
+        {copying !== null && (
+          <span className="proxy-note" title={t("proxyHint")} data-testid="proxy-note">
+            {t("proxyWorking", { pct: Math.round(copying * 100) })}
+          </span>
+        )}
         {step && (
           <span className="next-step" data-testid="next-step" data-step={step.kind}>
             <button

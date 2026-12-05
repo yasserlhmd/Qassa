@@ -199,3 +199,20 @@ fn thumbnails_and_waveform() {
     assert!(mid.iter().all(|&p| p > 10), "{mid:?}");
     assert!(mid.iter().max().unwrap() - mid.iter().min().unwrap() < 20);
 }
+
+#[test]
+fn graphics_card_decode_gives_the_same_pictures_or_falls_back() {
+    // On a machine without a usable card this decodes in software; with one
+    // the pictures must match what software decoding gives.
+    let mut hw = VideoDecoder::open_with(test_clip(), true).unwrap();
+    let mut sw = VideoDecoder::open_with(test_clip(), false).unwrap();
+    assert_eq!(sw.hardware(), None);
+    for secs in [0.0, 1.5, 3.2, 0.4] {
+        let t = Time::from_seconds(secs);
+        let a = hw.frame_at(t, 270, 480).unwrap();
+        let b = sw.frame_at(t, 270, 480).unwrap();
+        assert_eq!(a.time, b.time, "{secs}");
+        let diff = a.data.iter().zip(&b.data).map(|(x, y)| (*x as i32 - *y as i32).abs()).sum::<i32>() as f64 / a.data.len() as f64;
+        assert!(diff < 3.0, "mean difference {diff} at {secs}s with {:?}", hw.hardware());
+    }
+}

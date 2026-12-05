@@ -16,6 +16,7 @@ pub mod faces;
 mod key;
 pub mod loudness;
 mod outputs;
+pub mod proxy;
 pub mod steady;
 pub mod stickers;
 pub mod voice;
@@ -70,7 +71,7 @@ impl Default for Engine {
 
 impl Engine {
     pub fn new(timeline: Timeline) -> Engine {
-        Engine { editor: Editor::new(timeline), renderer: Renderer::default(), next_id: 1, path: None, saved_revision: 0 }
+        Engine { editor: Editor::new(timeline), renderer: Renderer::for_preview(), next_id: 1, path: None, saved_revision: 0 }
     }
 
     /// Opens a saved project. Undo history starts fresh.
@@ -399,6 +400,11 @@ impl Engine {
         self.timeline().tracks.iter().find(|t| t.kind == kind).map(|t| t.id.clone())
     }
 
+    /// A file's preview copy was just made: the preview switches to it.
+    pub fn proxy_made(&mut self, asset: &Id) {
+        self.renderer.forget(asset);
+    }
+
     /// Renders the project at time `t`, fitted inside `max_w` x `max_h`.
     pub fn render_frame(&mut self, t: Time, max_w: u32, max_h: u32) -> EngineResult<RgbaFrame> {
         self.renderer.render(self.editor.timeline(), t, max_w, max_h)
@@ -587,9 +593,22 @@ pub struct Renderer {
     /// Backdrop pictures by (file, width, height).
     backdrops: HashMap<(String, u32, u32), Option<RgbaFrame>>,
     stickers: stickers::StickerPainter,
+    /// Play smooth preview copies where they are made (never for export).
+    pub proxies: bool,
 }
 
 impl Renderer {
+    /// A renderer for the preview: plays smooth copies where made.
+    pub fn for_preview() -> Renderer {
+        Renderer { proxies: true, ..Renderer::default() }
+    }
+
+    /// Closes a file's decoder so the next frame opens it again (after its
+    /// preview copy is made).
+    pub fn forget(&mut self, asset: &Id) {
+        self.decoders.remove(asset);
+    }
+
     /// Video tracks are drawn bottom-up, so the first track is on top.
     pub fn render(&mut self, timeline: &Timeline, t: Time, max_w: u32, max_h: u32) -> EngineResult<RgbaFrame> {
         let settings = &timeline.settings;
@@ -698,7 +717,13 @@ impl Renderer {
         let (w, h) = (canvas.width, canvas.height);
         let decoder = match self.decoders.entry(clip.asset.clone()) {
             std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
-            std::collections::hash_map::Entry::Vacant(e) => e.insert(VideoDecoder::open(&asset.path)?),
+            std::collections::hash_map::Entry::Vacant(e) => {
+                let copy = if self.proxies { proxy::ready(asset) } else { None };
+                e.insert(match copy {
+                    Some(p) => VideoDecoder::open(p).or_else(|_| VideoDecoder::open(&asset.path))?,
+                    None => VideoDecoder::open(&asset.path)?,
+                })
+            }
         };
         let mut src_t = clip.source_at(t);
         if src_t < Time::ZERO {

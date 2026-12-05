@@ -132,6 +132,7 @@ button.soft { background: var(--surface-2); }
 /* Fixed width: "Saving…" and "All changes saved" swap without moving the bar. */
 .save-state { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; min-width: 9.5em; }
 .save-state svg { color: var(--ok); }
+.proxy-note { color: var(--muted); font-size: 12px; white-space: nowrap; }
 
 .banner { padding: 8px 16px; background: #2b1c1d; color: #ffb4b6; text-align: center; }
 
