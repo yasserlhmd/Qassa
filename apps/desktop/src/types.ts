@@ -50,6 +50,8 @@ export interface CaptionStyle {
   animation?: CaptionAnimation; keywords?: boolean; emoji?: boolean;
   /** Show the translation instead of what was said. */
   translated?: boolean;
+  /** Font family for captions, titles, covers and library words; unset is the built-in Cairo. */
+  font?: string;
 }
 export type CaptionAnimation = "none" | "pop" | "words";
 export type TitleLook = "hook" | "banner" | "note";

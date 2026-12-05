@@ -98,6 +98,18 @@ fn bad_captions_are_refused() {
     assert!(ed.execute(&Command::EditCaptions { asset: "talk".into(), transcript: backwards }).is_err());
     let tiny = CaptionStyle { size: 0.1, ..CaptionStyle::default() };
     assert!(ed.execute(&Command::SetCaptionStyle { style: tiny }).is_err());
+    let odd = CaptionStyle { font: Some("Cairo\"/><script>".into()), ..CaptionStyle::default() };
+    assert!(ed.execute(&Command::SetCaptionStyle { style: odd }).is_err());
+}
+
+#[test]
+fn the_words_font_is_kept_and_left_out_when_unset() {
+    let mut ed = project();
+    assert!(!ed.timeline().to_json().contains("\"font\""));
+    let style = CaptionStyle { font: Some("Noto Kufi Arabic".into()), ..CaptionStyle::default() };
+    ed.execute(&Command::SetCaptionStyle { style }).unwrap();
+    let back = Timeline::from_json(&ed.timeline().to_json()).unwrap();
+    assert_eq!(back.captions.font.as_deref(), Some("Noto Kufi Arabic"));
 }
 
 #[test]

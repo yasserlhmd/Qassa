@@ -10,6 +10,8 @@ import type { CaptionAnimation, CaptionLook, CaptionPlace, CaptionStyle, Command
 import { formatClock } from "../types";
 import { CaptionsIcon } from "./Icons";
 import { ListenBox } from "./Listen";
+import { FontPicker } from "./FontPicker";
+import { projectIsArabic } from "../fontMath";
 
 interface Props {
   snap: Snapshot;
@@ -255,6 +257,7 @@ export function CaptionsPanel(p: Props) {
               </button>
             ))}
           </div>
+          <FontPicker font={style.font} arabic={projectIsArabic(tl)} onPick={(font) => setStyle({ font })} onError={onError} />
           <div className="field-row">
             <div>
               <div className="field-label">{t("captionPlace")}</div>

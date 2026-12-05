@@ -271,6 +271,13 @@ test("captions are made, shown, fixed and restyled", async () => {
   await browser.waitUntil(async () => (await project()).timeline.captions.look === "boxed");
   await browser.keys(["Control", "z"]);
   await browser.waitUntil(async () => (await project()).timeline.captions.look === "pop");
+  // The font picker: Cairo comes with the app and is picked; others download when picked (not here: no network).
+  const cairo = await browser.$('[data-testid="font-picker"] [data-font="cairo"]');
+  await cairo.waitForExist({ timeoutMsg: "no font picker" });
+  assert.equal(await cairo.getAttribute("data-state"), "builtIn");
+  assert.equal(await cairo.getAttribute("aria-pressed"), "true");
+  assert.ok((await browser.$$('[data-testid="font-picker"] [data-font]')).length >= 10, "the Arabic fonts are listed");
+  assert.ok(!(await project()).timeline.captions.font, "no font set means Cairo");
   // Animated: word by word, numbers in colour, an emoji. One undo step each.
   await browser.$('[data-animation="words"]').click();
   await browser.waitUntil(async () => (await project()).timeline.captions.animation === "words", { timeoutMsg: "not word by word" });

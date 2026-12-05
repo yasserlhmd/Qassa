@@ -6,6 +6,9 @@ import { TITLE_LOOKS, TITLE_MOTIONS, TITLE_SECONDS, newTitle } from "../titlesMa
 import type { Brand, Command, Snapshot, Time, Title, TitleLook, TitleMotion } from "../types";
 import { DEFAULT_BRAND, TICKS_PER_SECOND, timelineEnd } from "../types";
 import { BrandForm } from "./BrandForm";
+import { FontPicker } from "./FontPicker";
+import { projectIsArabic } from "../fontMath";
+import { looksArabic as looksArabicText } from "../speakMath";
 import { TitleIcon } from "./Icons";
 import { StickerPicker } from "./Stickers";
 
@@ -101,6 +104,12 @@ export function TitlesPanel(p: Props) {
             </button>
           ))}
         </div>
+        <FontPicker
+          font={tl.captions.font}
+          arabic={projectIsArabic(tl) || looksArabicText(text)}
+          onPick={(font) => p.onRun({ command: "setCaptionStyle", style: { ...tl.captions, font } })}
+          onError={onError}
+        />
         <div className="field-row title-add-row">
           <div>
             <div className="field-label">{t("titleFor")}</div>

@@ -2,7 +2,8 @@
 //! stickers and full-frame cards (SVG pictures with words filled in), and
 //! intros and outros (small JSON templates that move SVG pictures and words
 //! over time). Everything is turned into an SVG and drawn with resvg, with
-//! the bundled Cairo font, so the preview and the export look the same.
+//! the bundled Cairo font (or the font the project picked for its words,
+//! once downloaded), so the preview and the export look the same.
 
 use qassa_media::RgbaFrame;
 use qassa_timeline::{Overlay, OverlayField, Time};
@@ -107,8 +108,17 @@ fn width_of(text: &str, size: f32) -> f32 {
         * size
 }
 
-/// The SVG with the brand colour and the words filled in.
-pub fn fill_svg(svg: &str, texts: &std::collections::BTreeMap<String, String>, fields: &[OverlayField], accent: Option<&str>) -> String {
+/// The SVG `font-family` for the project's font: it first, Cairo if missing.
+fn family_list(font: Option<&str>) -> String {
+    match font.map(|f| f.replace(['\'', '"', '<', '>', '&'], "")).filter(|f| !f.trim().is_empty()) {
+        Some(f) => format!("'{}', Cairo, sans-serif", f.trim()),
+        None => "Cairo".to_string(),
+    }
+}
+
+/// The SVG with the brand colour and the words filled in. `font` (the
+/// project's font for words) replaces the family of the filled-in words.
+pub fn fill_svg(svg: &str, texts: &std::collections::BTreeMap<String, String>, fields: &[OverlayField], accent: Option<&str>, font: Option<&str>) -> String {
     let mut out = String::with_capacity(svg.len() + 256);
     let mut rest = svg;
     // The root's colour paints everything drawn in `currentColor`.
@@ -129,11 +139,13 @@ pub fn fill_svg(svg: &str, texts: &std::collections::BTreeMap<String, String>, f
                 let size = attr(tag, "font-size").unwrap_or(48.0);
                 let (fit, lines) = fit_words(&text, fields.iter().find(|f| f.id == id), size);
                 out.push_str(&rest[..at]);
-                out.push_str(&set_attr(tag, "font-size", &format!("{fit:.1}")));
+                let tag = set_attr(tag, "font-size", &format!("{fit:.1}"));
+                let tag = if font.is_some() { set_attr(&tag, "font-family", &family_list(font)) } else { tag };
+                out.push_str(&tag);
                 if lines.len() == 1 {
                     out.push_str(&escape(&lines[0]));
                 } else {
-                    let x = attr(tag, "x").unwrap_or(0.0);
+                    let x = attr(&tag, "x").unwrap_or(0.0);
                     let n = lines.len() as f32;
                     for (i, l) in lines.iter().enumerate() {
                         let dy = if i == 0 { -(n - 1.0) * 0.6 } else { 1.2 };
@@ -269,8 +281,9 @@ fn svg_size(svg: &str) -> (f32, f32) {
     (attr(root, "width").unwrap_or(100.0), attr(root, "height").unwrap_or(100.0))
 }
 
-/// One frame of an intro or outro template, as an SVG of `w` × `h`.
-pub fn template_frame(template: &Value, o: &Overlay, t: f32, w: f32, h: f32, accent: &str) -> String {
+/// One frame of an intro or outro template, as an SVG of `w` × `h`, its
+/// words in `font` (None: Cairo).
+pub fn template_frame(template: &Value, o: &Overlay, t: f32, w: f32, h: f32, accent: &str, font: Option<&str>) -> String {
     let short = w.min(h);
     let mut svg = format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w}\" height=\"{h}\" viewBox=\"0 0 {w} {h}\">");
     let bg = &template["background"];
@@ -281,6 +294,7 @@ pub fn template_frame(template: &Value, o: &Overlay, t: f32, w: f32, h: f32, acc
         template["fields"].as_array().into_iter().flatten().filter_map(|f| Some((f["id"].as_str()?, f["default"]["en"].as_str().unwrap_or("")))).collect();
     let text_of = |id: &str| o.texts.get(id).map(String::as_str).or_else(|| defaults.get(id).copied()).unwrap_or("").to_string();
     let lib = manifest();
+    let family = family_list(font);
     for layer in template["layers"].as_array().into_iter().flatten() {
         let keys: &[Value] = layer["keyframes"].as_array().map(Vec::as_slice).unwrap_or(&[]);
         let opacity = keyframe_value(keys, "opacity", t, 1.0).clamp(0.0, 1.0);
@@ -303,7 +317,7 @@ pub fn template_frame(template: &Value, o: &Overlay, t: f32, w: f32, h: f32, acc
             let text = |fill: &str, dx: f32, alpha: f32| -> String {
                 let mut svg = String::new();
                 svg.push_str(&format!(
-                    "<text x=\"{:.1}\" y=\"{cy:.1}\" font-family=\"Cairo\" font-weight=\"800\" font-size=\"{size:.1}\" text-anchor=\"middle\" dominant-baseline=\"central\" fill=\"{fill}\" fill-opacity=\"{alpha}\">",
+                    "<text x=\"{:.1}\" y=\"{cy:.1}\" font-family=\"{family}\" font-weight=\"800\" font-size=\"{size:.1}\" text-anchor=\"middle\" dominant-baseline=\"central\" fill=\"{fill}\" fill-opacity=\"{alpha}\">",
                     cx + dx
                 ));
                 let n = lines.len() as f32;
@@ -332,7 +346,7 @@ pub fn template_frame(template: &Value, o: &Overlay, t: f32, w: f32, h: f32, acc
                 }
             }
             let colour = colour_of(&layer["colour"], accent);
-            let filled = fill_svg(&source, &texts, &info.fields, Some(&colour));
+            let filled = fill_svg(&source, &texts, &info.fields, Some(&colour), font);
             let (sw, sh) = svg_size(&filled);
             let bw = layer["size"].as_f64().unwrap_or(0.3) as f32 * short;
             let bh = bw * sh / sw;
@@ -372,19 +386,38 @@ pub(crate) struct OverlayPainter {
     cache: HashMap<(u64, u32, u32), Option<(u32, u32, Vec<u8>)>>,
     sources: HashMap<String, Option<Arc<str>>>,
     templates: HashMap<String, Option<Arc<Value>>>,
+    /// The downloaded fonts' generation the fonts were loaded at.
+    generation: u64,
 }
 
 impl Default for OverlayPainter {
     fn default() -> OverlayPainter {
-        let mut db = usvg::fontdb::Database::new();
-        db.load_font_data(crate::captions::FONT.to_vec());
-        db.set_sans_serif_family("Cairo");
-        let options = usvg::Options { font_family: "Cairo".into(), fontdb: Arc::new(db), ..usvg::Options::default() };
-        OverlayPainter { options, cache: HashMap::new(), sources: HashMap::new(), templates: HashMap::new() }
+        let generation = crate::fonts::generation();
+        let options = usvg::Options { font_family: "Cairo".into(), fontdb: Arc::new(font_db()), ..usvg::Options::default() };
+        OverlayPainter { options, cache: HashMap::new(), sources: HashMap::new(), templates: HashMap::new(), generation }
     }
 }
 
+/// Cairo and every downloaded font.
+fn font_db() -> usvg::fontdb::Database {
+    let mut db = usvg::fontdb::Database::new();
+    db.load_font_data(crate::captions::FONT.to_vec());
+    crate::fonts::load_into(&mut db);
+    db.set_sans_serif_family("Cairo");
+    db
+}
+
 impl OverlayPainter {
+    /// Loads the fonts again after one was downloaded.
+    fn refresh_fonts(&mut self) {
+        let now = crate::fonts::generation();
+        if now != self.generation {
+            self.generation = now;
+            self.options.fontdb = Arc::new(font_db());
+            self.cache.clear();
+        }
+    }
+
     fn source(&mut self, file: &str) -> Option<Arc<str>> {
         self.sources.entry(file.to_string()).or_insert_with(|| read_file(file).map(Arc::from)).clone()
     }
@@ -402,11 +435,14 @@ impl OverlayPainter {
         Some((w.max(1), h.max(1), pixmap.take()))
     }
 
-    pub(crate) fn paint(&mut self, canvas: &mut RgbaFrame, o: &Overlay, t: Time, brand_accent: Option<[u8; 3]>) {
+    /// Draws an item; its words are in `font` (the project's font for
+    /// words; None or missing: Cairo).
+    pub(crate) fn paint(&mut self, canvas: &mut RgbaFrame, o: &Overlay, t: Time, brand_accent: Option<[u8; 3]>, font: Option<&str>) {
         let (alpha, scale) = entrance(o, t);
         if alpha <= 0.0 {
             return;
         }
+        self.refresh_fonts();
         let accent = match brand_accent {
             Some([r, g, b]) if !o.fixed_colours => format!("#{r:02x}{g:02x}{b:02x}"),
             _ => LIBRARY_ACCENT.to_string(),
@@ -414,7 +450,7 @@ impl OverlayPainter {
         let (cw, ch) = (canvas.width, canvas.height);
         if o.file.ends_with(".json") {
             let Some(template) = self.template(&o.file) else { return };
-            let svg = template_frame(&template, o, (t - o.start).as_seconds() as f32, cw as f32, ch as f32, &accent);
+            let svg = template_frame(&template, o, (t - o.start).as_seconds() as f32, cw as f32, ch as f32, &accent, font);
             if let Some((w, h, px)) = self.raster(&svg, cw, ch, 1.0, 0.0, 0.0) {
                 blend(canvas, 0, 0, w, h, &px, alpha);
             }
@@ -422,7 +458,7 @@ impl OverlayPainter {
         }
         let Some(source) = self.source(&o.file) else { return };
         let accent = (!o.fixed_colours).then_some(accent.as_str());
-        let svg = fill_svg(&source, &o.texts, &o.fields, accent);
+        let svg = fill_svg(&source, &o.texts, &o.fields, accent, font);
         let (sw, sh) = svg_size(&svg);
         let key_of = |w: u32, h: u32| {
             use std::hash::{Hash, Hasher};
@@ -503,12 +539,16 @@ mod tests {
         let mut texts = std::collections::BTreeMap::new();
         texts.insert("name".to_string(), "A very long name <b>".to_string());
         let fields = vec![OverlayField { id: "name".into(), max_lines: 1, w: 200.0, size: 40.0 }];
-        let out = fill_svg(svg, &texts, &fields, Some("#123456"));
+        let out = fill_svg(svg, &texts, &fields, Some("#123456"), None);
         assert!(out.contains("color=\"#123456\""));
         assert!(out.contains("A very long name &lt;b&gt;</text>"));
         assert!(out.contains(">fixed</text>"));
         let size = attr(&out[out.find("data-field").unwrap() - 6..], "font-size").unwrap();
         assert!(size < 40.0 && size > 10.0, "{size}");
+        assert!(!out.contains("font-family"));
+        let picked = fill_svg(svg, &texts, &fields, None, Some("Amiri"));
+        assert!(picked.contains("data-field=\"name\" x=\"10\" y=\"20\" font-size=") && picked.contains("font-family=\"'Amiri', Cairo, sans-serif\""));
+        assert_eq!(picked.matches("font-family").count(), 1, "only filled-in words change font");
     }
 
     #[test]
@@ -557,7 +597,8 @@ mod tests {
                 fields: Vec::new(),
             };
             let mut canvas = RgbaFrame { width: 180, height: 320, data: vec![90; 180 * 320 * 4], time: Time::ZERO };
-            painter.paint(&mut canvas, &o, Time::from_seconds(1.5), Some([0, 200, 0]));
+            // A font that is not there falls back to Cairo.
+            painter.paint(&mut canvas, &o, Time::from_seconds(1.5), Some([0, 200, 0]), Some("Not A Real Font"));
             assert!(canvas.data.iter().any(|&p| p != 90), "{file} drew nothing");
             drawn += 1;
         }
