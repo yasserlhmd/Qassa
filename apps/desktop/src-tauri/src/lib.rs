@@ -19,6 +19,7 @@ mod player;
 mod postkit;
 mod projects;
 mod proxies;
+mod recording;
 mod reframe;
 mod shorts;
 mod steady;
@@ -533,6 +534,7 @@ pub fn run() {
             cover::cover_moments,
             cover::cover_preview,
             cover::save_cover,
+            recording::save_recording,
             tts::tts_voices,
             tts::tts_speak,
             tts::tts_cancel,

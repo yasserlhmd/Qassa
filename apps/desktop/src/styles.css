@@ -445,7 +445,7 @@ button.danger { color: #e5484d; }
 .swatch.on { border-color: var(--text); box-shadow: 0 0 0 2px var(--bg) inset; }
 .swatch-custom { background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); cursor: pointer; }
 .swatch-custom::-webkit-color-swatch-wrapper { padding: 0; opacity: 0; }
-.home-actions { display: flex; gap: 8px; }
+.home-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .brand-modal { width: min(420px, calc(100% - 32px)); }
 
 /* ---------- Templates ---------- */
@@ -796,3 +796,68 @@ button.link { background: none; padding: 0; color: var(--accent); text-decoratio
 .device-details summary { cursor: pointer; }
 .device-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .subs-import { padding: 0 16px 16px; margin: 0; }
+
+/* ---------- Teleprompter ("Read from a script") ---------- */
+.prompter { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; background: var(--bg); user-select: none; }
+.prompter-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 20px; }
+.prompter-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; min-width: 0; }
+.prompter-main { position: relative; flex: 1; min-height: 0; display: flex; }
+.prompter-edit { flex: 1; display: flex; flex-direction: column; gap: 10px; width: min(820px, 100%); margin: 0 auto; padding: 4px 20px 12px; min-height: 0; }
+.prompter-script {
+  flex: 1; min-height: 120px; resize: none; user-select: text;
+  font: inherit; font-size: 17px; line-height: 1.7; padding: 16px 18px;
+  border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); color: var(--text);
+}
+.prompter-script:focus { outline: none; box-shadow: inset 0 0 0 1.5px var(--accent); }
+.prompter-preview {
+  position: absolute; inset-block-end: 16px; inset-inline-end: 20px; width: min(220px, 30vw);
+  border-radius: var(--radius); transform: scaleX(-1); box-shadow: 0 10px 30px rgb(0 0 0 / 0.4); pointer-events: none;
+}
+.prompter-stage { position: relative; flex: 1; overflow: hidden; background: #0b0c0f; }
+.prompter-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); opacity: 0.4; }
+.prompter-flip { position: absolute; inset: 0; }
+.prompter[data-mirror="on"] .prompter-flip { transform: scaleX(-1); }
+.prompter-text {
+  position: absolute; inset-inline: 0; top: 33%; margin: 0 auto; width: min(1100px, 100%);
+  padding: 0 clamp(16px, 6vw, 80px);
+  font-size: var(--prompter-size, 48px); line-height: var(--prompter-line, 1.5); font-weight: 600;
+  color: var(--cream); white-space: pre-wrap; overflow-wrap: anywhere; will-change: transform;
+  text-shadow: 0 2px 10px rgb(0 0 0 / 0.6);
+}
+/* Soft fades so words arrive and leave gently. */
+.prompter-stage::before, .prompter-stage::after { content: ""; position: absolute; inset-inline: 0; z-index: 1; pointer-events: none; }
+.prompter-stage::before { top: 0; height: 22%; background: linear-gradient(#0b0c0f, transparent); }
+.prompter-stage::after { bottom: 0; height: 30%; background: linear-gradient(transparent, #0b0c0f); }
+.prompter-line {
+  position: absolute; inset-inline: 0; top: 33%; z-index: 2; height: calc(var(--prompter-size, 48px) * var(--prompter-line, 1.5));
+  background: rgb(255 122 69 / 0.07); border-block: 1px solid rgb(255 122 69 / 0.3); pointer-events: none;
+}
+.prompter-line::before, .prompter-line::after { content: ""; position: absolute; top: calc(50% - 9px); border: 9px solid transparent; }
+.prompter-line::before { left: 6px; border-left-color: var(--accent); }
+.prompter-line::after { right: 6px; border-right-color: var(--accent); }
+.prompter-countdown {
+  position: absolute; inset: 0; z-index: 3; display: grid; place-items: center;
+  font-size: clamp(96px, 22vw, 220px); font-weight: 800; color: var(--accent); background: rgb(11 12 15 / 0.6);
+}
+.prompter-end { position: absolute; z-index: 3; inset-inline: 0; bottom: 24px; text-align: center; color: var(--muted); }
+.prompter-notes { display: flex; flex-direction: column; gap: 6px; padding: 8px 20px 0; }
+.prompter-saved { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; color: var(--text); }
+.prompter-rec-on { color: var(--danger); }
+.prompter-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px;
+  padding: 12px 20px 16px; border-top: 1px solid var(--line); background: var(--surface);
+}
+.prompter-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.prompter-slider { display: flex; flex-direction: column; gap: 8px; min-width: 150px; flex: 1 1 150px; max-width: 240px; }
+.prompter-slider input[type="range"] { width: 100%; accent-color: var(--accent); }
+.prompter-record { display: inline-flex; align-items: center; gap: 8px; }
+.prompter-record .rec-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--danger); }
+.prompter-record.on { box-shadow: inset 0 0 0 1.5px var(--danger); }
+.prompter-record.on .rec-dot { animation: rec-blink 1.2s ease-in-out infinite; }
+@keyframes rec-blink { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .prompter-record.on .rec-dot { animation: none; } }
+@media (max-width: 640px) {
+  .prompter-top, .prompter-bar, .prompter-notes { padding-inline: 16px; }
+  .prompter-edit { padding-inline: 16px; }
+  .prompter-slider { max-width: none; }
+}

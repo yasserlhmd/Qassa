@@ -8,6 +8,7 @@ import { PlusIcon } from "./Icons";
 import { BrandForm } from "./BrandForm";
 import { AiModels } from "./AiModels";
 import { DeviceScreen } from "./DeviceScreen";
+import { Prompter } from "./Prompter";
 import { TEMPLATES, type Template } from "../titlesMath";
 import { DEFAULT_BRAND, type Brand } from "../types";
 import { Logo } from "./Logo";
@@ -27,6 +28,7 @@ export function Home({ onOpen, onError }: Props) {
   const [branding, setBranding] = useState<Brand | null>(null);
   const [models, setModels] = useState(false);
   const [device, setDevice] = useState(false);
+  const [prompter, setPrompter] = useState(false);
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<FoundVideo[] | null>(null);
 
@@ -103,6 +105,9 @@ export function Home({ onOpen, onError }: Props) {
           <div className="tagline">{t("appTagline")}</div>
         </div>
         <span className="home-actions">
+          <button className="soft" onClick={() => setPrompter(true)} data-testid="home-prompter">
+            {t("prompterButton")}
+          </button>
           <button className="soft" onClick={() => setDevice(true)} data-testid="home-device">
             {t("devButton")}
           </button>
@@ -189,6 +194,7 @@ export function Home({ onOpen, onError }: Props) {
           }}
         />
       )}
+      {prompter && <Prompter onClose={() => setPrompter(false)} onOpen={(snap) => onOpen(snap)} onError={onError} />}
       {branding && (
         <div className="modal-backdrop" onClick={() => setBranding(null)}>
           <div className="modal brand-modal" onClick={(e) => e.stopPropagation()} data-testid="brand-modal">

@@ -562,6 +562,44 @@ test("the device screen says what this computer can do", async () => {
   await browser.$('[data-testid="device-screen"]').waitForExist({ reverse: true });
 });
 
+test("the teleprompter scrolls a script, mirrors it, and goes back home", async () => {
+  await browser.$('[data-testid="home-prompter"]').click();
+  await browser.$('[data-testid="prompter"]').waitForExist();
+  const script = Array.from({ length: 8 }, (_, i) => `Line ${i + 1}: hello and welcome, today I will show you something simple.`).join("\n");
+  await browser.execute((script) => {
+    const area = document.querySelector('[data-testid="prompter-script"]');
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(area, script);
+    area.dispatchEvent(new Event("input", { bubbles: true }));
+    const speed = document.querySelector('[data-testid="prompter-speed"]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(speed, "260");
+    speed.dispatchEvent(new Event("input", { bubbles: true }));
+  }, script);
+  await browser.waitUntil(async () => (await text('[data-testid="prompter-estimate"]'))?.includes("96 words"), { timeoutMsg: "no read time for the script" });
+  assert.ok((await text(".prompter-slider .field-label")).includes("260"));
+  await browser.$('[data-testid="prompter-start"]').click();
+  await browser.$('[data-testid="prompter-countdown"]').waitForExist({ timeoutMsg: "no countdown" });
+  await browser.$('[data-testid="prompter-countdown"]').waitForExist({ reverse: true, timeout: 6000, timeoutMsg: "the countdown never finished" });
+  const offset = async () => Number(await browser.$('[data-testid="prompter-text"]').getAttribute("data-offset"));
+  await browser.waitUntil(async () => (await offset()) > 20, { timeout: 5000, timeoutMsg: "the words did not move" });
+  // Pause holds the words still; space sets them going again.
+  await browser.$('[data-testid="prompter-pause"]').click();
+  const held = await offset();
+  await browser.pause(600);
+  assert.equal(await offset(), held, "the words moved while paused");
+  await browser.keys(" ");
+  await browser.waitUntil(async () => (await offset()) > held, { timeout: 5000, timeoutMsg: "space did not resume" });
+  await browser.$('[data-testid="prompter-mirror"]').click();
+  assert.equal(await browser.$('[data-testid="prompter"]').getAttribute("data-mirror"), "on");
+  const flip = await browser.execute(() => getComputedStyle(document.querySelector(".prompter-flip")).transform);
+  assert.ok(flip.startsWith("matrix(-1"), flip);
+  await browser.pause(200);
+  await shot("prompter");
+  await browser.$('[data-testid="prompter-close"]').click();
+  await browser.$('[data-testid="prompter"]').waitForExist({ reverse: true });
+  await browser.$('[data-testid="new-video"]').waitForExist();
+  await browser.execute(() => localStorage.removeItem("qassa.prompter"));
+});
+
 test("a new video asks what you are making and sets the size", async () => {
   await browser.$('[data-testid="new-video"]').click();
   await shot("new-video-picker");
