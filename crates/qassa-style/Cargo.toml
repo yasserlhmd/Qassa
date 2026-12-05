@@ -1,0 +1,20 @@
+[package]
+name = "qassa-style"
+description = "Qassa's Copy a style: measures how a video is edited and applies the same choices to another, in one undo step"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+qassa-timeline = { path = "../qassa-timeline" }
+qassa-media = { path = "../qassa-media" }
+qassa-engine = { path = "../qassa-engine" }
+qassa-music = { path = "../qassa-music" }
+
+[lints]
+workspace = true

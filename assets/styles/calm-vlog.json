@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "id": "calm-vlog",
+  "name": {
+    "en": "Calm vlog",
+    "ar": "فلوق هادئ"
+  },
+  "shotSeconds": 4.5,
+  "cutsPerMinute": 12,
+  "onBeat": {
+    "on": false,
+    "share": 0.2
+  },
+  "transition": {
+    "kind": "fade",
+    "seconds": 0.5
+  },
+  "captions": {
+    "place": "bottom",
+    "size": 1.0,
+    "animation": "none"
+  },
+  "hookTitle": false,
+  "look": {
+    "light": 0.08,
+    "contrast": -0.05,
+    "colour": -0.05,
+    "warmth": 0.2,
+    "fade": 0.15
+  },
+  "framing": {
+    "shape": "9:16",
+    "tight": false
+  },
+  "music": {
+    "mood": "chill",
+    "bpm": 80,
+    "duck": true
+  },
+  "sfxOnCuts": false,
+  "pauseThreshold": 0.8,
+  "wordsPerMinute": 140,
+  "ending": "outro-thanks-minimal"
+}

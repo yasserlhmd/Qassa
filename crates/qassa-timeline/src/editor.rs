@@ -67,29 +67,29 @@ impl Editor {
     }
 
     pub fn execute(&mut self, command: &Command) -> EditResult<()> {
-        let mut ops = command.to_ops(&self.timeline)?;
-        let moves_picture = matches!(
-            command,
-            Command::CutSource { .. } | Command::Delete { ripple: true, .. } | Command::KeepRanges { .. } | Command::MoveSpan { .. } | Command::SetSpeed { .. }
-        );
-        if moves_picture && (!self.timeline.titles.is_empty() || !self.timeline.stickers.is_empty() || !self.timeline.overlays.is_empty()) {
-            // Titles and stickers follow the picture they start on.
-            let mut after = self.timeline.clone();
-            apply_all(&mut after, ops.clone())?;
-            let titles = crate::graphics::follow_titles(&self.timeline, &after);
-            if titles != after.titles {
-                ops.push(Op::SetTitles { titles });
-            }
-            let stickers = crate::graphics::follow_stickers(&self.timeline, &after);
-            if stickers != after.stickers {
-                ops.push(Op::SetStickers { stickers });
-            }
-            let overlays = crate::graphics::follow_overlays(&self.timeline, &after);
-            if overlays != after.overlays {
-                ops.push(Op::SetOverlays { overlays });
-            }
-        }
+        let ops = command_ops(&self.timeline, command)?;
         self.apply(command.label(), ops)
+    }
+
+    /// The ops that running `commands` one after another would apply, each
+    /// seeing what the ones before it changed, and the timeline they leave.
+    /// Nothing changes here: pass the ops to [`Editor::apply`] for one step.
+    pub fn ops_for_all(&self, commands: &[Command]) -> EditResult<(Vec<Op>, Timeline)> {
+        let mut scratch = self.timeline.clone();
+        let mut all = Vec::new();
+        for command in commands {
+            let ops = command_ops(&scratch, command)?;
+            let (applied, _) = apply_all(&mut scratch, ops)?;
+            all.extend(applied);
+        }
+        Ok((all, scratch))
+    }
+
+    /// Runs several commands as one undoable step called `label`: all of
+    /// them happen, or none (the first error is returned).
+    pub fn execute_all(&mut self, label: &str, commands: &[Command]) -> EditResult<()> {
+        let (ops, _) = self.ops_for_all(commands)?;
+        self.apply(label, ops)
     }
 
     pub fn apply(&mut self, label: &str, ops: Vec<Op>) -> EditResult<()> {
@@ -120,6 +120,34 @@ impl Editor {
         self.revision += 1;
         true
     }
+}
+
+/// The ops of `command` on `tl`, with titles, stickers and library items
+/// following the picture they start on when the command moves picture.
+fn command_ops(tl: &Timeline, command: &Command) -> EditResult<Vec<Op>> {
+    let mut ops = command.to_ops(tl)?;
+    let moves_picture = matches!(
+        command,
+        Command::CutSource { .. } | Command::Delete { ripple: true, .. } | Command::KeepRanges { .. } | Command::MoveSpan { .. } | Command::SetSpeed { .. }
+    );
+    if moves_picture && (!tl.titles.is_empty() || !tl.stickers.is_empty() || !tl.overlays.is_empty()) {
+        // Titles and stickers follow the picture they start on.
+        let mut after = tl.clone();
+        apply_all(&mut after, ops.clone())?;
+        let titles = crate::graphics::follow_titles(tl, &after);
+        if titles != after.titles {
+            ops.push(Op::SetTitles { titles });
+        }
+        let stickers = crate::graphics::follow_stickers(tl, &after);
+        if stickers != after.stickers {
+            ops.push(Op::SetStickers { stickers });
+        }
+        let overlays = crate::graphics::follow_overlays(tl, &after);
+        if overlays != after.overlays {
+            ops.push(Op::SetOverlays { overlays });
+        }
+    }
+    Ok(ops)
 }
 
 /// Applies ops in order. Returns (applied ops, inverse ops in undo order).

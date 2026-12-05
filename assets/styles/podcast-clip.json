@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "id": "podcast-clip",
+  "name": {
+    "en": "Podcast clip",
+    "ar": "مقطع بودكاست"
+  },
+  "shotSeconds": 6,
+  "cutsPerMinute": 8,
+  "onBeat": {
+    "on": false,
+    "share": 0
+  },
+  "zoom": {
+    "everySeconds": 5,
+    "scale": 1.12
+  },
+  "captions": {
+    "place": "middle",
+    "size": 1.3,
+    "highlight": "#ffd60a",
+    "animation": "words"
+  },
+  "hookTitle": true,
+  "look": {
+    "light": 0,
+    "contrast": 0.1,
+    "colour": 0.05,
+    "warmth": 0.05,
+    "fade": 0
+  },
+  "framing": {
+    "shape": "9:16",
+    "tight": true
+  },
+  "sfxOnCuts": false,
+  "pauseThreshold": 0.5,
+  "wordsPerMinute": 160,
+  "ending": "cta-follow"
+}

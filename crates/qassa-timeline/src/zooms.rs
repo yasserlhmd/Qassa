@@ -17,6 +17,8 @@ pub enum Emphasis {
 pub const ZOOM_GAP: f64 = 3.5;
 /// How much a zoom pushes in.
 pub const ZOOM_SCALE: f32 = 1.15;
+/// The closest two zooms can be: one push in, hold and back must end first.
+pub const ZOOM_MIN_GAP: f64 = 2.0;
 const PUSH: f64 = 0.15;
 const HOLD: f64 = 1.4;
 const BACK: f64 = 0.35;
@@ -192,6 +194,11 @@ fn is_question(text: &str) -> bool {
 
 /// The moments worth a zoom, in source time, best first within each gap.
 pub fn emphasis(words: &[Word]) -> Vec<(Time, Emphasis)> {
+    emphasis_spaced(words, ZOOM_GAP)
+}
+
+/// Like [`emphasis`], with at least `gap_seconds` between two moments.
+pub fn emphasis_spaced(words: &[Word], gap_seconds: f64) -> Vec<(Time, Emphasis)> {
     // A question zooms where it starts, so the push lands as it is asked.
     let mut marks: Vec<(usize, Emphasis)> = Vec::new();
     let mut start = 0;
@@ -222,7 +229,7 @@ pub fn emphasis(words: &[Word]) -> Vec<(Time, Emphasis)> {
     }
     marks.sort_by_key(|(i, k)| (*i, rank(*k)));
     // Keep them apart: when two are close, the stronger kind wins.
-    let gap = Time::from_seconds(ZOOM_GAP);
+    let gap = Time::from_seconds(gap_seconds);
     let mut out: Vec<(Time, Emphasis)> = Vec::new();
     for (i, kind) in marks {
         let at = words[i].start;
@@ -279,22 +286,45 @@ impl Timeline {
     /// A zoom motion for every picture clip whose words have moments worth a
     /// zoom. Clips that already move are left as they are.
     pub fn auto_zooms(&self) -> Vec<(Id, Motion)> {
+        self.auto_zooms_with(ZOOM_GAP, ZOOM_SCALE, false)
+    }
+
+    /// Auto zooms at least `gap` seconds apart that push in to `scale`.
+    /// With `untimed`, clips without words get a push-in every `gap` seconds
+    /// too (a copied style that zooms on a steady rhythm). Clips that already
+    /// move are left as they are. The gap is kept between 2 and 30 seconds
+    /// and the scale between 1.02 and 1.6, so zooms never overlap or fly off.
+    pub fn auto_zooms_with(&self, gap: f64, scale: f32, untimed: bool) -> Vec<(Id, Motion)> {
+        let gap = if gap.is_finite() { gap.clamp(ZOOM_MIN_GAP, 30.0) } else { ZOOM_GAP };
+        let scale = if scale.is_finite() { scale.clamp(1.02, 1.6) } else { ZOOM_SCALE };
         let mut out = Vec::new();
         for track in self.tracks.iter().filter(|t| t.kind == crate::model::TrackKind::Video) {
             for c in &track.clips {
                 if c.motion.is_some() {
                     continue;
                 }
-                let Some(t) = self.transcripts.get(&c.asset) else { continue };
                 let from = c.source_in + Time::from_seconds(0.3);
                 let to = c.source_out() - Time::from_seconds(PUSH + HOLD + BACK);
+                let moments: Vec<Time> = match self.transcripts.get(&c.asset) {
+                    Some(t) => emphasis_spaced(&t.words, gap).into_iter().map(|(at, _)| at).collect(),
+                    None if untimed && self.assets.get(&c.asset).is_some_and(|a| a.kind == crate::model::AssetKind::Video) => {
+                        let mut at = from + Time::from_seconds(PUSH);
+                        let mut all = Vec::new();
+                        while at <= to {
+                            all.push(at);
+                            at = at + Time::from_seconds(gap);
+                        }
+                        all
+                    }
+                    None => continue,
+                };
                 let mut keys: Vec<MotionKey> = Vec::new();
-                for (at, _) in emphasis(&t.words).into_iter().filter(|(at, _)| *at >= from && *at <= to) {
+                for at in moments.into_iter().filter(|at| *at >= from && *at <= to) {
                     if keys.len() + 4 > 200 {
                         break;
                     }
                     let k = |t: f64, scale: f32| MotionKey { scale, ..MotionKey::at(at + Time::from_seconds(t)) };
-                    keys.extend([k(-PUSH, 1.0), k(0.0, ZOOM_SCALE), k(HOLD, ZOOM_SCALE), k(HOLD + BACK, 1.0)]);
+                    keys.extend([k(-PUSH, 1.0), k(0.0, scale), k(HOLD, scale), k(HOLD + BACK, 1.0)]);
                 }
                 if !keys.is_empty() {
                     out.push((c.id.clone(), Motion { keys }));

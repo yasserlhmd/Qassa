@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "id": "fast-hype",
+  "name": {
+    "en": "Fast hype",
+    "ar": "حماس سريع"
+  },
+  "shotSeconds": 1.5,
+  "cutsPerMinute": 36,
+  "onBeat": {
+    "on": true,
+    "share": 0.7
+  },
+  "zoom": {
+    "everySeconds": 3,
+    "scale": 1.18
+  },
+  "transition": {
+    "kind": "zoomPunch",
+    "seconds": 0.3
+  },
+  "captions": {
+    "place": "middle",
+    "size": 1.4,
+    "highlight": "#ffd60a",
+    "animation": "pop"
+  },
+  "hookTitle": true,
+  "look": {
+    "light": 0.05,
+    "contrast": 0.25,
+    "colour": 0.2,
+    "warmth": 0.12,
+    "fade": 0
+  },
+  "framing": {
+    "shape": "9:16",
+    "tight": true
+  },
+  "music": {
+    "mood": "upbeat",
+    "bpm": 120,
+    "duck": true
+  },
+  "sfxOnCuts": true,
+  "pauseThreshold": 0.35,
+  "wordsPerMinute": 180,
+  "ending": "cta-follow"
+}

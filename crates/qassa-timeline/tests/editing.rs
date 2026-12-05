@@ -473,6 +473,79 @@ fn auto_zoom_pushes_in_on_numbers_and_questions_in_one_undo_step() {
 }
 
 #[test]
+fn auto_zoom_every_sets_its_own_gap_and_scale_and_zooms_clips_without_words() {
+    let mut ed = project();
+    // No words at all: plain AutoZoom does nothing, the timed one pushes in every 4 s.
+    ed.execute(&Command::AutoZoom).unwrap();
+    assert!(ed.timeline().clip(&"c1".into()).unwrap().motion.is_none());
+    let depth = ed.undo_depth();
+    ed.execute(&Command::AutoZoomEvery { gap: 4.0, scale: 1.25 }).unwrap();
+    assert_eq!(ed.undo_depth(), depth + 1);
+    assert_eq!(ed.undo_label(), Some("Auto zoom"));
+    let m = ed.timeline().clip(&"c1".into()).unwrap().motion.clone().expect("zooms on a rhythm");
+    let peaks: Vec<f64> = m.keys.iter().skip(1).step_by(4).map(|k| k.at.as_seconds()).collect();
+    assert_eq!(peaks.len(), 2, "{peaks:?}");
+    assert!((peaks[1] - peaks[0] - 4.0).abs() < 1e-6);
+    assert!(m.keys.iter().all(|k| k.scale == 1.0 || k.scale == 1.25));
+    assert!(ed.execute(&Command::AutoZoomEvery { gap: f64::NAN, scale: 1.2 }).is_err());
+    assert!(ed.undo());
+    assert!(ed.timeline().clip(&"c1".into()).unwrap().motion.is_none());
+
+    // With words, the gap spaces the moments out: 2 s lets both numbers in.
+    let said = ["We", "spent", "300", "riyals", "and", "500", "more", "on", "coffee", "today"];
+    let words: Vec<Word> = said.iter().enumerate().map(|(i, w)| Word::new(*w, s(i as f64), s(i as f64 + 0.6))).collect();
+    ed.execute(&Command::AddCaptions { transcripts: vec![("talk".into(), Transcript { language: "en".into(), words: words.clone() })] }).unwrap();
+    assert_eq!(emphasis_spaced(&words, 2.0).len(), 2);
+    assert_eq!(emphasis(&words).len(), 1, "the default gap keeps one");
+    ed.execute(&Command::AutoZoomEvery { gap: 2.0, scale: 1.1 }).unwrap();
+    let m = ed.timeline().clip(&"c1".into()).unwrap().motion.clone().unwrap();
+    assert_eq!(m.keys.len(), 8);
+    assert_eq!(m.keys[1].at, s(2.0));
+    assert_eq!(m.keys[5].at, s(5.0));
+}
+
+#[test]
+fn several_commands_run_as_one_undo_step() {
+    let mut ed = project();
+    let before = ed.timeline().clone();
+    let depth = ed.undo_depth();
+    let look = Look { warmth: 0.3, ..Default::default() };
+    let commands = [
+        Command::SetLook { clips: vec!["c1".into(), "c2".into()], look: Some(look.clone()), each: vec![] },
+        Command::SetTransition { clips: vec!["c2".into()], transition: Some(Transition { kind: TransitionKind::Flash, duration: s(0.3) }) },
+        Command::AutoZoomEvery { gap: 3.0, scale: 1.2 },
+    ];
+    let (ops, after) = ed.ops_for_all(&commands).unwrap();
+    assert!(!ops.is_empty());
+    assert_eq!(ed.timeline(), &before, "planning changes nothing");
+    ed.execute_all("Apply style", &commands).unwrap();
+    assert_eq!(ed.timeline(), &after);
+    assert_eq!(ed.undo_depth(), depth + 1);
+    assert_eq!(ed.undo_label(), Some("Apply style"));
+    assert_eq!(ed.timeline().clip(&"c2".into()).unwrap().look, Some(look));
+    assert!(ed.undo());
+    assert_eq!(ed.timeline(), &before);
+    // One bad command and nothing happens.
+    let bad = [commands[0].clone(), Command::SetVolume { clips: vec!["nope".into()], volume: 1.0 }];
+    assert!(ed.execute_all("Apply style", &bad).is_err());
+    assert_eq!(ed.timeline(), &before);
+}
+
+#[test]
+fn pauses_can_be_cut_tighter_or_looser() {
+    let mut ed = project();
+    // Words with gaps of 0.5 s and 1.0 s between them.
+    let words = vec![Word::new("one", s(0.0), s(0.5)), Word::new("two", s(1.0), s(1.5)), Word::new("three", s(2.5), s(3.0))];
+    ed.execute(&Command::AddCaptions { transcripts: vec![("talk".into(), Transcript { language: "en".into(), words })] }).unwrap();
+    let tl = ed.timeline();
+    let count = |c: Vec<AssetCuts>| c.iter().map(|c| c.ranges.len()).sum::<usize>();
+    let default = count(tl.pause_cuts());
+    assert_eq!(count(tl.pause_cuts_over(PAUSE_MIN)), default);
+    assert_eq!(count(tl.pause_cuts_over(s(0.4))), default + 1, "the 0.5 s gap goes too");
+    assert_eq!(count(tl.pause_cuts_over(s(2.0))), 1, "only the long silence after the words");
+}
+
+#[test]
 fn sound_track_and_ears_are_set_per_file_and_undone() {
     let mut ed = project();
     // An OBS file with two sound tracks.

@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "id": "breaking-news",
+  "name": {
+    "en": "Breaking news",
+    "ar": "خبر عاجل"
+  },
+  "shotSeconds": 2.5,
+  "cutsPerMinute": 24,
+  "onBeat": {
+    "on": false,
+    "share": 0
+  },
+  "zoom": {
+    "everySeconds": 4,
+    "scale": 1.1
+  },
+  "transition": {
+    "kind": "flash",
+    "seconds": 0.2
+  },
+  "captions": {
+    "place": "bottom",
+    "size": 1.3,
+    "highlight": "#ff3b30",
+    "animation": "pop"
+  },
+  "hookTitle": true,
+  "look": {
+    "light": 0,
+    "contrast": 0.2,
+    "colour": 0.05,
+    "warmth": -0.1,
+    "fade": 0
+  },
+  "framing": {
+    "shape": "9:16",
+    "tight": false
+  },
+  "music": {
+    "mood": "drums",
+    "bpm": 100,
+    "duck": true
+  },
+  "sfxOnCuts": true,
+  "pauseThreshold": 0.4,
+  "wordsPerMinute": 175,
+  "ending": "cta-follow"
+}

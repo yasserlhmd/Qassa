@@ -164,12 +164,17 @@ pub struct CutEffect {
 impl crate::model::Timeline {
     /// Long silences in every transcribed file, as cuts.
     pub fn pause_cuts(&self) -> Vec<AssetCuts> {
+        self.pause_cuts_over(PAUSE_MIN)
+    }
+
+    /// Silences longer than `min_gap` in every transcribed file, as cuts
+    /// (a copied style can cut tighter or looser than [`PAUSE_MIN`]).
+    pub fn pause_cuts_over(&self, min_gap: Time) -> Vec<AssetCuts> {
+        // Never so tight that the breathing room on both sides overlaps.
+        let min_gap = min_gap.max(PAUSE_PAD + PAUSE_PAD + MIN_PIECE);
         self.transcripts
             .iter()
-            .map(|(asset, t)| AssetCuts {
-                asset: asset.clone(),
-                ranges: find_pauses(&t.words, self.assets.get(asset).map(|a| a.duration), PAUSE_MIN, PAUSE_PAD),
-            })
+            .map(|(asset, t)| AssetCuts { asset: asset.clone(), ranges: find_pauses(&t.words, self.assets.get(asset).map(|a| a.duration), min_gap, PAUSE_PAD) })
             .filter(|c| !c.ranges.is_empty())
             .collect()
     }

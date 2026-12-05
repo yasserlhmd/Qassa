@@ -49,6 +49,15 @@ impl FaceFinder {
         Some((cx.clamp(0.0, 1.0), cy.clamp(0.0, 1.0)))
     }
 
+    /// How tall the biggest face is, as a part of the picture's height.
+    pub fn biggest_face_height(&mut self, frame: &RgbaFrame) -> Option<f32> {
+        let gray: Vec<u8> = frame.data.chunks_exact(4).map(|p| ((p[0] as u32 * 77 + p[1] as u32 * 150 + p[2] as u32 * 29) >> 8) as u8).collect();
+        let image = rustface::ImageData::new(&gray, frame.width, frame.height);
+        let faces = self.detector.detect(&image);
+        let best = faces.iter().max_by_key(|f| f.bbox().width() * f.bbox().height())?;
+        Some((best.bbox().height() as f32 / frame.height.max(1) as f32).clamp(0.0, 1.0))
+    }
+
     /// Looks for the face in `[from, to)` of a video every [`FACE_STEP`].
     /// `progress` gets 0..1 and returns false to stop.
     pub fn track(

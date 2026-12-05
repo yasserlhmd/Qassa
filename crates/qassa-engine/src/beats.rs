@@ -205,40 +205,45 @@ impl Engine {
     /// The edit of [`Engine::cut_to_beats`] with beats found before (for
     /// finding them without holding the engine).
     pub fn cut_on_beats(&mut self, beats: &MusicBeats) -> EngineResult<BeatCut> {
-        let tl = self.timeline().clone();
-        let on_timeline = &beats.on_timeline;
-        let track = tl
-            .tracks
-            .iter()
-            .filter(|t| t.kind == TrackKind::Video && !t.locked)
-            .max_by_key(|t| t.clips.len())
-            .filter(|t| t.clips.len() >= 2)
-            .ok_or_else(|| EngineError::Invalid("add two or more clips first".into()))?;
-        let room = |c: &Clip| -> Option<Time> {
-            let a = tl.assets.get(&c.asset)?;
-            a.is_bounded().then(|| c.unscaled(a.duration - c.source_in).max(c.duration))
-        };
-        let pieces: Vec<Piece> = track.clips.iter().map(|c| Piece { length: c.duration.as_seconds(), longest: room(c).map(Time::as_seconds) }).collect();
-        let first = track.clips[0].start;
-        let lengths = fit_to_beats(first.as_seconds(), &pieces, on_timeline, SHORTEST);
-
-        let mut ops: Vec<Op> = track.clips.iter().map(|c| Op::RemoveClip { clip: c.id.clone() }).collect();
-        let mut end = first.as_seconds();
-        let mut at = first;
-        for (c, len) in track.clips.iter().zip(lengths) {
-            end += len;
-            let mut n = c.clone();
-            n.start = at;
-            n.duration = (Time::from_seconds(end) - at).max(Time(1));
-            if let Some(most) = room(c) {
-                n.duration = n.duration.min(most);
-            }
-            at = n.end();
-            ops.push(Op::InsertClip { track: track.id.clone(), clip: n });
-        }
+        let (ops, clips) = beat_cut_ops(self.timeline(), beats)?;
         self.editor.apply("Cut to the beat", ops)?;
-        Ok(BeatCut { bpm: beats.bpm, clips: track.clips.len() })
+        Ok(BeatCut { bpm: beats.bpm, clips })
     }
+}
+
+/// The ops of [`Engine::cut_on_beats`] on `tl`, and how many clips they fit.
+pub fn beat_cut_ops(tl: &qassa_timeline::Timeline, beats: &MusicBeats) -> EngineResult<(Vec<Op>, usize)> {
+    let on_timeline = &beats.on_timeline;
+    let track = tl
+        .tracks
+        .iter()
+        .filter(|t| t.kind == TrackKind::Video && !t.locked)
+        .max_by_key(|t| t.clips.len())
+        .filter(|t| t.clips.len() >= 2)
+        .ok_or_else(|| EngineError::Invalid("add two or more clips first".into()))?;
+    let room = |c: &Clip| -> Option<Time> {
+        let a = tl.assets.get(&c.asset)?;
+        a.is_bounded().then(|| c.unscaled(a.duration - c.source_in).max(c.duration))
+    };
+    let pieces: Vec<Piece> = track.clips.iter().map(|c| Piece { length: c.duration.as_seconds(), longest: room(c).map(Time::as_seconds) }).collect();
+    let first = track.clips[0].start;
+    let lengths = fit_to_beats(first.as_seconds(), &pieces, on_timeline, SHORTEST);
+
+    let mut ops: Vec<Op> = track.clips.iter().map(|c| Op::RemoveClip { clip: c.id.clone() }).collect();
+    let mut end = first.as_seconds();
+    let mut at = first;
+    for (c, len) in track.clips.iter().zip(lengths) {
+        end += len;
+        let mut n = c.clone();
+        n.start = at;
+        n.duration = (Time::from_seconds(end) - at).max(Time(1));
+        if let Some(most) = room(c) {
+            n.duration = n.duration.min(most);
+        }
+        at = n.end();
+        ops.push(Op::InsertClip { track: track.id.clone(), clip: n });
+    }
+    Ok((ops, track.clips.len()))
 }
 
 /// The beats of the project's music, in timeline seconds.
