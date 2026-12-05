@@ -7,6 +7,11 @@ The milestone names (v0.1 to v1.x) below are the steps on the [roadmap](https://
 ## [Unreleased]
 
 ### Added
+- **Ask Qassa has three modes.** **Plan** (where it starts) lists the smallest steps and changes nothing until you press Do it; untick steps or type more to add to the plan. **Action** does exactly that plan, with a live checklist of what is done, what runs now and what is next, and checks every step afterwards ("Checked: the video is 3 s shorter"). **Debug** investigates a problem you describe ("the music drowns my voice"), shows the most likely cause and fixes it in one click. Helpers for cutting, words, sound, picture and sharing work side by side when nothing they touch overlaps. Works with the built-in AI model and with your own key; Debug's checks always stay on your computer.
+- Ask Qassa can **turn the music down under the voice** ("duck the music").
+
+### Changed
+- **Simpler screens.** The editor shows the main tools first; the rest wait under **More tools**. Panels show their essentials, with less common settings under **More options** (captions translate, font, place and size; title motion and length; music beat cut and sound effects; export size, file size, shapes and extras; which ear; style parts and strength; green screen; moving a clip by hand). Brand, AI models, your devices and the device check moved into **Settings** on the home screen.
 - **Export to a file size**: pick "Under 10 MB" (Discord and chat apps), "Under 25 MB" (email), 50 MB or 100 MB, and each video is made to fit. Long videos get a slightly smaller picture when that looks cleaner than squeezing.
 - **Subtitles you already have**: bring an SRT or VTT file into Captions instead of waiting for Qassa to listen. Old Arabic files saved in Windows encoding read correctly too.
 - **Subtitles inside the video**: when you export with the captions file picked, the video also carries them as subtitles viewers can turn on in their player.

@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { AudioSetup, Brand, CaptionStyle, Command, Id, Library, Look, Snapshot, Time } from "./types";
+import type { AudioSetup, Brand, BrandProfiles, Palette, CaptionStyle, Command, Id, Library, Look, Snapshot, Time } from "./types";
 import type { ClipReport, PostReport } from "./types";
 import type { Moment } from "./shortsMath";
 import type { Outline } from "./outlineMath";
@@ -178,6 +178,13 @@ export const api = {
   cancelSteady: () => invoke<void>("cancel_steady"),
   getBrand: () => invoke<Brand | null>("get_brand"),
   saveBrand: (brand: Brand, apply: boolean) => invoke<Snapshot>("save_brand", { brand, apply }),
+  // Brand profiles and colours from a picture
+  brandProfiles: () => invoke<BrandProfiles>("brand_profiles"),
+  brandProfileSave: (id: string, name: string, brand: Brand, apply: boolean) =>
+    invoke<[BrandProfiles, Snapshot]>("brand_profile_save", { id, name, brand, apply }),
+  brandProfileUse: (id: string, apply: boolean) => invoke<[BrandProfiles, Snapshot]>("brand_profile_use", { id, apply }),
+  brandProfileDelete: (id: string) => invoke<BrandProfiles>("brand_profile_delete", { id }),
+  brandPalettes: (path: string) => invoke<Palette[]>("brand_palettes", { path }),
   renameProject: (name: string) => invoke<Snapshot>("rename_project", { name }),
   closeProject: () => invoke<Snapshot>("close_project"),
   exportPath: () => invoke<string>("export_path"),
@@ -269,6 +276,7 @@ export const api = {
   /** Starts in the background; see "reframe-progress" / "reframe-done" events. */
   makeVertical: () => invoke<void>("make_vertical"),
   chatPlan: (request: string) => invoke<ChatPlan>("chat_plan", { request }),
+  chatDiagnose: (symptom: string) => invoke<{ topics: string[]; by: string }>("chat_diagnose", { symptom }),
   shortsModel: () => invoke<ThinkState>("shorts_model"),
   /** Starts in the background; see ShortsProgress / ShortsDone events. */
   findShorts: (smart: boolean) => invoke<void>("find_shorts", { smart }),
@@ -295,7 +303,11 @@ export const api = {
 };
 
 export interface ExportDone { path: string; files?: string[]; error: string | null; cancelled: boolean }
-export interface ExportPlan { video: boolean; size: number | null; shapes: string[]; audio: boolean; gif: boolean; cover: boolean; captions: boolean; targetMb: number | null; at: Time }
+export interface ExportPlan {
+  video: boolean; size: number | null; shapes: string[]; audio: boolean; gif: boolean; cover: boolean; captions: boolean; targetMb: number | null; at: Time;
+  // Try two hooks: two or more make one video per hook, "(Hook A)", "(Hook B)"…
+  hooks?: { text: string; opening: string | null }[];
+}
 
 export interface AiModelRow { id: string; job: string; bytes: number; size: string; suggested: boolean; ready: boolean; partial: number; chosen: boolean }
 export type Tier = "basic" | "light" | "standard" | "strong" | "workstation";
@@ -353,4 +365,45 @@ export const checksApi = {
   safeArea: (whereTo: string, width: number, height: number) => invoke<[number, number, number, number] | null>("safe_area", { whereTo, width, height }),
   /** Several commands as one undo step. */
   executeAll: (label: string, commands: Command[]) => invoke<Snapshot>("execute_all", { label, commands }),
+};
+
+// Script-true captions
+export interface ScriptTake { asset: Id; path: string; script: string | null; hasWords: boolean }
+export type LineStatus = "good" | "unclear" | "skipped";
+export interface ScriptLine { index: number; text: string; status: LineStatus; said: number; words: number; from: Time; to: Time }
+export const scriptApi = {
+  /** Keeps the script a teleprompter take was read from, beside the take. */
+  remember: (path: string, script: string) => invoke<void>("script_remember", { path, script }),
+  /** Files with speech on the timeline, with the script each was read from when known. */
+  takes: () => invoke<ScriptTake[]>("script_takes"),
+  /** The script's words on the captions (one undo step), and how each line went. */
+  captions: (asset: Id, script: string) => invoke<{ snap: Snapshot; lines: ScriptLine[]; changed: number }>("script_captions", { asset, script }),
+  /** A new take of these lines, put in where they belong (one undo step). */
+  splice: (asset: Id, lines: { text: string; from: Time; to: Time }[], take: string) => invoke<Snapshot>("script_splice", { asset, lines, take }),
+};
+
+// Post pack folder
+export type PackPlatform = "tikTok" | "reels" | "shorts" | "youTube";
+export interface PackCaption { platform: PackPlatform; text: string }
+export interface PackPlan {
+  files: string[]; title: string; captions: PackCaption[]; hashtags: string[];
+  reminder: { at: number; minutesBefore: number; tzid: string | null; offsetMinutes: number | null } | null;
+  lang: string;
+}
+export const packApi = {
+  /** A caption per platform, a YouTube title and hashtags for the open video. */
+  texts: () => invoke<{ title: string; hashtags: string[]; captions: PackCaption[] }>("post_pack_texts"),
+  /** Makes the folder beside the exported files; gives where and what is in it. */
+  make: (plan: PackPlan) => invoke<{ folder: string; files: string[] }>("post_pack", { plan }),
+};
+
+// Make a video from an idea
+import type { IdeaBrief, IdeaCard, IdeaPlan } from "./ideaMath";
+export const ideaApi = {
+  questions: (brief: IdeaBrief, lang: AdLang) => invoke<AdQuestion[]>("idea_questions_for", { brief, lang }),
+  answer: (brief: IdeaBrief, id: string, value: string) => invoke<IdeaBrief>("idea_answer_for", { brief, id, value }),
+  plan: (brief: IdeaBrief, lang: AdLang) => invoke<IdeaPlan>("idea_plan_for", { brief, lang }),
+  check: (brief: IdeaBrief, script: AdScript) => invoke<AdIssue[]>("idea_check_for", { brief, script }),
+  /** A text-and-voice draft on the open project, one undo step ("idea-voice-read" while reading). */
+  textVideo: (video: { cards: IdeaCard[]; voice: string | null; speed: number; background: number; lang: AdLang }) => invoke<Snapshot>("idea_text_video", { video }),
 };

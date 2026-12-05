@@ -52,6 +52,7 @@ pub const TOOLS: &[(&str, &str, &str)] = &[
     ("title", "the words", "put a hook title on screen at the start"),
     ("speak", "the words", "a voice reads these words aloud at the playhead (text to speech, Arabic or English)"),
     ("sfx", "", "add sound effects: a whoosh on each cut and a pop on each title"),
+    ("duck", "", "turn the music down by itself whenever someone speaks (ducking)"),
     ("beatCut", "", "move the cuts between clips onto the beat of the music"),
     ("progressBar", "bottom|top", "a bar in the brand colour that fills as the video plays"),
     ("look", "warm|cool|vivid|soft|film|mono|auto|original", "change the colours"),
@@ -284,7 +285,22 @@ fn rule(c: &str, original: &str) -> Vec<Step> {
         ],
     );
     let add_music = has(c, &["add music", "add some music", "put music", "with music", "ضيف موسيق", "اضف موسيق", "حط موسيق", "ضع موسيق"]);
-    if has(c, &["music", "song", "soundtrack", "موسيق", "اغنيه", "لحن"]) && (!beat_cut || add_music) {
+    let duck_only = has(
+        c,
+        &[
+            "duck",
+            "music down",
+            "lower the music",
+            "music quieter",
+            "music too loud",
+            "music is too loud",
+            "وطي الموسيق",
+            "خفض الموسيق",
+            "الموسيقي عاليه",
+            "الموسيقي عالي",
+        ],
+    ) && !add_music;
+    if has(c, &["music", "song", "soundtrack", "موسيق", "اغنيه", "لحن"]) && (!beat_cut || add_music) && !duck_only {
         let moods = [
             ("calm", &["calm", "hadi", "هادي", "هاديه"][..]),
             ("chill", &["chill", "relax", "lofi", "lo-fi", "رايق", "استرخاء"][..]),
@@ -295,6 +311,23 @@ fn rule(c: &str, original: &str) -> Vec<Step> {
         ];
         let mood = moods.iter().find(|(_, w)| has(c, w)).map(|(m, _)| *m).unwrap_or("calm");
         push("music", Some(mood));
+    }
+    if has(
+        c,
+        &[
+            "duck",
+            "music down",
+            "lower the music",
+            "music quieter",
+            "music too loud",
+            "music is too loud",
+            "وطي الموسيق",
+            "خفض الموسيق",
+            "الموسيقي عاليه",
+            "الموسيقي عالي",
+        ],
+    ) {
+        push("duck", None);
     }
     if has(c, &["progress bar", "progress line", "شريط التقدم", "شريط تقدم"]) {
         push("progressBar", Some(if has(c, &["top", "اعلي", "فوق"]) { "top" } else { "bottom" }));
@@ -520,6 +553,7 @@ pub fn order(steps: &mut [Step]) {
         "captionStyle" => 11,
         "title" => 12,
         "sfx" | "music" | "speak" => 13,
+        "duck" => 14,
         "beatCut" => 14,
         "shorts" => 14,
         "postKit" | "cover" => 19,
@@ -649,6 +683,8 @@ mod tests {
         assert_eq!(tools("write a description and hashtags for youtube"), vec![t("postKit", None)]);
         assert_eq!(tools("اكتب وصف وهاشتاقات للفيديو"), vec![t("postKit", None)]);
         assert_eq!(tools("make a thumbnail"), vec![t("cover", None)]);
+        assert_eq!(tools("the music is too loud, duck it"), vec![t("duck", None)]);
+        assert_eq!(tools("وطي الموسيقى لما أتكلم"), vec![t("duck", None)]);
         assert_eq!(tools("سوي غلاف للفيديو"), vec![t("cover", None)]);
     }
 

@@ -36,6 +36,40 @@ pub struct ExportPlan {
     /// The playhead: where the GIF starts and which frame is the cover.
     #[serde(default)]
     pub at: Time,
+    /// Try two hooks: with two or more, the video is made once per hook,
+    /// "name (Hook A).mp4", "name (Hook B).mp4"…, the same after the opening.
+    #[serde(default)]
+    pub hooks: Vec<HookPlan>,
+}
+
+/// One hook to try: its words (empty keeps the video's own) and an opening clip.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HookPlan {
+    #[serde(default)]
+    pub text: String,
+    #[serde(default)]
+    pub opening: Option<String>,
+}
+
+/// The versions to make, each with its file mark ("Hook A"), or just the
+/// video itself when fewer than two hooks are tried.
+pub fn hook_versions(timeline: &Timeline, hooks: &[HookPlan]) -> Result<Vec<(String, Timeline)>, String> {
+    if hooks.len() < 2 {
+        return Ok(vec![(String::new(), timeline.clone())]);
+    }
+    hooks
+        .iter()
+        .take(qassa_timeline::hooks::MAX_TRIES)
+        .enumerate()
+        .map(|(i, h)| {
+            let opening = match h.opening.as_deref().filter(|p| !p.trim().is_empty()) {
+                Some(p) => Some(qassa_media::asset_from_file("opening", p).map_err(|e| format!("hook-opening:{p}|{e}"))?),
+                None => None,
+            };
+            Ok((qassa_timeline::hooks::hook_tag(i), qassa_timeline::hooks::with_hook(timeline, &h.text, opening.as_ref())))
+        })
+        .collect()
 }
 
 fn yes() -> bool {
@@ -128,9 +162,10 @@ pub fn make_all(timeline: &Timeline, main: &Path, plan: &ExportPlan, files: &mut
     let own = shape_of(s.width, s.height);
     let short = plan.size.unwrap_or(s.width.min(s.height)).clamp(240, 4320);
     let shapes: Vec<&str> = plan.shapes.iter().map(String::as_str).filter(|x| *x != own && shape_size(x, short).is_some()).collect();
+    let versions = if plan.video { hook_versions(timeline, &plan.hooks)? } else { Vec::new() };
     // Work, in rough units of one video render.
     let mut jobs: Vec<(&str, f32)> = Vec::new();
-    if plan.video {
+    for _ in &versions {
         jobs.push(("video", 1.0));
     }
     if !shapes.is_empty() {
@@ -172,9 +207,12 @@ pub fn make_all(timeline: &Timeline, main: &Path, plan: &ExportPlan, files: &mut
         .map_err(cancelled)
     };
 
-    if plan.video {
-        video(timeline, main, size, &mut |p| step(1.0, before, p))?;
-        files.push(main.display().to_string());
+    let mut videos: Vec<PathBuf> = Vec::new();
+    for (tag, tl) in &versions {
+        let path = if tag.is_empty() { main.to_path_buf() } else { beside(main, tag, "mp4") };
+        video(tl, &path, size, &mut |p| step(1.0, before, p))?;
+        files.push(path.display().to_string());
+        videos.push(path);
         before += 1.0;
     }
     if !shapes.is_empty() {
@@ -220,9 +258,9 @@ pub fn make_all(timeline: &Timeline, main: &Path, plan: &ExportPlan, files: &mut
             std::fs::write(&path, text).map_err(|e| e.to_string())?;
             files.push(path.display().to_string());
             // Also inside the video, as subtitles viewers can turn on.
-            if plan.video {
-                let cues: Vec<_> = timeline.subtitle_cues().into_iter().map(|c| (c.start, c.end, c.text)).collect();
-                qassa_media::add_soft_subtitles(main, &cues, timeline.shown_language().unwrap_or("und")).map_err(|e| e.to_string())?;
+            let cues: Vec<_> = timeline.subtitle_cues().into_iter().map(|c| (c.start, c.end, c.text)).collect();
+            for v in &videos {
+                qassa_media::add_soft_subtitles(v, &cues, timeline.shown_language().unwrap_or("und")).map_err(|e| e.to_string())?;
             }
         }
     }
@@ -244,5 +282,22 @@ mod tests {
         assert_eq!(scaled(1920, 1080, 2160), (3840, 2160));
         assert_eq!(beside(Path::new("/x/My video.mp4"), "1x1", "mp4"), PathBuf::from("/x/My video (1x1).mp4"));
         assert_eq!(shape_of(1080, 1920), "9:16");
+    }
+
+    #[test]
+    fn two_hooks_make_two_lettered_versions_and_one_makes_the_video_alone() {
+        let tl = Timeline::default();
+        let one = hook_versions(&tl, &[HookPlan { text: "Only one".into(), opening: None }]).unwrap();
+        assert_eq!(one.len(), 1);
+        assert_eq!(one[0].0, "");
+        assert_eq!(one[0].1, tl);
+        let two = hook_versions(&tl, &[HookPlan::default(), HookPlan { text: "Wait for it".into(), opening: None }]).unwrap();
+        let tags: Vec<&str> = two.iter().map(|v| v.0.as_str()).collect();
+        assert_eq!(tags, vec!["Hook A", "Hook B"]);
+        assert!(two[0].1.titles.is_empty());
+        assert_eq!(two[1].1.titles[0].text, "Wait for it");
+        assert_eq!(beside(Path::new("/x/Talk.mp4"), &two[1].0, "mp4"), PathBuf::from("/x/Talk (Hook B).mp4"));
+        let missing = hook_versions(&tl, &[HookPlan::default(), HookPlan { text: String::new(), opening: Some("/nowhere/x.mp4".into()) }]);
+        assert!(missing.unwrap_err().starts_with("hook-opening:/nowhere/x.mp4"));
     }
 }

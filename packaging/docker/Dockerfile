@@ -3,13 +3,12 @@
 # Headless Qassa for servers and scripts: the `qassa` command line, no window.
 # Image: ghcr.io/yasserlhmd/qassa (built by .github/workflows/docker.yml).
 #
-# TODO(qassa-cli): the qassa-cli crate does not exist yet. This file is ready
-# for it: once crates/qassa-cli builds a binary called `qassa`, run
+# Build from the repository root:
 #   docker build -f packaging/docker/Dockerfile -t qassa .
-# from the repository root, then turn on the tag trigger in docker.yml.
 #
-# Usage once it exists (files in the current folder are at /work):
+# Use (files in the current folder are at /work):
 #   docker run --rm -v "$PWD:/work" ghcr.io/yasserlhmd/qassa --help
+#   docker run --rm -v "$PWD:/work" ghcr.io/yasserlhmd/qassa batch clips -o done --style calm-vlog
 
 # --- build -------------------------------------------------------------------
 # Ubuntu 24.04, like the CI builds: FFmpeg 6.1 libraries.
@@ -24,7 +23,6 @@ RUN curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-too
 ENV PATH=/root/.cargo/bin:$PATH
 WORKDIR /src
 COPY . .
-# TODO(qassa-cli): this is the step that needs the crate.
 RUN --mount=type=cache,target=/root/.cargo/registry \
     --mount=type=cache,target=/src/target \
     cargo build --release --locked -p qassa-cli \

@@ -263,7 +263,7 @@ fn titles_and_the_brand_mark_are_drawn_on_the_picture() {
         .status()
         .unwrap()
         .success());
-    let brand = Brand { logo: Some(logo.display().to_string()), handle: "@qassa".into(), corner: Corner::TopRight, accent: "#ff3b7f".into(), show: true };
+    let brand = Brand { logo: Some(logo.display().to_string()), handle: "@qassa".into(), corner: Corner::TopRight, accent: "#ff3b7f".into(), show: true, colours: Vec::new() };
     engine.execute(&Command::SetBrand { brand: Some(brand.clone()) }).unwrap();
     let f = engine.render_frame(s(1.5), 540, 960).unwrap();
     save_shot(&f, "title-banner-brand");

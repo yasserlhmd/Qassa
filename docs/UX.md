@@ -59,6 +59,42 @@ editors (CapCut, InShot) became the default for beginners. Sources are at the en
 11. **Natural, not technical.** Soft surfaces, generous spacing, friendly empty states,
     and thumbnails on clips. Time reads as `0:07`, not `00:00:07:12`.
 
+12. **Essentials first, the rest one click away.** A panel or popover shows at most
+    three to five controls: the ones most videos need. Everything else sits in a
+    closed **More options** section (`components/MoreOptions.tsx`) with a short hint of
+    what is inside, and its defaults are good enough that most people never open it.
+    Open or closed is remembered per panel. In the editor, the main row shows Add clips,
+    Captions, Text, Titles and Music, plus Volume, Speed, Cut and Delete; Library, Copy a
+    style, Shorts, Vertical, Look, Background, Motion, Crop and Layout wait behind
+    **More tools**. (Training wheels and progressive disclosure, see the Nielsen Norman
+    Group sources below: beginners are faster and learn more, and later become faster
+    experts than people who saw everything from day one.)
+13. **Set up once, out of the way.** Things set once (brand kit, AI models, your devices,
+    what this computer can do) live under **Settings**, not on the screens where videos
+    are made. The language switch stays visible, so someone who can't read the current
+    language can always find it.
+14. **New features follow 12 and 13.** A new panel names its essential controls in its
+    first lines, puts the rest in More options, and adds a plain-words hint. A new
+    one-time setting goes in Settings. No technical words in the visible layer.
+
+## Ask Qassa's modes
+
+- **Plan** (where it starts, marked "Start here") lists the smallest steps and changes
+  nothing until **Do it**. Steps can be unticked, and typing more adds to the plan.
+- **Action** runs exactly the plan shown (or a typed request straight away). A live
+  checklist says what is done, what runs **now** and what is **next**, and every step is
+  checked afterwards ("Checked: the video is 3 s shorter").
+- **Debug** investigates a described problem ("the music drowns my voice") and gives the
+  most likely cause, what else was found, and a fix that runs in Action.
+- Under the hood, **helpers** (Cutting, Words, Sound, Picture, Sharing) each do their own
+  steps in order; helpers work at the same time when nothing they touch overlaps, and
+  heavy jobs on the device run one at a time. The model (built-in or your own key) only
+  decides *what* to do; the app decides how, so plans behave the same with either.
+- Evidence: plan-then-act and visible progress reduce uncertainty about automation
+  (Nielsen Norman Group on visibility of system status; Amershi et al., "Guidelines for
+  Human-AI Interaction", CHI 2019: make clear what the system will do, support efficient
+  correction, show why it did something).
+
 ## Sources
 
 - Design critique of CapCut for Mac, IXD@Pratt (2025): https://ixd.prattsi.org/2025/09/design-critique-capcut/
@@ -66,3 +102,5 @@ editors (CapCut, InShot) became the default for beginners. Sources are at the en
 - Shotcut first-use walkthrough: https://usabilityengineering.github.io/portfolio-Valinora/journal/shotcut.html
 - Nielsen Norman Group, Training wheels user interface: https://www.nngroup.com/articles/training-wheels-user-interface/
 - Nielsen Norman Group, Progressive disclosure: https://www.nngroup.com/articles/progressive-disclosure/
+- Nielsen Norman Group, Visibility of system status: https://www.nngroup.com/articles/visibility-system-status/
+- Amershi et al., Guidelines for Human-AI Interaction (CHI 2019): https://www.microsoft.com/en-us/research/publication/guidelines-for-human-ai-interaction/

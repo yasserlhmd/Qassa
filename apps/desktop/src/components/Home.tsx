@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useDismiss } from "../hooks";
 import { api, type FoundVideo, type ProjectSummary, type VideoFormat } from "../api";
 import { LangContext, ago, useT } from "../i18n";
 import { useContext } from "react";
@@ -6,6 +7,7 @@ import type { Snapshot } from "../types";
 import { fileName, formatClock } from "../types";
 import { MegaphoneIcon, PlusIcon } from "./Icons";
 import { BrandForm } from "./BrandForm";
+import { BrandProfiles } from "./BrandProfiles";
 import { AiModels } from "./AiModels";
 import { DeviceScreen } from "./DeviceScreen";
 import { UpdateBanner } from "./UpdateBanner";
@@ -18,6 +20,9 @@ import { DEFAULT_BRAND, type Brand } from "../types";
 import { Logo } from "./Logo";
 // Ad maker
 import { AdMaker } from "./AdMaker";
+// Make a video from an idea
+import { IdeaMaker } from "./IdeaMaker";
+import { BulbIcon } from "./Icons";
 
 interface Props {
   /** `at`: where to put the playhead, when opened from a search. */
@@ -36,6 +41,8 @@ export function Home({ onOpen, onError }: Props) {
   const [device, setDevice] = useState(false);
   const [prompter, setPrompter] = useState(false);
   const [adMaker, setAdMaker] = useState(false);
+  // Make a video from an idea
+  const [ideaMaker, setIdeaMaker] = useState(false);
   /** The last recording the teleprompter saved, still shown after it closes. */
   const [recording, setRecording] = useState<{ path: string; format: VideoFormat } | null>(null);
   const [devices, setDevices] = useState(false);
@@ -135,19 +142,15 @@ export function Home({ onOpen, onError }: Props) {
           <button className="soft" onClick={() => setPrompter(true)} data-testid="home-prompter">
             {t("prompterButton")}
           </button>
-          <button className="soft" onClick={() => setDevices(true)} data-testid="home-sync">
-            {t("syncTitle")}
-            {syncedWith > 0 && <span className="sync-count" aria-label={t("syncCount", { n: syncedWith + 1 })}>{syncedWith + 1}</span>}
-          </button>
-          <button className="soft" onClick={() => setDevice(true)} data-testid="home-device">
-            {t("devButton")}
-          </button>
-          <button className="soft" onClick={() => setModels(true)} data-testid="home-ai">
-            {t("aiModels")}
-          </button>
-          <button className="soft" onClick={openBrand} data-testid="home-brand">
-            {t("yourBrand")}
-          </button>
+          <SettingsMenu
+            synced={syncedWith}
+            items={[
+              { id: "home-brand", label: t("yourBrand"), go: openBrand },
+              { id: "home-ai", label: t("aiModels"), go: () => setModels(true) },
+              { id: "home-sync", label: t("syncTitle"), go: () => setDevices(true), badge: syncedWith > 0 ? syncedWith + 1 : 0 },
+              { id: "home-device", label: t("devButton"), go: () => setDevice(true) },
+            ]}
+          />
           <button className="ghost" onClick={() => setLang(lang === "ar" ? "en" : "ar")}>
             {t("language")}
           </button>
@@ -221,6 +224,14 @@ export function Home({ onOpen, onError }: Props) {
           <span className="project-name">{t("adMake")}</span>
           <span className="project-meta">{t("adMakeHint")}</span>
         </button>
+        {/* Make a video from an idea */}
+        <button className="project-card new-card make-idea-card" onClick={() => setIdeaMaker(true)} data-testid="make-from-idea">
+          <span className="new-plus">
+            <BulbIcon size={36} />
+          </span>
+          <span className="project-name">{t("ideaMake")}</span>
+          <span className="project-meta">{t("ideaMakeHint")}</span>
+        </button>
         {projects?.map((p) => (
           <button key={p.path} className="project-card" onClick={() => open(p)} title={p.path}>
             <Thumbnail project={p} />
@@ -259,11 +270,13 @@ export function Home({ onOpen, onError }: Props) {
         <Prompter onClose={() => setPrompter(false)} onOpen={(snap) => onOpen(snap)} onError={onError} onSaved={(path, format) => setRecording({ path, format })} />
       )}
       {adMaker && <AdMaker onClose={() => setAdMaker(false)} onOpen={(snap) => onOpen(snap)} onError={onError} />}
+      {ideaMaker && <IdeaMaker onClose={() => setIdeaMaker(false)} onOpen={(snap) => onOpen(snap)} onError={onError} />}
       {branding && (
         <div className="modal-backdrop" onClick={() => setBranding(null)}>
           <div className="modal brand-modal" onClick={(e) => e.stopPropagation()} data-testid="brand-modal">
             <div className="modal-title">{t("yourBrand")}</div>
             <p className="panel-note">{t("brandIntro")}</p>
+            <BrandProfiles brand={branding} apply={false} onBrand={(b) => setBranding(b)} onError={onError} />
             <BrandForm brand={branding} onChange={saveBrand} showToggle={false} />
             <div className="modal-row">
               <span className="panel-note">{t("brandSaved")}</span>
@@ -342,6 +355,42 @@ function Thumbnail({ project }: { project: ProjectSummary }) {
   return (
     <span className="thumb">
       <canvas ref={ref} className={portrait ? "thumb-portrait" : "thumb-wide"} />
+    </span>
+  );
+}
+
+/** Home's settings: things set up once (brand, AI, devices) wait behind one
+ * button, so the home screen leads with making a video (docs/UX.md rule 13). */
+function SettingsMenu(p: { synced: number; items: { id: string; label: string; go: () => void; badge?: number }[] }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  useDismiss(open, box, () => setOpen(false));
+  return (
+    <span className="volume settings-menu" ref={box}>
+      <button className="soft" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu" data-testid="home-settings">
+        {t("settings")}
+        {p.synced > 0 && <span className="sync-count" aria-label={t("syncCount", { n: p.synced + 1 })}>{p.synced + 1}</span>}
+      </button>
+      {open && (
+        <div className="volume-pop more-pop settings-pop" role="menu" data-testid="settings-pop">
+          {p.items.map((x) => (
+            <button
+              key={x.id}
+              role="menuitem"
+              className="more-item"
+              onClick={() => {
+                setOpen(false);
+                x.go();
+              }}
+              data-testid={x.id}
+            >
+              <span>{x.label}</span>
+              {x.badge ? <span className="sync-count">{x.badge}</span> : null}
+            </button>
+          ))}
+        </div>
+      )}
     </span>
   );
 }

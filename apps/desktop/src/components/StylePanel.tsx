@@ -1,4 +1,5 @@
 import { listen } from "@tauri-apps/api/event";
+import { MoreOptions } from "./MoreOptions";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
@@ -177,36 +178,38 @@ export function StylePanel(p: { onSnap: (s: Snapshot) => void; onError: (e: unkn
         {picked && (
           <div className="style-card" data-testid="style-card">
             <div className="field-label">{own ? t("styleCopied") : styleName(picked.recipe, lang)}</div>
-            <p className="panel-note">{t("styleCardNote")}</p>
-            {picked.lines.map((l) => (
-              <label key={l.id} className="switch style-line" data-part={l.id}>
-                <input
-                  type="checkbox"
-                  checked={l.on && !off.has(l.id)}
-                  disabled={!l.on || busy}
-                  onChange={(e) =>
-                    setOff((o) => {
-                      const n = new Set(o);
-                      if (e.target.checked) n.delete(l.id);
-                      else n.add(l.id);
-                      return n;
-                    })
-                  }
-                />
-                <span>{l.text}</span>
-              </label>
-            ))}
-            <div className="field-label">{t("styleStrength")}</div>
-            <div className="chips" role="radiogroup" aria-label={t("styleStrength")}>
-              {STRENGTHS.map((s) => (
-                <button key={s} className={strength === s ? "chip on" : "chip"} onClick={() => setStrength(s)} role="radio" aria-checked={strength === s} data-strength={s}>
-                  {t(STRENGTH_NAMES[s])}
-                </button>
-              ))}
-            </div>
             <button className="primary" onClick={apply} disabled={busy || studying || partsOn(picked.lines, off).length === 0} data-testid="style-apply">
               {busy ? t("styleApplying") : t("styleApply")}
             </button>
+            <MoreOptions id="style" hint="styleMoreHint">
+              <p className="panel-note">{t("styleCardNote")}</p>
+              {picked.lines.map((l) => (
+                <label key={l.id} className="switch style-line" data-part={l.id}>
+                  <input
+                    type="checkbox"
+                    checked={l.on && !off.has(l.id)}
+                    disabled={!l.on || busy}
+                    onChange={(e) =>
+                      setOff((o) => {
+                        const n = new Set(o);
+                        if (e.target.checked) n.delete(l.id);
+                        else n.add(l.id);
+                        return n;
+                      })
+                    }
+                  />
+                  <span>{l.text}</span>
+                </label>
+              ))}
+              <div className="field-label">{t("styleStrength")}</div>
+              <div className="chips" role="radiogroup" aria-label={t("styleStrength")}>
+                {STRENGTHS.map((s) => (
+                  <button key={s} className={strength === s ? "chip on" : "chip"} onClick={() => setStrength(s)} role="radio" aria-checked={strength === s} data-strength={s}>
+                    {t(STRENGTH_NAMES[s])}
+                  </button>
+                ))}
+              </div>
+            </MoreOptions>
           </div>
         )}
         {note && (

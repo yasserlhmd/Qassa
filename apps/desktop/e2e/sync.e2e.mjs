@@ -82,6 +82,7 @@ test("a second device joins with the code after the person allows it", async () 
   // The clip opens as a saved project; go back to Home.
   await waitFor(async () => existsSync(join(library, "red.qassa")), "the project was never saved");
   await $id("back").click();
+  await $id("home-settings").click();
   await $id("home-sync").click();
   await (await $id("your-devices")).waitForExist({ timeout: 10000 });
   await $id("sync-add").click();
@@ -116,6 +117,7 @@ test("the project reaches the laptop, and a laptop project reaches the app", asy
 
 test("opening a video that is open on the laptop warns first", async () => {
   // Presence travels with the next sync round.
+  await $id("home-settings").click();
   await $id("home-sync").click();
   await $id("sync-now").click();
   await $id("sync-done").click();

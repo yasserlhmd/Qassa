@@ -446,11 +446,15 @@ pub struct Brand {
     pub accent: String,
     /// Whether the logo and handle are drawn on this video.
     pub show: bool,
+    /// The brand's other colours ("#rrggbb"), offered first wherever a
+    /// colour is picked.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub colours: Vec<String>,
 }
 
 impl Default for Brand {
     fn default() -> Brand {
-        Brand { logo: None, handle: String::new(), corner: Corner::TopRight, accent: DEFAULT_ACCENT.into(), show: true }
+        Brand { logo: None, handle: String::new(), corner: Corner::TopRight, accent: DEFAULT_ACCENT.into(), show: true, colours: Vec::new() }
     }
 }
 
@@ -473,6 +477,12 @@ impl Brand {
         }
         if self.handle.chars().count() > 40 {
             return Err("the handle can have at most 40 letters".into());
+        }
+        if self.colours.len() > 8 {
+            return Err("a brand can have at most 8 colours".into());
+        }
+        if let Some(bad) = self.colours.iter().find(|c| parse_hex(c).is_none()) {
+            return Err(format!("brand colours must look like #ff7a45, got {bad}"));
         }
         Ok(())
     }

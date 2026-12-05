@@ -214,3 +214,12 @@ export const MegaphoneIcon = (p: { size?: number }) => (
     <path d="M19 6a8.5 8.5 0 0 1 0 12" />
   </Svg>
 );
+
+// Make a video from an idea
+export const BulbIcon = (p: { size?: number }) => (
+  <Svg size={p.size}>
+    <path d="M9 18h6" />
+    <path d="M10 21h4" />
+    <path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z" />
+  </Svg>
+);

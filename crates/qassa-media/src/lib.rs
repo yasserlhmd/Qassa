@@ -135,7 +135,7 @@ pub fn lonely_ear(path: impl AsRef<Path>) -> MediaResult<Ears> {
             break;
         }
         dec.read(second * RATE as i64, &mut buf)?;
-        for p in buf.chunks_exact(2) {
+        for p in buf.as_chunks::<2>().0.iter() {
             left += (p[0] as f64).powi(2);
             right += (p[1] as f64).powi(2);
         }

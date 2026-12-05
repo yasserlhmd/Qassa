@@ -5,6 +5,7 @@
 //! are sent, never the video.
 
 use qassa_director::chat::{rules_plan, Plan};
+use qassa_director::diagnose::{all_topics, rules_topics, Topics};
 use qassa_director::Thinker;
 use tauri::AppHandle;
 
@@ -14,21 +15,40 @@ pub async fn chat_plan(app: AppHandle, request: String) -> Result<Plan, String> 
     tauri::async_runtime::spawn_blocking(move || plan(&app, &request)).await.map_err(|e| e.to_string())
 }
 
+/// Debug mode: which parts of the video to investigate for a described problem.
+#[tauri::command]
+pub async fn chat_diagnose(app: AppHandle, symptom: String) -> Result<Topics, String> {
+    let symptom: String = symptom.chars().take(2000).collect();
+    tauri::async_runtime::spawn_blocking(move || diagnose(&app, &symptom)).await.map_err(|e| e.to_string())
+}
+
+fn diagnose(app: &AppHandle, symptom: &str) -> Topics {
+    let rules = rules_topics(symptom);
+    if !rules.topics.is_empty() || std::env::var_os("QASSA_FAKE_THINK").is_some() {
+        return if rules.topics.is_empty() { all_topics() } else { rules };
+    }
+    match thinker(app).map(|t| t.diagnose(symptom, &mut |_| true)) {
+        Some(Ok(ai)) if !ai.topics.is_empty() => ai,
+        _ => all_topics(),
+    }
+}
+
+/// The person's own service, else the built-in model if it is downloaded.
+fn thinker(app: &AppHandle) -> Option<Thinker> {
+    if let Some(remote) = crate::models::own_service(app) {
+        return Some(Thinker::remote(remote));
+    }
+    let (helper, dir) = (crate::shorts::helper()?, crate::captions::models_dir(app)?);
+    let model = crate::models::language_model(app);
+    model.is_ready_in(&dir).then(|| Thinker::new(helper, model.path_in(&dir)).with_gpu(crate::shorts::gpu_helper()))
+}
+
 fn plan(app: &AppHandle, request: &str) -> Plan {
     let rules = rules_plan(request);
     if rules.unknown.is_empty() || std::env::var_os("QASSA_FAKE_THINK").is_some() {
         return rules;
     }
-    let thinker = if let Some(remote) = crate::models::own_service(app) {
-        Thinker::remote(remote)
-    } else {
-        let (Some(helper), Some(dir)) = (crate::shorts::helper(), crate::captions::models_dir(app)) else { return rules };
-        let model = crate::models::language_model(app);
-        if !model.is_ready_in(&dir) {
-            return rules;
-        }
-        Thinker::new(helper, model.path_in(&dir)).with_gpu(crate::shorts::gpu_helper())
-    };
+    let Some(thinker) = thinker(app) else { return rules };
     match thinker.plan(request, &mut |_| true) {
         Ok(ai) if !ai.steps.is_empty() => ai,
         _ => rules,

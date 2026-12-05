@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
-import { api, type VideoFormat } from "../api";
+import { api, scriptApi, type VideoFormat } from "../api";
 import { useT } from "../i18n";
 import type { Snapshot } from "../types";
 import { fileName } from "../types";
@@ -275,6 +275,8 @@ export function Prompter(p: {
     }
     const s = stream.getVideoTracks()[0]?.getSettings();
     const format = shapeOf(s?.width, s?.height);
+    // The words read in this take, kept beside it for script-true captions.
+    const read = script;
     const pieces = serialQueue();
     rec.ondataavailable = (e) => {
       const blob = e.data;
@@ -291,6 +293,7 @@ export function Prompter(p: {
           throw sent.error;
         }
         const path = await api.recordingFinish(id);
+        await scriptApi.remember(path, read).catch(() => {});
         setRecPath(path);
         setRecFormat(format);
         p.onSaved?.(path, format);

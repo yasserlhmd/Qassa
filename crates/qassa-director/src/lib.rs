@@ -11,11 +11,14 @@
 //!   what it says against the transcript.
 
 pub mod chat;
+pub mod diagnose;
 mod llm;
 mod model;
 mod moments;
 mod outline;
 pub mod postkit;
+// Post pack folder
+pub mod postpack;
 mod remote;
 pub mod see;
 pub mod translate;

@@ -45,6 +45,11 @@ import { ClipCheckCard, type ClipCheckAsk } from "./ClipCheck";
 import { ReadyCheckPanel, SafeAreaOverlay, useSafeArea } from "./ReadyCheck";
 import { readyCheckOff } from "../checkMath";
 import type { PostReport } from "../types";
+// Try two hooks
+import { currentHook } from "../hookMath";
+// Post pack folder
+import { PostPack } from "./PostPack";
+import "../moreOptions.css";
 
 const MEDIA_EXTENSIONS = [
   "mp4", "mov", "mkv", "webm", "avi", "m4v",
@@ -94,7 +99,26 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
   const [exported, setExported] = useState<string | null>(null);
   const [exportedOnce, setExportedOnce] = useState(false);
   const [exportedFiles, setExportedFiles] = useState<string[]>([]);
+  // Post pack folder
+  const [packing, setPacking] = useState<string[] | null>(null);
   const [clickTest, setClickTest] = useState(false);
+  // Training wheels (docs/UX.md rules 8 and 12): the main tools first; the
+  // rest wait behind "More tools" until someone asks, and stay once they do.
+  const [moreTools, setMoreTools] = useState(() => {
+    try {
+      return localStorage.getItem("qassa.moreTools") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const showMoreTools = (on: boolean) => {
+    setMoreTools(on);
+    try {
+      localStorage.setItem("qassa.moreTools", on ? "1" : "0");
+    } catch {
+      /* storage unavailable */
+    }
+  };
   const [voiceAt, setVoiceAt] = useState<Time | null>(null);
   const [speakAt, setSpeakAt] = useState<Time | null>(null);
   const [postKitOpen, setPostKitOpen] = useState(false);
@@ -197,13 +221,20 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
     };
   }, [importPaths]);
 
+  // Listen once: re-subscribing while an export runs could miss its "done".
+  const said = useRef({ onError, t });
+  said.current = { onError, t };
   useEffect(() => {
     const unProgress = listen<number>("export-progress", (e) => setExportProgress(e.payload));
     const unDone = listen<ExportDone>("export-done", (e) => {
+      const { onError, t } = said.current;
       setExportProgress(null);
       const d = e.payload;
       const tooSmall = d.error?.match(/^too-small:(\d+)$/);
-      if (tooSmall) onError(Number(tooSmall[1]) > 100 ? t("targetTooSmallAny") : t("targetTooSmall", { n: tooSmall[1] }));
+      // Try two hooks: an opening clip that would not open.
+      const opening = d.error?.match(/^hook-opening:([^|]*)/);
+      if (opening) onError(t("hookOpeningFailed", { name: fileName(opening[1]) }));
+      else if (tooSmall) onError(Number(tooSmall[1]) > 100 ? t("targetTooSmallAny") : t("targetTooSmall", { n: tooSmall[1] }));
       else if (d.error) onError(t("exportFailed", { error: d.error }));
       else if (!d.cancelled) {
         setExported(d.path);
@@ -215,7 +246,7 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
       unProgress.then((f) => f());
       unDone.then((f) => f());
     };
-  }, [onError, t]);
+  }, []);
 
   // v1.7: every export goes past the ready-to-post check first, unless the
   // person turned it off for this video.
@@ -608,6 +639,9 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
           hasWords={Object.keys(tl.transcripts ?? {}).length > 0}
           onExport={(plan, where) => exportVideo(plan, where)}
           onError={onError}
+          // Try two hooks
+          hookText={currentHook(tl.titles)}
+          projectPath={snap.projectPath}
         />
       </header>
 
@@ -811,55 +845,68 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
             <span>{t("music")}</span>
           </button>
           <button
-            className={panel === "library" ? "soft icon-text active" : "soft icon-text"}
-            onClick={() => togglePanel("library")}
+            className={moreTools ? "soft icon-text tools-toggle active" : "soft icon-text tools-toggle"}
+            onClick={() => showMoreTools(!moreTools)}
             disabled={empty}
-            title={t("libraryHint")}
-            aria-pressed={panel === "library"}
-            data-testid="library"
+            aria-expanded={moreTools}
+            title={t("moreToolsHint")}
+            data-testid="more-tools"
           >
-            <LibraryIcon />
-            <span>{t("library")}</span>
+            <PlusIcon />
+            <span>{moreTools ? t("fewerTools") : t("moreTools")}</span>
           </button>
-          <button
-            className={panel === "style" ? "soft icon-text wide-label active" : "soft icon-text wide-label"}
-            onClick={() => togglePanel("style")}
-            disabled={empty}
-            title={t("styleHint")}
-            aria-pressed={panel === "style"}
-            data-testid="style"
-          >
-            <StyleIcon />
-            <span>{t("style")}</span>
-          </button>
-          <button
-            className={panel === "shorts" ? "soft icon-text active" : "soft icon-text"}
-            onClick={() => togglePanel("shorts")}
-            disabled={empty}
-            title={t("shortsHint")}
-            aria-pressed={panel === "shorts"}
-            data-testid="shorts"
-          >
-            <SparkIcon />
-            <span>{t("shorts")}</span>
-          </button>
-          <VerticalButton disabled={empty} onSnap={update} onError={onError} />
-          <LookButton
-            clips={backdropClips}
-            scope={pickedVideo.length ? "selected" : "all"}
-            time={playhead}
-            disabled={empty || backdropClips.length === 0}
-            onRun={run}
-            onError={onError}
-          />
-          <BackgroundButton
-            clips={backdropClips}
-            scope={pickedVideo.length ? "selected" : "all"}
-            disabled={empty || backdropClips.length === 0}
-            onRun={run}
-            onFound={onMasks}
-            onError={onError}
-          />
+          <span className="tools-extra" hidden={!moreTools} data-testid="tools-extra">
+            <button
+              className={panel === "library" ? "soft icon-text active" : "soft icon-text"}
+              onClick={() => togglePanel("library")}
+              disabled={empty}
+              title={t("libraryHint")}
+              aria-pressed={panel === "library"}
+              data-testid="library"
+            >
+              <LibraryIcon />
+              <span>{t("library")}</span>
+            </button>
+            <button
+              className={panel === "style" ? "soft icon-text wide-label active" : "soft icon-text wide-label"}
+              onClick={() => togglePanel("style")}
+              disabled={empty}
+              title={t("styleHint")}
+              aria-pressed={panel === "style"}
+              data-testid="style"
+            >
+              <StyleIcon />
+              <span>{t("style")}</span>
+            </button>
+            <button
+              className={panel === "shorts" ? "soft icon-text active" : "soft icon-text"}
+              onClick={() => togglePanel("shorts")}
+              disabled={empty}
+              title={t("shortsHint")}
+              aria-pressed={panel === "shorts"}
+              data-testid="shorts"
+            >
+              <SparkIcon />
+              <span>{t("shorts")}</span>
+            </button>
+            <VerticalButton disabled={empty} onSnap={update} onError={onError} />
+            <LookButton
+              clips={backdropClips}
+              scope={pickedVideo.length ? "selected" : "all"}
+              time={playhead}
+              disabled={empty || backdropClips.length === 0}
+              onRun={run}
+              onError={onError}
+            />
+            <BackgroundButton
+              clips={backdropClips}
+              scope={pickedVideo.length ? "selected" : "all"}
+              disabled={empty || backdropClips.length === 0}
+              onRun={run}
+              onFound={onMasks}
+              onError={onError}
+            />
+          </span>
         </div>
         <div className="controls-center">
           <button
@@ -877,15 +924,17 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
           </span>
         </div>
         <div className="controls-side controls-end">
-          <LayoutControl clips={pickedPictures} tracks={tl.tracks} assets={tl.assets} playhead={playhead} onRun={run} onSnap={pickAdded} onCut={update} addOnTop={api.addOnTop} onError={onError} />
-          <CropControl
-            clips={pickedPictures.length ? pickedPictures : motionClip ? [motionClip] : []}
-            assets={tl.assets}
-            onRun={run}
-            onSteadied={onMasks}
-            onError={onError}
-          />
-          <MotionControl clip={motionClip} hasWords={Object.keys(tl.transcripts ?? {}).length > 0} playhead={playhead} onRun={run} onSeek={seek} />
+          <span className="tools-extra" hidden={!moreTools}>
+            <LayoutControl clips={pickedPictures} tracks={tl.tracks} assets={tl.assets} playhead={playhead} onRun={run} onSnap={pickAdded} onCut={update} addOnTop={api.addOnTop} onError={onError} />
+            <CropControl
+              clips={pickedPictures.length ? pickedPictures : motionClip ? [motionClip] : []}
+              assets={tl.assets}
+              onRun={run}
+              onSteadied={onMasks}
+              onError={onError}
+            />
+            <MotionControl clip={motionClip} hasWords={Object.keys(tl.transcripts ?? {}).length > 0} playhead={playhead} onRun={run} onSeek={seek} />
+          </span>
           <SpeedControl clips={speedClips} onSet={(speed) => run({ command: "setSpeed", clips: speedClips.map((c) => c.id), speed })} />
           <VolumeControl
             clips={selectedClips}
@@ -1038,6 +1087,7 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
           </button>
         </div>
       )}
+      {packing && <PostPack files={packing} onClose={() => setPacking(null)} onError={onError} />}
       {exported && !receipt && (
         <div className="toast toast-ok" data-testid="exported">
           <div>
@@ -1048,6 +1098,10 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
           </div>
           <button className="soft icon-text" onClick={() => revealItemInDir(exported).catch(onError)}>
             <FolderIcon />
+          </button>
+          {/* Post pack folder */}
+          <button className="soft" onClick={() => setPacking(exportedFiles.length ? exportedFiles : [exported])} data-testid="make-post-pack">
+            {t("packOffer")}
           </button>
           <button className="ghost" onClick={() => setExported(null)}>
             ✕

@@ -46,6 +46,8 @@ import {
   type Placement,
   type ProductCard,
 } from "../adsMath";
+// Try two hooks
+import { saveTries } from "../hookMath";
 
 const STEPS = ["product", "questions", "plan", "film", "finish"] as const;
 type Step = (typeof STEPS)[number];
@@ -444,6 +446,9 @@ export function AdMaker(p: { onClose: () => void; onOpen: (snap: Snapshot) => vo
       await adsApi.checkDraft(draft);
       await api.createProject("vertical", productName(card) || t("adDraftName"));
       const snap = await adsApi.draft(draft);
+      // Try two hooks: the other hooks picked for versions wait in the export.
+      const tryHooks = [hook, ...allHooks.filter((h) => variantHooks.includes(h.id) && h.id !== hook?.id)].map((h) => h?.onScreen ?? "");
+      if (tryHooks.filter(Boolean).length >= 2) saveTries(snap.projectPath, tryHooks);
       setBusy(null);
       p.onOpen(snap);
     } catch (e) {

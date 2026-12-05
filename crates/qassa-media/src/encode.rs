@@ -179,7 +179,7 @@ pub fn test_encode(e: VideoEncoder) -> bool {
         let mut frame = RgbaFrame { width: w, height: h, data: vec![0; (w * h * 4) as usize], time: qassa_timeline::Time::ZERO };
         let mut packets = 0usize;
         for i in 0..30i64 {
-            for (p, px) in frame.data.chunks_exact_mut(4).enumerate() {
+            for (p, px) in frame.data.as_chunks_mut::<4>().0.iter_mut().enumerate() {
                 let x = (p as u32 % w) as i64;
                 px.copy_from_slice(&[((x + i * 8) % 256) as u8, 128, (i * 8 % 256) as u8, 255]);
             }

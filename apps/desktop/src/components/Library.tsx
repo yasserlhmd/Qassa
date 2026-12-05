@@ -1,4 +1,5 @@
 import { AnimateChips } from "./AnimateChips";
+import { MoreOptions } from "./MoreOptions";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { useLang, useT, type Key } from "../i18n";
@@ -389,17 +390,6 @@ function OverlayEdit(p: { overlay: Overlay; item: LibraryItem | undefined; lang:
       )}
       {!o.full && (
         <>
-          <div className="field-label">{t("libSize")}</div>
-          <CommitSlider
-            value={o.size}
-            min={MIN_SIZE}
-            max={MAX_SIZE}
-            step={0.01}
-            label={t("libSize")}
-            show={(v) => `${Math.round(v * 100)}%`}
-            onCommit={(v) => edit({ size: clampSize(v) })}
-            testId="overlay-size"
-          />
           <div className="field-label">{t("libPlace")}</div>
           <div className="chips">
             {POSITIONS.map((pos) => (
@@ -410,23 +400,40 @@ function OverlayEdit(p: { overlay: Overlay; item: LibraryItem | undefined; lang:
           </div>
         </>
       )}
-      {!o.full && !o.file.endsWith(".json") && (
-        <>
-          <div className="field-label">{t("animate")}</div>
-          <AnimateChips value={o.animate} onPick={(animate) => edit({ animate })} testId="overlay-animate" />
-        </>
-      )}
-      <div className="field-label">{t("libDuration")}</div>
-      <CommitSlider
-        value={secs}
-        min={MIN_SECONDS}
-        max={Math.max(MAX_SECONDS, secs)}
-        step={0.5}
-        label={t("libDuration")}
-        show={(v) => `${Math.round(v * 10) / 10} ${t("secondsShort")}`}
-        onCommit={(v) => edit({ duration: Math.round(clampSeconds(v) * TICKS_PER_SECOND) })}
-        testId="overlay-duration"
-      />
+      <MoreOptions id="overlay" hint="overlayMoreHint">
+        {!o.full && (
+          <>
+            <div className="field-label">{t("libSize")}</div>
+            <CommitSlider
+              value={o.size}
+              min={MIN_SIZE}
+              max={MAX_SIZE}
+              step={0.01}
+              label={t("libSize")}
+              show={(v) => `${Math.round(v * 100)}%`}
+              onCommit={(v) => edit({ size: clampSize(v) })}
+              testId="overlay-size"
+            />
+          </>
+        )}
+        {!o.full && !o.file.endsWith(".json") && (
+          <>
+            <div className="field-label">{t("animate")}</div>
+            <AnimateChips value={o.animate} onPick={(animate) => edit({ animate })} testId="overlay-animate" />
+          </>
+        )}
+        <div className="field-label">{t("libDuration")}</div>
+        <CommitSlider
+          value={secs}
+          min={MIN_SECONDS}
+          max={Math.max(MAX_SECONDS, secs)}
+          step={0.5}
+          label={t("libDuration")}
+          show={(v) => `${Math.round(v * 10) / 10} ${t("secondsShort")}`}
+          onCommit={(v) => edit({ duration: Math.round(clampSeconds(v) * TICKS_PER_SECOND) })}
+          testId="overlay-duration"
+        />
+      </MoreOptions>
       {item && (
         <p className="panel-note" data-testid="overlay-licence">
           {t(noCredit(item.licence) ? "libFree" : "libFreeCredit", { licence: licenceName(item.licence) })} ·{" "}
