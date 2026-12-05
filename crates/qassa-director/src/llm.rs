@@ -39,6 +39,8 @@ pub(crate) fn language_name(code: &str) -> &str {
         "fa" => "Persian",
         "id" => "Indonesian",
         "hi" => "Hindi",
+        // Imported subtitles in a language Qassa could not tell.
+        "und" => "the language they are written in",
         other => other,
     }
 }

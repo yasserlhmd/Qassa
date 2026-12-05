@@ -45,7 +45,8 @@ fn words_share_each_cue_and_stay_in_order() {
 #[test]
 fn saved_subtitles_read_back() {
     let tr = transcript_from_cues(&parse_subtitles(VTT).unwrap());
-    assert_eq!(tr.language, "en");
+    // Too few words to tell.
+    assert_eq!(tr.language, "und");
     let text: Vec<String> = tr.words.iter().map(|w| w.text.clone()).collect();
     assert_eq!(text, ["First", "line", "Second"]);
 }
@@ -61,4 +62,22 @@ fn old_encodings_are_read() {
     let utf16: Vec<u8> = [0xFFFEu16.swap_bytes()].into_iter().chain("Hi".encode_utf16()).flat_map(|u| u.to_le_bytes()).collect();
     assert_eq!(decode_subtitle_bytes(&utf16), "Hi");
     assert_eq!(decode_subtitle_bytes("نعم".as_bytes()), "نعم");
+}
+
+#[test]
+fn blank_lines_with_spaces_still_separate_cues() {
+    let srt = "1\n00:00:01,000 --> 00:00:02,000\nHello\n  \n2\n00:00:03,000 --> 00:00:04,000\nWorld\n";
+    let cues = parse_subtitles(srt).unwrap();
+    assert_eq!(cues.iter().map(|c| c.text.as_str()).collect::<Vec<_>>(), ["Hello", "World"]);
+}
+
+#[test]
+fn languages_are_guessed_or_left_unknown() {
+    assert_eq!(guess_language("What is the plan and what do you think of it"), "en");
+    assert_eq!(guess_language("Je ne sais pas, est-ce que vous venez à la fête"), "fr");
+    assert_eq!(guess_language("Bu çok güzel bir gün ve ben mutluyum"), "tr");
+    assert_eq!(guess_language("مرحبا بكم في قصة"), "ar");
+    assert_eq!(guess_language("سلام، چطوری؟ خیلی خوبم"), "fa");
+    assert_eq!(guess_language("یہ بہت اچھا ہے"), "ur");
+    assert_eq!(guess_language("Okay"), "und");
 }

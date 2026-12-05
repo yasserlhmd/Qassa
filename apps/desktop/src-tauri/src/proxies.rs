@@ -6,6 +6,7 @@ use qassa_engine::{proxy, Engine};
 use qassa_timeline::{Asset, Id};
 use serde::Serialize;
 use std::collections::HashSet;
+use std::sync::atomic::Ordering;
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
@@ -24,6 +25,10 @@ pub fn start(app: AppHandle) {
         // Files already looked at: made, not wanted, or failed.
         let mut seen: HashSet<(Id, String)> = HashSet::new();
         loop {
+            if app.state::<crate::Exporting>().0.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_secs(2));
+                continue;
+            }
             let todo: Vec<Asset> = {
                 let engine = app.state::<Mutex<Engine>>();
                 let engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
@@ -44,10 +49,25 @@ pub fn start(app: AppHandle) {
                 seen.insert((asset.id.clone(), asset.path.clone()));
                 let left = total - i - 1;
                 let _ = app.emit("proxy-progress", Progress { progress: 0.0, left });
+                // Stop when the file leaves the project or an export starts
+                // (it is tried again later); checked about once a second.
+                let mut last_check = std::time::Instant::now();
+                let mut stopped = false;
                 let made = proxy::make(&asset, |p| {
                     let _ = app.emit("proxy-progress", Progress { progress: p, left });
-                    true
+                    if last_check.elapsed() >= Duration::from_secs(1) {
+                        last_check = std::time::Instant::now();
+                        let exporting = app.state::<crate::Exporting>().0.load(Ordering::SeqCst);
+                        let gone = app.state::<Mutex<Engine>>().try_lock().is_ok_and(|e| !e.timeline().assets.contains_key(&asset.id));
+                        stopped = exporting || gone;
+                    }
+                    !stopped
                 });
+                if stopped {
+                    seen.remove(&(asset.id.clone(), asset.path.clone()));
+                    let _ = app.emit("proxy-done", 0usize);
+                    break;
+                }
                 if made.is_ok() {
                     let engine = app.state::<Mutex<Engine>>();
                     engine.lock().unwrap_or_else(PoisonError::into_inner).proxy_made(&asset.id);

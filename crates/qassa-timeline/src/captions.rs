@@ -311,9 +311,17 @@ pub fn decode_subtitle_bytes(bytes: &[u8]) -> String {
 /// one cue are joined with a space. Fails when no cue could be read.
 pub fn parse_subtitles(text: &str) -> Result<Vec<Cue>, String> {
     let text = text.trim_start_matches('\u{feff}').replace("\r\n", "\n").replace('\r', "\n");
+    // Blocks are separated by lines that are empty, or hold only spaces.
+    let mut blocks: Vec<Vec<&str>> = vec![Vec::new()];
+    for line in text.lines().map(str::trim) {
+        if line.is_empty() {
+            blocks.push(Vec::new());
+        } else {
+            blocks.last_mut().expect("one block").push(line);
+        }
+    }
     let mut cues = Vec::new();
-    for block in text.split("\n\n") {
-        let lines: Vec<&str> = block.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    for lines in blocks {
         let Some(at) = lines.iter().position(|l| l.contains("-->")) else { continue };
         let (Some(start), Some(end)) = ({
             let mut parts = lines[at].split("-->");
@@ -364,10 +372,41 @@ fn strip_tags(line: &str) -> String {
     out.trim().trim_start_matches("- ").to_string()
 }
 
+/// The language of subtitle text, from its letters and most common words:
+/// "ar", "fa", "ur", "en", "fr", "es", "de", "tr", "id", or "und" when unsure.
+pub fn guess_language(text: &str) -> &'static str {
+    let has = |set: &str| text.chars().any(|c| set.contains(c));
+    if text.chars().any(|c| ('\u{0600}'..='\u{06ff}').contains(&c)) {
+        return if has("ٹڈڑںے") {
+            "ur"
+        } else if has("پچژگ") || (has("ی") && !has("ي")) {
+            "fa"
+        } else {
+            "ar"
+        };
+    }
+    const COMMON: [(&str, &[&str]); 6] = [
+        ("en", &["the", "and", "you", "is", "to", "it", "that", "of", "i", "what"]),
+        ("fr", &["le", "la", "les", "et", "est", "je", "vous", "pas", "une", "de"]),
+        ("es", &["el", "la", "que", "y", "es", "no", "los", "una", "por", "de"]),
+        ("de", &["der", "die", "und", "ist", "nicht", "das", "ich", "sie", "ein", "zu"]),
+        ("tr", &["bir", "ve", "bu", "ne", "da", "de", "için", "ben", "sen", "çok"]),
+        ("id", &["yang", "dan", "ini", "itu", "tidak", "saya", "aku", "kamu", "di", "ada"]),
+    ];
+    let words: Vec<String> = text.split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty()).map(str::to_lowercase).collect();
+    let score = |list: &[&str]| words.iter().filter(|w| list.contains(&w.as_str())).count();
+    let (best, n) = COMMON.iter().map(|(l, list)| (*l, score(list))).max_by_key(|(_, n)| *n).unwrap_or(("und", 0));
+    if n * 10 >= words.len().max(1) && n >= 2 {
+        best
+    } else {
+        "und"
+    }
+}
+
 /// Turns cues into words for one media file, spreading each cue's time over
 /// its words by length so word-by-word captions still roughly follow speech.
 pub fn transcript_from_cues(cues: &[Cue]) -> Transcript {
-    let arabic = cues.iter().any(|c| c.text.chars().any(|ch| ('\u{0600}'..='\u{06ff}').contains(&ch)));
+    let all: String = cues.iter().map(|c| c.text.as_str()).collect::<Vec<_>>().join(" ");
     let mut words = Vec::new();
     let mut last = Time::ZERO;
     for cue in cues {
@@ -387,7 +426,7 @@ pub fn transcript_from_cues(cues: &[Cue]) -> Transcript {
         }
         last = cue.end;
     }
-    Transcript { language: if arabic { "ar" } else { "en" }.into(), words }
+    Transcript { language: guess_language(&all).into(), words }
 }
 
 /// "00:01:02,345": hours, minutes, seconds and milliseconds.

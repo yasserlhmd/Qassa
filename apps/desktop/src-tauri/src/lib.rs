@@ -351,10 +351,12 @@ struct ExportDone {
 }
 
 /// Why an export has to wait: work for the picture that is not done yet.
-pub fn still_working(engine: &Engine) -> Option<&'static str> {
+pub fn still_working(app: &AppHandle, engine: &Engine) -> Option<&'static str> {
     if matte::pending(engine) {
         Some("Qassa is still finding you in the video for the new background. Export when it is done.")
     } else if steady::pending(engine) {
+        // Measuring may have been stopped: start it again, so the wait ends.
+        steady::start(app.clone(), &app.state::<steady::Steadying>());
         Some("Qassa is still measuring the shake to steady the video. Export when it is done.")
     } else {
         None
@@ -365,7 +367,7 @@ pub fn still_working(engine: &Engine) -> Option<&'static str> {
 /// as "export-progress" events (0 to 1), the end as one "export-done".
 #[tauri::command]
 fn export_video(app: AppHandle, engine: Shared, exporting: State<Exporting>, path: String) -> Result<(), String> {
-    if let Some(why) = still_working(&engine.lock().unwrap_or_else(PoisonError::into_inner)) {
+    if let Some(why) = still_working(&app, &engine.lock().unwrap_or_else(PoisonError::into_inner)) {
         return Err(why.into());
     }
     if exporting.0.swap(true, Ordering::SeqCst) {

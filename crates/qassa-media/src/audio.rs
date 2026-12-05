@@ -53,7 +53,9 @@ impl AudioDecoder {
         let path = path.as_ref();
         let input = ff::format::input(path)?;
         let no_audio = || MediaError::NoAudio(path.display().to_string());
-        let stream = if setup.track == 0 {
+        // With several tracks, "track 1" is the first one in the file, which
+        // is not always the one FFmpeg would pick as best.
+        let stream = if setup.track == 0 && setup.tracks <= 1 {
             input.streams().best(ff::media::Type::Audio).ok_or_else(no_audio)?
         } else {
             input.streams().filter(|s| s.parameters().medium() == ff::media::Type::Audio).nth(setup.track as usize).ok_or_else(no_audio)?

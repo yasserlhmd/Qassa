@@ -156,7 +156,11 @@ export function VolumeControl(props: {
                     );
                   })}
                 </div>
-                {(props.audio.ears ?? "both") !== "both" && <p className="hint" data-testid="ears-note">{t("earsFixed")}</p>}
+                {(props.audio.ears ?? "both") !== "both" && (
+                  <p className="hint" data-testid="ears-note">
+                    {t(props.audio.ears === "left" ? "earsLeftNote" : "earsRightNote")}
+                  </p>
+                )}
               </div>
             )}
             {props.duck !== null && (

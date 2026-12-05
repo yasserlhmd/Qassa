@@ -18,7 +18,16 @@ static CACHE: OnceLock<PathBuf> = OnceLock::new();
 /// Where copies are kept. Set once at start-up; defaults to a folder in the
 /// system's temporary directory.
 pub fn set_cache_dir(dir: impl Into<PathBuf>) {
-    let _ = CACHE.set(dir.into());
+    let dir = dir.into();
+    // Copies left half-made when the app last closed.
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        for e in entries.flatten() {
+            if e.file_name().to_string_lossy().ends_with(".part.mp4") {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+    }
+    let _ = CACHE.set(dir);
 }
 
 /// Whether a video is heavy enough to want a preview copy: bigger than

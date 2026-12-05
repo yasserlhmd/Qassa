@@ -230,8 +230,16 @@ pub struct BeatCut {
 /// music. One undo step.
 #[tauri::command(async)]
 pub fn cut_to_beats(engine: Shared) -> Result<BeatCut, String> {
+    // Listening to the music takes a few seconds: on a copy, so the preview
+    // and other buttons keep working meanwhile.
+    let (timeline, revision) = {
+        let e = engine.lock().unwrap_or_else(PoisonError::into_inner);
+        (e.timeline().clone(), e.editor().revision())
+    };
+    let beats = qassa_engine::beats::music_beats(&timeline).map_err(|e| e.to_string())?;
     let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
-    let done = engine.cut_to_beats().map_err(|e| e.to_string())?;
+    let beats = if engine.editor().revision() == revision { beats } else { qassa_engine::beats::music_beats(engine.timeline()).map_err(|e| e.to_string())? };
+    let done = engine.cut_on_beats(&beats).map_err(|e| e.to_string())?;
     Ok(BeatCut { snap: snapshot(&engine), bpm: done.bpm, clips: done.clips })
 }
 

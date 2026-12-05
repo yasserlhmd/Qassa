@@ -227,8 +227,8 @@ pub fn edit_caption_line(engine: crate::Shared, asset: Id, first: usize, count: 
     Ok(snapshot(&engine))
 }
 
-/// Reads an SRT or WebVTT file as the captions of the first speech on the
-/// timeline (times in that file's own time, as subtitle files are made).
+/// Reads an SRT or WebVTT file as the captions of the first video with
+/// sound on the timeline (times in that file's own time, as subtitle files are made).
 /// One undo step; captions made before for that file are replaced.
 #[tauri::command]
 pub fn import_subtitles(engine: crate::Shared, path: String) -> Result<crate::Snapshot, String> {
@@ -243,7 +243,9 @@ pub fn import_subtitles(engine: crate::Shared, path: String) -> Result<crate::Sn
         .filter(|t| !t.muted)
         .flat_map(|t| t.clips.iter().map(move |c| (t, c)))
         .filter(|(t, c)| tl.assets.get(&c.asset).is_some_and(|a| a.has_audio && (t.kind == TrackKind::Audio || a.kind == AssetKind::Video)))
-        .min_by_key(|(_, c)| c.start)
+        // A video with sound first: music or a voice-over on an audio track
+        // is not what a subtitles file is timed to.
+        .min_by_key(|(_, c)| (tl.assets.get(&c.asset).is_none_or(|a| a.kind != AssetKind::Video), c.start))
         .map(|(_, c)| c.asset.clone())
         .ok_or("Add a video with speech first, then its subtitles.")?;
     engine.execute(&Command::AddCaptions { transcripts: vec![(asset, transcript)] }).map_err(|e| e.to_string())?;

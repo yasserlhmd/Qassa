@@ -25,9 +25,13 @@ const FEATURE: Record<string, Key> = {
 
 const TIP: Record<string, Key> = { plugIn: "devTipPlugIn", nvidiaDriver: "devTipNvidia", freeMemory: "devTipMemory", lowDisk: "devTipDisk" };
 
+const COMING = ["yourVoice", "presenter"];
+
 /** Why a feature is slower or missing here, and the way out. */
 function reason(feature: string, level: Level): Key | null {
-  if (level === "notHere") return feature === "presenter" || feature === "yourVoice" ? "devWhyStrongCard" : "devWhyMemory";
+  // Not made yet: say what it will need, without telling anyone to buy a computer.
+  if (COMING.includes(feature)) return level === "fast" ? null : "devWhyComing";
+  if (level === "notHere") return "devWhyMemory";
   if (level === "lighter") return "devWhyLighter";
   if (level === "slower") return feature === "export" ? "devWhyExport" : "devWhySlower";
   return null;

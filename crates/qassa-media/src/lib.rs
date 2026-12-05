@@ -271,6 +271,11 @@ pub fn disable_hw_decode() {
     HW_DECODE_FAILED.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// Lets graphics card decoding be tried again (after "Reset" on the device screen).
+pub fn enable_hw_decode() {
+    HW_DECODE_FAILED.store(false, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// Picks the graphics card's picture format when FFmpeg offers it.
 unsafe extern "C" fn pick_hw_format(_ctx: *mut ff::ffi::AVCodecContext, formats: *const ff::ffi::AVPixelFormat) -> ff::ffi::AVPixelFormat {
     use ff::ffi::AVPixelFormat::*;
@@ -400,7 +405,6 @@ impl VideoDecoder {
     /// After a graphics card failure: the same file in software, from the
     /// start; the next frame request seeks where it needs.
     fn fall_back_to_software(&mut self) -> MediaResult<()> {
-        disable_hw_decode();
         let rotation = self.rotation;
         *self = VideoDecoder::open_with(self.path.clone(), false)?;
         self.rotation = rotation;
@@ -440,6 +444,9 @@ impl VideoDecoder {
             }
             self.fall_back_to_software()?;
             self.advance_to(t)?;
+            // Software read it where the graphics card could not: the card is
+            // the problem, not the file, so stop using it for this run.
+            disable_hw_decode();
         }
         let (time, frame) = self.current.as_ref().ok_or(MediaError::NoFrame)?;
         let time = *time;

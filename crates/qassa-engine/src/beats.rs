@@ -198,27 +198,15 @@ impl Engine {
     /// never shorter than half a second and never longer than its recording.
     /// One undo step.
     pub fn cut_to_beats(&mut self) -> EngineResult<BeatCut> {
-        let tl = self.timeline().clone();
-        let music = tl
-            .tracks
-            .iter()
-            .filter(|t| t.kind == TrackKind::Audio)
-            .flat_map(|t| &t.clips)
-            .filter(|c| tl.assets.get(&c.asset).is_some_and(|a| a.kind == AssetKind::Audio))
-            .max_by_key(|c| c.duration)
-            .ok_or_else(|| EngineError::Invalid("add music first".into()))?;
-        let asset = &tl.assets[&music.asset];
-        let seconds = (music.source_out() - music.source_in).as_seconds().clamp(0.0, MOST_MUSIC);
-        let mono = read_mono(asset, music.source_in, seconds)?;
-        let beats = find_beats(&mono, BEAT_RATE).ok_or_else(|| EngineError::Invalid("no clear beat in the music".into()))?;
-        let on_timeline: Vec<f64> = beats
-            .times
-            .iter()
-            .map(|&t| music.timeline_at(music.source_in + Time::from_seconds(t)))
-            .filter(|&t| t >= music.start && t <= music.end())
-            .map(Time::as_seconds)
-            .collect();
+        let beats = music_beats(self.timeline())?;
+        self.cut_on_beats(&beats)
+    }
 
+    /// The edit of [`Engine::cut_to_beats`] with beats found before (for
+    /// finding them without holding the engine).
+    pub fn cut_on_beats(&mut self, beats: &MusicBeats) -> EngineResult<BeatCut> {
+        let tl = self.timeline().clone();
+        let on_timeline = &beats.on_timeline;
         let track = tl
             .tracks
             .iter()
@@ -232,7 +220,7 @@ impl Engine {
         };
         let pieces: Vec<Piece> = track.clips.iter().map(|c| Piece { length: c.duration.as_seconds(), longest: room(c).map(Time::as_seconds) }).collect();
         let first = track.clips[0].start;
-        let lengths = fit_to_beats(first.as_seconds(), &pieces, &on_timeline, SHORTEST);
+        let lengths = fit_to_beats(first.as_seconds(), &pieces, on_timeline, SHORTEST);
 
         let mut ops: Vec<Op> = track.clips.iter().map(|c| Op::RemoveClip { clip: c.id.clone() }).collect();
         let mut end = first.as_seconds();
@@ -251,6 +239,38 @@ impl Engine {
         self.editor.apply("Cut to the beat", ops)?;
         Ok(BeatCut { bpm: beats.bpm, clips: track.clips.len() })
     }
+}
+
+/// The beats of the project's music, in timeline seconds.
+#[derive(Clone, Debug)]
+pub struct MusicBeats {
+    pub bpm: f64,
+    pub on_timeline: Vec<f64>,
+}
+
+/// Reads the longest music clip and finds its beats. Slow (it decodes up to
+/// ten minutes of sound), so callers run it on a copy of the timeline.
+pub fn music_beats(tl: &qassa_timeline::Timeline) -> EngineResult<MusicBeats> {
+    let music = tl
+        .tracks
+        .iter()
+        .filter(|t| t.kind == TrackKind::Audio)
+        .flat_map(|t| &t.clips)
+        .filter(|c| tl.assets.get(&c.asset).is_some_and(|a| a.kind == AssetKind::Audio))
+        .max_by_key(|c| c.duration)
+        .ok_or_else(|| EngineError::Invalid("add music first".into()))?;
+    let asset = &tl.assets[&music.asset];
+    let seconds = (music.source_out() - music.source_in).as_seconds().clamp(0.0, MOST_MUSIC);
+    let mono = read_mono(asset, music.source_in, seconds)?;
+    let beats = find_beats(&mono, BEAT_RATE).ok_or_else(|| EngineError::Invalid("no clear beat in the music".into()))?;
+    let on_timeline = beats
+        .times
+        .iter()
+        .map(|&t| music.timeline_at(music.source_in + Time::from_seconds(t)))
+        .filter(|&t| t >= music.start && t <= music.end())
+        .map(Time::as_seconds)
+        .collect();
+    Ok(MusicBeats { bpm: beats.bpm, on_timeline })
 }
 
 /// `seconds` of a file's sound from `from`, as one channel at [`BEAT_RATE`].

@@ -23,6 +23,7 @@ fn mp4_language(code: &str) -> &'static str {
     match code {
         "ar" => "ara",
         "en" => "eng",
+        "fa" => "fas",
         "fr" => "fra",
         "es" => "spa",
         "de" => "deu",

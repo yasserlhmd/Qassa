@@ -241,7 +241,12 @@ fn view(app: &AppHandle, mut p: Profile) -> DeviceView {
         p.overrides.insert(job.into(), crate::models::chosen_size(app, job).into());
     }
     let verdicts = device::verdicts(&p);
-    let weak = verdicts.iter().filter(|v| matches!(v.level, Level::Slower | Level::NotHere)).count();
+    // Features still to come don't make a computer sound weak.
+    let weak = verdicts
+        .iter()
+        .filter(|v| !matches!(v.feature.as_str(), "yourVoice" | "presenter"))
+        .filter(|v| matches!(v.level, Level::Slower | Level::NotHere))
+        .count();
     DeviceView { tier: p.tier(), tips: device::tips(&p), verdicts, weak, profile: p }
 }
 
@@ -269,6 +274,7 @@ pub fn device_reset(app: AppHandle) -> Result<DeviceView, String> {
     let mut p = saved(&app).ok_or("Open the device screen first.")?;
     p.overrides.clear();
     p.failed.clear();
+    qassa_media::enable_hw_decode();
     save(&app, &p);
     *CURRENT.lock().map_err(|e| e.to_string())? = Some(p.clone());
     crate::models::reset_choices(&app)?;
