@@ -48,3 +48,49 @@ export function nextOffset(offset: number, dt: number, speed: number, max: numbe
 export function clamp(v: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, Number.isFinite(v) ? v : lo));
 }
+
+/** The file ending for a recording made as `mime` ("video/mp4…" or else webm). */
+export function recordingExt(mime: string): "mp4" | "webm" {
+  return mime.toLowerCase().includes("mp4") ? "mp4" : "webm";
+}
+
+/** The video shape for a camera picture `width` x `height` (landscape if unknown). */
+export function shapeOf(width?: number, height?: number): "vertical" | "landscape" | "square" {
+  if (!width || !height) return "landscape";
+  return width > height ? "landscape" : width < height ? "vertical" : "square";
+}
+
+/** Escape closes the teleprompter, but not while typing in a box (`tag` is
+ * the focused element's tag name) and not while recording. */
+export function escapeCloses(tag: string | undefined, recording: boolean): boolean {
+  if (recording) return false;
+  const t = (tag ?? "").toUpperCase();
+  return t !== "TEXTAREA" && t !== "INPUT" && t !== "SELECT";
+}
+
+/** Runs jobs one after another, in the order given. After one fails, the
+ * rest are skipped; `end` says whether all of them worked (and gives the
+ * first error). Recording pieces go through this so they reach the file in
+ * order. */
+export function serialQueue() {
+  let chain: Promise<void> = Promise.resolve();
+  let error: unknown = null;
+  let failed = false;
+  return {
+    push(job: () => Promise<unknown>) {
+      chain = chain.then(async () => {
+        if (failed) return;
+        try {
+          await job();
+        } catch (e) {
+          failed = true;
+          error = e;
+        }
+      });
+    },
+    async end(): Promise<{ ok: true } | { ok: false; error: unknown }> {
+      await chain;
+      return failed ? { ok: false, error } : { ok: true };
+    },
+  };
+}

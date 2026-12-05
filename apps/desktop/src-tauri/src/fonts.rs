@@ -153,12 +153,12 @@ fn download(source: &str, dir: &Path, id: &str, progress: &dyn Fn(f32)) -> Resul
         .header("User-Agent", "Qassa")
         .header("Accept", "application/vnd.github+json")
         .call()
-        .map_err(|e| e.to_string())?
+        .map_err(why)?
         .body_mut()
         .with_config()
         .limit(1 << 20)
         .read_to_string()
-        .map_err(|e| e.to_string())?;
+        .map_err(why)?;
     let entries: Vec<Entry> = serde_json::from_str(&text).map_err(|e| e.to_string())?;
     let files = wanted(entries);
     if !files.iter().any(|(n, _, _)| n.to_ascii_lowercase().ends_with(".ttf")) {
@@ -172,12 +172,12 @@ fn download(source: &str, dir: &Path, id: &str, progress: &dyn Fn(f32)) -> Resul
     let mut done = 0u64;
     let mut last = 0u64;
     for (name, url, size) in &files {
-        let mut resp = agent.get(url).header("User-Agent", "Qassa").call().map_err(|e| e.to_string())?;
+        let mut resp = agent.get(url).header("User-Agent", "Qassa").call().map_err(why)?;
         let mut body = resp.body_mut().with_config().limit(size + 1).reader();
         let mut out = std::fs::File::create(part.join(name)).map_err(|e| e.to_string())?;
         let mut buf = vec![0u8; 1 << 16];
         loop {
-            let n = body.read(&mut buf).map_err(|e| e.to_string())?;
+            let n = body.read(&mut buf).map_err(why)?;
             if n == 0 {
                 break;
             }
@@ -197,10 +197,32 @@ fn download(source: &str, dir: &Path, id: &str, progress: &dyn Fn(f32)) -> Resul
 }
 
 /// The same HTTP client the model downloads use: it also trusts the
-/// computer's own certificates (company networks, antivirus).
+/// computer's own certificates (company networks, antivirus). A download
+/// that stalls gives up instead of waiting for ever, so the font can be
+/// picked again to retry.
 fn agent() -> ureq::Agent {
+    use std::time::Duration;
     use ureq::tls::{RootCerts, TlsConfig};
-    ureq::Agent::config_builder().tls_config(TlsConfig::builder().root_certs(RootCerts::PlatformVerifier).build()).build().new_agent()
+    ureq::Agent::config_builder()
+        .tls_config(TlsConfig::builder().root_certs(RootCerts::PlatformVerifier).build())
+        // Reaching the server.
+        .timeout_connect(Some(Duration::from_secs(20)))
+        // No bytes for this long: the connection has stalled.
+        .timeout_per_read(Some(Duration::from_secs(30)))
+        // One file, start to end, even on a slow connection (files are at most 40 MB).
+        .timeout_per_call(Some(Duration::from_secs(10 * 60)))
+        .build()
+        .new_agent()
+}
+
+/// What to tell people when a download failed.
+fn why(e: impl std::fmt::Display) -> String {
+    let text = e.to_string();
+    if text.to_ascii_lowercase().contains("timeout") || text.to_ascii_lowercase().contains("timed out") {
+        "the connection stopped answering. Check the internet and pick the font again to retry".into()
+    } else {
+        text
+    }
 }
 
 #[cfg(test)]
@@ -220,5 +242,12 @@ mod tests {
         let names: Vec<String> = wanted(serde_json::from_str(json).unwrap()).into_iter().map(|f| f.0).collect();
         assert_eq!(names, vec!["Tajawal-Bold.ttf", "Cairo[slnt,wght].ttf", "OFL.txt"]);
         assert!(safe_id("ibm-plex-sans-arabic") && !safe_id("../x") && !safe_id(""));
+    }
+
+    #[test]
+    fn a_stalled_download_says_how_to_retry() {
+        assert!(why(ureq::Error::Timeout(ureq::Timeout::PerRead)).contains("pick the font again"));
+        assert!(why(std::io::Error::new(std::io::ErrorKind::TimedOut, "timed out reading response")).contains("retry"));
+        assert_eq!(why("404 Not Found"), "404 Not Found");
     }
 }
