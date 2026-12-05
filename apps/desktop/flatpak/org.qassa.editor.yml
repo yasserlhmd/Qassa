@@ -9,6 +9,8 @@ sdk: org.gnome.Sdk
 sdk-extensions:
   - org.freedesktop.Sdk.Extension.rust-stable
   - org.freedesktop.Sdk.Extension.node22
+  # libclang for bindgen (the on-device AI helper's llama.cpp bindings).
+  - org.freedesktop.Sdk.Extension.llvm22
 command: qassa-desktop
 finish-args:
   - --share=ipc
@@ -49,10 +51,12 @@ modules:
     buildsystem: simple
     build-options:
       # pnpm is installed into the build folder below; tauri runs "pnpm build" itself.
-      append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node22/bin:/run/build/qassa/npm/bin
+      append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node22/bin:/run/build/qassa/npm/bin:/usr/lib/sdk/llvm22/bin
+      prepend-ld-library-path: /usr/lib/sdk/llvm22/lib
       env:
         CARGO_HOME: /run/build/qassa/cargo
         PKG_CONFIG_PATH: /app/lib/pkgconfig
+        LIBCLANG_PATH: /usr/lib/sdk/llvm22/lib
         npm_config_cache: /run/build/qassa/npm-cache
         # whisper-rs: use its bundled bindings rather than needing libclang.
         WHISPER_DONT_GENERATE_BINDINGS: "1"

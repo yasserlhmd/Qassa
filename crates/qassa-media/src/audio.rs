@@ -113,7 +113,7 @@ impl AudioDecoder {
         while !self.eof && self.buf_start + ((self.buf.len() / 2) as i64) < start + frames {
             self.decode_more()?;
         }
-        for (i, pair) in out.chunks_exact_mut(2).enumerate() {
+        for (i, pair) in out.as_chunks_mut::<2>().0.iter_mut().enumerate() {
             let pos = start + i as i64;
             let idx = pos - self.buf_start;
             if idx >= 0 && ((idx as usize) * 2 + 1) < self.buf.len() {
@@ -208,13 +208,13 @@ impl AudioDecoder {
         self.resampler.as_mut().unwrap().0.run(frame, &mut out)?;
         let n = out.samples() * 2;
         let bytes = &out.data(0)[..n * 4];
-        let samples = bytes.chunks_exact(4).map(|b| f32::from_ne_bytes([b[0], b[1], b[2], b[3]]));
+        let samples = bytes.as_chunks::<4>().0.iter().map(|b| f32::from_ne_bytes([b[0], b[1], b[2], b[3]]));
         match self.ears {
             Ears::Both => self.buf.extend(samples),
             side => {
                 let pick = usize::from(side == Ears::Right);
                 let pairs: Vec<f32> = samples.collect();
-                self.buf.extend(pairs.chunks_exact(2).flat_map(|p| [p[pick], p[pick]]));
+                self.buf.extend(pairs.as_chunks::<2>().0.iter().flat_map(|p| [p[pick], p[pick]]));
             }
         }
         Ok(())

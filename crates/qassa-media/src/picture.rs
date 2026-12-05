@@ -52,7 +52,7 @@ pub fn rotate(data: &[u8], w: u32, h: u32, degrees: u32) -> (Vec<u8>, u32, u32) 
         }
         180 => {
             let mut out = Vec::with_capacity(data.len());
-            for p in data.chunks_exact(4).rev() {
+            for p in data.as_chunks::<4>().0.iter().rev() {
                 out.extend_from_slice(p);
             }
             (out, w as u32, h as u32)
@@ -173,7 +173,7 @@ pub fn tone_map(src: &[u8], stride: usize, w: u32, h: u32, hdr: Hdr) -> Vec<u8> 
     let mut out = Vec::with_capacity((w * h * 4) as usize);
     for y in 0..h as usize {
         let row = &src[y * stride..y * stride + w as usize * 8];
-        for p in row.chunks_exact(8) {
+        for p in row.as_chunks::<8>().0.iter() {
             let ch = |i: usize| lut[u16::from_le_bytes([p[i], p[i + 1]]) as usize];
             let (mut r, mut g, mut b) = (ch(0), ch(2), ch(4));
             if hdr == Hdr::Hlg {
