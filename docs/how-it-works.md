@@ -84,9 +84,10 @@ Windows). Sound and picture never leave the computer, and Qassa runs no servers.
 
 ### Graphics card
 
-Builds made with `--features gpu` (the Linux test builds) run captions and
-Shorts on the graphics card through Vulkan: NVIDIA, AMD and Intel. Captions
-use whisper.cpp's Vulkan backend inside the app; Shorts use a second helper,
+Builds made with `--features gpu` (Linux and Windows) run captions and
+Shorts on the graphics card through Vulkan: NVIDIA, AMD and Intel. Mac builds
+use `--features gpu-metal` (Metal), and an optional `--features gpu-cuda` build
+uses CUDA on NVIDIA cards. Captions use whisper.cpp's graphics backend inside the app; Shorts use a second helper,
 `qassa-think-gpu`. If the card can't be used (no driver, too little memory), Qassa
 quietly does the work on the processor. `QASSA_NO_GPU=1` keeps everything on the
 processor. Building it needs the Vulkan headers and `glslc`

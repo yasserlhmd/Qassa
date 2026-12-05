@@ -6,6 +6,9 @@ The milestone names (v0.1 to v1.x) below are the steps on the [roadmap](https://
 
 ## [Unreleased]
 
+### Added
+- Captions and Shorts use the graphics card on Windows and Mac too, not only on Linux, so they finish much sooner. If your graphics card can't help, they run on the processor as before.
+
 ### Changed
 - The app is now called **Qassa** (قصّة, "story"). Your videos, music and settings move over by themselves on first start, and old .sard project files still open.
 - Smoother playback: the preview draws at screen size while playing (sharp again on pause), and the timeline no longer redraws every clip as the playhead moves.

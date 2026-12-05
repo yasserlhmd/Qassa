@@ -14,6 +14,13 @@ whisper = ["dep:whisper-rs"]
 # whisper.cpp on the graphics card through Vulkan (NVIDIA, AMD, Intel).
 # Without a usable card it runs on the processor as before.
 vulkan = ["whisper", "whisper-rs/vulkan"]
+# whisper.cpp on an Apple silicon Mac's graphics (Metal).
+# (whisper-rs also has `coreml`, left out: it needs a second, Core ML
+# encoder model per size, and Metal already covers the Mac.)
+metal = ["whisper", "whisper-rs/metal"]
+# whisper.cpp on an NVIDIA card through CUDA. Needs the CUDA toolkit to build
+# and NVIDIA's CUDA libraries to run, so only for builds made for that.
+cuda = ["whisper", "whisper-rs/cuda"]
 
 [dependencies]
 qassa-timeline = { path = "../qassa-timeline" }

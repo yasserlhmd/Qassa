@@ -16,7 +16,12 @@ path = "src/main.rs"
 [features]
 default = ["llama"]
 llama = ["dep:llama-cpp-2"]
+# Graphics-card builds of the helper; scripts/helper.mjs picks one.
 vulkan = ["llama", "llama-cpp-2/vulkan"]
+# llama.cpp turns Metal on for Apple by itself; the feature says so out loud.
+metal = ["llama", "llama-cpp-2/metal"]
+# NVIDIA through CUDA: needs the CUDA toolkit to build, NVIDIA's libraries to run.
+cuda = ["llama", "llama-cpp-2/cuda"]
 
 [dependencies]
 serde = { workspace = true }

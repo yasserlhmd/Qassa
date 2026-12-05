@@ -1,12 +1,17 @@
 // Builds the AI helper programs (crates/qassa-think, llama.cpp) and puts them
 // where Tauri bundles them next to the app:
 //   src-tauri/binaries/qassa-think-<target>      runs on the processor
-//   src-tauri/binaries/qassa-think-gpu-<target>  runs on the graphics card (Vulkan)
-// Runs before every `tauri build`. The graphics-card helper needs the Vulkan
-// headers and glslc; without them (or with QASSA_THINK_GPU=0) the processor
-// helper is copied in its place, so the app simply never finds a card.
+//   src-tauri/binaries/qassa-think-gpu-<target>  runs on the graphics card
+// Runs before every `tauri build`. Which graphics path the second helper uses
+// (it should match the app's own feature: gpu, gpu-metal or gpu-cuda):
+//   macOS          Metal (qassa-think's feature `metal`)
+//   QASSA_CUDA=1   CUDA, NVIDIA only (needs the CUDA toolkit)
+//   otherwise      Vulkan, when glslc (and on Windows VULKAN_SDK) is there
+//   QASSA_THINK_BACKEND=vulkan|metal|cuda picks one by hand; QASSA_THINK_GPU=0 none.
+// When it can't be built, the processor helper is copied in its place, so
+// the app simply never finds a card.
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -40,20 +45,37 @@ function hasGlslc() {
     execFileSync("glslc", ["--version"], { stdio: "ignore" });
     return true;
   } catch {
-    return false;
+    // The Windows Vulkan SDK may not be on PATH; ggml finds it through VULKAN_SDK.
+    return Boolean(env.VULKAN_SDK) && existsSync(join(env.VULKAN_SDK, "Bin", `glslc${exe}`));
   }
 }
 
-let gpu = cpu;
-const wanted = process.env.QASSA_THINK_GPU !== "0" && !target.includes("apple");
-if (wanted && hasGlslc()) {
-  try {
-    gpu = build("vulkan", join("target", "gpu"));
-  } catch (e) {
-    console.warn(`Graphics-card helper did not build (${e.message}); using the processor helper.`);
+/** The graphics feature for qassa-think, or "" for none. */
+function backend() {
+  if (process.env.QASSA_THINK_GPU === "0") return "";
+  const asked = (process.env.QASSA_THINK_BACKEND || "").toLowerCase();
+  if (["vulkan", "metal", "cuda"].includes(asked)) return asked;
+  if (process.env.QASSA_CUDA === "1") return "cuda";
+  if (target.includes("apple")) return "metal";
+  if (!hasGlslc()) {
+    console.warn("No glslc (Vulkan shader compiler): the graphics-card helper is the processor helper.");
+    return "";
   }
-} else if (wanted) {
-  console.warn("No glslc (Vulkan shader compiler): the graphics-card helper is the processor helper.");
+  if (target.includes("windows") && !env.VULKAN_SDK) {
+    console.warn("No VULKAN_SDK (Vulkan SDK): the graphics-card helper is the processor helper.");
+    return "";
+  }
+  return "vulkan";
+}
+
+let gpu = cpu;
+const feature = backend();
+if (feature) {
+  try {
+    gpu = build(feature, join("target", "gpu"));
+  } catch (e) {
+    console.warn(`Graphics-card helper (${feature}) did not build (${e.message}); using the processor helper.`);
+  }
 }
 copyFileSync(gpu, join(out, `qassa-think-gpu-${target}${exe}`));
-console.log(`AI helpers ready for ${target}${gpu === cpu ? " (processor only)" : " (processor and graphics card)"}`);
+console.log(`AI helpers ready for ${target}${gpu === cpu ? " (processor only)" : ` (processor and graphics card: ${feature})`}`);

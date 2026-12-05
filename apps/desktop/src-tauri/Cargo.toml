@@ -37,8 +37,14 @@ sysinfo = { version = "0.35", default-features = false, features = ["system"] }
 default = ["whisper"]
 whisper = ["qassa-speech/whisper"]
 # AI on the graphics card (Vulkan): captions in the app, and a second
-# Shorts helper built by scripts/helper.mjs. Needs Vulkan headers and glslc.
+# Shorts helper built by scripts/helper.mjs. Needs Vulkan headers and glslc
+# (on Windows the Vulkan SDK, with VULKAN_SDK set). Linux and Windows builds.
 gpu = ["whisper", "qassa-speech/vulkan"]
+# The same on a Mac, through Metal (macOS builds).
+gpu-metal = ["whisper", "qassa-speech/metal"]
+# The same through CUDA, for NVIDIA cards only. Needs the CUDA toolkit to
+# build and NVIDIA's CUDA libraries to run; set QASSA_CUDA=1 for the helper.
+gpu-cuda = ["whisper", "qassa-speech/cuda"]
 
 # The own-key setting keeps the key in the system keychain.
 [target.'cfg(target_os = "linux")'.dependencies]

@@ -67,9 +67,15 @@ microphone, so they need no downloads:
 
 ### Builds with graphics-card AI
 
-Linux test builds use `--features gpu` (Vulkan). That needs the Vulkan headers
+Linux and Windows builds use `--features gpu` (Vulkan). That needs the Vulkan headers
 and `glslc`: `sudo apt install libvulkan-dev glslc` or
-`sudo pacman -S vulkan-headers shaderc`.
+`sudo pacman -S vulkan-headers shaderc`; on Windows, LunarG's Vulkan SDK with
+`VULKAN_SDK` set. macOS builds use `--features gpu-metal` (Metal, nothing to install).
+`--features gpu-cuda` (with `QASSA_CUDA=1` for the Shorts helper) builds for
+NVIDIA's CUDA instead; it needs the CUDA toolkit, and the result needs NVIDIA's
+CUDA libraries to start, so it is only a manual test build in CI.
+`scripts/helper.mjs` picks the Shorts helper's graphics path the same way
+(`QASSA_THINK_BACKEND=vulkan|metal|cuda` to choose by hand, `QASSA_THINK_GPU=0` for none).
 
 ### Release builds
 
