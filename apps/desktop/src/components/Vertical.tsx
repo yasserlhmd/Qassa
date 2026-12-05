@@ -38,7 +38,7 @@ export function VerticalButton(p: { disabled: boolean; onSnap: (s: Snapshot) => 
   const busy = progress !== null;
   return (
     <button
-      className={busy ? "soft icon-text active" : "soft icon-text"}
+      className={busy ? "soft icon-text wide-label active" : "soft icon-text wide-label"}
       onClick={click}
       disabled={p.disabled}
       title={busy ? t("stopFinding") : t("makeVerticalHint")}

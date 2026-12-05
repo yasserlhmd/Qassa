@@ -11,6 +11,7 @@ mod chat;
 mod cover;
 mod device;
 mod legacy;
+mod library;
 mod matte;
 mod models;
 mod music;
@@ -478,6 +479,7 @@ pub fn run() {
         .setup(move |app| {
             legacy::migrate(app.handle());
             recording::allow_camera(app);
+            library::find(app);
             // Cleaned voices are a cache: keep them with the app's other caches.
             if let Ok(dir) = app.path().app_cache_dir() {
                 qassa_engine::voice::set_cache_dir(dir.join("voice"));
@@ -546,6 +548,10 @@ pub fn run() {
             basics::make_slideshow,
             basics::cut_to_beats,
             basics::switch_cameras,
+            library::library,
+            library::library_file,
+            library::library_sound,
+            library::add_library_sound,
             basics::add_on_top,
             chat::chat_plan,
             textedit::cut_words,

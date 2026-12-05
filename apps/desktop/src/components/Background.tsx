@@ -100,7 +100,7 @@ export function BackgroundButton(p: {
   return (
     <div className="volume" ref={box}>
       <button
-        className={isOpen || work || current ? "soft icon-text active" : "soft icon-text"}
+        className={isOpen || work || current ? "soft icon-text wide-label active" : "soft icon-text wide-label"}
         onClick={() => setOpen((o) => !o)}
         disabled={p.disabled}
         title={t("backgroundHint")}

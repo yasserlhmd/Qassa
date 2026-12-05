@@ -18,6 +18,7 @@ pub mod faces;
 mod key;
 pub mod loudness;
 mod outputs;
+pub mod overlays;
 pub mod proxy;
 pub mod steady;
 pub mod stickers;
@@ -319,6 +320,41 @@ impl Engine {
         let clip_id = self.new_id("clip");
         ops.push(Op::InsertClip { track, clip: Clip::new(clip_id.clone(), asset_id, at, Time::ZERO, asset.duration) });
         self.editor.apply(label, ops)?;
+        Ok(clip_id)
+    }
+
+    /// Puts one sound at `at` on the first "Sound effects" track that is free
+    /// then, adding "Sound effects 2", 3… when sounds overlap. One undo step.
+    pub fn add_sound_at(&mut self, path: &Path, at: Time) -> EngineResult<Id> {
+        let at = at.max(Time::ZERO);
+        let tl = self.timeline().clone();
+        let mut ops = Vec::new();
+        let asset = match tl.assets.values().find(|a| Path::new(&a.path) == path) {
+            Some(a) => a.clone(),
+            None => {
+                let a = qassa_media::asset_from_file(self.new_id("asset"), path)?;
+                ops.push(Op::AddAsset { asset: a.clone() });
+                a
+            }
+        };
+        if asset.kind != AssetKind::Audio {
+            return Err(EngineError::Invalid("pick a sound".into()));
+        }
+        let end = at + asset.duration;
+        let sfx = |t: &&Track| t.kind == TrackKind::Audio && t.name.starts_with("Sound effects") && !t.locked;
+        let track = match tl.tracks.iter().filter(sfx).find(|t| t.clips.iter().all(|c| c.end() <= at || c.start >= end)) {
+            Some(t) => t.id.clone(),
+            None => {
+                let n = tl.tracks.iter().filter(sfx).count();
+                let mut t = Track::new(self.new_id("track"), TrackKind::Audio);
+                t.name = if n == 0 { "Sound effects".into() } else { format!("Sound effects {}", n + 1) };
+                ops.push(Op::AddTrack { index: tl.tracks.len(), track: t.clone() });
+                t.id
+            }
+        };
+        let clip_id = self.new_id("clip");
+        ops.push(Op::InsertClip { track, clip: Clip::new(clip_id.clone(), asset.id, at, Time::ZERO, asset.duration) });
+        self.editor.apply("Add sound effect", ops)?;
         Ok(clip_id)
     }
 
@@ -636,6 +672,7 @@ pub struct Renderer {
     /// Backdrop pictures by (file, width, height).
     backdrops: HashMap<(String, u32, u32), Option<RgbaFrame>>,
     stickers: stickers::StickerPainter,
+    overlays: overlays::OverlayPainter,
     /// Play smooth preview copies where they are made (never for export).
     pub proxies: bool,
 }
@@ -686,6 +723,9 @@ impl Renderer {
             }
         }
         let accent = timeline.brand.as_ref().and_then(|b| b.accent_rgb());
+        for o in timeline.overlays.iter().filter(|o| o.shows_at(t)) {
+            self.overlays.paint(&mut canvas, o, t, accent);
+        }
         let mut captions_at = None;
         if timeline.captions.enabled && !timeline.transcripts.is_empty() {
             let pages = timeline.shown_caption_pages();

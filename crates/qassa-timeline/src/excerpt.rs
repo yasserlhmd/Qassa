@@ -18,6 +18,7 @@ impl Timeline {
             translations: Default::default(),
             titles: Vec::new(),
             stickers: Vec::new(),
+            overlays: Vec::new(),
             ..self.clone()
         };
         for title in &self.titles {
@@ -25,6 +26,13 @@ impl Timeline {
             let end = title.end().min(to);
             if end > start {
                 out.titles.push(crate::graphics::Title { start: start - from, duration: end - start, ..title.clone() });
+            }
+        }
+        for o in &self.overlays {
+            let start = o.start.max(from);
+            let end = o.end().min(to);
+            if end > start {
+                out.overlays.push(crate::graphics::Overlay { start: start - from, duration: end - start, ..o.clone() });
             }
         }
         if to <= from {

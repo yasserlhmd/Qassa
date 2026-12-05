@@ -285,6 +285,9 @@ pub struct Timeline {
     /// Emoji and stickers on the picture, in time order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stickers: Vec<crate::graphics::Sticker>,
+    /// Library items on the picture, in time order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub overlays: Vec<crate::graphics::Overlay>,
     /// Notes at moments of the timeline, in time order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub markers: Vec<crate::graphics::Marker>,
@@ -308,6 +311,7 @@ impl Default for Timeline {
             captions: CaptionStyle::default(),
             titles: Vec::new(),
             stickers: Vec::new(),
+            overlays: Vec::new(),
             markers: Vec::new(),
             brand: None,
             progress: None,

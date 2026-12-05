@@ -9,7 +9,7 @@ use qassa_media::RgbaFrame;
 use qassa_timeline::{is_key_word, CaptionAnimation, CaptionLook, CaptionPage, CaptionPlace, CaptionStyle, Corner, Time, Title, TitleLook, TICKS_PER_SECOND};
 
 /// Cairo ExtraBold, SIL Open Font License 1.1 (see assets/fonts/Cairo-OFL.txt).
-static FONT: &[u8] = include_bytes!("../assets/fonts/Cairo-ExtraBold.ttf");
+pub(crate) static FONT: &[u8] = include_bytes!("../assets/fonts/Cairo-ExtraBold.ttf");
 const FAMILY: &str = "Cairo";
 
 const WHITE: [u8; 3] = [255, 255, 255];

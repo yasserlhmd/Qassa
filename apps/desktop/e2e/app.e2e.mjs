@@ -571,6 +571,51 @@ test("podcast cameras: cut to whoever is talking", async () => {
   await browser.waitUntil(async () => (await project()).timeline.tracks.every((t) => t.name !== "On top" && !t.name.startsWith("Camera")), { timeoutMsg: "cameras not undone" });
 });
 
+test("the library puts a time card and a sound on the video", async () => {
+  await browser.$('[data-testid="library"]').click();
+  await browser.$('[data-testid="library-panel"]').waitForExist();
+  // Search finds the time cards in either language; a click puts one at the playhead.
+  await browser.$('[data-testid="library-search"]').setValue("later");
+  const card = await browser.$('[data-item="card-time-later-sunny"]');
+  await card.waitForExist({ timeout: 10000, timeoutMsg: "no time card found for 'later'" });
+  await card.click();
+  await browser.waitUntil(async () => (await project()).timeline.overlays?.length === 1, { timeout: 5000, timeoutMsg: "card not added" });
+  const added = (await project()).timeline.overlays[0];
+  assert.equal(added.item, "card-time-later-sunny");
+  assert.equal(added.full, true);
+  assert.equal(added.texts.text, "1000 years later");
+  // "Play its sound" is on, so the card's sound goes on the Sound effects track too.
+  const sfx = async () => (await project()).timeline.tracks.filter((t) => t.name.startsWith("Sound effects")).flatMap((t) => t.clips);
+  await browser.waitUntil(async () => (await sfx()).length === 1, { timeout: 5000, timeoutMsg: "the card's sound was not added" });
+  // Its words change in the panel; Enter sends them.
+  const field = await browser.$('[data-testid="overlay-edit"] [data-field="text"]');
+  await field.waitForExist({ timeoutMsg: "the new card is not picked" });
+  await field.setValue("Two hours later");
+  await browser.keys("Enter");
+  await browser.waitUntil(async () => (await project()).timeline.overlays?.[0]?.texts?.text === "Two hours later", { timeout: 5000, timeoutMsg: "card words not changed" });
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo library item edit");
+  assert.match(await browser.$('[data-testid="overlay-licence"]').getText(), /Free to use \(CC0 1\.0\) · Made for Qassa/);
+  await browser.pause(300);
+  await shot("library-card");
+  // A sound from the Sounds tab goes on at the playhead.
+  await browser.$('[data-kind="sound"]').click();
+  const whoosh = await browser.$('[data-item="sound-whoosh-soft"]');
+  await whoosh.waitForExist({ timeoutMsg: "no soft whoosh in Sounds" });
+  await whoosh.$("[data-add]").click();
+  await browser.waitUntil(async () => (await sfx()).length === 2, { timeout: 5000, timeoutMsg: "whoosh not added" });
+  assert.ok((await project()).timeline.tracks.some((t) => t.name === "Sound effects"));
+  // Undo takes it all back, one step at a time.
+  const clean = (tl) => !(tl.overlays?.length) && !tl.tracks.some((t) => t.name.startsWith("Sound effects"));
+  for (let i = 0; i < 6 && !clean((await project()).timeline); i++) {
+    const depth = (await project()).undoDepth;
+    await browser.$('[data-testid="undo"]').click();
+    await browser.waitUntil(async () => (await project()).undoDepth < depth, { timeout: 5000, timeoutMsg: "undo did nothing" });
+  }
+  await browser.waitUntil(async () => clean((await project()).timeline), { timeoutMsg: "library additions not undone" });
+  await browser.$('[data-testid="library-panel"] .panel-head button').click();
+  await browser.$('[data-testid="library-panel"]').waitForExist({ reverse: true });
+});
+
 test("the project can be finished in another editor", async () => {
   await browser.$("button.primary=Export").click();
   await browser.$('[data-testid="handoff"] summary').click();
@@ -1109,7 +1154,7 @@ test("music is written for the video's length and goes under it", async () => {
   // Sound effects: hear one, put a pop at the playhead, then fill the cuts and titles.
   const sfxWav = await invoke("sfx_preview", { effect: "whoosh" });
   assert.ok(!sfxWav.error, String(sfxWav.error));
-  const sfx = async () => (await project()).timeline.tracks.find((t) => t.name === "Sound effects")?.clips ?? [];
+  const sfx = async () => (await project()).timeline.tracks.filter((t) => t.name.startsWith("Sound effects")).flatMap((t) => t.clips);
   await browser.$('[data-sfx="pop"] [data-testid="sfx-add"]').click();
   await browser.waitUntil(async () => (await sfx()).length === 1, { timeout: 10000, timeoutMsg: "no pop added" });
   assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo sound effects");

@@ -207,6 +207,95 @@ impl Sticker {
     }
 }
 
+/// A library item on the picture for a while: a shape, a text holder, a call
+/// to action, a sticker, a full-frame card, or an intro or outro.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Overlay {
+    pub id: Id,
+    /// The library item it came from ("card-time-later-sunny").
+    pub item: String,
+    /// Its file, relative to the library folder ("cards/time-later-sunny.svg").
+    pub file: String,
+    /// Centre, as fractions of the frame's width and height (0 to 1).
+    pub x: f32,
+    pub y: f32,
+    /// Width as a fraction of the frame's width.
+    pub size: f32,
+    pub start: Time,
+    pub duration: Time,
+    /// The words in its text fields, by field id.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub texts: std::collections::BTreeMap<String, String>,
+    /// Fills the whole frame (cards, intros, outros).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub full: bool,
+    /// Keeps its own colours instead of the brand colour.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fixed_colours: bool,
+    /// How each text field fits (from the library).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fields: Vec<OverlayField>,
+}
+
+/// How a text field of an overlay fits its box.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OverlayField {
+    pub id: String,
+    /// Lines the words may wrap onto.
+    pub max_lines: u8,
+    /// The box's width, in the picture's own units (0 when unknown).
+    pub w: f32,
+    /// The words' size there (0 when unknown).
+    pub size: f32,
+}
+
+impl Overlay {
+    pub fn validate(&self) -> Result<(), String> {
+        let file_ok = !self.file.is_empty()
+            && !self.file.starts_with('/')
+            && !self.file.contains('\\')
+            && self.file.split('/').all(|part| !part.is_empty() && part != "..")
+            && (self.file.ends_with(".svg") || self.file.ends_with(".json"));
+        if self.item.is_empty() || !file_ok {
+            return Err("unknown library item".into());
+        }
+        if !(0.0..=1.0).contains(&self.x) || !(0.0..=1.0).contains(&self.y) || !(0.03..=1.0).contains(&self.size) {
+            return Err("a library item must sit on the picture".into());
+        }
+        if self.duration.0 <= 0 || self.start.is_negative() {
+            return Err("a library item must last some time".into());
+        }
+        if self.texts.values().any(|t| t.chars().count() > 200) {
+            return Err("the words are too long".into());
+        }
+        Ok(())
+    }
+
+    pub fn end(&self) -> Time {
+        self.start + self.duration
+    }
+
+    pub fn shows_at(&self, t: Time) -> bool {
+        self.start <= t && t < self.end()
+    }
+}
+
+/// The overlays, moved along with the picture they start on.
+pub(crate) fn follow_overlays(before: &Timeline, after: &Timeline) -> Vec<Overlay> {
+    let mut out: Vec<Overlay> = before
+        .overlays
+        .iter()
+        .map(|s| match where_now(before, after, s.start) {
+            Some(start) => Overlay { start, ..s.clone() },
+            None => s.clone(),
+        })
+        .collect();
+    out.sort_by_key(|s| s.start);
+    out
+}
+
 /// The stickers, moved along with the picture they start on (see [`follow_titles`]).
 pub(crate) fn follow_stickers(before: &Timeline, after: &Timeline) -> Vec<Sticker> {
     let mut out: Vec<Sticker> = before

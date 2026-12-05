@@ -106,8 +106,8 @@ export const CheckIcon = () => (
     <path d="M5 12l5 5L20 7" />
   </Svg>
 );
-export const FilmIcon = () => (
-  <Svg size={16}>
+export const FilmIcon = (p: { size?: number }) => (
+  <Svg size={p.size ?? 16}>
     <rect x="3" y="3" width="18" height="18" rx="2" />
     <path d="M7 3v18M17 3v18M3 8h4M3 16h4M17 8h4M17 16h4" />
   </Svg>
@@ -122,6 +122,15 @@ export const MusicIcon = () => (
 export const FolderIcon = () => (
   <Svg size={16}>
     <path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+  </Svg>
+);
+/** A square, a circle and a triangle: ready-made pieces. */
+export const LibraryIcon = (p: { size?: number }) => (
+  <Svg {...p}>
+    <rect x="3" y="3" width="8" height="8" rx="1.5" />
+    <circle cx="17" cy="7" r="4" />
+    <path d="M7 13.5l4.5 7.5h-9z" />
+    <rect x="13" y="13" width="8" height="8" rx="4" />
   </Svg>
 );
 export const SparkIcon = (p: { size?: number }) => (

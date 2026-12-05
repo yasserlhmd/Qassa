@@ -527,6 +527,11 @@ button.danger { color: #e5484d; }
   .controls-end .icon-text:not(.keep-label) > span { display: none; }
   .controls-center { gap: 8px; }
 }
+/* Ten tools on the left: below 1366 px Vertical and Background show only
+   their icons (their names stay as tooltips). */
+@media (max-width: 1366px) {
+  .controls-side .wide-label > span { display: none; }
+}
 /* Smaller laptops: "Add clips" keeps its + (the name shows on hover). */
 @media (max-width: 1310px) {
   .controls .add-clips:not(:disabled) > span { display: none; }
@@ -638,6 +643,22 @@ button.danger { color: #e5484d; }
 .sfx-hear { padding: 4px 8px; }
 .sfx-add { flex: 1; text-align: start; }
 .mood-take { color: var(--muted); }
+
+/* Library */
+.lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.lib-tile { display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 6px; border-radius: 12px; background: var(--surface-2); text-align: center; transition: transform 0.12s ease; }
+.lib-tile:hover { transform: scale(1.04); background: var(--surface-3); }
+.lib-tile img, .lib-tile .lib-template { width: 100%; aspect-ratio: 4 / 3; object-fit: contain; pointer-events: none; }
+.lib-tile.lib-card img { object-fit: cover; border-radius: 8px; }
+.lib-template { display: grid; place-items: center; border-radius: 8px; background: var(--accent-soft); color: var(--accent); }
+.lib-tile-name { font-size: 11px; line-height: 1.3; color: var(--muted); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.lib-sounds { display: flex; flex-direction: column; gap: 6px; }
+.lib-sound { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 12px; background: var(--surface-2); --tone: var(--accent); }
+.lib-sound-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lib-sound-add { flex: 0 0 auto; padding: 4px 10px; }
+.lib-field { display: flex; flex-direction: column; gap: 6px; }
+.lib-slider { display: flex; align-items: center; gap: 10px; }
+.lib-slider input[type="range"] { flex: 1; accent-color: var(--accent); }
 
 /* Markers on the ruler */
 .marker { position: absolute; top: 0; z-index: 5; width: 0; height: 24px; }

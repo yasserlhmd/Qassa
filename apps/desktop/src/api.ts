@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { AudioSetup, Brand, CaptionStyle, Command, Id, Look, Snapshot, Time } from "./types";
+import type { AudioSetup, Brand, CaptionStyle, Command, Id, Library, Look, Snapshot, Time } from "./types";
 import type { Moment } from "./shortsMath";
 import type { Outline } from "./outlineMath";
 import type { ChatPlan } from "./chatRun";
@@ -148,6 +148,13 @@ export const api = {
   /** One effect at a moment, or (no effect) a whoosh on every cut and a pop on every title. */
   addSoundEffects: (effect?: string, at?: Time) => invoke<{ snap: Snapshot; placed: number }>("add_sound_effects", { effect: effect ?? null, at: at ?? null }),
   addMusic: (mood: string, seed: number) => invoke<Snapshot>("add_music", { mood, seed }),
+  /** The starter library: shapes, cards, stickers, sounds and more. */
+  library: () => invoke<Library>("library"),
+  /** A text file from the library (an SVG or a template), by its path in the library. */
+  librarySound: (file: string) => invoke<ArrayBuffer>("library_sound", { file }),
+  libraryFile: (file: string) => invoke<string>("library_file", { file }),
+  /** Puts a library sound on the "Sound effects" track at `at`. */
+  addLibrarySound: (file: string, at: Time) => invoke<Snapshot>("add_library_sound", { file, at }),
   aiModels: () => invoke<AiModelsState>("ai_models"),
   aiUse: (id: string) => invoke<AiModelsState>("ai_use", { id }),
   aiDelete: (id: string) => invoke<AiModelsState>("ai_delete", { id }),

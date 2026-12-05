@@ -72,7 +72,7 @@ impl Editor {
             command,
             Command::CutSource { .. } | Command::Delete { ripple: true, .. } | Command::KeepRanges { .. } | Command::MoveSpan { .. } | Command::SetSpeed { .. }
         );
-        if moves_picture && (!self.timeline.titles.is_empty() || !self.timeline.stickers.is_empty()) {
+        if moves_picture && (!self.timeline.titles.is_empty() || !self.timeline.stickers.is_empty() || !self.timeline.overlays.is_empty()) {
             // Titles and stickers follow the picture they start on.
             let mut after = self.timeline.clone();
             apply_all(&mut after, ops.clone())?;
@@ -83,6 +83,10 @@ impl Editor {
             let stickers = crate::graphics::follow_stickers(&self.timeline, &after);
             if stickers != after.stickers {
                 ops.push(Op::SetStickers { stickers });
+            }
+            let overlays = crate::graphics::follow_overlays(&self.timeline, &after);
+            if overlays != after.overlays {
+                ops.push(Op::SetOverlays { overlays });
             }
         }
         self.apply(command.label(), ops)

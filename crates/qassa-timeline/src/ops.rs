@@ -137,6 +137,9 @@ pub enum Op {
     SetStickers {
         stickers: Vec<crate::graphics::Sticker>,
     },
+    SetOverlays {
+        overlays: Vec<crate::graphics::Overlay>,
+    },
     SetMarkers {
         markers: Vec<crate::graphics::Marker>,
     },
@@ -475,6 +478,17 @@ impl Op {
                 stickers.sort_by_key(|s| s.start);
                 let old = std::mem::replace(&mut tl.stickers, stickers);
                 Ok(Op::SetStickers { stickers: old })
+            }
+            Op::SetOverlays { mut overlays } => {
+                for (i, o) in overlays.iter().enumerate() {
+                    o.validate().map_err(EditError::Invalid)?;
+                    if overlays[..i].iter().any(|x| x.id == o.id) {
+                        return Err(EditError::Invalid(format!("two library items share the id {}", o.id)));
+                    }
+                }
+                overlays.sort_by_key(|o| o.start);
+                let old = std::mem::replace(&mut tl.overlays, overlays);
+                Ok(Op::SetOverlays { overlays: old })
             }
             Op::SetBrand { brand } => {
                 if let Some(b) = &brand {

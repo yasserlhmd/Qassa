@@ -17,7 +17,7 @@ const RATE: u32 = 48_000;
 
 /// Where made music is kept: with the person's data, not a cache, since
 /// videos point at these files. `QASSA_PROJECTS_DIR` (tests) keeps it there.
-fn music_dir(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn music_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = match std::env::var_os("QASSA_PROJECTS_DIR") {
         Some(d) => PathBuf::from(d).join(".music"),
         None => app.path().app_data_dir().map_err(|e| e.to_string())?.join("music"),

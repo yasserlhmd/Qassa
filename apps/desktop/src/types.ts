@@ -71,6 +71,24 @@ export interface Timeline {
   markers?: Marker[];
   brand?: Brand | null;
   progress?: ProgressBar | null;
+  overlays?: Overlay[];
+}
+
+/** The starter library (assets/library/manifest.json). */
+export type LibraryKind = "shape" | "text-holder" | "card" | "cta" | "intro" | "outro" | "transition" | "sticker" | "sound" | "font";
+export interface Bilingual { en: string; ar: string }
+export interface LibraryField { id: string; label: Bilingual; default: Bilingual; maxChars?: number; maxLines?: number; box?: { x: number; y: number; w: number; h: number }; size?: number }
+export interface LibraryItem {
+  id: string; kind: LibraryKind; name: Bilingual; tags: { en: string[]; ar: string[] }; file: string;
+  licence: string; author: string; source?: string; attribution: string | null;
+  fields?: LibraryField[]; durationSec?: number; sound?: string; size?: { w: number; h: number }; theme?: string; pattern?: unknown;
+}
+export interface Library { dir: string; items: LibraryItem[] }
+export interface OverlayField { id: string; maxLines: number; w: number; size: number }
+/** A library item on the video: x and y are its middle and size its width, as parts of the frame. */
+export interface Overlay {
+  id: Id; item: string; file: string; x: number; y: number; size: number; start: Time; duration: Time;
+  texts?: Record<string, string>; full?: boolean; fixedColours?: boolean; fields?: OverlayField[];
 }
 
 export interface Snapshot {
@@ -114,7 +132,10 @@ export type Command =
   | { command: "addMarker"; marker: Marker }
   | { command: "editMarker"; marker: Marker }
   | { command: "removeMarker"; id: Id }
-  | { command: "setLook"; clips: Id[]; look: Look | null; each?: Look[] };
+  | { command: "setLook"; clips: Id[]; look: Look | null; each?: Look[] }
+  | { command: "addOverlay"; overlay: Overlay }
+  | { command: "editOverlay"; overlay: Overlay }
+  | { command: "removeOverlay"; id: Id };
 
 export const seconds = (t: Time) => t / TICKS_PER_SECOND;
 export const ticks = (s: number) => Math.round(s * TICKS_PER_SECOND);

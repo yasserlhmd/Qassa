@@ -184,6 +184,15 @@ pub enum Command {
     EditSticker {
         sticker: crate::graphics::Sticker,
     },
+    AddOverlay {
+        overlay: crate::graphics::Overlay,
+    },
+    EditOverlay {
+        overlay: crate::graphics::Overlay,
+    },
+    RemoveOverlay {
+        id: Id,
+    },
     RemoveSticker {
         id: Id,
     },
@@ -263,6 +272,9 @@ impl Command {
             Command::AutoZoom => "Auto zoom",
             Command::EditSticker { .. } => "Move sticker",
             Command::RemoveSticker { .. } => "Remove sticker",
+            Command::AddOverlay { .. } => "Add from library",
+            Command::EditOverlay { .. } => "Edit library item",
+            Command::RemoveOverlay { .. } => "Remove library item",
             Command::AddMarker { .. } => "Add marker",
             Command::EditMarker { .. } => "Edit marker",
             Command::RemoveMarker { .. } => "Remove marker",
@@ -402,6 +414,24 @@ impl Command {
                     return Err(EditError::Invalid(format!("unknown marker {id}")));
                 }
                 Ok(vec![Op::SetMarkers { markers: tl.markers.iter().filter(|m| &m.id != id).cloned().collect() }])
+            }
+            Command::AddOverlay { overlay } => {
+                let mut overlays = tl.overlays.clone();
+                overlays.push(overlay.clone());
+                Ok(vec![Op::SetOverlays { overlays }])
+            }
+            Command::EditOverlay { overlay } => {
+                let mut overlays = tl.overlays.clone();
+                let slot =
+                    overlays.iter_mut().find(|o| o.id == overlay.id).ok_or_else(|| EditError::Invalid(format!("unknown library item {}", overlay.id)))?;
+                *slot = overlay.clone();
+                Ok(vec![Op::SetOverlays { overlays }])
+            }
+            Command::RemoveOverlay { id } => {
+                if !tl.overlays.iter().any(|o| &o.id == id) {
+                    return Err(EditError::Invalid(format!("unknown library item {id}")));
+                }
+                Ok(vec![Op::SetOverlays { overlays: tl.overlays.iter().filter(|o| &o.id != id).cloned().collect() }])
             }
             Command::RemoveSticker { id } => {
                 if !tl.stickers.iter().any(|s| &s.id == id) {
