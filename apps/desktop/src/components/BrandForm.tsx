@@ -1,7 +1,10 @@
 import { open } from "@tauri-apps/plugin-dialog";
+import { useState } from "react";
+import { api } from "../api";
+import { swatchesFor } from "../brandMath";
 import { useT, type Key } from "../i18n";
 import { SWATCHES, cleanHandle, isHex } from "../titlesMath";
-import type { Brand, Corner } from "../types";
+import type { Brand, Corner, Palette } from "../types";
 import { fileName } from "../types";
 
 const CORNERS: { corner: Corner; label: Key }[] = [
@@ -10,6 +13,8 @@ const CORNERS: { corner: Corner; label: Key }[] = [
   { corner: "bottomLeft", label: "cornerBottomLeft" },
   { corner: "bottomRight", label: "cornerBottomRight" },
 ];
+
+const PALETTE_NAMES: Record<Palette["id"], Key> = { picture: "paletteOwn", bold: "paletteBold", soft: "paletteSoft" };
 
 interface Props {
   brand: Brand;
@@ -22,6 +27,21 @@ interface Props {
 export function BrandForm({ brand, onChange, showToggle }: Props) {
   const t = useT();
   const set = (change: Partial<Brand>) => onChange({ ...brand, ...change });
+  const [palettes, setPalettes] = useState<Palette[] | null>(null);
+  const [paletteError, setPaletteError] = useState<string | null>(null);
+
+  async function coloursFromPicture() {
+    const hook = (window as { __qassaPickFile?: () => string }).__qassaPickFile;
+    const picked = hook ? hook() : await open({ multiple: false, filters: [{ name: "Pictures", extensions: ["png", "jpg", "jpeg", "webp"] }] });
+    if (typeof picked !== "string") return;
+    setPaletteError(null);
+    try {
+      setPalettes(await api.brandPalettes(picked));
+    } catch (e) {
+      setPalettes(null);
+      setPaletteError(String(e));
+    }
+  }
 
   async function chooseLogo() {
     // End-to-end tests answer the system file picker through this hook.
@@ -92,7 +112,7 @@ export function BrandForm({ brand, onChange, showToggle }: Props) {
       </div>
       <div className="field-label">{t("brandColour")}</div>
       <div className="swatches" dir="ltr">
-        {SWATCHES.map((c) => (
+        {swatchesFor(brand, SWATCHES).map((c) => (
           <button
             key={c}
             className={brand.accent.toLowerCase() === c ? "swatch on" : "swatch"}
@@ -112,6 +132,35 @@ export function BrandForm({ brand, onChange, showToggle }: Props) {
           aria-label={t("brandColour")}
         />
       </div>
+      <button className="soft" onClick={coloursFromPicture} data-testid="brand-from-picture">
+        {t("brandFromPicture")}
+      </button>
+      {paletteError && <p className="panel-note">{paletteError}</p>}
+      {palettes && (
+        <div className="palette-list" data-testid="brand-palettes">
+          {palettes.map((pl) => (
+            <button
+              key={pl.id}
+              className="palette"
+              style={{ background: pl.accent, color: pl.text }}
+              onClick={() => {
+                set({ accent: pl.accent, colours: pl.colours.slice(0, 8) });
+                setPalettes(null);
+              }}
+              data-palette={pl.id}
+            >
+              <span className="palette-name">{t(PALETTE_NAMES[pl.id])}</span>
+              <span className="palette-sample">{t("brandPaletteSample")}</span>
+              <span className="palette-dots" aria-hidden="true">
+                {pl.colours.slice(0, 5).map((c) => (
+                  <span key={c} style={{ background: c }} />
+                ))}
+              </span>
+            </button>
+          ))}
+          <p className="panel-note">{t("brandPaletteNote")}</p>
+        </div>
+      )}
     </div>
   );
 }

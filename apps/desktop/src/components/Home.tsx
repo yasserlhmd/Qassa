@@ -6,6 +6,7 @@ import type { Snapshot } from "../types";
 import { fileName, formatClock } from "../types";
 import { MegaphoneIcon, PlusIcon } from "./Icons";
 import { BrandForm } from "./BrandForm";
+import { BrandProfiles } from "./BrandProfiles";
 import { AiModels } from "./AiModels";
 import { DeviceScreen } from "./DeviceScreen";
 import { UpdateBanner } from "./UpdateBanner";
@@ -264,6 +265,7 @@ export function Home({ onOpen, onError }: Props) {
           <div className="modal brand-modal" onClick={(e) => e.stopPropagation()} data-testid="brand-modal">
             <div className="modal-title">{t("yourBrand")}</div>
             <p className="panel-note">{t("brandIntro")}</p>
+            <BrandProfiles brand={branding} apply={false} onBrand={(b) => setBranding(b)} onError={onError} />
             <BrandForm brand={branding} onChange={saveBrand} showToggle={false} />
             <div className="modal-row">
               <span className="panel-note">{t("brandSaved")}</span>

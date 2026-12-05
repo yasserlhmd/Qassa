@@ -6,6 +6,7 @@ import { TITLE_LOOKS, TITLE_MOTIONS, TITLE_SECONDS, newTitle } from "../titlesMa
 import type { Brand, Command, Snapshot, Time, Title, TitleLook, TitleMotion } from "../types";
 import { DEFAULT_BRAND, TICKS_PER_SECOND, timelineEnd } from "../types";
 import { BrandForm } from "./BrandForm";
+import { BrandProfiles } from "./BrandProfiles";
 import { FontPicker } from "./FontPicker";
 import { projectIsArabic } from "../fontMath";
 import { looksArabic as looksArabicText } from "../speakMath";
@@ -164,6 +165,15 @@ export function TitlesPanel(p: Props) {
         <div className="panel-section">
           <div className="field-label strong">{t("yourBrand")}</div>
           <p className="panel-note">{t("brandIntro")}</p>
+          <BrandProfiles
+            brand={brand}
+            apply
+            onBrand={(b, snap) => {
+              onSnap(snap);
+              setKit({ ...b, show: true });
+            }}
+            onError={onError}
+          />
           <BrandForm brand={brand} onChange={saveBrand} showToggle />
         </div>
       </div>

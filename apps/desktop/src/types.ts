@@ -64,7 +64,11 @@ export type Animate = "bounce" | "pulse" | "wiggle" | "spin" | "float";
 export const ANIMATES: Animate[] = ["bounce", "pulse", "wiggle", "spin", "float"];
 export interface Sticker { id: Id; emoji: string; x: number; y: number; size: number; start: Time; duration: Time; animate?: Animate }
 export type Corner = "topLeft" | "topRight" | "bottomLeft" | "bottomRight";
-export interface Brand { logo: string | null; handle: string; corner: Corner; accent: string; show: boolean }
+export interface Brand { logo: string | null; handle: string; corner: Corner; accent: string; show: boolean; colours?: string[] }
+export interface BrandProfile { id: string; name: string; brand: Brand }
+export interface BrandProfiles { active: string | null; list: BrandProfile[] }
+/** An accent with a text colour that reads on it (WCAG ratio in `contrast`). */
+export interface Palette { id: "picture" | "bold" | "soft"; accent: string; text: string; colours: string[]; contrast: number }
 export const DEFAULT_BRAND: Brand = { logo: null, handle: "", corner: "topRight", accent: "#ff7a45", show: true };
 export interface Timeline {
   formatVersion: number; settings: Settings;

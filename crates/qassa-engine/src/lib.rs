@@ -22,6 +22,7 @@ mod key;
 pub mod loudness;
 mod outputs;
 pub mod overlays;
+pub mod palette;
 pub mod proxy;
 pub mod steady;
 pub mod stickers;

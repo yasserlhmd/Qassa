@@ -960,6 +960,24 @@ test("titles and the brand kit go on the video, and templates start new ones", a
   await browser.$('[data-testid="home-brand"]').click();
   await browser.$('[data-testid="brand-modal"]').waitForExist();
   assert.equal(await browser.$('[data-testid="brand-handle"]').getValue(), "@qassa");
+  // Colours from a picture: three palettes, each easy to read; picking one sets the accent.
+  await browser.execute((p) => { window.__qassaPickFile = () => p; }, logo);
+  await browser.$('[data-testid="brand-from-picture"]').click();
+  await browser.$('[data-palette="bold"]').waitForExist({ timeout: 10000, timeoutMsg: "no palettes from the logo" });
+  await browser.execute(() => { delete window.__qassaPickFile; });
+  assert.equal((await browser.$$('[data-palette]')).length, 3);
+  await shot("brand-palettes");
+  await browser.$('[data-palette="picture"]').click();
+  await browser.waitUntil(async () => ((await invoke("get_brand", {}))?.colours?.length ?? 0) > 0, { timeoutMsg: "the palette was not saved" });
+  // Brand profiles: add a second brand, switch back, the first one is unchanged.
+  await browser.$('[data-testid="brand-add"]').click();
+  await browser.$('[data-testid="brand-name"]').waitForExist();
+  await browser.$('[data-testid="brand-name"]').setValue("Client");
+  await browser.keys("Enter");
+  await browser.waitUntil(async () => (await invoke("brand_profiles", {})).list.some((x) => x.name === "Client"), { timeoutMsg: "the new brand was not named" });
+  assert.equal(await browser.$('[data-testid="brand-handle"]').getValue(), "");
+  await browser.$('[data-profile="p1"]').click();
+  await browser.waitUntil(async () => (await browser.$('[data-testid="brand-handle"]').getValue()) === "@qassa", { timeoutMsg: "switching back did not bring the first brand" });
   await shot("home-brand");
   await browser.$('[data-testid="brand-done"]').click();
   await browser.$('[data-testid="new-video"]').click();

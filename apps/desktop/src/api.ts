@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { AudioSetup, Brand, CaptionStyle, Command, Id, Library, Look, Snapshot, Time } from "./types";
+import type { AudioSetup, Brand, BrandProfiles, Palette, CaptionStyle, Command, Id, Library, Look, Snapshot, Time } from "./types";
 import type { Moment } from "./shortsMath";
 import type { Outline } from "./outlineMath";
 import type { ChatPlan } from "./chatRun";
@@ -177,6 +177,13 @@ export const api = {
   cancelSteady: () => invoke<void>("cancel_steady"),
   getBrand: () => invoke<Brand | null>("get_brand"),
   saveBrand: (brand: Brand, apply: boolean) => invoke<Snapshot>("save_brand", { brand, apply }),
+  // Brand profiles and colours from a picture
+  brandProfiles: () => invoke<BrandProfiles>("brand_profiles"),
+  brandProfileSave: (id: string, name: string, brand: Brand, apply: boolean) =>
+    invoke<[BrandProfiles, Snapshot]>("brand_profile_save", { id, name, brand, apply }),
+  brandProfileUse: (id: string, apply: boolean) => invoke<[BrandProfiles, Snapshot]>("brand_profile_use", { id, apply }),
+  brandProfileDelete: (id: string) => invoke<BrandProfiles>("brand_profile_delete", { id }),
+  brandPalettes: (path: string) => invoke<Palette[]>("brand_palettes", { path }),
   renameProject: (name: string) => invoke<Snapshot>("rename_project", { name }),
   closeProject: () => invoke<Snapshot>("close_project"),
   exportPath: () => invoke<string>("export_path"),
