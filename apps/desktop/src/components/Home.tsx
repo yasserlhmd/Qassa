@@ -26,6 +26,8 @@ import { BulbIcon } from "./Icons";
 // Series
 import { FilmIcon } from "./Icons";
 import { SeriesPanel } from "./Series";
+// Coming up
+import { ComingUp } from "./ComingUp";
 
 interface Props {
   /** `at`: where to put the playhead, when opened from a search. */
@@ -48,6 +50,8 @@ export function Home({ onOpen, onError }: Props) {
   const [ideaMaker, setIdeaMaker] = useState(false);
   // Series
   const [series, setSeries] = useState(false);
+  /** The idea it starts with, from "Coming up". */
+  const [ideaTopic, setIdeaTopic] = useState<string | undefined>(undefined);
   /** The last recording the teleprompter saved, still shown after it closes. */
   const [recording, setRecording] = useState<{ path: string; format: VideoFormat } | null>(null);
   const [devices, setDevices] = useState(false);
@@ -215,6 +219,14 @@ export function Home({ onOpen, onError }: Props) {
         </div>
       )}
 
+      <ComingUp
+        onMake={(topic) => {
+          setIdeaTopic(topic);
+          setIdeaMaker(true);
+        }}
+        onError={onError}
+      />
+
       <h2 className="home-title">{t("myVideos")}</h2>
       <div className="project-grid">
         <button className="project-card new-card" onClick={() => setPicking(true)} data-testid="new-video">
@@ -231,7 +243,11 @@ export function Home({ onOpen, onError }: Props) {
           <span className="project-meta">{t("adMakeHint")}</span>
         </button>
         {/* Make a video from an idea */}
-        <button className="project-card new-card make-idea-card" onClick={() => setIdeaMaker(true)} data-testid="make-from-idea">
+        <button className="project-card new-card make-idea-card" onClick={() => {
+            setIdeaTopic(undefined);
+            setIdeaMaker(true);
+          }}
+          data-testid="make-from-idea">
           <span className="new-plus">
             <BulbIcon size={36} />
           </span>
@@ -294,7 +310,7 @@ export function Home({ onOpen, onError }: Props) {
           onError={onError}
         />
       )}
-      {ideaMaker && <IdeaMaker onClose={() => setIdeaMaker(false)} onOpen={(snap) => onOpen(snap)} onError={onError} />}
+      {ideaMaker && <IdeaMaker topic={ideaTopic} onClose={() => setIdeaMaker(false)} onOpen={(snap) => onOpen(snap)} onError={onError} />}
       {branding && (
         <div className="modal-backdrop" onClick={() => setBranding(null)}>
           <div className="modal brand-modal" onClick={(e) => e.stopPropagation()} data-testid="brand-modal">

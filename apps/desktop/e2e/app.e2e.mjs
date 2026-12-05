@@ -2074,6 +2074,7 @@ test("video from an idea: questions, a plan from the person's points, and a text
   assert.equal(undone.timeline.tracks.flatMap((t) => t.clips).length + (undone.timeline.titles?.length ?? 0) + (undone.timeline.markers?.length ?? 0), 0, "the draft was more than one undo step");
 });
 
+<<<<<<< HEAD
 test("a series: a new episode has the opening, ending, look, captions and the next number", async () => {
   const tl = async () => (await project()).timeline;
   await browser.$('[data-testid="back"]').click();
@@ -2144,4 +2145,60 @@ test("a series: a new episode has the opening, ending, look, captions and the ne
   t = await tl();
   assert.equal(t.titles[0].text, "الحلقة ٥");
   assert.equal(t.episode.number, 5);
+=======
+// Coming up
+test("coming up: the next days to post about for the country, a calendar reminder, and a video idea for one", async () => {
+  const moments = () => browser.execute(() => [...document.querySelectorAll('[data-testid="coming-moment"]')].map((m) => m.dataset.moment));
+  // A fixed "today", so the list is the same on every run.
+  await browser.execute(() => { window.__qassaToday = "2030-01-20"; window.__qassaNoOpen = true; });
+  await browser.$('[data-testid="back"]').click();
+  await browser.$('[data-testid="coming-up"]').waitForExist();
+  await more("coming");
+  await browser.$('[data-testid="coming-region"]').selectByAttribute("value", "kw");
+  await browser.waitUntil(async () => (await browser.$('[data-testid="coming-up"]').getAttribute("data-region")) === "kw", { timeoutMsg: "the country did not change" });
+  // The last ten nights and Eid (expected, by the moon), Valentine's, then Kuwait's national days.
+  assert.deepEqual(await moments(), ["lastTen", "eidFitr", "valentine", "kwNational"]);
+  const left = await browser.execute(() => [...document.querySelectorAll('[data-testid="coming-left"]')].map((m) => m.innerText.trim()));
+  assert.deepEqual(left, ["In 6 days", "In 16 days", "In 25 days", "In 36 days"]);
+  assert.ok(await browser.$('[data-moment="eidFitr"] [data-testid="coming-expected"]').isExisting(), "a Hijri day is not marked expected");
+  assert.equal(await browser.$('[data-moment="valentine"] [data-testid="coming-expected"]').isExisting(), false);
+  // Without Ramadan and Eid, the next days move up.
+  await browser.$('[data-testid="coming-group-islamic"]').click();
+  await browser.waitUntil(async () => (await moments())[0] === "valentine", { timeoutMsg: "Ramadan and Eid did not turn off" });
+  await browser.$('[data-testid="coming-group-islamic"]').click();
+  await browser.waitUntil(async () => (await moments())[0] === "lastTen");
+  // The choice is kept for next time.
+  const saved = await browser.execute(() => JSON.parse(localStorage.getItem("qassa.coming")));
+  assert.equal(saved.region, "kw");
+  await shot("coming-up");
+
+  // Remind me: a calendar file for 10 am a week before.
+  await browser.$('[data-moment="eidFitr"] [data-testid="coming-remind"]').click();
+  await browser.$('[data-testid="coming-reminded"]').waitForExist({ timeoutMsg: "no reminder saved" });
+  const cal = readFileSync(join(library, "Reminders", "Eid al-Fitr.ics"), "utf8");
+  assert.ok(cal.startsWith("BEGIN:VCALENDAR\r\n") && cal.endsWith("END:VCALENDAR\r\n"), cal);
+  assert.match(cal, /\r\nDTSTART(;TZID=[^:]+)?:20300129T100000Z?\r\n/);
+  assert.match(cal, /\r\nSUMMARY:Make a video for Eid al-Fitr\r\n/);
+  assert.match(cal.replaceAll("\r\n ", ""), /depends on the moon/, "the reminder says the date depends on the moon");
+
+  // In Arabic, the expected date says so.
+  await browser.$("button=العربية").click();
+  await browser.waitUntil(async () => (await text('[data-moment="eidFitr"] [data-testid="coming-expected"]')) === "متوقع", { timeoutMsg: "no Arabic expected mark" });
+  await browser.pause(400);
+  await shot("coming-up-arabic");
+  await browser.$("button=English").click();
+
+  // Make a video for this: the idea maker, with the day as the idea.
+  await browser.$('[data-moment="kwNational"] [data-testid="coming-make"]').click();
+  await browser.$('[data-testid="idea-maker"]').waitForExist();
+  assert.equal(await browser.$('[data-testid="idea-topic"]').getValue(), "A video for Kuwait National and Liberation Days");
+  await shot("coming-idea");
+  await browser.$('[data-testid="idea-close"]').click();
+  await browser.$('[data-testid="idea-maker"]').waitForExist({ reverse: true });
+  // The plain button still starts with an empty idea.
+  await browser.$('[data-testid="make-from-idea"]').click();
+  assert.equal(await browser.$('[data-testid="idea-topic"]').getValue(), "");
+  await browser.$('[data-testid="idea-close"]').click();
+  await browser.execute(() => { delete window.__qassaToday; });
+>>>>>>> worktree-agent-aa5c6a5f154192fc2
 });

@@ -750,6 +750,8 @@ pub fn run() {
             // Post pack folder
             pack::post_pack_texts,
             pack::post_pack,
+            // Coming up
+            pack::moment_reminder,
             // Make a video from an idea
             idea::idea_questions_for,
             idea::idea_answer_for,
