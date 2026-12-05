@@ -313,6 +313,15 @@ test("captions are made, shown, fixed and restyled", async () => {
     await browser.pause(150);
   }
   await browser.waitUntil(async () => Object.keys((await project()).timeline.translations ?? {}).length === 0, { timeoutMsg: "translation not undone" });
+  // A subtitles file replaces the captions, as one undo step.
+  const subs = join(library, "made elsewhere.srt");
+  writeFileSync(subs, "1\r\n00:00:00,200 --> 00:00:01,500\r\n<i>Imported</i> words\r\n\r\n");
+  await browser.execute((p) => { window.__qassaPickFile = () => p; }, subs);
+  await browser.$('[data-testid="import-subs"]').click();
+  await browser.waitUntil(async () => Object.values((await project()).timeline.transcripts).some((tr) => tr.words.map((w) => w.text).join(" ") === "Imported words"), { timeoutMsg: "subtitles not imported" });
+  await browser.execute(() => { delete window.__qassaPickFile; });
+  await browser.$('[data-testid="undo"]').click();
+  await browser.waitUntil(async () => !Object.values((await project()).timeline.transcripts).some((tr) => tr.words[0]?.text === "Imported"), { timeoutMsg: "import not undone" });
   await browser.$('[data-testid="captions"]').click();
   // The post kit (P): words to paste under the video, by rules, then by the AI.
   await browser.keys("p");

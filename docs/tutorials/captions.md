@@ -21,6 +21,14 @@ Most people watch videos with the sound off. Captions put the spoken words on sc
 
 The panel lists every line. **Click a line to fix its words**, type the correction and press Enter. Fix names and special words this way.
 
+## Already have subtitles?
+
+If you have an SRT or VTT file for your video (from a translator, YouTube or another app), open **Captions** and click **Use an SRT or VTT file**. The words appear as captions right away, with no listening. The times in the file should match your recording. Once you have captions, the same button replaces them with a file. Undo brings the old ones back.
+
+## Subtitles viewers can turn on
+
+When you export with **Captions file (SRT)** picked, Qassa saves an .srt next to the video and also puts the captions inside the video as a subtitle track. Players such as VLC and YouTube let viewers turn it on or off.
+
 ## Hide or remove captions
 
 - Untick **Show on video** to hide them but keep the words (useful if you only want to [edit by text](edit-by-text.md)).

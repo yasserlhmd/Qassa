@@ -24,7 +24,8 @@ mod zooms;
 pub use zooms::{emoji_for, emphasis, is_key_word, Emphasis, ZOOM_GAP, ZOOM_SCALE};
 
 pub use captions::{
-    group_pages, page_at, retime_line, CaptionAnimation, CaptionLook, CaptionPage, CaptionPlace, CaptionStyle, SubtitleFormat, TimedWord, Transcript, Word,
+    decode_subtitle_bytes, group_pages, page_at, parse_subtitles, retime_line, transcript_from_cues, CaptionAnimation, CaptionLook, CaptionPage, CaptionPlace,
+    CaptionStyle, Cue, SubtitleFormat, TimedWord, Transcript, Word,
 };
 pub use command::{Command, Edge};
 pub use crossing::{crossing_at, crossings, Crossing};

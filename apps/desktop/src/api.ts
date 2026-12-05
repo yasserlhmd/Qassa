@@ -172,6 +172,7 @@ export const api = {
   ttsCancel: () => invoke<void>("tts_cancel"),
   ttsPreview: () => invoke<ArrayBuffer>("tts_preview"),
   captionLines: () => invoke<CaptionLine[]>("caption_lines"),
+  importSubtitles: (path: string) => invoke<Snapshot>("import_subtitles", { path }),
   editCaptionLine: (asset: string, first: number, count: number, text: string) =>
     invoke<Snapshot>("edit_caption_line", { asset, first, count, text }),
   transcriptWords: () => invoke<TextWord[]>("transcript_words"),

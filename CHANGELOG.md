@@ -7,6 +7,8 @@ The milestone names (v0.1 to v1.x) below are the steps on the [roadmap](https://
 ## [Unreleased]
 
 ### Added
+- **Subtitles you already have**: bring an SRT or VTT file into Captions instead of waiting for Qassa to listen. Old Arabic files saved in Windows encoding read correctly too.
+- **Subtitles inside the video**: when you export with the captions file picked, the video also carries them as subtitles viewers can turn on in their player.
 - **This computer**: a new screen on the home page says, in plain words, what runs well on your computer and what runs slower, with about how long each takes for a 10-minute video. A one-second speed test and your memory and graphics card place the computer in one of five levels, and Qassa picks the right size of AI model for it (new lightest captions and shorts models for older laptops). You can choose another size, test again or go back to the suggestions. Nothing leaves your computer.
 - Captions and Shorts use the graphics card on Windows and Mac too, not only on Linux, so they finish much sooner. If your graphics card can't help, they run on the processor as before.
 

@@ -9,6 +9,7 @@ mod audio;
 mod audio_out;
 mod encode;
 pub mod picture;
+mod subtitles;
 
 pub use audio::AudioDecoder;
 pub use audio_out::AudioWriter;
@@ -17,6 +18,7 @@ use ffmpeg_next as ff;
 use qassa_timeline::{Asset, AssetKind, AudioSetup, Ears, Id, Rational, Time, TICKS_PER_SECOND};
 use std::path::Path;
 use std::sync::Once;
+pub use subtitles::add_soft_subtitles;
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -31,6 +33,8 @@ pub enum MediaError {
     NoAudio(String),
     #[error("could not decode any frame")]
     NoFrame,
+    #[error("file: {0}")]
+    Io(#[from] std::io::Error),
 }
 
 pub type MediaResult<T> = Result<T, MediaError>;

@@ -200,6 +200,11 @@ pub fn make_all(timeline: &Timeline, main: &Path, plan: &ExportPlan, files: &mut
             let path = beside(main, "", "srt");
             std::fs::write(&path, text).map_err(|e| e.to_string())?;
             files.push(path.display().to_string());
+            // Also inside the video, as subtitles viewers can turn on.
+            if plan.video {
+                let cues: Vec<_> = timeline.subtitle_cues().into_iter().map(|c| (c.start, c.end, c.text)).collect();
+                qassa_media::add_soft_subtitles(main, &cues, timeline.shown_language().unwrap_or("und")).map_err(|e| e.to_string())?;
+            }
         }
     }
     let _ = before;

@@ -245,22 +245,31 @@ impl Timeline {
     /// a separate track instead of burning them into the picture. Cues are a
     /// little longer than on-screen pages, which suits players better.
     pub fn subtitles(&self, format: SubtitleFormat) -> String {
-        let pages = group_pages(self.shown_words(), (self.captions.max_words as usize).max(8));
         let mut out = String::new();
         if format == SubtitleFormat::Vtt {
             out.push_str("WEBVTT\n\n");
         }
         let sep = if format == SubtitleFormat::Srt { ',' } else { '.' };
+        for (i, c) in self.subtitle_cues().iter().enumerate() {
+            if format == SubtitleFormat::Srt {
+                out.push_str(&format!("{}\n", i + 1));
+            }
+            out.push_str(&format!("{} --> {}\n{}\n\n", stamp(c.start, sep), stamp(c.end, sep), c.text));
+        }
+        out
+    }
+
+    /// The shown captions as subtitle cues, in timeline time.
+    pub fn subtitle_cues(&self) -> Vec<Cue> {
+        let pages = group_pages(self.shown_words(), (self.captions.max_words as usize).max(8));
+        let mut out = Vec::new();
         for (i, p) in pages.iter().enumerate() {
             let end = pages.get(i + 1).map_or(p.end, |n| n.start.min(p.end));
             if end <= p.start {
                 continue;
             }
             let text = p.words.iter().map(|w| w.text.trim()).collect::<Vec<_>>().join(" ");
-            if format == SubtitleFormat::Srt {
-                out.push_str(&format!("{}\n", i + 1));
-            }
-            out.push_str(&format!("{} --> {}\n{}\n\n", stamp(p.start, sep), stamp(end, sep), text));
+            out.push(Cue { start: p.start, end, text });
         }
         out
     }
@@ -270,6 +279,115 @@ impl Timeline {
 pub enum SubtitleFormat {
     Srt,
     Vtt,
+}
+
+/// One cue of a subtitle file: shown from `start` to `end`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Cue {
+    pub start: Time,
+    pub end: Time,
+    pub text: String,
+}
+
+/// Text of a subtitle file in whatever encoding it was saved: UTF-8 or
+/// UTF-16 (with or without a mark), else Windows Arabic when that reads as
+/// Arabic letters, else Windows Latin.
+pub fn decode_subtitle_bytes(bytes: &[u8]) -> String {
+    if let Some((enc, _)) = encoding_rs::Encoding::for_bom(bytes) {
+        return enc.decode_with_bom_removal(bytes).0.into_owned();
+    }
+    if let Ok(s) = std::str::from_utf8(bytes) {
+        return s.to_string();
+    }
+    let arabic = encoding_rs::WINDOWS_1256.decode_without_bom_handling(bytes).0;
+    if arabic.chars().filter(|c| ('\u{0621}'..='\u{064a}').contains(c)).count() * 4 >= arabic.chars().filter(|c| !c.is_ascii()).count() * 3 {
+        return arabic.into_owned();
+    }
+    encoding_rs::WINDOWS_1252.decode_without_bom_handling(bytes).0.into_owned()
+}
+
+/// Reads an SRT or WebVTT file into cues. Styling tags (`<i>`, `{\an8}`),
+/// cue numbers, VTT settings, NOTE and STYLE blocks are dropped. Lines of
+/// one cue are joined with a space. Fails when no cue could be read.
+pub fn parse_subtitles(text: &str) -> Result<Vec<Cue>, String> {
+    let text = text.trim_start_matches('\u{feff}').replace("\r\n", "\n").replace('\r', "\n");
+    let mut cues = Vec::new();
+    for block in text.split("\n\n") {
+        let lines: Vec<&str> = block.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+        let Some(at) = lines.iter().position(|l| l.contains("-->")) else { continue };
+        let (Some(start), Some(end)) = ({
+            let mut parts = lines[at].split("-->");
+            (parts.next().and_then(read_stamp), parts.next().and_then(|r| read_stamp(r.split_whitespace().next().unwrap_or(""))))
+        }) else {
+            continue;
+        };
+        let words: Vec<String> = lines[at + 1..].iter().map(|l| strip_tags(l)).filter(|l| !l.trim().is_empty()).collect();
+        let text = words.join(" ").split_whitespace().collect::<Vec<_>>().join(" ");
+        if text.is_empty() || end <= start {
+            continue;
+        }
+        cues.push(Cue { start, end, text });
+    }
+    if cues.is_empty() {
+        return Err("no subtitles found in this file".into());
+    }
+    cues.sort_by_key(|c| c.start);
+    Ok(cues)
+}
+
+/// "01:02:03,456", "01:02:03.456", "02:03.456" (WebVTT may leave out hours).
+fn read_stamp(s: &str) -> Option<Time> {
+    let s = s.trim().replace(',', ".");
+    let parts: Vec<&str> = s.split(':').collect();
+    let (h, m, sec) = match parts.as_slice() {
+        [h, m, s] => (h.parse::<f64>().ok()?, m.parse::<f64>().ok()?, s.parse::<f64>().ok()?),
+        [m, s] => (0.0, m.parse::<f64>().ok()?, s.parse::<f64>().ok()?),
+        _ => return None,
+    };
+    let seconds = h * 3600.0 + m * 60.0 + sec;
+    (seconds.is_finite() && seconds >= 0.0).then(|| Time::from_seconds(seconds))
+}
+
+fn strip_tags(line: &str) -> String {
+    let mut out = String::new();
+    let mut depth = None;
+    for c in line.chars() {
+        match (depth, c) {
+            (None, '<') => depth = Some('>'),
+            (None, '{') => depth = Some('}'),
+            (Some(close), c) if c == close => depth = None,
+            (Some(_), _) => {}
+            (None, c) => out.push(c),
+        }
+    }
+    // A leading "- " marks a speaker change; keep the words only.
+    out.trim().trim_start_matches("- ").to_string()
+}
+
+/// Turns cues into words for one media file, spreading each cue's time over
+/// its words by length so word-by-word captions still roughly follow speech.
+pub fn transcript_from_cues(cues: &[Cue]) -> Transcript {
+    let arabic = cues.iter().any(|c| c.text.chars().any(|ch| ('\u{0600}'..='\u{06ff}').contains(&ch)));
+    let mut words = Vec::new();
+    let mut last = Time::ZERO;
+    for cue in cues {
+        let start = cue.start.max(last);
+        if cue.end <= start {
+            continue;
+        }
+        let parts: Vec<&str> = cue.text.split_whitespace().collect();
+        let total: usize = parts.iter().map(|p| p.chars().count() + 1).sum();
+        let span = (cue.end - start).0 as f64;
+        let mut at = 0usize;
+        for p in parts {
+            let from = start + Time((span * at as f64 / total as f64) as i64);
+            at += p.chars().count() + 1;
+            let to = start + Time((span * at as f64 / total as f64) as i64);
+            words.push(Word::new(p, from, to));
+        }
+        last = cue.end;
+    }
+    Transcript { language: if arabic { "ar" } else { "en" }.into(), words }
 }
 
 /// "00:01:02,345": hours, minutes, seconds and milliseconds.

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
+import { open } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { api, type CaptionLine, type ThinkState } from "../api";
 import { useLang, useT, type Key } from "../i18n";
@@ -184,6 +185,17 @@ export function CaptionsPanel(p: Props) {
     }
   }
 
+  async function importFile() {
+    const hook = (window as { __qassaPickFile?: () => string }).__qassaPickFile;
+    const picked = hook ? hook() : await open({ multiple: false, filters: [{ name: t("subsFiles"), extensions: ["srt", "vtt"] }] });
+    if (typeof picked !== "string") return;
+    try {
+      onSnap(await api.importSubtitles(picked));
+    } catch (e) {
+      onError(e);
+    }
+  }
+
   useEffect(() => {
     if (!has) return setLines([]);
     api.captionLines().then(setLines, onError);
@@ -214,7 +226,15 @@ export function CaptionsPanel(p: Props) {
       </div>
 
       {!has ? (
-        <ListenBox intro="captionsIntro" button="addCaptions" testId="add-captions" onSnap={onSnap} onError={onError} />
+        <>
+          <ListenBox intro="captionsIntro" button="addCaptions" testId="add-captions" onSnap={onSnap} onError={onError} />
+          <p className="panel-note subs-import">
+            {t("subsHave")}{" "}
+            <button className="link" onClick={importFile} data-testid="import-subs">
+              {t("subsImport")}
+            </button>
+          </p>
+        </>
       ) : (
         <div className="panel-body">
           <label className="switch">
@@ -283,6 +303,9 @@ export function CaptionsPanel(p: Props) {
           <div className="chips">
             <button className="chip" onClick={() => saveFile("srt")} data-testid="save-srt">SRT</button>
             <button className="chip" onClick={() => saveFile("vtt")} data-testid="save-vtt">VTT</button>
+            <button className="chip" onClick={importFile} data-testid="import-subs" title={t("subsReplace")}>
+              {t("subsImport")}
+            </button>
           </div>
           {savedFile ? (
             <p className="panel-note" data-testid="caption-file-saved">

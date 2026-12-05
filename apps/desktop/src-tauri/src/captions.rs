@@ -4,7 +4,7 @@
 use crate::snapshot;
 use qassa_engine::Engine;
 use qassa_speech::{DownloadError, SpeechError, Transcriber};
-use qassa_timeline::{retime_line, AssetKind, AudioSetup, Command, Id, TrackKind, Transcript};
+use qassa_timeline::{decode_subtitle_bytes, parse_subtitles, retime_line, transcript_from_cues, AssetKind, AudioSetup, Command, Id, TrackKind, Transcript};
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -224,5 +224,28 @@ pub fn edit_caption_line(engine: crate::Shared, asset: Id, first: usize, count: 
     words.extend_from_slice(&old.words[first + count..]);
     let transcript = Transcript { language: old.language, words };
     engine.execute(&Command::EditCaptions { asset, transcript }).map_err(|e| e.to_string())?;
+    Ok(snapshot(&engine))
+}
+
+/// Reads an SRT or WebVTT file as the captions of the first speech on the
+/// timeline (times in that file's own time, as subtitle files are made).
+/// One undo step; captions made before for that file are replaced.
+#[tauri::command]
+pub fn import_subtitles(engine: crate::Shared, path: String) -> Result<crate::Snapshot, String> {
+    let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+    let cues = parse_subtitles(&decode_subtitle_bytes(&bytes)).map_err(|_| "This file has no subtitles Qassa can read (SRT or VTT).".to_string())?;
+    let transcript = transcript_from_cues(&cues);
+    let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
+    let tl = engine.timeline();
+    let asset = tl
+        .tracks
+        .iter()
+        .filter(|t| !t.muted)
+        .flat_map(|t| t.clips.iter().map(move |c| (t, c)))
+        .filter(|(t, c)| tl.assets.get(&c.asset).is_some_and(|a| a.has_audio && (t.kind == TrackKind::Audio || a.kind == AssetKind::Video)))
+        .min_by_key(|(_, c)| c.start)
+        .map(|(_, c)| c.asset.clone())
+        .ok_or("Add a video with speech first, then its subtitles.")?;
+    engine.execute(&Command::AddCaptions { transcripts: vec![(asset, transcript)] }).map_err(|e| e.to_string())?;
     Ok(snapshot(&engine))
 }

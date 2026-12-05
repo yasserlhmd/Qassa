@@ -500,6 +500,7 @@ pub fn run() {
             captions::cancel_captions,
             captions::caption_lines,
             captions::edit_caption_line,
+            captions::import_subtitles,
             textedit::transcript_words,
             textedit::cleanup_summary,
             textedit::remove_pauses,
