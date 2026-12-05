@@ -99,6 +99,8 @@ export const api = {
   saveProject: (path: string) => invoke<Snapshot>("save_project", { path }),
   autosave: () => invoke<Snapshot>("autosave"),
   listProjects: () => invoke<ProjectSummary[]>("list_projects"),
+  /** Saves a teleprompter recording as "Recording N.<ext>" in the library; gives its path. */
+  saveRecording: (bytes: Uint8Array, ext: string) => invoke<string>("save_recording", { bytes: Array.from(bytes), ext }),
   createProject: (format: VideoFormat, name: string, captions?: CaptionStyle) =>
     invoke<Snapshot>("create_project", { format, name, captions: captions ?? null }),
   /** The frame at `time` in each look, as small pictures. */
