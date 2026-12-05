@@ -36,6 +36,7 @@ qassa-style = { path = "../../../crates/qassa-style" }
 qassa-voice = { path = "../../../crates/qassa-voice" }
 # Font downloads (the same client the model downloads use).
 ureq = { version = "3", features = ["platform-verifier"] }
+qassa-sync = { path = "../../../crates/qassa-sync" }
 sysinfo = { version = "0.35", default-features = false, features = ["system", "disk"] }
 
 [features]

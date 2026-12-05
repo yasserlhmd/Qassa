@@ -28,6 +28,7 @@ mod reframe;
 mod shorts;
 mod steady;
 mod style;
+mod sync;
 mod textedit;
 mod translate;
 mod tts;
@@ -520,6 +521,7 @@ pub fn run() {
             }
             device::apply_saved(app.handle());
             proxies::start(app.handle().clone());
+            sync::start(app.handle());
             // Media files start a new video named after the first one.
             if let Some(first) = media.first() {
                 let name = std::path::Path::new(first).file_stem().unwrap_or_default().to_string_lossy().into_owned();
@@ -552,6 +554,7 @@ pub fn run() {
         .manage(matte::Matting::default())
         .manage(steady::Steadying::default())
         .manage(basics::Recorder::default())
+        .manage(sync::SyncState::default())
         .invoke_handler(tauri::generate_handler![
             get_project,
             import_media,
@@ -683,7 +686,20 @@ pub fn run() {
             autosave,
             has_recovery,
             restore_recovery,
-            discard_recovery
+            discard_recovery,
+            sync::sync_status,
+            sync::sync_invite,
+            sync::sync_cancel_invite,
+            sync::sync_answer,
+            sync::sync_join,
+            sync::sync_now,
+            sync::sync_remove,
+            sync::sync_rename,
+            sync::sync_set_local_only,
+            sync::sync_project,
+            sync::sync_open_elsewhere,
+            sync::sync_set_pref,
+            sync::sync_prefs
         ])
         .run(tauri::generate_context!())
         .expect("error while running Qassa");

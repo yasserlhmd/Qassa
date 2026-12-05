@@ -115,7 +115,7 @@ fn glitch(src: &RgbaFrame, e: f32, p: f32) -> RgbaFrame {
     for y in 0..h {
         let b = (y / band) as u32;
         let hash = (b.wrapping_mul(2_654_435_761) ^ seed.wrapping_mul(40_503)).rotate_left(13);
-        let push = if hash % 3 == 0 && e > 0.2 { ((hash >> 8) % 100) as i64 - 50 } else { 0 };
+        let push = if hash.is_multiple_of(3) && e > 0.2 { ((hash >> 8) % 100) as i64 - 50 } else { 0 };
         let push = (push as f32 / 50.0 * 0.06 * w as f32 * e) as i64;
         for x in 0..w as i64 {
             let o = (y * w + x as usize) * 4;

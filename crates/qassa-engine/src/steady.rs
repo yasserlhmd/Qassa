@@ -347,7 +347,7 @@ mod tests {
     fn shake_goes_and_a_slow_pan_stays() {
         // A slow pan to the right with a fast jitter on top.
         let n = 240;
-        let jitter = |i: usize| if i % 2 == 0 { 0.01 } else { -0.01 };
+        let jitter = |i: usize| if i.is_multiple_of(2) { 0.01 } else { -0.01 };
         let path_x: Vec<f32> = (0..n).map(|i| i as f32 * 0.001 + jitter(i)).collect();
         let path_y: Vec<f32> = (0..n).map(jitter).collect();
         let s = steady(&path_x, &path_y);

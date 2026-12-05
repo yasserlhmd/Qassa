@@ -10,6 +10,8 @@ import { AiModels } from "./AiModels";
 import { DeviceScreen } from "./DeviceScreen";
 import { Prompter, openRecording } from "./Prompter";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { OpenElsewhere, YourDevices, useSyncStatus } from "./YourDevices";
+import { listen } from "@tauri-apps/api/event";
 import { TEMPLATES, type Template } from "../titlesMath";
 import { DEFAULT_BRAND, type Brand } from "../types";
 import { Logo } from "./Logo";
@@ -35,6 +37,10 @@ export function Home({ onOpen, onError }: Props) {
   const [adMaker, setAdMaker] = useState(false);
   /** The last recording the teleprompter saved, still shown after it closes. */
   const [recording, setRecording] = useState<{ path: string; format: VideoFormat } | null>(null);
+  const [devices, setDevices] = useState(false);
+  const [elsewhere, setElsewhere] = useState<{ name: string; go: () => void } | null>(null);
+  const sync = useSyncStatus();
+  const syncedWith = sync?.enabled ? sync.devices.filter((d) => !d.me).length : 0;
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<FoundVideo[] | null>(null);
 
@@ -55,12 +61,23 @@ export function Home({ onOpen, onError }: Props) {
     };
   }, [query, onError]);
 
+  /** Opens a project, first asking if another device has it open right now. */
+  async function openChecked(path: string, at?: number) {
+    const go = async () => {
+      setElsewhere(null);
+      try {
+        onOpen(await api.openProject(path), at);
+      } catch (e) {
+        onError(e);
+      }
+    };
+    const name = await api.syncOpenElsewhere(path).catch(() => null);
+    if (name) setElsewhere({ name, go });
+    else await go();
+  }
+
   async function openAt(path: string, at: number) {
-    try {
-      onOpen(await api.openProject(path), at);
-    } catch (e) {
-      onError(e);
-    }
+    await openChecked(path, at);
   }
 
   async function openBrand() {
@@ -81,10 +98,17 @@ export function Home({ onOpen, onError }: Props) {
   }
 
   useEffect(() => {
-    api.listProjects().then(setProjects).catch((e) => {
-      setProjects([]);
-      onError(e);
-    });
+    const load = () =>
+      api.listProjects().then(setProjects).catch((e) => {
+        setProjects([]);
+        onError(e);
+      });
+    load();
+    // Videos made or changed on another device show up here.
+    const off = listen("sync-changed", load);
+    return () => {
+      off.then((f) => f());
+    };
   }, [onError]);
 
   async function create(format: VideoFormat, tpl?: Template) {
@@ -96,11 +120,7 @@ export function Home({ onOpen, onError }: Props) {
   }
 
   async function open(p: ProjectSummary) {
-    try {
-      onOpen(await api.openProject(p.path));
-    } catch (e) {
-      onError(e);
-    }
+    await openChecked(p.path);
   }
 
   return (
@@ -113,6 +133,10 @@ export function Home({ onOpen, onError }: Props) {
         <span className="home-actions">
           <button className="soft" onClick={() => setPrompter(true)} data-testid="home-prompter">
             {t("prompterButton")}
+          </button>
+          <button className="soft" onClick={() => setDevices(true)} data-testid="home-sync">
+            {t("syncTitle")}
+            {syncedWith > 0 && <span className="sync-count" aria-label={t("syncCount", { n: syncedWith + 1 })}>{syncedWith + 1}</span>}
           </button>
           <button className="soft" onClick={() => setDevice(true)} data-testid="home-device">
             {t("devButton")}
@@ -226,6 +250,8 @@ export function Home({ onOpen, onError }: Props) {
           }}
         />
       )}
+      {devices && <YourDevices onClose={() => setDevices(false)} onError={onError} />}
+      {elsewhere && <OpenElsewhere name={elsewhere.name} onOpen={elsewhere.go} onCancel={() => setElsewhere(null)} />}
       {prompter && (
         <Prompter onClose={() => setPrompter(false)} onOpen={(snap) => onOpen(snap)} onError={onError} onSaved={(path, format) => setRecording({ path, format })} />
       )}

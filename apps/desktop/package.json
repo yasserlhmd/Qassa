@@ -10,7 +10,7 @@
     "tauri": "tauri",
     "test": "vitest run",
     "lint": "eslint src",
-    "e2e": "node --test --test-concurrency=1 e2e/app.e2e.mjs"
+    "e2e": "node --test --test-concurrency=1 e2e/app.e2e.mjs e2e/sync.e2e.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",

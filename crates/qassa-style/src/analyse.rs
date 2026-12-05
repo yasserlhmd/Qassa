@@ -91,10 +91,10 @@ pub fn study(path: impl AsRef<Path>, mut progress: impl FnMut(f32) -> bool) -> R
             (Some(prev), Some(pl)) => score(luma.difference(pl), hist_distance(&prev.hist, &hist)),
             _ => 0.0,
         };
-        if i >= 2 && i % 2 == 0 {
+        if i >= 2 && i.is_multiple_of(2) {
             moves.push((i, scale_between(&lumas[0], &luma)));
         }
-        if i % EVERY == 0 {
+        if i.is_multiple_of(EVERY) {
             colours.push(measure(&frame.data));
             texts.push((t, find_text(frame.width, frame.height, &frame.data)));
         }
