@@ -19,6 +19,14 @@ const SIZES: { px: number; label: string }[] = [
   { px: 1080, label: "1080p" },
   { px: 2160, label: "4K" },
 ];
+/** Most megabytes per video, and where that limit comes from. */
+const TARGETS: { mb: number | null; label: Key; hint?: Key }[] = [
+  { mb: null, label: "targetAny" },
+  { mb: 10, label: "target10", hint: "target10Hint" },
+  { mb: 25, label: "target25", hint: "target25Hint" },
+  { mb: 50, label: "target50" },
+  { mb: 100, label: "target100" },
+];
 const SHAPES: { id: Shape; label: Key }[] = [
   { id: "9:16", label: "shapeTall" },
   { id: "1:1", label: "shapeSquare" },
@@ -44,6 +52,7 @@ interface Choice {
   gif: boolean;
   cover: boolean;
   captions: boolean;
+  targetMb: number | null;
 }
 
 const KEY = "qassa.export";
@@ -68,7 +77,7 @@ export function ExportButton(p: {
   const t = useT();
   const own = shapeOf(p.width, p.height);
   const [open, setOpen] = useState(false);
-  const [c, setC] = useState<Choice>(() => ({ where: "any", size: Math.min(p.width, p.height) >= 2000 ? 2160 : 1080, shapes: [], audio: false, gif: false, cover: false, captions: false, ...remembered() }));
+  const [c, setC] = useState<Choice>(() => ({ where: "any", size: Math.min(p.width, p.height) >= 2000 ? 2160 : 1080, shapes: [], audio: false, gif: false, cover: false, captions: false, targetMb: null, ...remembered() }));
   const box = useRef<HTMLDivElement>(null);
   useDismiss(open, box, () => setOpen(false));
 
@@ -84,7 +93,7 @@ export function ExportButton(p: {
       /* storage unavailable */
     }
     setOpen(false);
-    p.onExport({ video: true, size: c.size, shapes, audio: c.audio, gif: c.gif, cover: c.cover, captions: c.captions && p.hasWords });
+    p.onExport({ video: true, size: c.size, shapes, audio: c.audio, gif: c.gif, cover: c.cover, captions: c.captions && p.hasWords, targetMb: c.targetMb ?? null });
   }
 
   return (
@@ -116,6 +125,21 @@ export function ExportButton(p: {
               </button>
             ))}
           </div>
+          <div className="field-label">{t("exportTarget")}</div>
+          <div className="chips">
+            {TARGETS.map((x) => (
+              <button
+                key={x.mb ?? 0}
+                className={(c.targetMb ?? null) === x.mb ? "chip on" : "chip"}
+                onClick={() => set({ targetMb: x.mb })}
+                title={x.hint ? t(x.hint) : undefined}
+                data-target={x.mb ?? 0}
+              >
+                {t(x.label)}
+              </button>
+            ))}
+          </div>
+          {c.targetMb ? <p className="panel-note">{t("targetNote")}</p> : null}
           <div className="field-label">{t("exportShapes")}</div>
           <div className="export-list">
             {SHAPES.map((s) => (

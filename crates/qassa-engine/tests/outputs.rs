@@ -94,3 +94,34 @@ fn a_cover_from_a_good_frame_with_big_words() {
     assert_eq!(u32::from_be_bytes(bytes[16..20].try_into().unwrap()), 1280);
     assert_eq!(u32::from_be_bytes(bytes[20..24].try_into().unwrap()), 720);
 }
+
+#[test]
+fn a_file_size_gives_bit_rates_and_a_fitting_picture() {
+    use qassa_engine::{least_megabytes, size_plan};
+    // A 1-minute 1080p video in 50 MB keeps its size.
+    let p = size_plan(50_000_000, 60.0, 1920, 1080, 30.0).unwrap();
+    assert_eq!((p.short, p.audio_bps), (1080, 128_000));
+    let total = (p.video_bps + p.audio_bps as u64) as f64 * 60.0 / 8.0;
+    assert!(total < 50_000_000.0 * 0.95 && total > 50_000_000.0 * 0.9, "{total}");
+    // Ten minutes in 25 MB: the picture gets smaller so it doesn't turn to blocks.
+    let p = size_plan(25_000_000, 600.0, 1920, 1080, 30.0).unwrap();
+    assert!(p.short < 1080, "{p:?}");
+    assert_eq!(p.audio_bps, 64_000);
+    // An hour in 10 MB can't be done.
+    assert!(size_plan(10_000_000, 3600.0, 1920, 1080, 30.0).is_none());
+    assert!(least_megabytes(3600.0) > 10);
+    assert!(size_plan(least_megabytes(3600.0) as u64 * 1_000_000, 3600.0, 1920, 1080, 30.0).is_some());
+}
+
+#[test]
+fn export_to_a_file_size_stays_under_it() {
+    let e = engine();
+    let path = out("small.mp4");
+    let target = 120_000;
+    let plan = qassa_engine::export_to_size(e.timeline(), &path, ExportOptions::default(), target, |_| true).unwrap();
+    let size = std::fs::metadata(&path).unwrap().len();
+    assert!(size <= target, "{size} bytes for {target}");
+    assert!(plan.video_bps > 0);
+    let secs: f64 = probe(&path, "format=duration").parse().unwrap();
+    assert!((secs - 2.0).abs() < 0.2, "{secs}");
+}

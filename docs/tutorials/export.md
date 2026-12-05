@@ -26,6 +26,10 @@ On Linux that's `~/Videos/Qassa/Exports/`.
 
 Everything you see in the preview is in the export: captions, titles, stickers, logo, look, background, music and motion.
 
+## Keep it under a file size
+
+Under **File size**, pick **Under 10 MB** (Discord and most chat apps), **Under 25 MB** (email), 50 MB or 100 MB. Each video is made to fit. A long video may come out a little softer, or with a smaller picture, so it still looks clean. If a video is too long for the size, Qassa tells you the smallest size that works.
+
 ## Tips
 
 - Rename your video first (click its name at the top) so the file has a good name.

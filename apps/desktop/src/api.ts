@@ -218,7 +218,7 @@ export const api = {
 };
 
 export interface ExportDone { path: string; files?: string[]; error: string | null; cancelled: boolean }
-export interface ExportPlan { video: boolean; size: number | null; shapes: string[]; audio: boolean; gif: boolean; cover: boolean; captions: boolean; at: Time }
+export interface ExportPlan { video: boolean; size: number | null; shapes: string[]; audio: boolean; gif: boolean; cover: boolean; captions: boolean; targetMb: number | null; at: Time }
 
 export interface AiModelRow { id: string; job: string; bytes: number; size: string; suggested: boolean; ready: boolean; partial: number; chosen: boolean }
 export type Tier = "basic" | "light" | "standard" | "strong" | "workstation";

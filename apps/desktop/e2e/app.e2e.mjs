@@ -6,7 +6,7 @@
 // plus tauri-driver and WebKitWebDriver on PATH, ffmpeg, and a display
 // (CI uses xvfb-run). Run with: pnpm e2e
 import { spawn, execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, test } from "node:test";
@@ -498,6 +498,21 @@ test("export writes an MP4 without asking where, plus the extras picked", async 
   const info = JSON.parse(probe);
   assert.ok(Math.abs(Number(info.format.duration) - 4) < 0.15, `duration ${info.format.duration}`);
   assert.deepEqual(info.streams.map((s) => s.codec_name).sort(), ["aac", "h264"]);
+});
+
+test("export can keep a video under a file size", async () => {
+  await browser.$("button.primary=Export").click();
+  await browser.$('[data-testid="export-pop"]').waitForExist({ timeout: 5000 });
+  await browser.$('[data-target="10"]').click();
+  for (const x of ["audio", "gif", "cover"]) await browser.$(`[data-also="${x}"]`).click();
+  // A second export of the same project gets the next free name.
+  const out = join(library, "Exports", "red 2.mp4");
+  await browser.$('[data-testid="export-go"]').click();
+  await browser.waitUntil(async () => existsSync(out) && (await browser.$('[data-testid="exported"]').isExisting()) && (await browser.$('[data-testid="exported"]').getText()).includes("red 2"), { timeout: 90000, timeoutMsg: "not exported again" });
+  await browser.pause(500);
+  const size = statSync(out).size;
+  assert.ok(size > 1000 && size <= 10_000_000, `${size} bytes`);
+  await browser.execute(() => localStorage.removeItem("qassa.export"));
 });
 
 test("the home screen lists the video and opens it again", async () => {

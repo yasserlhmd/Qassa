@@ -13,6 +13,9 @@ pub enum ExportError {
     Empty,
     #[error("export cancelled")]
     Cancelled,
+    /// The video can't be made that small; the number is the least, in MB.
+    #[error("this video needs at least {0} MB")]
+    TooSmall(u32),
     #[error(transparent)]
     Engine(#[from] EngineError),
 }
@@ -47,6 +50,91 @@ pub fn resized(timeline: &Timeline, size: Option<(u32, u32)>) -> Timeline {
         tl.settings.height = (h.max(2) / 2) * 2;
     }
     tl
+}
+
+/// How to make a video fit a file size: bit rates and the size of the
+/// picture's short side.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SizePlan {
+    pub video_bps: u64,
+    pub audio_bps: u32,
+    /// The short side, lowered from the asked size when the bits would be too
+    /// few for it to look good.
+    pub short: u32,
+}
+
+/// Lowest video bit rate worth making.
+const MIN_VIDEO_BPS: u64 = 120_000;
+/// Below this many bits per pixel a picture turns blocky, so a smaller one looks better.
+const MIN_BITS_PER_PIXEL: f64 = 0.035;
+
+/// Bit rates and picture size for a file of at most `target_bytes`, or
+/// `None` when even the smallest picture would not fit.
+pub fn size_plan(target_bytes: u64, seconds: f64, width: u32, height: u32, fps: f64) -> Option<SizePlan> {
+    let seconds = seconds.max(0.1);
+    // A little room for the MP4's own bytes and the encoder missing its aim.
+    let total = target_bytes as f64 * 8.0 * 0.93 / seconds;
+    let audio_bps: u32 = if total >= 1_500_000.0 {
+        128_000
+    } else if total >= 400_000.0 {
+        96_000
+    } else {
+        64_000
+    };
+    let video_bps = total - audio_bps as f64;
+    if video_bps < MIN_VIDEO_BPS as f64 {
+        return None;
+    }
+    let long_per_short = width.max(height) as f64 / width.min(height).max(1) as f64;
+    let bits_per_pixel = |short: u32| video_bps / (short as f64 * short as f64 * long_per_short * fps.max(1.0));
+    let mut short = width.min(height);
+    for step in [1080, 720, 480, 360] {
+        if bits_per_pixel(short) >= MIN_BITS_PER_PIXEL {
+            break;
+        }
+        short = short.min(step);
+    }
+    Some(SizePlan { video_bps: video_bps as u64, audio_bps, short })
+}
+
+/// The least file size, in whole MB, a video of `seconds` can be made in.
+pub fn least_megabytes(seconds: f64) -> u32 {
+    ((MIN_VIDEO_BPS + 64_000) as f64 * seconds.max(0.1) / 8.0 / 0.93 / 1_000_000.0).ceil() as u32
+}
+
+/// Exports like [`export`], but at most `target_bytes` big: a lower bit
+/// rate, and a smaller picture when that looks better. If the file still
+/// comes out too big, it is made once more with less.
+pub fn export_to_size(
+    timeline: &Timeline,
+    path: impl AsRef<Path>,
+    options: ExportOptions,
+    target_bytes: u64,
+    mut progress: impl FnMut(f32) -> bool,
+) -> Result<SizePlan, ExportError> {
+    let path = path.as_ref();
+    let (w, h) = options.size.unwrap_or((timeline.settings.width, timeline.settings.height));
+    let seconds = timeline.duration().as_seconds();
+    let fps = timeline.settings.fps.num as f64 / timeline.settings.fps.den.max(1) as f64;
+    let mut plan = size_plan(target_bytes, seconds, w, h, fps).ok_or(ExportError::TooSmall(least_megabytes(seconds)))?;
+    let scale = plan.short as f64 / w.min(h).max(1) as f64;
+    let size = ((w as f64 * scale / 2.0).round() as u32 * 2, (h as f64 * scale / 2.0).round() as u32 * 2);
+    const TRIES: usize = 3;
+    for attempt in 0..TRIES {
+        // The software encoder keeps to a bit rate most closely.
+        let quality = VideoQuality { bitrate: Some(plan.video_bps), audio_bitrate: Some(plan.audio_bps), hardware: false, ..options.quality };
+        let half = |p: f32| if attempt == 0 { p * 0.9 } else { 0.9 + p * 0.05 };
+        export(timeline, path, ExportOptions { quality, size: Some(size), ..options }, |p| progress(half(p)))?;
+        let made = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+        if made <= target_bytes || attempt + 1 == TRIES {
+            break;
+        }
+        let less = target_bytes as f64 / made as f64 * 0.95;
+        let video = (plan.video_bps as f64 + plan.audio_bps as f64) * less - plan.audio_bps as f64;
+        plan.video_bps = (video as u64).max(MIN_VIDEO_BPS);
+    }
+    progress(1.0);
+    Ok(plan)
 }
 
 /// Renders `timeline` to `path` at the project's size, frame rate and

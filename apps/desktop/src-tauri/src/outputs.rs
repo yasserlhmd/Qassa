@@ -3,7 +3,7 @@
 //! alone, a short GIF, a cover picture and a captions file.
 
 use crate::{Exporting, Shared};
-use qassa_engine::{export, export_audio, export_gif, export_still, ExportOptions};
+use qassa_engine::{export, export_audio, export_gif, export_still, export_to_size, ExportError, ExportOptions};
 use qassa_timeline::{SubtitleFormat, Time, Timeline};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -30,6 +30,9 @@ pub struct ExportPlan {
     pub cover: bool,
     #[serde(default)]
     pub captions: bool,
+    /// Each video at most this many megabytes (for email, Discord, …).
+    #[serde(default)]
+    pub target_mb: Option<f32>,
     /// The playhead: where the GIF starts and which frame is the cover.
     #[serde(default)]
     pub at: Time,
@@ -148,12 +151,27 @@ pub fn make_all(timeline: &Timeline, main: &Path, plan: &ExportPlan, files: &mut
         }
         !stopped
     };
-    let cancelled = |e: qassa_engine::ExportError| if matches!(e, qassa_engine::ExportError::Cancelled) { "cancelled".to_owned() } else { e.to_string() };
+    let cancelled = |e: ExportError| match e {
+        ExportError::Cancelled => "cancelled".to_owned(),
+        // The smallest of the offered sizes that fits; the app words it.
+        ExportError::TooSmall(mb) => format!("too-small:{}", [10, 25, 50, 100].into_iter().find(|c| *c >= mb).unwrap_or(mb)),
+        e => e.to_string(),
+    };
     let size = plan.size.map(|short| scaled(s.width, s.height, short));
     let options = |size| ExportOptions { size, ..Default::default() };
+    // Room for the subtitles added inside the main video afterwards.
+    let subtitle_bytes: u64 = if plan.captions { 4096 + timeline.subtitle_cues().iter().map(|c| c.text.len() as u64 + 32).sum::<u64>() } else { 0 };
+    let target = plan.target_mb.filter(|mb| *mb > 0.0).map(|mb| ((mb as f64 * 1_000_000.0) as u64).saturating_sub(subtitle_bytes));
+    let video = |tl: &Timeline, path: &Path, size: Option<(u32, u32)>, progress: &mut dyn FnMut(f32) -> bool| -> Result<(), String> {
+        match target {
+            Some(bytes) => export_to_size(tl, path, options(size), bytes, progress).map(|_| ()),
+            None => export(tl, path, options(size), progress),
+        }
+        .map_err(cancelled)
+    };
 
     if plan.video {
-        export(timeline, main, options(size), |p| step(1.0, before, p)).map_err(cancelled)?;
+        video(timeline, main, size, &mut |p| step(1.0, before, p))?;
         files.push(main.display().to_string());
         before += 1.0;
     }
@@ -171,7 +189,7 @@ pub fn make_all(timeline: &Timeline, main: &Path, plan: &ExportPlan, files: &mut
                 }
             }
             let path = beside(main, &shape.replace(':', "x"), "mp4");
-            export(&tl, &path, options(None), |p| step(1.0, before, p)).map_err(cancelled)?;
+            video(&tl, &path, None, &mut |p| step(1.0, before, p))?;
             files.push(path.display().to_string());
             before += 1.0;
         }

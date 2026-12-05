@@ -172,7 +172,9 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
     const unDone = listen<ExportDone>("export-done", (e) => {
       setExportProgress(null);
       const d = e.payload;
-      if (d.error) onError(t("exportFailed", { error: d.error }));
+      const tooSmall = d.error?.match(/^too-small:(\d+)$/);
+      if (tooSmall) onError(Number(tooSmall[1]) > 100 ? t("targetTooSmallAny") : t("targetTooSmall", { n: tooSmall[1] }));
+      else if (d.error) onError(t("exportFailed", { error: d.error }));
       else if (!d.cancelled) {
         setExported(d.path);
         setExportedFiles(d.files ?? [d.path]);

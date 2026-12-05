@@ -24,7 +24,7 @@ pub mod voice;
 
 pub use audio::{to_samples, AudioMixer, DUCK_GAIN};
 pub use captions::CaptionPainter;
-pub use export::{export, resized, ExportError, ExportOptions};
+pub use export::{export, export_to_size, least_megabytes, resized, size_plan, ExportError, ExportOptions, SizePlan};
 pub use outputs::{export_audio, export_gif, export_still, png as export_png};
 use qassa_media::{fit, MediaError, RgbaFrame, VideoDecoder};
 use qassa_timeline::{cover_crop, Asset, AssetKind, Brand, Clip, Command, EditError, Editor, Id, Op, Time, Timeline, Track, TrackKind};

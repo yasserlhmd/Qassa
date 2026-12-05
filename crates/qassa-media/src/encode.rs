@@ -27,11 +27,13 @@ pub struct VideoQuality {
     pub hardware: bool,
     /// A whole picture at least this often (frames), for quick seeking.
     pub keyframe_every: Option<u32>,
+    /// Sound bits per second (AAC); `None` is 192 kb/s.
+    pub audio_bitrate: Option<u32>,
 }
 
 impl Default for VideoQuality {
     fn default() -> VideoQuality {
-        VideoQuality { crf: 20, preset: "veryfast", bitrate: None, hardware: true, keyframe_every: None }
+        VideoQuality { crf: 20, preset: "veryfast", bitrate: None, hardware: true, keyframe_every: None, audio_bitrate: None }
     }
 }
 
@@ -435,7 +437,7 @@ impl Mp4Writer {
             enc.set_rate(sample_rate as i32);
             enc.set_channel_layout(ChannelLayout::STEREO);
             enc.set_format(format);
-            enc.set_bit_rate(192_000);
+            enc.set_bit_rate(quality.audio_bitrate.unwrap_or(192_000) as usize);
             let tb = Rational::new(1, sample_rate as i32);
             enc.set_time_base(tb);
             if global_header {
