@@ -1,0 +1,90 @@
+{
+  "schema": "qassa.library.template/1",
+  "id": "intro-glitch-title",
+  "durationSec": 2.0,
+  "note": "x and y are the centre of a layer as a share of the frame (0..1); size is its width as a share of the frame's short side. Keyframes are in seconds from the start; values ease between keyframes with the named curve.",
+  "background": {
+    "type": "colour",
+    "colour": "#0d0d1a"
+  },
+  "fields": [
+    {
+      "id": "title",
+      "label": {
+        "en": "Title",
+        "ar": "العنوان"
+      },
+      "default": {
+        "en": "Watch this",
+        "ar": "شوف هذا"
+      }
+    }
+  ],
+  "layers": [
+    {
+      "text": "title",
+      "x": 0.5,
+      "y": 0.5,
+      "fontSize": 0.12,
+      "colour": "#ffffff",
+      "effect": "rgbSplit",
+      "keyframes": [
+        {
+          "t": 0,
+          "opacity": 0
+        },
+        {
+          "t": 0.08,
+          "opacity": 1,
+          "xJitter": 0.03
+        },
+        {
+          "t": 0.5,
+          "xJitter": 0
+        },
+        {
+          "t": 1.6,
+          "xJitter": 0
+        },
+        {
+          "t": 1.75,
+          "xJitter": 0.04
+        },
+        {
+          "t": 2.0,
+          "opacity": 0
+        }
+      ]
+    },
+    {
+      "ref": "shape-progress-bar",
+      "x": 0.5,
+      "y": 0.62,
+      "size": 0.5,
+      "colour": "accent",
+      "params": {
+        "progress": [
+          {
+            "t": 0,
+            "v": 0
+          },
+          {
+            "t": 1.8,
+            "v": 1
+          }
+        ]
+      }
+    }
+  ],
+  "transitionOut": "transition-glitch",
+  "sounds": [
+    {
+      "ref": "sound-glitch",
+      "at": 0
+    },
+    {
+      "ref": "sound-glitch-short",
+      "at": 1.65
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 200" width="1000" height="200" color="#ff7a45">
+<title>Lower third: name and handle</title>
+<rect x="0" y="0" width="1000" height="200" rx="100" fill="#111111" fill-opacity="0.88"/><circle cx="100" cy="100" r="64" fill="currentColor"/><text id="field-name" data-field="name" x="190" y="76" font-family="Cairo, 'IBM Plex Sans Arabic', sans-serif" font-size="50" font-weight="800" text-anchor="start" dominant-baseline="central" fill="#ffffff">Your name</text><text id="field-handle" data-field="handle" x="190" y="140" font-family="Cairo, 'IBM Plex Sans Arabic', sans-serif" font-size="34" font-weight="700" text-anchor="start" dominant-baseline="central" fill="currentColor">@yourhandle</text>
+</svg>

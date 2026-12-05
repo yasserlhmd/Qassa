@@ -1,0 +1,235 @@
+{
+  "schema": "qassa.library.fonts/1",
+  "note": "Fonts are NOT stored in this folder. The pack build fetches each family from its google/fonts directory (or the upstream repo), records the SHA-256 of every file it ships, and bundles the OFL.txt beside the font. All are SIL Open Font License 1.1, which allows bundling and embedding; the font files may not be sold on their own and Reserved Font Names must not be used for modified versions.",
+  "mirror": "https://github.com/google/fonts/tree/main/",
+  "arabicLatin": [
+    {
+      "id": "cairo",
+      "family": "Cairo",
+      "name": {
+        "en": "Cairo",
+        "ar": "كايرو"
+      },
+      "style": "sans",
+      "scripts": [
+        "arabic",
+        "latin"
+      ],
+      "licence": "OFL-1.1",
+      "designer": "Mohamed Gaber, Accademia di Belle Arti di Urbino",
+      "upstream": "https://github.com/Gue3bara/Cairo",
+      "googleFonts": "ofl/cairo",
+      "alreadyBundled": "crates/qassa-engine/assets/fonts/Cairo-ExtraBold.ttf",
+      "pack": "core"
+    },
+    {
+      "id": "tajawal",
+      "family": "Tajawal",
+      "name": {
+        "en": "Tajawal",
+        "ar": "تجوّل"
+      },
+      "style": "sans",
+      "scripts": [
+        "arabic",
+        "latin"
+      ],
+      "licence": "OFL-1.1",
+      "designer": "Boutros Fonts",
+      "upstream": "https://github.com/google/fonts/tree/main/ofl/tajawal",
+      "googleFonts": "ofl/tajawal",
+      "alreadyBundled": null,
+      "pack": "core"
+    },
+    {
+      "id": "ibm-plex-sans-arabic",
+      "family": "IBM Plex Sans Arabic",
+      "name": {
+        "en": "IBM Plex Sans Arabic",
+        "ar": "آي بي إم بلكس عربي"
+      },
+      "style": "sans",
+      "scripts": [
+        "arabic",
+        "latin"
+      ],
+      "licence": "OFL-1.1",
+      "designer": "IBM Corp., Bold Monday",
+      "upstream": "https://github.com/IBM/plex",
+      "googleFonts": "ofl/ibmplexsansarabic",
+      "alreadyBundled": null,
+      "pack": "fonts"
+    },
+    {
+      "id": "noto-kufi-arabic",
+      "family": "Noto Kufi Arabic",
+      "name": {
+        "en": "Noto Kufi Arabic",
+        "ar": "نوتو كوفي"
+      },
+      "style": "kufi",
+      "scripts": [
+        "arabic",
+        "latin"
+      ],
+      "licence": "OFL-1.1",
+      "designer": "Google, Noto project",
+      "upstream": "https://github.com/notofonts/arabic",
+      "googleFonts": "ofl/notokufiarabic",
+      "alreadyBundled": null,
+      "pack": "fonts"
+    },
+    {
+      "id": "noto-naskh-arabic",
+      "family": "Noto Naskh Arabic",
+      "name": {
+        "en": "Noto Naskh Arabic",
+        "ar": "نوتو نسخ"
+      },
+      "style": "naskh",
+      "scripts": [
+        "arabic",
+        "latin"
+      ],
+      "licence": "OFL-1.1",
+      "designer": "Google, Noto project",
+      "upstream": "https://github.com/notofonts/arabic",
+      "googleFonts": "ofl/notonaskharabic",
+      "alreadyBundled": null,
+      "pack": "fonts"
+    },
+    {
+      "id": "amiri",
+      "family": "Amiri",
+      "name": {
+        "en": "Amiri",
+        "ar": "أميري"
+      },
+      "style": "naskh",
+      "scripts": [
+        "arabic",
+        "latin"
+      ],
+      "licence": "OFL-1.1",
+      "designer": "Khaled Hosny",
+      "upstream": "https://github.com/aliftype/amiri",
+      "googleFonts": "ofl/amiri",
+      "alreadyBundled": null,
+      "pack": "core"
+    },
+    {
+      "id": "reem-kufi",
+      "family": "Reem Kufi",
+      "name": {
+        "en": "Reem Kufi",
+        "ar": "ريم كوفي"
+      },
+      "style": "kufi",
+      "scripts": [
+        "arabic",
+        "latin"
+      ],
+      "licence": "OFL-1.1",
+      "designer": "Khaled Hosny, Santiago Orozco",
+      "upstream": "https://github.com/aliftype/reem-kufi",
+      "googleFonts": "ofl/reemkufi",
+      "alreadyBundled": null,
+      "pack": "core"
+    },
+    {
+      "id": "almarai",
+      "family": "Almarai",
+      "name": {
+        "en": "Almarai",
+        "ar": "المراعي"
+      },
+      "style": "sans",
+      "scripts": [
+        "arabic",
+        "latin"
+      ],
+      "licence": "OFL-1.1",
+      "designer": "Boutros Fonts",
+      "upstream": "https://github.com/google/fonts/tree/main/ofl/almarai",
+      "googleFonts": "ofl/almarai",
+      "alreadyBundled": null,
+      "pack": "fonts"
+    },
+    {
+      "id": "readex-pro",
+      "family": "Readex Pro",
+      "name": {
+        "en": "Readex Pro",
+        "ar": "ريدكس برو"
+      },
+      "style": "sans",
+      "scripts": [
+        "arabic",
+        "latin"
+      ],
+      "licence": "OFL-1.1",
+      "designer": "Thomas Jockin, Nadine Chahine",
+      "upstream": "https://github.com/ThomasJockin/readexpro",
+      "googleFonts": "ofl/readexpro",
+      "alreadyBundled": null,
+      "pack": "fonts"
+    },
+    {
+      "id": "lalezar",
+      "family": "Lalezar",
+      "name": {
+        "en": "Lalezar",
+        "ar": "لاله‌زار"
+      },
+      "style": "display",
+      "scripts": [
+        "arabic",
+        "latin"
+      ],
+      "licence": "OFL-1.1",
+      "designer": "Borna Izadpanah",
+      "upstream": "https://github.com/BornaIz/Lalezar",
+      "googleFonts": "ofl/lalezar",
+      "alreadyBundled": null,
+      "pack": "fonts"
+    }
+  ],
+  "latinOnly": [
+    {
+      "id": "inter",
+      "family": "Inter",
+      "scripts": [
+        "latin"
+      ],
+      "licence": "OFL-1.1",
+      "designer": "Rasmus Andersson",
+      "upstream": "https://github.com/rsms/inter",
+      "googleFonts": "ofl/inter",
+      "pack": "fonts"
+    },
+    {
+      "id": "bebas-neue",
+      "family": "Bebas Neue",
+      "scripts": [
+        "latin"
+      ],
+      "licence": "OFL-1.1",
+      "designer": "Dharma Type",
+      "upstream": "https://github.com/dharmatype/Bebas-Neue",
+      "googleFonts": "ofl/bebasneue",
+      "pack": "fonts"
+    },
+    {
+      "id": "anton",
+      "family": "Anton",
+      "scripts": [
+        "latin"
+      ],
+      "licence": "OFL-1.1",
+      "designer": "Vernon Adams",
+      "upstream": "https://github.com/googlefonts/AntonFont",
+      "googleFonts": "ofl/anton",
+      "pack": "fonts"
+    }
+  ]
+}

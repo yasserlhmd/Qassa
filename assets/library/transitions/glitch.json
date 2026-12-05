@@ -1,0 +1,11 @@
+{
+  "schema": "qassa.library.transition/1",
+  "id": "transition-glitch",
+  "effect": "glitch",
+  "durationSec": 0.4,
+  "params": {
+    "rgbSplit": 0.02,
+    "blockJitter": 0.6
+  },
+  "sound": "sound-glitch-short"
+}

@@ -1,0 +1,12 @@
+{
+  "schema": "qassa.library.transition/1",
+  "id": "transition-whip-pan",
+  "effect": "whip-pan",
+  "durationSec": 0.35,
+  "params": {
+    "direction": "left",
+    "blur": 0.6
+  },
+  "sound": "sound-whoosh-fast",
+  "rtl": "flip direction for Arabic videos"
+}

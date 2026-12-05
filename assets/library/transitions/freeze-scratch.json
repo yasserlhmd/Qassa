@@ -1,0 +1,12 @@
+{
+  "schema": "qassa.library.transition/1",
+  "id": "transition-freeze-scratch",
+  "effect": "freeze-scratch",
+  "durationSec": 0.6,
+  "params": {
+    "freezeSec": 2.0,
+    "desaturate": 0.3,
+    "card": "holder-label-tag"
+  },
+  "sound": "sound-record-scratch"
+}

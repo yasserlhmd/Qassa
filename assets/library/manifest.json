@@ -1,0 +1,6053 @@
+{
+  "schema": "qassa.library.manifest/1",
+  "version": "1.6.0-content.1",
+  "licenceAllowList": [
+    "CC0-1.0",
+    "CC-BY-4.0",
+    "CC-BY-SA-4.0",
+    "OFL-1.1",
+    "Apache-2.0",
+    "MIT",
+    "GPL-3.0-or-later"
+  ],
+  "theming": {
+    "accent": "SVG items paint their accent with currentColor; the root <svg> carries color=\"#ff7a45\" (the default brand accent, DEFAULT_ACCENT in graphics.rs). To theme an item, replace that root color attribute with the brand accent before rendering (resvg resolves currentColor from it). Items with \"theme\": \"fixed\" keep their own colours.",
+    "textFields": "Each editable text is a <text> element with id=\"field-<id>\" and data-field=\"<id>\" holding the English default. The engine sets every element with that data-field to the user's words, wraps and shrinks them to fit the field's box (SVG units), and for Arabic sets direction=\"rtl\". Fonts are named per language in the field.",
+    "mirrorForRtl": "true means the graphic (not the text) should be flipped left to right in Arabic videos, and start-aligned text moves to the right edge of its box.",
+    "cards": "Cards are 1920x1920 and are cover-fitted to the frame; everything that matters sits in safeArea (the centre 1080x1080).",
+    "drawOn": "true means the shape is a stroke that can draw itself on (animate stroke-dashoffset)."
+  },
+  "counts": {
+    "shape": 21,
+    "text-holder": 13,
+    "card": 11,
+    "cta": 9,
+    "sticker": 6,
+    "intro": 4,
+    "outro": 3,
+    "transition": 9,
+    "sound": 48,
+    "font": 13
+  },
+  "items": [
+    {
+      "id": "shape-rounded-box",
+      "kind": "shape",
+      "name": {
+        "en": "Rounded box",
+        "ar": "مربع بزوايا دائرية"
+      },
+      "tags": {
+        "en": [
+          "box",
+          "rectangle",
+          "background"
+        ],
+        "ar": [
+          "مربع",
+          "مستطيل",
+          "خلفية"
+        ]
+      },
+      "file": "shapes/rounded-box.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "size": {
+        "w": 400,
+        "h": 240
+      }
+    },
+    {
+      "id": "shape-rounded-box-outline",
+      "kind": "shape",
+      "name": {
+        "en": "Rounded box outline",
+        "ar": "إطار بزوايا دائرية"
+      },
+      "tags": {
+        "en": [
+          "box",
+          "outline",
+          "frame"
+        ],
+        "ar": [
+          "إطار",
+          "مربع",
+          "حدود"
+        ]
+      },
+      "file": "shapes/rounded-box-outline.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "size": {
+        "w": 400,
+        "h": 240
+      }
+    },
+    {
+      "id": "shape-pill",
+      "kind": "shape",
+      "name": {
+        "en": "Pill",
+        "ar": "كبسولة"
+      },
+      "tags": {
+        "en": [
+          "pill",
+          "button",
+          "label"
+        ],
+        "ar": [
+          "كبسولة",
+          "زر",
+          "ملصق"
+        ]
+      },
+      "file": "shapes/pill.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "size": {
+        "w": 480,
+        "h": 160
+      }
+    },
+    {
+      "id": "shape-circle",
+      "kind": "shape",
+      "name": {
+        "en": "Circle",
+        "ar": "دائرة"
+      },
+      "tags": {
+        "en": [
+          "circle",
+          "dot",
+          "round"
+        ],
+        "ar": [
+          "دائرة",
+          "نقطة"
+        ]
+      },
+      "file": "shapes/circle.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "size": {
+        "w": 240,
+        "h": 240
+      }
+    },
+    {
+      "id": "shape-circle-hand",
+      "kind": "shape",
+      "name": {
+        "en": "Hand-drawn circle",
+        "ar": "دائرة مرسومة باليد"
+      },
+      "tags": {
+        "en": [
+          "circle",
+          "hand drawn",
+          "highlight",
+          "look here"
+        ],
+        "ar": [
+          "دائرة",
+          "رسم يدوي",
+          "تحديد",
+          "انظر"
+        ]
+      },
+      "file": "shapes/circle-hand.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "size": {
+        "w": 400,
+        "h": 260
+      },
+      "drawOn": true
+    },
+    {
+      "id": "shape-underline-hand",
+      "kind": "shape",
+      "name": {
+        "en": "Hand-drawn underline",
+        "ar": "خط تحت الكلام"
+      },
+      "tags": {
+        "en": [
+          "underline",
+          "hand drawn",
+          "emphasis"
+        ],
+        "ar": [
+          "خط",
+          "تسطير",
+          "تأكيد"
+        ]
+      },
+      "file": "shapes/underline-hand.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "size": {
+        "w": 600,
+        "h": 80
+      },
+      "drawOn": true
+    },
+    {
+      "id": "shape-highlighter",
+      "kind": "shape",
+      "name": {
+        "en": "Highlighter mark",
+        "ar": "قلم تظليل"
+      },
+      "tags": {
+        "en": [
+          "highlight",
+          "marker",
+          "emphasis"
+        ],
+        "ar": [
+          "تظليل",
+          "قلم",
+          "تأكيد"
+        ]
+      },
+      "file": "shapes/highlighter.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "size": {
+        "w": 600,
+        "h": 120
+      }
+    },
+    {
+      "id": "shape-arrow-straight",
+      "kind": "shape",
+      "name": {
+        "en": "Arrow",
+        "ar": "سهم"
+      },
+      "tags": {
+        "en": [
+          "arrow",
+          "point",
+          "direction"
+        ],
+        "ar": [
+          "سهم",
+          "اتجاه",
+          "إشارة"
+        ]
+      },
+      "file": "shapes/arrow-straight.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "size": {
+        "w": 400,
+        "h": 120
+      },
+      "mirrorForRtl": true,
+      "drawOn": true
+    },
+    {
+      "id": "shape-arrow-curved",
+      "kind": "shape",
+      "name": {
+        "en": "Curved arrow",
+        "ar": "سهم منحني"
+      },
+      "tags": {
+        "en": [
+          "arrow",
+          "curved",
+          "hand drawn",
+          "point"
+        ],
+        "ar": [
+          "سهم",
+          "منحني",
+          "رسم يدوي"
+        ]
+      },
+      "file": "shapes/arrow-curved.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "size": {
+        "w": 360,
+        "h": 300
+      },
+      "mirrorForRtl": true,
+      "drawOn": true
+    },
+    {
+      "id": "shape-arrow-bold",
+      "kind": "shape",
+      "name": {
+        "en": "Bold arrow",
+        "ar": "سهم عريض"
+      },
+      "tags": {
+        "en": [
+          "arrow",
+          "bold",
+          "next"
+        ],
+        "ar": [
+          "سهم",
+          "عريض",
+          "التالي"
+        ]
+      },
+      "file": "shapes/arrow-bold.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "size": {
+        "w": 400,
+        "h": 240
+      },
+      "mirrorForRtl": true
+    },
+    {
+      "id": "shape-speech-bubble-round",
+      "kind": "shape",
+      "name": {
+        "en": "Round speech bubble",
+        "ar": "فقاعة كلام دائرية"
+      },
+      "tags": {
+        "en": [
+          "speech",
+          "bubble",
+          "talk",
+          "comic"
+        ],
+        "ar": [
+          "كلام",
+          "فقاعة",
+          "حوار"
+        ]
+      },
+      "file": "shapes/speech-bubble-round.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "size": {
+        "w": 420,
+        "h": 320
+      }
+    },
+    {
+      "id": "shape-speech-bubble-box",
+      "kind": "shape",
+      "name": {
+        "en": "Box speech bubble",
+        "ar": "فقاعة كلام مربعة"
+      },
+      "tags": {
+        "en": [
+          "speech",
+          "bubble",
+          "talk",
+          "chat"
+        ],
+        "ar": [
+          "كلام",
+          "فقاعة",
+          "دردشة"
+        ]
+      },
+      "file": "shapes/speech-bubble-box.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "size": {
+        "w": 440,
+        "h": 320
+      }
+    },
+    {
+      "id": "shape-thought-bubble",
+      "kind": "shape",
+      "name": {
+        "en": "Thought bubble",
+        "ar": "فقاعة تفكير"
+      },
+      "tags": {
+        "en": [
+          "thought",
+          "think",
+          "idea",
+          "bubble"
+        ],
+        "ar": [
+          "تفكير",
+          "فكرة",
+          "فقاعة"
+        ]
+      },
+      "file": "shapes/thought-bubble.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "size": {
+        "w": 440,
+        "h": 340
+      }
+    },
+    {
+      "id": "shape-shout-bubble",
+      "kind": "shape",
+      "name": {
+        "en": "Shout bubble",
+        "ar": "فقاعة صراخ"
+      },
+      "tags": {
+        "en": [
+          "shout",
+          "wow",
+          "burst",
+          "comic",
+          "loud"
+        ],
+        "ar": [
+          "صراخ",
+          "واو",
+          "انفجار"
+        ]
+      },
+      "file": "shapes/shout-bubble.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "size": {
+        "w": 440,
+        "h": 360
+      }
+    },
+    {
+      "id": "shape-check",
+      "kind": "shape",
+      "name": {
+        "en": "Check mark",
+        "ar": "علامة صح"
+      },
+      "tags": {
+        "en": [
+          "check",
+          "yes",
+          "done",
+          "correct"
+        ],
+        "ar": [
+          "صح",
+          "نعم",
+          "تم"
+        ]
+      },
+      "file": "shapes/check.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "size": {
+        "w": 240,
+        "h": 240
+      }
+    },
+    {
+      "id": "shape-cross",
+      "kind": "shape",
+      "name": {
+        "en": "Cross",
+        "ar": "علامة خطأ"
+      },
+      "tags": {
+        "en": [
+          "cross",
+          "no",
+          "wrong",
+          "x"
+        ],
+        "ar": [
+          "خطأ",
+          "لا",
+          "غلط"
+        ]
+      },
+      "file": "shapes/cross.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "size": {
+        "w": 240,
+        "h": 240
+      },
+      "drawOn": true
+    },
+    {
+      "id": "shape-spotlight",
+      "kind": "shape",
+      "name": {
+        "en": "Spotlight",
+        "ar": "بقعة ضوء"
+      },
+      "tags": {
+        "en": [
+          "spotlight",
+          "focus",
+          "vignette"
+        ],
+        "ar": [
+          "ضوء",
+          "تركيز",
+          "إضاءة"
+        ]
+      },
+      "file": "shapes/spotlight.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "size": {
+        "w": 1000,
+        "h": 1000
+      },
+      "theme": "fixed"
+    },
+    {
+      "id": "shape-sparkle",
+      "kind": "shape",
+      "name": {
+        "en": "Sparkle",
+        "ar": "لمعة"
+      },
+      "tags": {
+        "en": [
+          "sparkle",
+          "shine",
+          "new",
+          "star"
+        ],
+        "ar": [
+          "لمعة",
+          "بريق",
+          "جديد",
+          "نجمة"
+        ]
+      },
+      "file": "shapes/sparkle.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "size": {
+        "w": 240,
+        "h": 240
+      }
+    },
+    {
+      "id": "shape-heart",
+      "kind": "shape",
+      "name": {
+        "en": "Heart",
+        "ar": "قلب"
+      },
+      "tags": {
+        "en": [
+          "heart",
+          "love",
+          "like"
+        ],
+        "ar": [
+          "قلب",
+          "حب",
+          "إعجاب"
+        ]
+      },
+      "file": "shapes/heart.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "size": {
+        "w": 240,
+        "h": 240
+      }
+    },
+    {
+      "id": "shape-frame-corners",
+      "kind": "shape",
+      "name": {
+        "en": "Focus corners",
+        "ar": "زوايا تركيز"
+      },
+      "tags": {
+        "en": [
+          "focus",
+          "frame",
+          "corners",
+          "camera"
+        ],
+        "ar": [
+          "تركيز",
+          "زوايا",
+          "كاميرا"
+        ]
+      },
+      "file": "shapes/frame-corners.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "size": {
+        "w": 400,
+        "h": 300
+      },
+      "drawOn": true
+    },
+    {
+      "id": "shape-progress-bar",
+      "kind": "shape",
+      "name": {
+        "en": "Progress bar",
+        "ar": "شريط تقدم"
+      },
+      "tags": {
+        "en": [
+          "progress",
+          "bar",
+          "loading"
+        ],
+        "ar": [
+          "تقدم",
+          "شريط",
+          "تحميل"
+        ]
+      },
+      "file": "shapes/progress-bar.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "size": {
+        "w": 1000,
+        "h": 60
+      },
+      "params": {
+        "progress": {
+          "element": "progress-fill",
+          "attribute": "width",
+          "from": 0,
+          "to": 1000
+        }
+      }
+    },
+    {
+      "id": "holder-lower-third-bar",
+      "kind": "text-holder",
+      "name": {
+        "en": "Lower third: name and role",
+        "ar": "شريط سفلي: الاسم والصفة"
+      },
+      "tags": {
+        "en": [
+          "lower third",
+          "name",
+          "role",
+          "interview"
+        ],
+        "ar": [
+          "شريط سفلي",
+          "اسم",
+          "صفة",
+          "مقابلة"
+        ]
+      },
+      "file": "text-holders/lower-third-bar.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "fields": [
+        {
+          "id": "name",
+          "label": {
+            "en": "Name",
+            "ar": "الاسم"
+          },
+          "default": {
+            "en": "Sara Ahmed",
+            "ar": "سارة أحمد"
+          },
+          "maxChars": 30,
+          "maxLines": 1,
+          "box": {
+            "x": 56,
+            "y": 44,
+            "w": 900,
+            "h": 92
+          },
+          "align": "start",
+          "size": 56,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        },
+        {
+          "id": "role",
+          "label": {
+            "en": "Role",
+            "ar": "الصفة"
+          },
+          "default": {
+            "en": "Founder, Qahwa Studio",
+            "ar": "مؤسسة استوديو قهوة"
+          },
+          "maxChars": 40,
+          "maxLines": 1,
+          "box": {
+            "x": 56,
+            "y": 144,
+            "w": 650,
+            "h": 52
+          },
+          "align": "start",
+          "size": 34,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        }
+      ],
+      "size": {
+        "w": 1200,
+        "h": 240
+      },
+      "mirrorForRtl": true
+    },
+    {
+      "id": "holder-lower-third-pill",
+      "kind": "text-holder",
+      "name": {
+        "en": "Lower third: name and handle",
+        "ar": "شريط سفلي: الاسم والحساب"
+      },
+      "tags": {
+        "en": [
+          "lower third",
+          "handle",
+          "name",
+          "creator"
+        ],
+        "ar": [
+          "شريط سفلي",
+          "حساب",
+          "اسم"
+        ]
+      },
+      "file": "text-holders/lower-third-pill.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "fields": [
+        {
+          "id": "name",
+          "label": {
+            "en": "Name",
+            "ar": "الاسم"
+          },
+          "default": {
+            "en": "Your name",
+            "ar": "اسمك"
+          },
+          "maxChars": 28,
+          "maxLines": 1,
+          "box": {
+            "x": 190,
+            "y": 30,
+            "w": 770,
+            "h": 70
+          },
+          "align": "start",
+          "size": 50,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        },
+        {
+          "id": "handle",
+          "label": {
+            "en": "Handle",
+            "ar": "الحساب"
+          },
+          "default": {
+            "en": "@yourhandle",
+            "ar": "@yourhandle"
+          },
+          "maxChars": 30,
+          "maxLines": 1,
+          "box": {
+            "x": 190,
+            "y": 112,
+            "w": 770,
+            "h": 52
+          },
+          "align": "start",
+          "size": 34,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        }
+      ],
+      "size": {
+        "w": 1000,
+        "h": 200
+      },
+      "mirrorForRtl": true
+    },
+    {
+      "id": "holder-lower-third-split",
+      "kind": "text-holder",
+      "name": {
+        "en": "Lower third: title and subtitle",
+        "ar": "شريط سفلي: عنوان وتفاصيل"
+      },
+      "tags": {
+        "en": [
+          "lower third",
+          "title",
+          "news",
+          "topic"
+        ],
+        "ar": [
+          "شريط سفلي",
+          "عنوان",
+          "أخبار",
+          "موضوع"
+        ]
+      },
+      "file": "text-holders/lower-third-split.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "fields": [
+        {
+          "id": "title",
+          "label": {
+            "en": "Title",
+            "ar": "العنوان"
+          },
+          "default": {
+            "en": "Big news today",
+            "ar": "خبر مهم اليوم"
+          },
+          "maxChars": 30,
+          "maxLines": 1,
+          "box": {
+            "x": 40,
+            "y": 36,
+            "w": 740,
+            "h": 88
+          },
+          "align": "start",
+          "size": 54,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        },
+        {
+          "id": "subtitle",
+          "label": {
+            "en": "Subtitle",
+            "ar": "التفاصيل"
+          },
+          "default": {
+            "en": "Here is what changed",
+            "ar": "هذا اللي تغيّر"
+          },
+          "maxChars": 40,
+          "maxLines": 1,
+          "box": {
+            "x": 40,
+            "y": 146,
+            "w": 560,
+            "h": 72
+          },
+          "align": "start",
+          "size": 34,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        }
+      ],
+      "size": {
+        "w": 1200,
+        "h": 260
+      },
+      "mirrorForRtl": true
+    },
+    {
+      "id": "holder-quote-frame",
+      "kind": "text-holder",
+      "name": {
+        "en": "Quote card",
+        "ar": "بطاقة اقتباس"
+      },
+      "tags": {
+        "en": [
+          "quote",
+          "saying",
+          "testimonial"
+        ],
+        "ar": [
+          "اقتباس",
+          "قول",
+          "رأي"
+        ]
+      },
+      "file": "text-holders/quote-frame.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "fields": [
+        {
+          "id": "quote",
+          "label": {
+            "en": "Quote",
+            "ar": "الاقتباس"
+          },
+          "default": {
+            "en": "Start before you feel ready.",
+            "ar": "ابدأ قبل أن تشعر أنك جاهز."
+          },
+          "maxChars": 120,
+          "maxLines": 3,
+          "box": {
+            "x": 90,
+            "y": 290,
+            "w": 820,
+            "h": 240
+          },
+          "align": "center",
+          "size": 52,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        },
+        {
+          "id": "author",
+          "label": {
+            "en": "Who said it",
+            "ar": "القائل"
+          },
+          "default": {
+            "en": "Name",
+            "ar": "الاسم"
+          },
+          "maxChars": 40,
+          "maxLines": 1,
+          "box": {
+            "x": 90,
+            "y": 532,
+            "w": 820,
+            "h": 56
+          },
+          "align": "center",
+          "size": 34,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        }
+      ],
+      "size": {
+        "w": 1000,
+        "h": 700
+      }
+    },
+    {
+      "id": "holder-number-badge-circle",
+      "kind": "text-holder",
+      "name": {
+        "en": "Number badge",
+        "ar": "رقم في دائرة"
+      },
+      "tags": {
+        "en": [
+          "number",
+          "badge",
+          "step",
+          "count"
+        ],
+        "ar": [
+          "رقم",
+          "شارة",
+          "خطوة"
+        ]
+      },
+      "file": "text-holders/number-badge-circle.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "fields": [
+        {
+          "id": "number",
+          "label": {
+            "en": "Number",
+            "ar": "الرقم"
+          },
+          "default": {
+            "en": "1",
+            "ar": "١"
+          },
+          "maxChars": 3,
+          "maxLines": 1,
+          "box": {
+            "x": 40,
+            "y": 40,
+            "w": 160,
+            "h": 160
+          },
+          "align": "center",
+          "size": 120,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        }
+      ],
+      "size": {
+        "w": 240,
+        "h": 240
+      }
+    },
+    {
+      "id": "holder-number-badge-square",
+      "kind": "text-holder",
+      "name": {
+        "en": "Step badge",
+        "ar": "شارة خطوة"
+      },
+      "tags": {
+        "en": [
+          "number",
+          "step",
+          "badge",
+          "tutorial"
+        ],
+        "ar": [
+          "رقم",
+          "خطوة",
+          "شرح"
+        ]
+      },
+      "file": "text-holders/number-badge-square.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "fields": [
+        {
+          "id": "number",
+          "label": {
+            "en": "Number",
+            "ar": "الرقم"
+          },
+          "default": {
+            "en": "1",
+            "ar": "١"
+          },
+          "maxChars": 3,
+          "maxLines": 1,
+          "box": {
+            "x": 30,
+            "y": 30,
+            "w": 240,
+            "h": 190
+          },
+          "align": "center",
+          "size": 130,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        },
+        {
+          "id": "label",
+          "label": {
+            "en": "Label",
+            "ar": "الكلمة"
+          },
+          "default": {
+            "en": "STEP",
+            "ar": "خطوة"
+          },
+          "maxChars": 10,
+          "maxLines": 1,
+          "box": {
+            "x": 30,
+            "y": 214,
+            "w": 240,
+            "h": 54
+          },
+          "align": "center",
+          "size": 36,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        }
+      ],
+      "size": {
+        "w": 300,
+        "h": 300
+      }
+    },
+    {
+      "id": "holder-list-123",
+      "kind": "text-holder",
+      "name": {
+        "en": "1-2-3 list",
+        "ar": "قائمة ١-٢-٣"
+      },
+      "tags": {
+        "en": [
+          "list",
+          "steps",
+          "tips",
+          "three"
+        ],
+        "ar": [
+          "قائمة",
+          "خطوات",
+          "نصائح",
+          "ثلاث"
+        ]
+      },
+      "file": "text-holders/list-123.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "fields": [
+        {
+          "id": "item1",
+          "label": {
+            "en": "Point 1",
+            "ar": "النقطة 1"
+          },
+          "default": {
+            "en": "First point",
+            "ar": "النقطة الأولى"
+          },
+          "maxChars": 36,
+          "maxLines": 1,
+          "box": {
+            "x": 230,
+            "y": 68,
+            "w": 720,
+            "h": 104
+          },
+          "align": "start",
+          "size": 46,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        },
+        {
+          "id": "item2",
+          "label": {
+            "en": "Point 2",
+            "ar": "النقطة 2"
+          },
+          "default": {
+            "en": "Second point",
+            "ar": "النقطة الثانية"
+          },
+          "maxChars": 36,
+          "maxLines": 1,
+          "box": {
+            "x": 230,
+            "y": 268,
+            "w": 720,
+            "h": 104
+          },
+          "align": "start",
+          "size": 46,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        },
+        {
+          "id": "item3",
+          "label": {
+            "en": "Point 3",
+            "ar": "النقطة 3"
+          },
+          "default": {
+            "en": "Third point",
+            "ar": "النقطة الثالثة"
+          },
+          "maxChars": 36,
+          "maxLines": 1,
+          "box": {
+            "x": 230,
+            "y": 468,
+            "w": 720,
+            "h": 104
+          },
+          "align": "start",
+          "size": 46,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        }
+      ],
+      "size": {
+        "w": 1000,
+        "h": 620
+      },
+      "mirrorForRtl": true,
+      "notes": "The badge digits are drawn as 1, 2, 3; in Arabic videos the engine may swap them for ١ ٢ ٣."
+    },
+    {
+      "id": "holder-did-you-know",
+      "kind": "text-holder",
+      "name": {
+        "en": "Did you know?",
+        "ar": "هل تعلم؟"
+      },
+      "tags": {
+        "en": [
+          "did you know",
+          "fact",
+          "tip",
+          "info"
+        ],
+        "ar": [
+          "هل تعلم",
+          "معلومة",
+          "حقيقة"
+        ]
+      },
+      "file": "text-holders/did-you-know.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "fields": [
+        {
+          "id": "header",
+          "label": {
+            "en": "Header",
+            "ar": "العنوان"
+          },
+          "default": {
+            "en": "Did you know?",
+            "ar": "هل تعلم؟"
+          },
+          "maxChars": 24,
+          "maxLines": 1,
+          "box": {
+            "x": 60,
+            "y": 30,
+            "w": 780,
+            "h": 92
+          },
+          "align": "start",
+          "size": 60,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        },
+        {
+          "id": "body",
+          "label": {
+            "en": "Fact",
+            "ar": "المعلومة"
+          },
+          "default": {
+            "en": "Honey never goes off if kept sealed.",
+            "ar": "العسل لا يفسد إذا حُفظ مغلقاً."
+          },
+          "maxChars": 140,
+          "maxLines": 4,
+          "box": {
+            "x": 60,
+            "y": 190,
+            "w": 880,
+            "h": 360
+          },
+          "align": "center",
+          "size": 46,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        }
+      ],
+      "size": {
+        "w": 1000,
+        "h": 600
+      },
+      "mirrorForRtl": true
+    },
+    {
+      "id": "holder-question-card",
+      "kind": "text-holder",
+      "name": {
+        "en": "Question card",
+        "ar": "بطاقة سؤال"
+      },
+      "tags": {
+        "en": [
+          "question",
+          "ask",
+          "poll",
+          "quiz"
+        ],
+        "ar": [
+          "سؤال",
+          "استفتاء",
+          "اختبار"
+        ]
+      },
+      "file": "text-holders/question-card.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "fields": [
+        {
+          "id": "mark",
+          "label": {
+            "en": "Mark",
+            "ar": "العلامة"
+          },
+          "default": {
+            "en": "?",
+            "ar": "؟"
+          },
+          "maxChars": 2,
+          "maxLines": 1,
+          "box": {
+            "x": 430,
+            "y": 20,
+            "w": 140,
+            "h": 140
+          },
+          "align": "center",
+          "size": 110,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        },
+        {
+          "id": "question",
+          "label": {
+            "en": "Question",
+            "ar": "السؤال"
+          },
+          "default": {
+            "en": "What would you do?",
+            "ar": "وش بتسوي لو كنت مكاني؟"
+          },
+          "maxChars": 100,
+          "maxLines": 3,
+          "box": {
+            "x": 60,
+            "y": 200,
+            "w": 880,
+            "h": 360
+          },
+          "align": "center",
+          "size": 54,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        }
+      ],
+      "size": {
+        "w": 1000,
+        "h": 600
+      }
+    },
+    {
+      "id": "holder-chapter-title",
+      "kind": "text-holder",
+      "name": {
+        "en": "Chapter title",
+        "ar": "عنوان فصل"
+      },
+      "tags": {
+        "en": [
+          "chapter",
+          "part",
+          "section",
+          "title"
+        ],
+        "ar": [
+          "فصل",
+          "جزء",
+          "قسم",
+          "عنوان"
+        ]
+      },
+      "file": "text-holders/chapter-title.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "fields": [
+        {
+          "id": "label",
+          "label": {
+            "en": "Chapter",
+            "ar": "الفصل"
+          },
+          "default": {
+            "en": "CHAPTER 1",
+            "ar": "الفصل الأول"
+          },
+          "maxChars": 24,
+          "maxLines": 1,
+          "box": {
+            "x": 100,
+            "y": 70,
+            "w": 1000,
+            "h": 60
+          },
+          "align": "center",
+          "size": 40,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        },
+        {
+          "id": "title",
+          "label": {
+            "en": "Title",
+            "ar": "العنوان"
+          },
+          "default": {
+            "en": "The beginning",
+            "ar": "البداية"
+          },
+          "maxChars": 30,
+          "maxLines": 1,
+          "box": {
+            "x": 100,
+            "y": 140,
+            "w": 1000,
+            "h": 120
+          },
+          "align": "center",
+          "size": 90,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        }
+      ],
+      "size": {
+        "w": 1200,
+        "h": 400
+      }
+    },
+    {
+      "id": "holder-arabic-frame",
+      "kind": "text-holder",
+      "name": {
+        "en": "Arabic star frame",
+        "ar": "إطار عربي بنجمة ثمانية"
+      },
+      "tags": {
+        "en": [
+          "frame",
+          "arabic",
+          "geometric",
+          "title",
+          "ramadan"
+        ],
+        "ar": [
+          "إطار",
+          "عربي",
+          "زخرفة",
+          "عنوان",
+          "رمضان"
+        ]
+      },
+      "file": "text-holders/arabic-frame.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "fields": [
+        {
+          "id": "title",
+          "label": {
+            "en": "Title",
+            "ar": "العنوان"
+          },
+          "default": {
+            "en": "Title",
+            "ar": "عنوان"
+          },
+          "maxChars": 40,
+          "maxLines": 2,
+          "box": {
+            "x": 110,
+            "y": 110,
+            "w": 780,
+            "h": 380
+          },
+          "align": "center",
+          "size": 80,
+          "font": {
+            "en": "Cairo",
+            "ar": "Reem Kufi"
+          }
+        }
+      ],
+      "size": {
+        "w": 1000,
+        "h": 600
+      }
+    },
+    {
+      "id": "holder-counter",
+      "kind": "text-holder",
+      "name": {
+        "en": "Number counter",
+        "ar": "عدّاد"
+      },
+      "tags": {
+        "en": [
+          "counter",
+          "number",
+          "stat",
+          "followers"
+        ],
+        "ar": [
+          "عداد",
+          "رقم",
+          "إحصائية",
+          "متابعين"
+        ]
+      },
+      "file": "text-holders/counter.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "fields": [
+        {
+          "id": "number",
+          "label": {
+            "en": "Number",
+            "ar": "الرقم"
+          },
+          "default": {
+            "en": "100",
+            "ar": "١٠٠"
+          },
+          "maxChars": 8,
+          "maxLines": 1,
+          "box": {
+            "x": 30,
+            "y": 40,
+            "w": 540,
+            "h": 230
+          },
+          "align": "center",
+          "size": 170,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        },
+        {
+          "id": "unit",
+          "label": {
+            "en": "What it counts",
+            "ar": "المعدود"
+          },
+          "default": {
+            "en": "followers",
+            "ar": "متابع"
+          },
+          "maxChars": 24,
+          "maxLines": 1,
+          "box": {
+            "x": 30,
+            "y": 304,
+            "w": 540,
+            "h": 70
+          },
+          "align": "center",
+          "size": 44,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        }
+      ],
+      "size": {
+        "w": 600,
+        "h": 400
+      },
+      "params": {
+        "countUp": {
+          "field": "number",
+          "note": "the engine may count from 0 to the number while it shows"
+        }
+      }
+    },
+    {
+      "id": "holder-label-tag",
+      "kind": "text-holder",
+      "name": {
+        "en": "Label tag",
+        "ar": "ملصق"
+      },
+      "tags": {
+        "en": [
+          "tag",
+          "label",
+          "price",
+          "sale"
+        ],
+        "ar": [
+          "ملصق",
+          "سعر",
+          "تخفيض"
+        ]
+      },
+      "file": "text-holders/label-tag.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "fields": [
+        {
+          "id": "text",
+          "label": {
+            "en": "Label",
+            "ar": "الكلمة"
+          },
+          "default": {
+            "en": "NEW",
+            "ar": "جديد"
+          },
+          "maxChars": 14,
+          "maxLines": 1,
+          "box": {
+            "x": 30,
+            "y": 20,
+            "w": 370,
+            "h": 120
+          },
+          "align": "start",
+          "size": 56,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        }
+      ],
+      "size": {
+        "w": 500,
+        "h": 160
+      },
+      "mirrorForRtl": true
+    },
+    {
+      "id": "card-time-later-sunny",
+      "kind": "card",
+      "name": {
+        "en": "Time card: sunny cartoon",
+        "ar": "بطاقة الوقت: كرتون مشمس"
+      },
+      "tags": {
+        "en": [
+          "time",
+          "later",
+          "years later",
+          "meme",
+          "cartoon"
+        ],
+        "ar": [
+          "وقت",
+          "بعد",
+          "سنوات",
+          "ميم",
+          "كرتون"
+        ]
+      },
+      "file": "cards/time-later-sunny.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "fields": [
+        {
+          "id": "text",
+          "label": {
+            "en": "Words",
+            "ar": "الكلام"
+          },
+          "default": {
+            "en": "1000 years later",
+            "ar": "بعد ألف سنة"
+          },
+          "maxChars": 30,
+          "maxLines": 2,
+          "box": {
+            "x": 560,
+            "y": 820,
+            "w": 800,
+            "h": 280
+          },
+          "align": "center",
+          "size": 110,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        }
+      ],
+      "size": {
+        "w": 1920,
+        "h": 1920
+      },
+      "fit": "cover",
+      "safeArea": {
+        "x": 420,
+        "y": 420,
+        "w": 1080,
+        "h": 1080
+      },
+      "look": "sunny-cartoon",
+      "sound": "sound-slide-up",
+      "durationSec": 2.5,
+      "pattern": {
+        "en": "{n} {unit} later",
+        "ar": "بعد {n} {unit}",
+        "units": [
+          {
+            "en": [
+              "second",
+              "seconds"
+            ],
+            "ar": {
+              "one": "ثانية",
+              "two": "ثانيتين",
+              "few": "ثوانٍ",
+              "many": "ثانية"
+            }
+          },
+          {
+            "en": [
+              "minute",
+              "minutes"
+            ],
+            "ar": {
+              "one": "دقيقة",
+              "two": "دقيقتين",
+              "few": "دقائق",
+              "many": "دقيقة"
+            }
+          },
+          {
+            "en": [
+              "hour",
+              "hours"
+            ],
+            "ar": {
+              "one": "ساعة",
+              "two": "ساعتين",
+              "few": "ساعات",
+              "many": "ساعة"
+            }
+          },
+          {
+            "en": [
+              "day",
+              "days"
+            ],
+            "ar": {
+              "one": "يوم",
+              "two": "يومين",
+              "few": "أيام",
+              "many": "يوماً"
+            }
+          },
+          {
+            "en": [
+              "week",
+              "weeks"
+            ],
+            "ar": {
+              "one": "أسبوع",
+              "two": "أسبوعين",
+              "few": "أسابيع",
+              "many": "أسبوعاً"
+            }
+          },
+          {
+            "en": [
+              "month",
+              "months"
+            ],
+            "ar": {
+              "one": "شهر",
+              "two": "شهرين",
+              "few": "أشهر",
+              "many": "شهراً"
+            }
+          },
+          {
+            "en": [
+              "year",
+              "years"
+            ],
+            "ar": {
+              "one": "سنة",
+              "two": "سنتين",
+              "few": "سنوات",
+              "many": "سنة"
+            }
+          }
+        ],
+        "arabicRule": "n=1: 'بعد {one}' (no number); n=2: 'بعد {two}' (no number); 3-10: 'بعد {n} {few}'; 11 and up: 'بعد {n} {many}'. Round thousands read naturally in words: 1000 = ألف, so 'بعد ألف سنة'."
+      }
+    },
+    {
+      "id": "card-time-later-documentary",
+      "kind": "card",
+      "name": {
+        "en": "Time card: documentary",
+        "ar": "بطاقة الوقت: وثائقي"
+      },
+      "tags": {
+        "en": [
+          "time",
+          "later",
+          "documentary",
+          "serious",
+          "black"
+        ],
+        "ar": [
+          "وقت",
+          "بعد",
+          "وثائقي",
+          "جاد",
+          "أسود"
+        ]
+      },
+      "file": "cards/time-later-documentary.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "fields": [
+        {
+          "id": "text",
+          "label": {
+            "en": "Words",
+            "ar": "الكلام"
+          },
+          "default": {
+            "en": "Three hours later",
+            "ar": "بعد ثلاث ساعات"
+          },
+          "maxChars": 40,
+          "maxLines": 1,
+          "box": {
+            "x": 460,
+            "y": 880,
+            "w": 1000,
+            "h": 150
+          },
+          "align": "center",
+          "size": 72,
+          "font": {
+            "en": "Amiri",
+            "ar": "Amiri"
+          }
+        }
+      ],
+      "size": {
+        "w": 1920,
+        "h": 1920
+      },
+      "fit": "cover",
+      "safeArea": {
+        "x": 420,
+        "y": 420,
+        "w": 1080,
+        "h": 1080
+      },
+      "look": "documentary-black",
+      "sound": "sound-thud",
+      "durationSec": 3.0,
+      "pattern": {
+        "en": "{n} {unit} later",
+        "ar": "بعد {n} {unit}",
+        "units": [
+          {
+            "en": [
+              "second",
+              "seconds"
+            ],
+            "ar": {
+              "one": "ثانية",
+              "two": "ثانيتين",
+              "few": "ثوانٍ",
+              "many": "ثانية"
+            }
+          },
+          {
+            "en": [
+              "minute",
+              "minutes"
+            ],
+            "ar": {
+              "one": "دقيقة",
+              "two": "دقيقتين",
+              "few": "دقائق",
+              "many": "دقيقة"
+            }
+          },
+          {
+            "en": [
+              "hour",
+              "hours"
+            ],
+            "ar": {
+              "one": "ساعة",
+              "two": "ساعتين",
+              "few": "ساعات",
+              "many": "ساعة"
+            }
+          },
+          {
+            "en": [
+              "day",
+              "days"
+            ],
+            "ar": {
+              "one": "يوم",
+              "two": "يومين",
+              "few": "أيام",
+              "many": "يوماً"
+            }
+          },
+          {
+            "en": [
+              "week",
+              "weeks"
+            ],
+            "ar": {
+              "one": "أسبوع",
+              "two": "أسبوعين",
+              "few": "أسابيع",
+              "many": "أسبوعاً"
+            }
+          },
+          {
+            "en": [
+              "month",
+              "months"
+            ],
+            "ar": {
+              "one": "شهر",
+              "two": "شهرين",
+              "few": "أشهر",
+              "many": "شهراً"
+            }
+          },
+          {
+            "en": [
+              "year",
+              "years"
+            ],
+            "ar": {
+              "one": "سنة",
+              "two": "سنتين",
+              "few": "سنوات",
+              "many": "سنة"
+            }
+          }
+        ],
+        "arabicRule": "n=1: 'بعد {one}' (no number); n=2: 'بعد {two}' (no number); 3-10: 'بعد {n} {few}'; 11 and up: 'بعد {n} {many}'. Round thousands read naturally in words: 1000 = ألف, so 'بعد ألف سنة'."
+      }
+    },
+    {
+      "id": "card-meanwhile-slate",
+      "kind": "card",
+      "name": {
+        "en": "Meanwhile card: film slate",
+        "ar": "بطاقة في هذه الأثناء: لوح تصوير"
+      },
+      "tags": {
+        "en": [
+          "meanwhile",
+          "elsewhere",
+          "slate",
+          "film",
+          "meme"
+        ],
+        "ar": [
+          "في هذه الأثناء",
+          "في نفس الوقت",
+          "تصوير",
+          "ميم"
+        ]
+      },
+      "file": "cards/meanwhile-slate.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "fields": [
+        {
+          "id": "text",
+          "label": {
+            "en": "Words",
+            "ar": "الكلام"
+          },
+          "default": {
+            "en": "Meanwhile…",
+            "ar": "في هذه الأثناء…"
+          },
+          "maxChars": 30,
+          "maxLines": 2,
+          "box": {
+            "x": 560,
+            "y": 760,
+            "w": 800,
+            "h": 340
+          },
+          "align": "center",
+          "size": 100,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        }
+      ],
+      "size": {
+        "w": 1920,
+        "h": 1920
+      },
+      "fit": "cover",
+      "safeArea": {
+        "x": 420,
+        "y": 420,
+        "w": 1080,
+        "h": 1080
+      },
+      "look": "film-slate",
+      "sound": "sound-hit-punch",
+      "durationSec": 2.5,
+      "alternatives": {
+        "ar": [
+          "في نفس الوقت…"
+        ],
+        "en": [
+          "Elsewhere…"
+        ]
+      }
+    },
+    {
+      "id": "card-back-to-story-slate",
+      "kind": "card",
+      "name": {
+        "en": "Back to the story: film slate",
+        "ar": "نرجع للقصة: لوح تصوير"
+      },
+      "tags": {
+        "en": [
+          "back",
+          "story",
+          "return",
+          "slate"
+        ],
+        "ar": [
+          "نرجع",
+          "القصة",
+          "رجوع"
+        ]
+      },
+      "file": "cards/back-to-story-slate.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "fields": [
+        {
+          "id": "text",
+          "label": {
+            "en": "Words",
+            "ar": "الكلام"
+          },
+          "default": {
+            "en": "Back to the story",
+            "ar": "نرجع للقصة"
+          },
+          "maxChars": 30,
+          "maxLines": 2,
+          "box": {
+            "x": 560,
+            "y": 760,
+            "w": 800,
+            "h": 340
+          },
+          "align": "center",
+          "size": 100,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        }
+      ],
+      "size": {
+        "w": 1920,
+        "h": 1920
+      },
+      "fit": "cover",
+      "safeArea": {
+        "x": 420,
+        "y": 420,
+        "w": 1080,
+        "h": 1080
+      },
+      "look": "film-slate",
+      "sound": "sound-whoosh-soft",
+      "durationSec": 2.5
+    },
+    {
+      "id": "card-next-day-typewriter",
+      "kind": "card",
+      "name": {
+        "en": "The next day: typewriter",
+        "ar": "في اليوم التالي: آلة كاتبة"
+      },
+      "tags": {
+        "en": [
+          "next day",
+          "tomorrow",
+          "typewriter",
+          "time"
+        ],
+        "ar": [
+          "اليوم التالي",
+          "بكرة",
+          "آلة كاتبة",
+          "وقت"
+        ]
+      },
+      "file": "cards/next-day-typewriter.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "fields": [
+        {
+          "id": "text",
+          "label": {
+            "en": "Words",
+            "ar": "الكلام"
+          },
+          "default": {
+            "en": "The next day",
+            "ar": "في اليوم التالي"
+          },
+          "maxChars": 30,
+          "maxLines": 2,
+          "box": {
+            "x": 580,
+            "y": 860,
+            "w": 860,
+            "h": 190
+          },
+          "align": "center",
+          "size": 96,
+          "font": {
+            "en": "IBM Plex Mono",
+            "ar": "IBM Plex Sans Arabic"
+          }
+        }
+      ],
+      "size": {
+        "w": 1920,
+        "h": 1920
+      },
+      "fit": "cover",
+      "safeArea": {
+        "x": 420,
+        "y": 420,
+        "w": 1080,
+        "h": 1080
+      },
+      "look": "typewriter",
+      "sound": "sound-typewriter",
+      "durationSec": 3.0,
+      "motion": "type"
+    },
+    {
+      "id": "card-plot-twist-vhs",
+      "kind": "card",
+      "name": {
+        "en": "Plot twist: VHS",
+        "ar": "مفاجأة: شريط فيديو قديم"
+      },
+      "tags": {
+        "en": [
+          "plot twist",
+          "surprise",
+          "vhs",
+          "retro",
+          "glitch"
+        ],
+        "ar": [
+          "مفاجأة",
+          "صدمة",
+          "قديم",
+          "فيديو"
+        ]
+      },
+      "file": "cards/plot-twist-vhs.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "fields": [
+        {
+          "id": "corner",
+          "label": {
+            "en": "Corner text",
+            "ar": "كلمة الزاوية"
+          },
+          "default": {
+            "en": "PLAY ▶",
+            "ar": "تشغيل ▶"
+          },
+          "maxChars": 12,
+          "maxLines": 1,
+          "box": {
+            "x": 440,
+            "y": 450,
+            "w": 500,
+            "h": 64
+          },
+          "align": "start",
+          "size": 54,
+          "font": {
+            "en": "IBM Plex Mono",
+            "ar": "IBM Plex Sans Arabic"
+          }
+        },
+        {
+          "id": "text",
+          "label": {
+            "en": "Words",
+            "ar": "الكلام"
+          },
+          "default": {
+            "en": "PLOT TWIST",
+            "ar": "مفاجأة!"
+          },
+          "maxChars": 24,
+          "maxLines": 2,
+          "box": {
+            "x": 480,
+            "y": 820,
+            "w": 960,
+            "h": 280
+          },
+          "align": "center",
+          "size": 120,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        }
+      ],
+      "size": {
+        "w": 1920,
+        "h": 1920
+      },
+      "fit": "cover",
+      "safeArea": {
+        "x": 420,
+        "y": 420,
+        "w": 1080,
+        "h": 1080
+      },
+      "look": "vhs",
+      "sound": "sound-glitch",
+      "durationSec": 2.5,
+      "mirrorForRtl": true,
+      "notes": "Every element with data-field=\"text\" takes the words (three offset copies make the colour fringe)."
+    },
+    {
+      "id": "card-day-n-vhs",
+      "kind": "card",
+      "name": {
+        "en": "Day counter: VHS",
+        "ar": "اليوم كذا: شريط فيديو قديم"
+      },
+      "tags": {
+        "en": [
+          "day",
+          "day 1",
+          "progress",
+          "vlog",
+          "vhs"
+        ],
+        "ar": [
+          "اليوم",
+          "يوم",
+          "تحدي",
+          "فلوق"
+        ]
+      },
+      "file": "cards/day-n-vhs.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "fields": [
+        {
+          "id": "corner",
+          "label": {
+            "en": "Corner text",
+            "ar": "كلمة الزاوية"
+          },
+          "default": {
+            "en": "REC",
+            "ar": "تسجيل"
+          },
+          "maxChars": 12,
+          "maxLines": 1,
+          "box": {
+            "x": 510,
+            "y": 450,
+            "w": 430,
+            "h": 64
+          },
+          "align": "start",
+          "size": 54,
+          "font": {
+            "en": "IBM Plex Mono",
+            "ar": "IBM Plex Sans Arabic"
+          }
+        },
+        {
+          "id": "text",
+          "label": {
+            "en": "Words",
+            "ar": "الكلام"
+          },
+          "default": {
+            "en": "DAY 1",
+            "ar": "اليوم ١"
+          },
+          "maxChars": 24,
+          "maxLines": 2,
+          "box": {
+            "x": 480,
+            "y": 820,
+            "w": 960,
+            "h": 280
+          },
+          "align": "center",
+          "size": 150,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        }
+      ],
+      "size": {
+        "w": 1920,
+        "h": 1920
+      },
+      "fit": "cover",
+      "safeArea": {
+        "x": 420,
+        "y": 420,
+        "w": 1080,
+        "h": 1080
+      },
+      "look": "vhs",
+      "sound": "sound-tick",
+      "durationSec": 2.5,
+      "mirrorForRtl": true,
+      "pattern": {
+        "en": "Day {n}",
+        "ar": "اليوم {n}"
+      }
+    },
+    {
+      "id": "card-to-be-continued-chalk",
+      "kind": "card",
+      "name": {
+        "en": "To be continued: chalk",
+        "ar": "يتبع: سبورة"
+      },
+      "tags": {
+        "en": [
+          "to be continued",
+          "next",
+          "part 2",
+          "chalk"
+        ],
+        "ar": [
+          "يتبع",
+          "الجزء الثاني",
+          "سبورة"
+        ]
+      },
+      "file": "cards/to-be-continued-chalk.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "fields": [
+        {
+          "id": "text",
+          "label": {
+            "en": "Words",
+            "ar": "الكلام"
+          },
+          "default": {
+            "en": "To be continued…",
+            "ar": "يتبع…"
+          },
+          "maxChars": 30,
+          "maxLines": 2,
+          "box": {
+            "x": 520,
+            "y": 800,
+            "w": 880,
+            "h": 260
+          },
+          "align": "center",
+          "size": 110,
+          "font": {
+            "en": "Cairo",
+            "ar": "Reem Kufi"
+          }
+        }
+      ],
+      "size": {
+        "w": 1920,
+        "h": 1920
+      },
+      "fit": "cover",
+      "safeArea": {
+        "x": 420,
+        "y": 420,
+        "w": 1080,
+        "h": 1080
+      },
+      "look": "chalk",
+      "sound": "sound-dramatic-sting",
+      "durationSec": 3.0,
+      "mirrorForRtl": true
+    },
+    {
+      "id": "card-ad-break",
+      "kind": "card",
+      "name": {
+        "en": "Ad break",
+        "ar": "فاصل إعلاني"
+      },
+      "tags": {
+        "en": [
+          "ad break",
+          "break",
+          "sponsor",
+          "pause"
+        ],
+        "ar": [
+          "فاصل",
+          "إعلان",
+          "راعي",
+          "استراحة"
+        ]
+      },
+      "file": "cards/ad-break.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "fields": [
+        {
+          "id": "text",
+          "label": {
+            "en": "Words",
+            "ar": "الكلام"
+          },
+          "default": {
+            "en": "Ad break",
+            "ar": "فاصل إعلاني"
+          },
+          "maxChars": 24,
+          "maxLines": 1,
+          "box": {
+            "x": 460,
+            "y": 850,
+            "w": 1000,
+            "h": 170
+          },
+          "align": "center",
+          "size": 120,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        },
+        {
+          "id": "sub",
+          "label": {
+            "en": "Small line",
+            "ar": "السطر الصغير"
+          },
+          "default": {
+            "en": "We'll be right back",
+            "ar": "نرجع لكم بعد قليل"
+          },
+          "maxChars": 40,
+          "maxLines": 1,
+          "box": {
+            "x": 460,
+            "y": 1036,
+            "w": 1000,
+            "h": 70
+          },
+          "align": "center",
+          "size": 48,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        }
+      ],
+      "size": {
+        "w": 1920,
+        "h": 1920
+      },
+      "fit": "cover",
+      "safeArea": {
+        "x": 420,
+        "y": 420,
+        "w": 1080,
+        "h": 1080
+      },
+      "look": "flat",
+      "sound": "sound-ding",
+      "durationSec": 2.5
+    },
+    {
+      "id": "card-expectation-reality",
+      "kind": "card",
+      "name": {
+        "en": "Expectation vs reality",
+        "ar": "التوقع والواقع"
+      },
+      "tags": {
+        "en": [
+          "expectation",
+          "reality",
+          "versus",
+          "vs",
+          "meme"
+        ],
+        "ar": [
+          "التوقع",
+          "الواقع",
+          "مقارنة",
+          "ميم"
+        ]
+      },
+      "file": "cards/expectation-reality.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "fields": [
+        {
+          "id": "top",
+          "label": {
+            "en": "Top",
+            "ar": "الأعلى"
+          },
+          "default": {
+            "en": "Expectation",
+            "ar": "التوقع"
+          },
+          "maxChars": 24,
+          "maxLines": 1,
+          "box": {
+            "x": 460,
+            "y": 600,
+            "w": 1000,
+            "h": 180
+          },
+          "align": "center",
+          "size": 110,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        },
+        {
+          "id": "bottom",
+          "label": {
+            "en": "Bottom",
+            "ar": "الأسفل"
+          },
+          "default": {
+            "en": "Reality",
+            "ar": "الواقع"
+          },
+          "maxChars": 24,
+          "maxLines": 1,
+          "box": {
+            "x": 460,
+            "y": 1140,
+            "w": 1000,
+            "h": 180
+          },
+          "align": "center",
+          "size": 110,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        }
+      ],
+      "size": {
+        "w": 1920,
+        "h": 1920
+      },
+      "fit": "cover",
+      "safeArea": {
+        "x": 420,
+        "y": 420,
+        "w": 1080,
+        "h": 1080
+      },
+      "look": "split",
+      "sound": "sound-wrong-buzzer",
+      "durationSec": 2.5
+    },
+    {
+      "id": "card-before-after",
+      "kind": "card",
+      "name": {
+        "en": "Before and after",
+        "ar": "قبل وبعد"
+      },
+      "tags": {
+        "en": [
+          "before",
+          "after",
+          "transformation",
+          "result"
+        ],
+        "ar": [
+          "قبل",
+          "بعد",
+          "تحول",
+          "نتيجة"
+        ]
+      },
+      "file": "cards/before-after.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "fields": [
+        {
+          "id": "top",
+          "label": {
+            "en": "Top",
+            "ar": "الأعلى"
+          },
+          "default": {
+            "en": "Before",
+            "ar": "قبل"
+          },
+          "maxChars": 20,
+          "maxLines": 1,
+          "box": {
+            "x": 460,
+            "y": 600,
+            "w": 1000,
+            "h": 180
+          },
+          "align": "center",
+          "size": 120,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        },
+        {
+          "id": "bottom",
+          "label": {
+            "en": "Bottom",
+            "ar": "الأسفل"
+          },
+          "default": {
+            "en": "After",
+            "ar": "بعد"
+          },
+          "maxChars": 20,
+          "maxLines": 1,
+          "box": {
+            "x": 460,
+            "y": 1140,
+            "w": 1000,
+            "h": 180
+          },
+          "align": "center",
+          "size": 120,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        }
+      ],
+      "size": {
+        "w": 1920,
+        "h": 1920
+      },
+      "fit": "cover",
+      "safeArea": {
+        "x": 420,
+        "y": 420,
+        "w": 1080,
+        "h": 1080
+      },
+      "look": "split",
+      "sound": "sound-swoosh-up",
+      "durationSec": 2.5
+    },
+    {
+      "id": "cta-follow",
+      "kind": "cta",
+      "name": {
+        "en": "Follow",
+        "ar": "تابعني"
+      },
+      "tags": {
+        "en": [
+          "follow",
+          "follow me",
+          "join"
+        ],
+        "ar": [
+          "تابعني",
+          "متابعة",
+          "تابع"
+        ]
+      },
+      "file": "ctas/follow.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "fields": [
+        {
+          "id": "text",
+          "label": {
+            "en": "Words",
+            "ar": "الكلام"
+          },
+          "default": {
+            "en": "Follow",
+            "ar": "تابعني"
+          },
+          "maxChars": 28,
+          "maxLines": 2,
+          "box": {
+            "x": 226,
+            "y": 30,
+            "w": 640,
+            "h": 160
+          },
+          "align": "start",
+          "size": 62,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        }
+      ],
+      "size": {
+        "w": 900,
+        "h": 220
+      },
+      "mirrorForRtl": true,
+      "sound": "sound-pop",
+      "motion": "pop",
+      "durationSec": 3.0
+    },
+    {
+      "id": "cta-subscribe",
+      "kind": "cta",
+      "name": {
+        "en": "Subscribe",
+        "ar": "اشترك"
+      },
+      "tags": {
+        "en": [
+          "subscribe",
+          "bell",
+          "notifications"
+        ],
+        "ar": [
+          "اشترك",
+          "جرس",
+          "تنبيهات"
+        ]
+      },
+      "file": "ctas/subscribe.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "fields": [
+        {
+          "id": "text",
+          "label": {
+            "en": "Words",
+            "ar": "الكلام"
+          },
+          "default": {
+            "en": "Subscribe",
+            "ar": "اشترك في القناة"
+          },
+          "maxChars": 28,
+          "maxLines": 2,
+          "box": {
+            "x": 226,
+            "y": 30,
+            "w": 640,
+            "h": 160
+          },
+          "align": "start",
+          "size": 62,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        }
+      ],
+      "size": {
+        "w": 900,
+        "h": 220
+      },
+      "mirrorForRtl": true,
+      "sound": "sound-ding",
+      "motion": "pop",
+      "durationSec": 3.0
+    },
+    {
+      "id": "cta-like",
+      "kind": "cta",
+      "name": {
+        "en": "Like",
+        "ar": "لايك"
+      },
+      "tags": {
+        "en": [
+          "like",
+          "heart",
+          "love"
+        ],
+        "ar": [
+          "لايك",
+          "قلب",
+          "إعجاب"
+        ]
+      },
+      "file": "ctas/like.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "fields": [
+        {
+          "id": "text",
+          "label": {
+            "en": "Words",
+            "ar": "الكلام"
+          },
+          "default": {
+            "en": "Like if you agree",
+            "ar": "لايك إذا توافقني"
+          },
+          "maxChars": 28,
+          "maxLines": 2,
+          "box": {
+            "x": 226,
+            "y": 30,
+            "w": 640,
+            "h": 160
+          },
+          "align": "start",
+          "size": 62,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        }
+      ],
+      "size": {
+        "w": 900,
+        "h": 220
+      },
+      "mirrorForRtl": true,
+      "sound": "sound-pop-bubble",
+      "motion": "pop",
+      "durationSec": 3.0
+    },
+    {
+      "id": "cta-link-in-bio",
+      "kind": "cta",
+      "name": {
+        "en": "Link in bio",
+        "ar": "الرابط في البايو"
+      },
+      "tags": {
+        "en": [
+          "link",
+          "bio",
+          "website",
+          "shop"
+        ],
+        "ar": [
+          "رابط",
+          "البايو",
+          "موقع"
+        ]
+      },
+      "file": "ctas/link-in-bio.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "fields": [
+        {
+          "id": "text",
+          "label": {
+            "en": "Words",
+            "ar": "الكلام"
+          },
+          "default": {
+            "en": "Link in bio",
+            "ar": "الرابط في البايو"
+          },
+          "maxChars": 28,
+          "maxLines": 2,
+          "box": {
+            "x": 226,
+            "y": 30,
+            "w": 640,
+            "h": 160
+          },
+          "align": "start",
+          "size": 62,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        }
+      ],
+      "size": {
+        "w": 900,
+        "h": 220
+      },
+      "mirrorForRtl": true,
+      "sound": "sound-click",
+      "motion": "pop",
+      "durationSec": 3.0
+    },
+    {
+      "id": "cta-comment",
+      "kind": "cta",
+      "name": {
+        "en": "Comment",
+        "ar": "اكتب تعليق"
+      },
+      "tags": {
+        "en": [
+          "comment",
+          "reply",
+          "tell me"
+        ],
+        "ar": [
+          "تعليق",
+          "اكتب",
+          "رد"
+        ]
+      },
+      "file": "ctas/comment.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "fields": [
+        {
+          "id": "text",
+          "label": {
+            "en": "Words",
+            "ar": "الكلام"
+          },
+          "default": {
+            "en": "Comment below",
+            "ar": "اكتب لي بالتعليقات"
+          },
+          "maxChars": 28,
+          "maxLines": 2,
+          "box": {
+            "x": 226,
+            "y": 30,
+            "w": 640,
+            "h": 160
+          },
+          "align": "start",
+          "size": 62,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        }
+      ],
+      "size": {
+        "w": 900,
+        "h": 220
+      },
+      "mirrorForRtl": true,
+      "sound": "sound-notification",
+      "motion": "pop",
+      "durationSec": 3.0
+    },
+    {
+      "id": "cta-save",
+      "kind": "cta",
+      "name": {
+        "en": "Save this",
+        "ar": "احفظ الفيديو"
+      },
+      "tags": {
+        "en": [
+          "save",
+          "bookmark",
+          "later"
+        ],
+        "ar": [
+          "احفظ",
+          "حفظ",
+          "لاحقاً"
+        ]
+      },
+      "file": "ctas/save.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "fields": [
+        {
+          "id": "text",
+          "label": {
+            "en": "Words",
+            "ar": "الكلام"
+          },
+          "default": {
+            "en": "Save this video",
+            "ar": "احفظ الفيديو"
+          },
+          "maxChars": 28,
+          "maxLines": 2,
+          "box": {
+            "x": 226,
+            "y": 30,
+            "w": 640,
+            "h": 160
+          },
+          "align": "start",
+          "size": 62,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        }
+      ],
+      "size": {
+        "w": 900,
+        "h": 220
+      },
+      "mirrorForRtl": true,
+      "sound": "sound-pop",
+      "motion": "pop",
+      "durationSec": 3.0
+    },
+    {
+      "id": "cta-share",
+      "kind": "cta",
+      "name": {
+        "en": "Share",
+        "ar": "شارك"
+      },
+      "tags": {
+        "en": [
+          "share",
+          "send",
+          "friend"
+        ],
+        "ar": [
+          "شارك",
+          "أرسل",
+          "صديق"
+        ]
+      },
+      "file": "ctas/share.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "fields": [
+        {
+          "id": "text",
+          "label": {
+            "en": "Words",
+            "ar": "الكلام"
+          },
+          "default": {
+            "en": "Share with a friend",
+            "ar": "شاركه مع صديق"
+          },
+          "maxChars": 28,
+          "maxLines": 2,
+          "box": {
+            "x": 226,
+            "y": 30,
+            "w": 640,
+            "h": 160
+          },
+          "align": "start",
+          "size": 62,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        }
+      ],
+      "size": {
+        "w": 900,
+        "h": 220
+      },
+      "mirrorForRtl": true,
+      "sound": "sound-swish-air",
+      "motion": "pop",
+      "durationSec": 3.0
+    },
+    {
+      "id": "cta-shop-now",
+      "kind": "cta",
+      "name": {
+        "en": "Shop now",
+        "ar": "تسوّق الآن"
+      },
+      "tags": {
+        "en": [
+          "shop",
+          "buy",
+          "order",
+          "product"
+        ],
+        "ar": [
+          "تسوق",
+          "شراء",
+          "اطلب",
+          "منتج"
+        ]
+      },
+      "file": "ctas/shop-now.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "fields": [
+        {
+          "id": "text",
+          "label": {
+            "en": "Words",
+            "ar": "الكلام"
+          },
+          "default": {
+            "en": "Shop now",
+            "ar": "تسوّق الآن"
+          },
+          "maxChars": 28,
+          "maxLines": 2,
+          "box": {
+            "x": 226,
+            "y": 30,
+            "w": 640,
+            "h": 160
+          },
+          "align": "start",
+          "size": 62,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        }
+      ],
+      "size": {
+        "w": 900,
+        "h": 220
+      },
+      "mirrorForRtl": true,
+      "sound": "sound-cash-register",
+      "motion": "pop",
+      "durationSec": 3.0
+    },
+    {
+      "id": "cta-swipe-up",
+      "kind": "cta",
+      "name": {
+        "en": "Swipe up",
+        "ar": "اسحب للأعلى"
+      },
+      "tags": {
+        "en": [
+          "swipe",
+          "swipe up",
+          "more",
+          "next"
+        ],
+        "ar": [
+          "اسحب",
+          "للأعلى",
+          "المزيد"
+        ]
+      },
+      "file": "ctas/swipe-up.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "fields": [
+        {
+          "id": "text",
+          "label": {
+            "en": "Words",
+            "ar": "الكلام"
+          },
+          "default": {
+            "en": "Swipe up",
+            "ar": "اسحب للأعلى"
+          },
+          "maxChars": 18,
+          "maxLines": 1,
+          "box": {
+            "x": 50,
+            "y": 300,
+            "w": 400,
+            "h": 120
+          },
+          "align": "center",
+          "size": 60,
+          "font": {
+            "en": "Cairo",
+            "ar": "Cairo"
+          }
+        }
+      ],
+      "size": {
+        "w": 500,
+        "h": 460
+      },
+      "sound": "sound-swoosh-up",
+      "motion": "slide",
+      "durationSec": 3.0
+    },
+    {
+      "id": "sticker-crescent",
+      "kind": "sticker",
+      "name": {
+        "en": "Crescent and star",
+        "ar": "هلال ونجمة"
+      },
+      "tags": {
+        "en": [
+          "moon",
+          "crescent",
+          "ramadan",
+          "eid",
+          "night"
+        ],
+        "ar": [
+          "هلال",
+          "قمر",
+          "رمضان",
+          "عيد",
+          "ليل"
+        ]
+      },
+      "file": "stickers/crescent.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "size": {
+        "w": 240,
+        "h": 240
+      },
+      "theme": "fixed"
+    },
+    {
+      "id": "sticker-palm",
+      "kind": "sticker",
+      "name": {
+        "en": "Palm tree",
+        "ar": "نخلة"
+      },
+      "tags": {
+        "en": [
+          "palm",
+          "tree",
+          "dates",
+          "gulf",
+          "desert"
+        ],
+        "ar": [
+          "نخلة",
+          "نخل",
+          "تمر",
+          "خليج",
+          "صحراء"
+        ]
+      },
+      "file": "stickers/palm.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "size": {
+        "w": 240,
+        "h": 240
+      },
+      "theme": "fixed"
+    },
+    {
+      "id": "sticker-finjan",
+      "kind": "sticker",
+      "name": {
+        "en": "Coffee cup (finjan)",
+        "ar": "فنجال قهوة"
+      },
+      "tags": {
+        "en": [
+          "coffee",
+          "finjan",
+          "gulf",
+          "hospitality",
+          "arabic coffee"
+        ],
+        "ar": [
+          "قهوة",
+          "فنجال",
+          "فنجان",
+          "ضيافة",
+          "خليج"
+        ]
+      },
+      "file": "stickers/finjan.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "size": {
+        "w": 240,
+        "h": 240
+      },
+      "theme": "fixed"
+    },
+    {
+      "id": "sticker-dallah",
+      "kind": "sticker",
+      "name": {
+        "en": "Coffee pot (dallah)",
+        "ar": "دلّة"
+      },
+      "tags": {
+        "en": [
+          "dallah",
+          "coffee",
+          "gulf",
+          "hospitality",
+          "pot"
+        ],
+        "ar": [
+          "دلة",
+          "قهوة",
+          "ضيافة",
+          "خليج"
+        ]
+      },
+      "file": "stickers/dallah.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "size": {
+        "w": 240,
+        "h": 240
+      },
+      "theme": "fixed"
+    },
+    {
+      "id": "sticker-lantern",
+      "kind": "sticker",
+      "name": {
+        "en": "Lantern (fanous)",
+        "ar": "فانوس"
+      },
+      "tags": {
+        "en": [
+          "lantern",
+          "fanous",
+          "ramadan",
+          "light"
+        ],
+        "ar": [
+          "فانوس",
+          "رمضان",
+          "ضوء",
+          "نور"
+        ]
+      },
+      "file": "stickers/lantern.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "size": {
+        "w": 240,
+        "h": 240
+      },
+      "theme": "fixed"
+    },
+    {
+      "id": "sticker-burst-wow",
+      "kind": "sticker",
+      "name": {
+        "en": "Wow burst",
+        "ar": "انفجار واو"
+      },
+      "tags": {
+        "en": [
+          "wow",
+          "omg",
+          "burst",
+          "surprise"
+        ],
+        "ar": [
+          "واو",
+          "يا سلام",
+          "مفاجأة"
+        ]
+      },
+      "file": "stickers/burst-wow.svg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "size": {
+        "w": 240,
+        "h": 240
+      },
+      "theme": "fixed"
+    },
+    {
+      "id": "intro-name-handle",
+      "kind": "intro",
+      "name": {
+        "en": "Intro: name and handle",
+        "ar": "مقدمة: الاسم والحساب"
+      },
+      "tags": {
+        "en": [
+          "intro",
+          "name",
+          "handle",
+          "opener"
+        ],
+        "ar": [
+          "مقدمة",
+          "اسم",
+          "حساب",
+          "بداية"
+        ]
+      },
+      "file": "intros/name-handle.json",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 3.0,
+      "uses": [
+        "holder-lower-third-pill"
+      ],
+      "fields": [
+        {
+          "id": "name",
+          "label": {
+            "en": "Name",
+            "ar": "الاسم"
+          },
+          "default": {
+            "en": "Your name",
+            "ar": "اسمك"
+          },
+          "from": "brand.handle"
+        },
+        {
+          "id": "handle",
+          "label": {
+            "en": "Handle",
+            "ar": "الحساب"
+          },
+          "default": {
+            "en": "@yourhandle",
+            "ar": "@yourhandle"
+          },
+          "from": "brand.handle"
+        }
+      ]
+    },
+    {
+      "id": "intro-logo-reveal",
+      "kind": "intro",
+      "name": {
+        "en": "Intro: logo reveal",
+        "ar": "مقدمة: ظهور الشعار"
+      },
+      "tags": {
+        "en": [
+          "intro",
+          "logo",
+          "brand",
+          "reveal"
+        ],
+        "ar": [
+          "مقدمة",
+          "شعار",
+          "هوية"
+        ]
+      },
+      "file": "intros/logo-reveal.json",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 2.5,
+      "uses": [
+        "shape-circle",
+        "shape-sparkle"
+      ],
+      "fields": [
+        {
+          "id": "handle",
+          "label": {
+            "en": "Handle",
+            "ar": "الحساب"
+          },
+          "default": {
+            "en": "@yourhandle",
+            "ar": "@yourhandle"
+          },
+          "from": "brand.handle"
+        }
+      ]
+    },
+    {
+      "id": "intro-glitch-title",
+      "kind": "intro",
+      "name": {
+        "en": "Intro: glitch title",
+        "ar": "مقدمة: عنوان متقطع"
+      },
+      "tags": {
+        "en": [
+          "intro",
+          "glitch",
+          "title",
+          "tech"
+        ],
+        "ar": [
+          "مقدمة",
+          "تقطيع",
+          "عنوان",
+          "تقنية"
+        ]
+      },
+      "file": "intros/glitch-title.json",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 2.0,
+      "uses": [
+        "shape-progress-bar"
+      ],
+      "fields": [
+        {
+          "id": "title",
+          "label": {
+            "en": "Title",
+            "ar": "العنوان"
+          },
+          "default": {
+            "en": "Watch this",
+            "ar": "شوف هذا"
+          }
+        }
+      ]
+    },
+    {
+      "id": "intro-minimal-underline",
+      "kind": "intro",
+      "name": {
+        "en": "Intro: minimal title",
+        "ar": "مقدمة: عنوان بسيط"
+      },
+      "tags": {
+        "en": [
+          "intro",
+          "minimal",
+          "clean",
+          "title"
+        ],
+        "ar": [
+          "مقدمة",
+          "بسيط",
+          "أنيق",
+          "عنوان"
+        ]
+      },
+      "file": "intros/minimal-underline.json",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 3.0,
+      "uses": [
+        "shape-underline-hand"
+      ],
+      "fields": [
+        {
+          "id": "title",
+          "label": {
+            "en": "Title",
+            "ar": "العنوان"
+          },
+          "default": {
+            "en": "Episode one",
+            "ar": "الحلقة الأولى"
+          }
+        },
+        {
+          "id": "sub",
+          "label": {
+            "en": "Small line",
+            "ar": "السطر الصغير"
+          },
+          "default": {
+            "en": "A short story",
+            "ar": "قصة قصيرة"
+          }
+        }
+      ]
+    },
+    {
+      "id": "outro-follow-card",
+      "kind": "outro",
+      "name": {
+        "en": "Outro: follow card",
+        "ar": "خاتمة: بطاقة متابعة"
+      },
+      "tags": {
+        "en": [
+          "outro",
+          "end card",
+          "follow",
+          "handle"
+        ],
+        "ar": [
+          "خاتمة",
+          "نهاية",
+          "متابعة",
+          "حساب"
+        ]
+      },
+      "file": "outros/follow-card.json",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 4.0,
+      "uses": [
+        "cta-follow"
+      ],
+      "fields": [
+        {
+          "id": "thanks",
+          "label": {
+            "en": "Thanks line",
+            "ar": "سطر الشكر"
+          },
+          "default": {
+            "en": "Thanks for watching",
+            "ar": "شكراً على المشاهدة"
+          }
+        },
+        {
+          "id": "handle",
+          "label": {
+            "en": "Handle",
+            "ar": "الحساب"
+          },
+          "default": {
+            "en": "@yourhandle",
+            "ar": "@yourhandle"
+          },
+          "from": "brand.handle"
+        },
+        {
+          "id": "cta",
+          "label": {
+            "en": "Button",
+            "ar": "الزر"
+          },
+          "default": {
+            "en": "Follow",
+            "ar": "تابعني"
+          }
+        }
+      ]
+    },
+    {
+      "id": "outro-subscribe-next",
+      "kind": "outro",
+      "name": {
+        "en": "Outro: subscribe and watch next",
+        "ar": "خاتمة: اشترك وشاهد التالي"
+      },
+      "tags": {
+        "en": [
+          "outro",
+          "end card",
+          "subscribe",
+          "next video"
+        ],
+        "ar": [
+          "خاتمة",
+          "اشترك",
+          "الفيديو التالي"
+        ]
+      },
+      "file": "outros/subscribe-next.json",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 6.0,
+      "uses": [
+        "cta-subscribe",
+        "shape-rounded-box"
+      ],
+      "fields": [
+        {
+          "id": "next",
+          "label": {
+            "en": "Next video label",
+            "ar": "عنوان التالي"
+          },
+          "default": {
+            "en": "Watch next",
+            "ar": "شاهد التالي"
+          }
+        },
+        {
+          "id": "cta",
+          "label": {
+            "en": "Button",
+            "ar": "الزر"
+          },
+          "default": {
+            "en": "Subscribe",
+            "ar": "اشترك في القناة"
+          }
+        }
+      ]
+    },
+    {
+      "id": "outro-thanks-minimal",
+      "kind": "outro",
+      "name": {
+        "en": "Outro: thanks, minimal",
+        "ar": "خاتمة: شكراً، بسيطة"
+      },
+      "tags": {
+        "en": [
+          "outro",
+          "thanks",
+          "minimal",
+          "end"
+        ],
+        "ar": [
+          "خاتمة",
+          "شكراً",
+          "بسيط",
+          "نهاية"
+        ]
+      },
+      "file": "outros/thanks-minimal.json",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 3.0,
+      "uses": [
+        "shape-heart"
+      ],
+      "fields": [
+        {
+          "id": "thanks",
+          "label": {
+            "en": "Thanks line",
+            "ar": "سطر الشكر"
+          },
+          "default": {
+            "en": "Thanks for watching",
+            "ar": "شكراً على المشاهدة"
+          }
+        },
+        {
+          "id": "handle",
+          "label": {
+            "en": "Handle",
+            "ar": "الحساب"
+          },
+          "default": {
+            "en": "@yourhandle",
+            "ar": "@yourhandle"
+          },
+          "from": "brand.handle"
+        }
+      ]
+    },
+    {
+      "id": "transition-zoom-punch",
+      "kind": "transition",
+      "name": {
+        "en": "Zoom punch",
+        "ar": "زوم سريع"
+      },
+      "tags": {
+        "en": [
+          "zoom",
+          "punch",
+          "impact",
+          "meme"
+        ],
+        "ar": [
+          "زوم",
+          "تقريب",
+          "ضربة"
+        ]
+      },
+      "file": "transitions/zoom-punch.json",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 0.25,
+      "sound": "sound-hit-punch",
+      "notes": "Parameters for an engine effect on the creator's own footage; no media file."
+    },
+    {
+      "id": "transition-whip-pan",
+      "kind": "transition",
+      "name": {
+        "en": "Whip pan",
+        "ar": "سحبة سريعة"
+      },
+      "tags": {
+        "en": [
+          "whip",
+          "pan",
+          "swipe",
+          "fast"
+        ],
+        "ar": [
+          "سحبة",
+          "انتقال سريع"
+        ]
+      },
+      "file": "transitions/whip-pan.json",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 0.35,
+      "sound": "sound-whoosh-fast",
+      "notes": "Parameters for an engine effect on the creator's own footage; no media file."
+    },
+    {
+      "id": "transition-glitch",
+      "kind": "transition",
+      "name": {
+        "en": "Glitch",
+        "ar": "تقطيع رقمي"
+      },
+      "tags": {
+        "en": [
+          "glitch",
+          "digital",
+          "error",
+          "tech"
+        ],
+        "ar": [
+          "تقطيع",
+          "رقمي",
+          "خلل"
+        ]
+      },
+      "file": "transitions/glitch.json",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 0.4,
+      "sound": "sound-glitch-short",
+      "notes": "Parameters for an engine effect on the creator's own footage; no media file."
+    },
+    {
+      "id": "transition-flash",
+      "kind": "transition",
+      "name": {
+        "en": "Flash",
+        "ar": "وميض"
+      },
+      "tags": {
+        "en": [
+          "flash",
+          "white",
+          "camera"
+        ],
+        "ar": [
+          "وميض",
+          "فلاش",
+          "أبيض"
+        ]
+      },
+      "file": "transitions/flash.json",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 0.3,
+      "sound": "sound-camera-shutter",
+      "notes": "Parameters for an engine effect on the creator's own footage; no media file."
+    },
+    {
+      "id": "transition-spin",
+      "kind": "transition",
+      "name": {
+        "en": "Spin",
+        "ar": "دوران"
+      },
+      "tags": {
+        "en": [
+          "spin",
+          "rotate",
+          "fun"
+        ],
+        "ar": [
+          "دوران",
+          "لف"
+        ]
+      },
+      "file": "transitions/spin.json",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 0.5,
+      "sound": "sound-whoosh-soft",
+      "notes": "Parameters for an engine effect on the creator's own footage; no media file."
+    },
+    {
+      "id": "transition-shake",
+      "kind": "transition",
+      "name": {
+        "en": "Shake",
+        "ar": "اهتزاز"
+      },
+      "tags": {
+        "en": [
+          "shake",
+          "earthquake",
+          "impact"
+        ],
+        "ar": [
+          "اهتزاز",
+          "رجة",
+          "ضربة"
+        ]
+      },
+      "file": "transitions/shake.json",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 0.4,
+      "sound": "sound-impact",
+      "notes": "Parameters for an engine effect on the creator's own footage; no media file."
+    },
+    {
+      "id": "transition-ink-wipe",
+      "kind": "transition",
+      "name": {
+        "en": "Ink wipe",
+        "ar": "مسحة حبر"
+      },
+      "tags": {
+        "en": [
+          "ink",
+          "wipe",
+          "paint",
+          "reveal"
+        ],
+        "ar": [
+          "حبر",
+          "مسح",
+          "كشف"
+        ]
+      },
+      "file": "transitions/ink-wipe.json",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 0.6,
+      "sound": "sound-swish-air",
+      "notes": "Parameters for an engine effect on the creator's own footage; no media file."
+    },
+    {
+      "id": "transition-page-turn",
+      "kind": "transition",
+      "name": {
+        "en": "Page turn",
+        "ar": "قلب صفحة"
+      },
+      "tags": {
+        "en": [
+          "page",
+          "turn",
+          "book",
+          "story"
+        ],
+        "ar": [
+          "صفحة",
+          "كتاب",
+          "قصة"
+        ]
+      },
+      "file": "transitions/page-turn.json",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 0.7,
+      "sound": "sound-swish-air",
+      "notes": "Parameters for an engine effect on the creator's own footage; no media file."
+    },
+    {
+      "id": "transition-freeze-scratch",
+      "kind": "transition",
+      "name": {
+        "en": "Freeze frame with record scratch",
+        "ar": "تجميد مع خدش أسطوانة"
+      },
+      "tags": {
+        "en": [
+          "freeze",
+          "record scratch",
+          "yep that's me",
+          "meme"
+        ],
+        "ar": [
+          "تجميد",
+          "توقف",
+          "ميم"
+        ]
+      },
+      "file": "transitions/freeze-scratch.json",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Made for Qassa (original design)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 0.6,
+      "sound": "sound-record-scratch",
+      "notes": "Parameters for an engine effect on the creator's own footage; no media file."
+    },
+    {
+      "id": "sound-applause-burst",
+      "kind": "sound",
+      "name": {
+        "en": "Applause-like burst",
+        "ar": "تصفيق"
+      },
+      "tags": {
+        "en": [
+          "applause",
+          "clap",
+          "crowd",
+          "cheer"
+        ],
+        "ar": [
+          "تصفيق",
+          "جمهور",
+          "تشجيع"
+        ]
+      },
+      "file": "sounds/applause-burst.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 2.506,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-bass-drop",
+      "kind": "sound",
+      "name": {
+        "en": "Bass drop",
+        "ar": "نزلة باس"
+      },
+      "tags": {
+        "en": [
+          "bass",
+          "drop",
+          "beat"
+        ],
+        "ar": [
+          "باس",
+          "نزلة",
+          "إيقاع"
+        ]
+      },
+      "file": "sounds/bass-drop.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 1.607,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-boing",
+      "kind": "sound",
+      "name": {
+        "en": "Cartoon boing",
+        "ar": "بوينغ كرتوني"
+      },
+      "tags": {
+        "en": [
+          "boing",
+          "cartoon",
+          "bounce",
+          "funny"
+        ],
+        "ar": [
+          "كرتون",
+          "قفز",
+          "مضحك"
+        ]
+      },
+      "file": "sounds/boing.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 0.906,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-boom",
+      "kind": "sound",
+      "name": {
+        "en": "Boom",
+        "ar": "بوم"
+      },
+      "tags": {
+        "en": [
+          "boom",
+          "explosion",
+          "big"
+        ],
+        "ar": [
+          "بوم",
+          "انفجار",
+          "قوي"
+        ]
+      },
+      "file": "sounds/boom.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 1.806,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-camera-shutter",
+      "kind": "sound",
+      "name": {
+        "en": "Camera shutter",
+        "ar": "صوت كاميرا"
+      },
+      "tags": {
+        "en": [
+          "camera",
+          "photo",
+          "shutter",
+          "snap"
+        ],
+        "ar": [
+          "كاميرا",
+          "صورة",
+          "تصوير"
+        ]
+      },
+      "file": "sounds/camera-shutter.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 0.356,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-cash-register",
+      "kind": "sound",
+      "name": {
+        "en": "Cash register",
+        "ar": "صندوق الكاش"
+      },
+      "tags": {
+        "en": [
+          "cash",
+          "money",
+          "sale",
+          "price"
+        ],
+        "ar": [
+          "كاش",
+          "فلوس",
+          "بيع",
+          "سعر"
+        ]
+      },
+      "file": "sounds/cash-register.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 1.331,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-chime-up",
+      "kind": "sound",
+      "name": {
+        "en": "Rising chime",
+        "ar": "رنين صاعد"
+      },
+      "tags": {
+        "en": [
+          "chime",
+          "magic",
+          "reveal"
+        ],
+        "ar": [
+          "رنين",
+          "سحر",
+          "كشف"
+        ]
+      },
+      "file": "sounds/chime-up.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 1.306,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-click",
+      "kind": "sound",
+      "name": {
+        "en": "Click",
+        "ar": "نقرة"
+      },
+      "tags": {
+        "en": [
+          "click",
+          "button",
+          "tap"
+        ],
+        "ar": [
+          "نقرة",
+          "زر",
+          "ضغطة"
+        ]
+      },
+      "file": "sounds/click.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 0.057,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-click-soft",
+      "kind": "sound",
+      "name": {
+        "en": "Soft click",
+        "ar": "نقرة ناعمة"
+      },
+      "tags": {
+        "en": [
+          "click",
+          "mouse",
+          "soft"
+        ],
+        "ar": [
+          "نقرة",
+          "فأرة",
+          "ناعم"
+        ]
+      },
+      "file": "sounds/click-soft.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 0.067,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-coin",
+      "kind": "sound",
+      "name": {
+        "en": "Coin",
+        "ar": "عملة"
+      },
+      "tags": {
+        "en": [
+          "coin",
+          "money",
+          "reward"
+        ],
+        "ar": [
+          "عملة",
+          "فلوس",
+          "مكافأة"
+        ]
+      },
+      "file": "sounds/coin.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 0.457,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-crickets",
+      "kind": "sound",
+      "name": {
+        "en": "Crickets",
+        "ar": "صراصير الليل"
+      },
+      "tags": {
+        "en": [
+          "crickets",
+          "silence",
+          "awkward"
+        ],
+        "ar": [
+          "صراصير",
+          "صمت",
+          "إحراج"
+        ]
+      },
+      "file": "sounds/crickets.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 2.506,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-ding",
+      "kind": "sound",
+      "name": {
+        "en": "Ding",
+        "ar": "دينغ"
+      },
+      "tags": {
+        "en": [
+          "ding",
+          "bell",
+          "correct",
+          "idea"
+        ],
+        "ar": [
+          "جرس",
+          "صح",
+          "فكرة"
+        ]
+      },
+      "file": "sounds/ding.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 1.407,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-ding-high",
+      "kind": "sound",
+      "name": {
+        "en": "High ding",
+        "ar": "جرس عالي"
+      },
+      "tags": {
+        "en": [
+          "ding",
+          "bell",
+          "high"
+        ],
+        "ar": [
+          "جرس",
+          "عالي"
+        ]
+      },
+      "file": "sounds/ding-high.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 1.107,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-downlifter",
+      "kind": "sound",
+      "name": {
+        "en": "Downlifter",
+        "ar": "هبوط"
+      },
+      "tags": {
+        "en": [
+          "down",
+          "fall",
+          "end"
+        ],
+        "ar": [
+          "هبوط",
+          "نزول",
+          "نهاية"
+        ]
+      },
+      "file": "sounds/downlifter.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 1.506,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-dramatic-sting",
+      "kind": "sound",
+      "name": {
+        "en": "Dramatic sting",
+        "ar": "لحظة درامية"
+      },
+      "tags": {
+        "en": [
+          "dramatic",
+          "sting",
+          "shock",
+          "suspense"
+        ],
+        "ar": [
+          "دراما",
+          "صدمة",
+          "تشويق"
+        ]
+      },
+      "file": "sounds/dramatic-sting.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 2.466,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-drum-roll",
+      "kind": "sound",
+      "name": {
+        "en": "Drum roll",
+        "ar": "قرع طبول"
+      },
+      "tags": {
+        "en": [
+          "drum roll",
+          "reveal",
+          "suspense"
+        ],
+        "ar": [
+          "طبول",
+          "كشف",
+          "تشويق"
+        ]
+      },
+      "file": "sounds/drum-roll.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 2.406,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-error-buzz",
+      "kind": "sound",
+      "name": {
+        "en": "Error buzz",
+        "ar": "طنين خطأ"
+      },
+      "tags": {
+        "en": [
+          "error",
+          "wrong",
+          "no"
+        ],
+        "ar": [
+          "خطأ",
+          "غلط",
+          "لا"
+        ]
+      },
+      "file": "sounds/error-buzz.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 0.506,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-glitch",
+      "kind": "sound",
+      "name": {
+        "en": "Glitch",
+        "ar": "تشويش رقمي"
+      },
+      "tags": {
+        "en": [
+          "glitch",
+          "digital",
+          "error",
+          "tech"
+        ],
+        "ar": [
+          "تشويش",
+          "رقمي",
+          "خلل",
+          "تقنية"
+        ]
+      },
+      "file": "sounds/glitch.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 0.607,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-glitch-short",
+      "kind": "sound",
+      "name": {
+        "en": "Short glitch",
+        "ar": "تشويش قصير"
+      },
+      "tags": {
+        "en": [
+          "glitch",
+          "short",
+          "cut"
+        ],
+        "ar": [
+          "تشويش",
+          "قصير"
+        ]
+      },
+      "file": "sounds/glitch-short.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 0.306,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-heartbeat",
+      "kind": "sound",
+      "name": {
+        "en": "Heartbeat",
+        "ar": "نبض قلب"
+      },
+      "tags": {
+        "en": [
+          "heartbeat",
+          "tension",
+          "love"
+        ],
+        "ar": [
+          "نبض",
+          "قلب",
+          "توتر"
+        ]
+      },
+      "file": "sounds/heartbeat.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 1.706,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-hit-punch",
+      "kind": "sound",
+      "name": {
+        "en": "Punch hit",
+        "ar": "لكمة"
+      },
+      "tags": {
+        "en": [
+          "punch",
+          "hit",
+          "zoom"
+        ],
+        "ar": [
+          "لكمة",
+          "ضربة",
+          "زوم"
+        ]
+      },
+      "file": "sounds/hit-punch.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 0.306,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-impact",
+      "kind": "sound",
+      "name": {
+        "en": "Impact",
+        "ar": "ضربة"
+      },
+      "tags": {
+        "en": [
+          "impact",
+          "hit",
+          "punch"
+        ],
+        "ar": [
+          "ضربة",
+          "صدمة"
+        ]
+      },
+      "file": "sounds/impact.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 1.006,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-laser",
+      "kind": "sound",
+      "name": {
+        "en": "Laser zap",
+        "ar": "ليزر"
+      },
+      "tags": {
+        "en": [
+          "laser",
+          "zap",
+          "sci-fi"
+        ],
+        "ar": [
+          "ليزر",
+          "خيال علمي"
+        ]
+      },
+      "file": "sounds/laser.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 0.406,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-notification",
+      "kind": "sound",
+      "name": {
+        "en": "Notification",
+        "ar": "تنبيه"
+      },
+      "tags": {
+        "en": [
+          "notification",
+          "message",
+          "alert"
+        ],
+        "ar": [
+          "تنبيه",
+          "رسالة",
+          "إشعار"
+        ]
+      },
+      "file": "sounds/notification.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 0.607,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-pop",
+      "kind": "sound",
+      "name": {
+        "en": "Pop",
+        "ar": "فرقعة"
+      },
+      "tags": {
+        "en": [
+          "pop",
+          "appear",
+          "bubble"
+        ],
+        "ar": [
+          "فرقعة",
+          "ظهور",
+          "بوب"
+        ]
+      },
+      "file": "sounds/pop.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 0.146,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-pop-bubble",
+      "kind": "sound",
+      "name": {
+        "en": "Bubble pop",
+        "ar": "فقاعة"
+      },
+      "tags": {
+        "en": [
+          "pop",
+          "bubble",
+          "cute"
+        ],
+        "ar": [
+          "فقاعة",
+          "فرقعة",
+          "لطيف"
+        ]
+      },
+      "file": "sounds/pop-bubble.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 0.167,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-pop-double",
+      "kind": "sound",
+      "name": {
+        "en": "Double pop",
+        "ar": "فرقعتين"
+      },
+      "tags": {
+        "en": [
+          "pop",
+          "double",
+          "appear"
+        ],
+        "ar": [
+          "فرقعة",
+          "مرتين"
+        ]
+      },
+      "file": "sounds/pop-double.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 0.356,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-record-scratch",
+      "kind": "sound",
+      "name": {
+        "en": "Record scratch",
+        "ar": "خدش أسطوانة"
+      },
+      "tags": {
+        "en": [
+          "record scratch",
+          "stop",
+          "freeze",
+          "wait what"
+        ],
+        "ar": [
+          "خدش",
+          "توقف",
+          "تجميد",
+          "لحظة"
+        ]
+      },
+      "file": "sounds/record-scratch.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 0.556,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-riser",
+      "kind": "sound",
+      "name": {
+        "en": "Riser",
+        "ar": "تصاعد"
+      },
+      "tags": {
+        "en": [
+          "riser",
+          "build up",
+          "suspense",
+          "drop"
+        ],
+        "ar": [
+          "تصاعد",
+          "تشويق",
+          "حماس"
+        ]
+      },
+      "file": "sounds/riser.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 2.006,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-riser-short",
+      "kind": "sound",
+      "name": {
+        "en": "Short riser",
+        "ar": "تصاعد قصير"
+      },
+      "tags": {
+        "en": [
+          "riser",
+          "build up",
+          "short"
+        ],
+        "ar": [
+          "تصاعد",
+          "قصير"
+        ]
+      },
+      "file": "sounds/riser-short.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 1.006,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-slide-down",
+      "kind": "sound",
+      "name": {
+        "en": "Slide whistle down",
+        "ar": "صفارة نازلة"
+      },
+      "tags": {
+        "en": [
+          "slide",
+          "whistle",
+          "down",
+          "fail"
+        ],
+        "ar": [
+          "صفارة",
+          "نزول",
+          "فشل"
+        ]
+      },
+      "file": "sounds/slide-down.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 0.806,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-slide-up",
+      "kind": "sound",
+      "name": {
+        "en": "Slide whistle up",
+        "ar": "صفارة صاعدة"
+      },
+      "tags": {
+        "en": [
+          "slide",
+          "whistle",
+          "up",
+          "cartoon"
+        ],
+        "ar": [
+          "صفارة",
+          "صعود",
+          "كرتون"
+        ]
+      },
+      "file": "sounds/slide-up.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 0.806,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-sparkle",
+      "kind": "sound",
+      "name": {
+        "en": "Sparkle",
+        "ar": "لمعان"
+      },
+      "tags": {
+        "en": [
+          "sparkle",
+          "magic",
+          "shine",
+          "new"
+        ],
+        "ar": [
+          "لمعان",
+          "سحر",
+          "بريق",
+          "جديد"
+        ]
+      },
+      "file": "sounds/sparkle.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 1.306,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-success",
+      "kind": "sound",
+      "name": {
+        "en": "Success",
+        "ar": "نجاح"
+      },
+      "tags": {
+        "en": [
+          "success",
+          "win",
+          "done",
+          "level up"
+        ],
+        "ar": [
+          "نجاح",
+          "فوز",
+          "تم"
+        ]
+      },
+      "file": "sounds/success.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 0.906,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-swish-air",
+      "kind": "sound",
+      "name": {
+        "en": "Air swish",
+        "ar": "صوت هواء خفيف"
+      },
+      "tags": {
+        "en": [
+          "swish",
+          "air",
+          "page"
+        ],
+        "ar": [
+          "هواء",
+          "خفيف",
+          "صفحة"
+        ]
+      },
+      "file": "sounds/swish-air.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 0.406,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-swoosh-down",
+      "kind": "sound",
+      "name": {
+        "en": "Swoosh down",
+        "ar": "صوت نازل"
+      },
+      "tags": {
+        "en": [
+          "swoosh",
+          "down",
+          "fall"
+        ],
+        "ar": [
+          "نزول",
+          "مرور",
+          "أسفل"
+        ]
+      },
+      "file": "sounds/swoosh-down.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 0.707,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-swoosh-up",
+      "kind": "sound",
+      "name": {
+        "en": "Swoosh up",
+        "ar": "صوت صاعد"
+      },
+      "tags": {
+        "en": [
+          "swoosh",
+          "up",
+          "rise"
+        ],
+        "ar": [
+          "صعود",
+          "مرور",
+          "أعلى"
+        ]
+      },
+      "file": "sounds/swoosh-up.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 0.707,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-tada",
+      "kind": "sound",
+      "name": {
+        "en": "Ta-da",
+        "ar": "تادا"
+      },
+      "tags": {
+        "en": [
+          "tada",
+          "reveal",
+          "fanfare",
+          "celebrate"
+        ],
+        "ar": [
+          "تادا",
+          "كشف",
+          "احتفال"
+        ]
+      },
+      "file": "sounds/tada.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 1.347,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-thud",
+      "kind": "sound",
+      "name": {
+        "en": "Thud",
+        "ar": "خبطة"
+      },
+      "tags": {
+        "en": [
+          "thud",
+          "drop",
+          "fall"
+        ],
+        "ar": [
+          "خبطة",
+          "سقوط"
+        ]
+      },
+      "file": "sounds/thud.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 0.406,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-tick",
+      "kind": "sound",
+      "name": {
+        "en": "Tick",
+        "ar": "تكة"
+      },
+      "tags": {
+        "en": [
+          "tick",
+          "clock",
+          "count"
+        ],
+        "ar": [
+          "تكة",
+          "ساعة",
+          "عد"
+        ]
+      },
+      "file": "sounds/tick.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 0.057,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-tick-tock",
+      "kind": "sound",
+      "name": {
+        "en": "Tick tock",
+        "ar": "تك تك"
+      },
+      "tags": {
+        "en": [
+          "clock",
+          "waiting",
+          "time",
+          "suspense"
+        ],
+        "ar": [
+          "ساعة",
+          "انتظار",
+          "وقت",
+          "تشويق"
+        ]
+      },
+      "file": "sounds/tick-tock.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 2.006,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-typewriter",
+      "kind": "sound",
+      "name": {
+        "en": "Typewriter",
+        "ar": "آلة كاتبة"
+      },
+      "tags": {
+        "en": [
+          "typewriter",
+          "writing",
+          "old"
+        ],
+        "ar": [
+          "آلة كاتبة",
+          "كتابة",
+          "قديم"
+        ]
+      },
+      "file": "sounds/typewriter.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 2.406,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-typing",
+      "kind": "sound",
+      "name": {
+        "en": "Typing",
+        "ar": "كتابة على الكيبورد"
+      },
+      "tags": {
+        "en": [
+          "typing",
+          "keyboard",
+          "computer"
+        ],
+        "ar": [
+          "كتابة",
+          "كيبورد",
+          "حاسوب"
+        ]
+      },
+      "file": "sounds/typing.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 2.006,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-water-drop",
+      "kind": "sound",
+      "name": {
+        "en": "Water drop",
+        "ar": "قطرة ماء"
+      },
+      "tags": {
+        "en": [
+          "drop",
+          "water",
+          "bloop"
+        ],
+        "ar": [
+          "قطرة",
+          "ماء"
+        ]
+      },
+      "file": "sounds/water-drop.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 0.257,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-whoosh-fast",
+      "kind": "sound",
+      "name": {
+        "en": "Fast whoosh",
+        "ar": "صوت مرور سريع"
+      },
+      "tags": {
+        "en": [
+          "whoosh",
+          "fast",
+          "cut"
+        ],
+        "ar": [
+          "مرور",
+          "سريع",
+          "قص"
+        ]
+      },
+      "file": "sounds/whoosh-fast.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 0.356,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-whoosh-long",
+      "kind": "sound",
+      "name": {
+        "en": "Long whoosh",
+        "ar": "صوت مرور طويل"
+      },
+      "tags": {
+        "en": [
+          "whoosh",
+          "slow",
+          "transition"
+        ],
+        "ar": [
+          "مرور",
+          "طويل",
+          "انتقال"
+        ]
+      },
+      "file": "sounds/whoosh-long.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 1.206,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-whoosh-soft",
+      "kind": "sound",
+      "name": {
+        "en": "Soft whoosh",
+        "ar": "صوت مرور ناعم"
+      },
+      "tags": {
+        "en": [
+          "whoosh",
+          "transition",
+          "swipe"
+        ],
+        "ar": [
+          "مرور",
+          "انتقال",
+          "هواء"
+        ]
+      },
+      "file": "sounds/whoosh-soft.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 0.607,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "sound-wrong-buzzer",
+      "kind": "sound",
+      "name": {
+        "en": "Wrong buzzer",
+        "ar": "جرس خطأ"
+      },
+      "tags": {
+        "en": [
+          "buzzer",
+          "wrong",
+          "fail",
+          "quiz"
+        ],
+        "ar": [
+          "خطأ",
+          "فشل",
+          "مسابقة"
+        ]
+      },
+      "file": "sounds/wrong-buzzer.ogg",
+      "licence": "CC0-1.0",
+      "author": "Qassa contributors",
+      "source": "Synthesised with FFmpeg aevalsrc by sounds/make-sounds.sh (no recordings)",
+      "attribution": null,
+      "pack": "core",
+      "durationSec": 0.806,
+      "format": "audio/ogg; codecs=opus",
+      "loudness": "about -16 LUFS, true peak at most -1 dBTP"
+    },
+    {
+      "id": "font-cairo",
+      "kind": "font",
+      "name": {
+        "en": "Cairo",
+        "ar": "كايرو"
+      },
+      "tags": {
+        "en": [
+          "modern",
+          "captions",
+          "bold",
+          "font",
+          "arabic"
+        ],
+        "ar": [
+          "حديث",
+          "ترجمة",
+          "عريض",
+          "خط",
+          "عربي"
+        ]
+      },
+      "file": "fonts/fonts.json#cairo",
+      "licence": "OFL-1.1",
+      "author": "Mohamed Gaber, Accademia di Belle Arti di Urbino",
+      "source": "https://github.com/Gue3bara/Cairo",
+      "attribution": null,
+      "pack": "core",
+      "fetch": "https://github.com/google/fonts/tree/main/ofl/cairo",
+      "style": "sans"
+    },
+    {
+      "id": "font-tajawal",
+      "kind": "font",
+      "name": {
+        "en": "Tajawal",
+        "ar": "تجوّل"
+      },
+      "tags": {
+        "en": [
+          "clean",
+          "gulf",
+          "modern",
+          "font",
+          "arabic"
+        ],
+        "ar": [
+          "نظيف",
+          "خليجي",
+          "حديث",
+          "خط",
+          "عربي"
+        ]
+      },
+      "file": "fonts/fonts.json#tajawal",
+      "licence": "OFL-1.1",
+      "author": "Boutros Fonts",
+      "source": "https://github.com/google/fonts/tree/main/ofl/tajawal",
+      "attribution": null,
+      "pack": "core",
+      "fetch": "https://github.com/google/fonts/tree/main/ofl/tajawal",
+      "style": "sans"
+    },
+    {
+      "id": "font-ibm-plex-sans-arabic",
+      "kind": "font",
+      "name": {
+        "en": "IBM Plex Sans Arabic",
+        "ar": "آي بي إم بلكس عربي"
+      },
+      "tags": {
+        "en": [
+          "corporate",
+          "clean",
+          "news",
+          "font",
+          "arabic"
+        ],
+        "ar": [
+          "رسمي",
+          "نظيف",
+          "أخبار",
+          "خط",
+          "عربي"
+        ]
+      },
+      "file": "fonts/fonts.json#ibm-plex-sans-arabic",
+      "licence": "OFL-1.1",
+      "author": "IBM Corp., Bold Monday",
+      "source": "https://github.com/IBM/plex",
+      "attribution": null,
+      "pack": "fonts",
+      "fetch": "https://github.com/google/fonts/tree/main/ofl/ibmplexsansarabic",
+      "style": "sans"
+    },
+    {
+      "id": "font-noto-kufi-arabic",
+      "kind": "font",
+      "name": {
+        "en": "Noto Kufi Arabic",
+        "ar": "نوتو كوفي"
+      },
+      "tags": {
+        "en": [
+          "kufi",
+          "titles",
+          "geometric",
+          "font",
+          "arabic"
+        ],
+        "ar": [
+          "كوفي",
+          "عناوين",
+          "هندسي",
+          "خط",
+          "عربي"
+        ]
+      },
+      "file": "fonts/fonts.json#noto-kufi-arabic",
+      "licence": "OFL-1.1",
+      "author": "Google, Noto project",
+      "source": "https://github.com/notofonts/arabic",
+      "attribution": null,
+      "pack": "fonts",
+      "fetch": "https://github.com/google/fonts/tree/main/ofl/notokufiarabic",
+      "style": "kufi"
+    },
+    {
+      "id": "font-noto-naskh-arabic",
+      "kind": "font",
+      "name": {
+        "en": "Noto Naskh Arabic",
+        "ar": "نوتو نسخ"
+      },
+      "tags": {
+        "en": [
+          "naskh",
+          "reading",
+          "classic",
+          "font",
+          "arabic"
+        ],
+        "ar": [
+          "نسخ",
+          "قراءة",
+          "كلاسيكي",
+          "خط",
+          "عربي"
+        ]
+      },
+      "file": "fonts/fonts.json#noto-naskh-arabic",
+      "licence": "OFL-1.1",
+      "author": "Google, Noto project",
+      "source": "https://github.com/notofonts/arabic",
+      "attribution": null,
+      "pack": "fonts",
+      "fetch": "https://github.com/google/fonts/tree/main/ofl/notonaskharabic",
+      "style": "naskh"
+    },
+    {
+      "id": "font-amiri",
+      "kind": "font",
+      "name": {
+        "en": "Amiri",
+        "ar": "أميري"
+      },
+      "tags": {
+        "en": [
+          "classic",
+          "book",
+          "quote",
+          "documentary",
+          "font",
+          "arabic"
+        ],
+        "ar": [
+          "كلاسيكي",
+          "كتاب",
+          "اقتباس",
+          "وثائقي",
+          "خط",
+          "عربي"
+        ]
+      },
+      "file": "fonts/fonts.json#amiri",
+      "licence": "OFL-1.1",
+      "author": "Khaled Hosny",
+      "source": "https://github.com/aliftype/amiri",
+      "attribution": null,
+      "pack": "core",
+      "fetch": "https://github.com/google/fonts/tree/main/ofl/amiri",
+      "style": "naskh"
+    },
+    {
+      "id": "font-reem-kufi",
+      "kind": "font",
+      "name": {
+        "en": "Reem Kufi",
+        "ar": "ريم كوفي"
+      },
+      "tags": {
+        "en": [
+          "kufi",
+          "titles",
+          "heritage",
+          "font",
+          "arabic"
+        ],
+        "ar": [
+          "كوفي",
+          "عناوين",
+          "تراث",
+          "خط",
+          "عربي"
+        ]
+      },
+      "file": "fonts/fonts.json#reem-kufi",
+      "licence": "OFL-1.1",
+      "author": "Khaled Hosny, Santiago Orozco",
+      "source": "https://github.com/aliftype/reem-kufi",
+      "attribution": null,
+      "pack": "core",
+      "fetch": "https://github.com/google/fonts/tree/main/ofl/reemkufi",
+      "style": "kufi"
+    },
+    {
+      "id": "font-almarai",
+      "kind": "font",
+      "name": {
+        "en": "Almarai",
+        "ar": "المراعي"
+      },
+      "tags": {
+        "en": [
+          "round",
+          "friendly",
+          "gulf",
+          "font",
+          "arabic"
+        ],
+        "ar": [
+          "دائري",
+          "ودود",
+          "خليجي",
+          "خط",
+          "عربي"
+        ]
+      },
+      "file": "fonts/fonts.json#almarai",
+      "licence": "OFL-1.1",
+      "author": "Boutros Fonts",
+      "source": "https://github.com/google/fonts/tree/main/ofl/almarai",
+      "attribution": null,
+      "pack": "fonts",
+      "fetch": "https://github.com/google/fonts/tree/main/ofl/almarai",
+      "style": "sans"
+    },
+    {
+      "id": "font-readex-pro",
+      "kind": "font",
+      "name": {
+        "en": "Readex Pro",
+        "ar": "ريدكس برو"
+      },
+      "tags": {
+        "en": [
+          "readable",
+          "modern",
+          "variable",
+          "font",
+          "arabic"
+        ],
+        "ar": [
+          "مقروء",
+          "حديث",
+          "خط",
+          "عربي"
+        ]
+      },
+      "file": "fonts/fonts.json#readex-pro",
+      "licence": "OFL-1.1",
+      "author": "Thomas Jockin, Nadine Chahine",
+      "source": "https://github.com/ThomasJockin/readexpro",
+      "attribution": null,
+      "pack": "fonts",
+      "fetch": "https://github.com/google/fonts/tree/main/ofl/readexpro",
+      "style": "sans"
+    },
+    {
+      "id": "font-lalezar",
+      "kind": "font",
+      "name": {
+        "en": "Lalezar",
+        "ar": "لاله‌زار"
+      },
+      "tags": {
+        "en": [
+          "display",
+          "poster",
+          "bold",
+          "fun",
+          "font",
+          "arabic"
+        ],
+        "ar": [
+          "عريض",
+          "ملصق",
+          "مرح",
+          "خط",
+          "عربي"
+        ]
+      },
+      "file": "fonts/fonts.json#lalezar",
+      "licence": "OFL-1.1",
+      "author": "Borna Izadpanah",
+      "source": "https://github.com/BornaIz/Lalezar",
+      "attribution": null,
+      "pack": "fonts",
+      "fetch": "https://github.com/google/fonts/tree/main/ofl/lalezar",
+      "style": "display"
+    },
+    {
+      "id": "font-inter",
+      "kind": "font",
+      "name": {
+        "en": "Inter",
+        "ar": "Inter"
+      },
+      "tags": {
+        "en": [
+          "font",
+          "latin",
+          "english",
+          "titles"
+        ],
+        "ar": [
+          "خط",
+          "إنجليزي",
+          "عناوين"
+        ]
+      },
+      "file": "fonts/fonts.json#inter",
+      "licence": "OFL-1.1",
+      "author": "Rasmus Andersson",
+      "source": "https://github.com/rsms/inter",
+      "attribution": null,
+      "pack": "fonts",
+      "fetch": "https://github.com/google/fonts/tree/main/ofl/inter",
+      "style": "latin"
+    },
+    {
+      "id": "font-bebas-neue",
+      "kind": "font",
+      "name": {
+        "en": "Bebas Neue",
+        "ar": "Bebas Neue"
+      },
+      "tags": {
+        "en": [
+          "font",
+          "latin",
+          "english",
+          "titles"
+        ],
+        "ar": [
+          "خط",
+          "إنجليزي",
+          "عناوين"
+        ]
+      },
+      "file": "fonts/fonts.json#bebas-neue",
+      "licence": "OFL-1.1",
+      "author": "Dharma Type",
+      "source": "https://github.com/dharmatype/Bebas-Neue",
+      "attribution": null,
+      "pack": "fonts",
+      "fetch": "https://github.com/google/fonts/tree/main/ofl/bebasneue",
+      "style": "latin"
+    },
+    {
+      "id": "font-anton",
+      "kind": "font",
+      "name": {
+        "en": "Anton",
+        "ar": "Anton"
+      },
+      "tags": {
+        "en": [
+          "font",
+          "latin",
+          "english",
+          "titles"
+        ],
+        "ar": [
+          "خط",
+          "إنجليزي",
+          "عناوين"
+        ]
+      },
+      "file": "fonts/fonts.json#anton",
+      "licence": "OFL-1.1",
+      "author": "Vernon Adams",
+      "source": "https://github.com/googlefonts/AntonFont",
+      "attribution": null,
+      "pack": "fonts",
+      "fetch": "https://github.com/google/fonts/tree/main/ofl/anton",
+      "style": "latin"
+    }
+  ]
+}

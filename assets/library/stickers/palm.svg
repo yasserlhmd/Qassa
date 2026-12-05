@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240">
+<title>Palm tree</title>
+<path d="M 112 228 C 118 180 124 130 122 92" fill="none" stroke="#8d5a2b" stroke-width="20" stroke-linecap="round"/><g fill="#2e9e4f"><path d="M 122 92 C 90 60 50 60 20 84 C 56 76 90 84 122 96 Z"/><path d="M 122 92 C 150 58 192 56 222 82 C 186 74 152 82 122 96 Z"/><path d="M 122 92 C 104 50 72 30 40 30 C 74 46 98 68 120 98 Z"/><path d="M 122 92 C 140 50 172 30 204 30 C 170 46 146 68 124 98 Z"/><path d="M 122 92 C 120 56 124 30 130 12 C 136 36 134 64 126 96 Z"/></g><g fill="#b5651d"><circle cx="108" cy="110" r="9"/><circle cx="120" cy="116" r="9"/><circle cx="134" cy="110" r="9"/><circle cx="114" cy="124" r="8"/><circle cx="128" cy="124" r="8"/></g>
+</svg>

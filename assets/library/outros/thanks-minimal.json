@@ -1,0 +1,103 @@
+{
+  "schema": "qassa.library.template/1",
+  "id": "outro-thanks-minimal",
+  "durationSec": 3.0,
+  "note": "x and y are the centre of a layer as a share of the frame (0..1); size is its width as a share of the frame's short side. Keyframes are in seconds from the start; values ease between keyframes with the named curve.",
+  "background": {
+    "type": "colour",
+    "colour": "#ffffff"
+  },
+  "fields": [
+    {
+      "id": "thanks",
+      "label": {
+        "en": "Thanks line",
+        "ar": "سطر الشكر"
+      },
+      "default": {
+        "en": "Thanks for watching",
+        "ar": "شكراً على المشاهدة"
+      }
+    },
+    {
+      "id": "handle",
+      "label": {
+        "en": "Handle",
+        "ar": "الحساب"
+      },
+      "default": {
+        "en": "@yourhandle",
+        "ar": "@yourhandle"
+      },
+      "from": "brand.handle"
+    }
+  ],
+  "layers": [
+    {
+      "ref": "shape-heart",
+      "x": 0.5,
+      "y": 0.36,
+      "size": 0.12,
+      "colour": "accent",
+      "keyframes": [
+        {
+          "t": 0,
+          "scale": 0
+        },
+        {
+          "t": 0.4,
+          "scale": 1.15,
+          "ease": "outBack"
+        },
+        {
+          "t": 0.55,
+          "scale": 1
+        }
+      ]
+    },
+    {
+      "text": "thanks",
+      "x": 0.5,
+      "y": 0.52,
+      "fontSize": 0.07,
+      "colour": "#111111",
+      "keyframes": [
+        {
+          "t": 0.3,
+          "opacity": 0
+        },
+        {
+          "t": 0.7,
+          "opacity": 1
+        }
+      ]
+    },
+    {
+      "text": "handle",
+      "x": 0.5,
+      "y": 0.62,
+      "fontSize": 0.045,
+      "colour": "accent",
+      "keyframes": [
+        {
+          "t": 0.6,
+          "opacity": 0
+        },
+        {
+          "t": 1.0,
+          "opacity": 1
+        }
+      ]
+    }
+  ],
+  "outro": {
+    "t": 2.5,
+    "fade": 0.5
+  },
+  "sounds": [
+    {
+      "ref": "sound-pop-bubble",
+      "at": 0.05
+    }
+  ]
+}

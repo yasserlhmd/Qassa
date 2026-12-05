@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 260" width="1200" height="260" color="#ff7a45">
+<title>Lower third: title and subtitle</title>
+<polygon points="0,30 840,30 800,130 0,130" fill="currentColor"/><polygon points="0,140 640,140 604,224 0,224" fill="#111111" fill-opacity="0.9"/><text id="field-title" data-field="title" x="40" y="80" font-family="Cairo, 'IBM Plex Sans Arabic', sans-serif" font-size="54" font-weight="800" text-anchor="start" dominant-baseline="central" fill="#ffffff">Big news today</text><text id="field-subtitle" data-field="subtitle" x="40" y="182" font-family="Cairo, 'IBM Plex Sans Arabic', sans-serif" font-size="34" font-weight="700" text-anchor="start" dominant-baseline="central" fill="#ffffff">Here is what changed</text>
+</svg>
