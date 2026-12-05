@@ -38,8 +38,10 @@ jobs:
           df -h /
 
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: "17" }
+        with: { distribution: temurin, java-version: "21" }
       - uses: android-actions/setup-android@v3
+        # The old "tools" package it asks for by default no longer exists.
+        with: { packages: platform-tools }
       - name: Android NDK
         run: |
           sdkmanager --install "ndk;$NDK_VERSION" > /dev/null
