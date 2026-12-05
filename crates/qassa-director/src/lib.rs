@@ -20,7 +20,7 @@ mod remote;
 pub mod translate;
 
 pub use llm::{grammar, messages, parse_reply, prompt, ThinkError, Thinker, CHUNK_WORDS};
-pub use model::{download_model, LanguageModel, QWEN3_1_7B, QWEN3_4B};
+pub use model::{download_model, LanguageModel, QWEN3_0_6B, QWEN3_1_7B, QWEN3_4B};
 pub use moments::{assess, quick_moments, sentences, Moment, PickedBy, Sentence, ShortLength, Signal, Sure};
 pub use outline::{outline, Part};
 pub use remote::Remote;

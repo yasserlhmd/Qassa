@@ -130,6 +130,12 @@ export const api = {
     return toThumbs(buf);
   },
   /** Loudness peaks, WAVE_PER_SECOND per second, 0 to 255. */
+  deviceProfile(again = false): Promise<DeviceView> {
+    return invoke("device_profile", { again });
+  },
+  deviceReset(): Promise<DeviceView> {
+    return invoke("device_reset");
+  },
   async mediaWaveform(path: string, audio?: AudioSetup): Promise<Uint8Array> {
     return new Uint8Array(await invoke<ArrayBuffer>("media_waveform", { path, track: audio?.track ?? 0, ears: audio?.ears ?? "both" }));
   },
@@ -213,10 +219,20 @@ export const api = {
 export interface ExportDone { path: string; files?: string[]; error: string | null; cancelled: boolean }
 export interface ExportPlan { video: boolean; size: number | null; shapes: string[]; audio: boolean; gif: boolean; cover: boolean; captions: boolean; at: Time }
 
-export interface AiModelRow { id: string; job: string; bytes: number; light: boolean; ready: boolean; partial: number; chosen: boolean }
+export interface AiModelRow { id: string; job: string; bytes: number; size: string; suggested: boolean; ready: boolean; partial: number; chosen: boolean }
+export type Tier = "basic" | "light" | "standard" | "strong" | "workstation";
+export type Level = "fast" | "slower" | "lighter" | "notHere";
+export interface Verdict { feature: string; level: Level; model: string | null; minutesPer10: number | null }
+export interface DeviceGpu { name: string; vendor: string; discrete: boolean; memoryGb: number | null }
+export interface DeviceProfile {
+  madeAt: number; tier: Tier | null; encoder: string; encodersTried: [string, boolean][]; failed: string[];
+  speed: { encodeFps: number; decodeFps: number };
+  facts: { os: string; cpu: string; cores: number; memoryGb: number; freeDiskGb: number | null; onBattery: boolean | null; gpus: DeviceGpu[]; nouveau: boolean };
+}
+export interface DeviceView { profile: DeviceProfile; tier: Tier; verdicts: Verdict[]; tips: string[]; weak: number }
 export interface ServiceState { baseUrl: string; model: string; hasKey: boolean; local: boolean }
 export interface AiModelsState {
-  models: AiModelRow[]; memoryGb: number | null; suggestLight: boolean; folder: string | null;
+  models: AiModelRow[]; memoryGb: number | null; tier: Tier; folder: string | null;
   service: ServiceState | null; ownChosen: boolean;
 }
 /** `key` undefined keeps the saved key; "" removes it. */

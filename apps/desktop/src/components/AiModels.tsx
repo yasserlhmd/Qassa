@@ -12,8 +12,10 @@ const JOBS: { job: string; title: Key; intro: Key }[] = [
 const NAMES: Record<string, { name: Key; note: Key }> = {
   "whisper-turbo": { name: "aiBest", note: "aiTurboNote" },
   "whisper-small": { name: "aiLighter", note: "aiSmallNote" },
+  "whisper-base": { name: "aiLightest", note: "aiBaseNote" },
   "qwen3-4b": { name: "aiBest", note: "aiQwen4Note" },
   "qwen3-1.7b": { name: "aiLighter", note: "aiQwen17Note" },
+  "qwen3-0.6b": { name: "aiLightest", note: "aiQwen06Note" },
   rvm: { name: "aiOnly", note: "aiRvmNote" },
 };
 
@@ -23,7 +25,7 @@ export function size(bytes: number): string {
 
 /** Which AI model each job uses, what is on this computer, and deleting
  * models to free space. Everything here runs on this computer. */
-export function AiModels(p: { onClose: () => void; onError: (e: unknown) => void }) {
+export function AiModels(p: { onClose: () => void; onError: (e: unknown) => void; onDevice?: () => void }) {
   const t = useT();
   const [state, setState] = useState<AiModelsState | null>(null);
   const { onError } = p;
@@ -41,7 +43,12 @@ export function AiModels(p: { onClose: () => void; onError: (e: unknown) => void
         <p className="panel-note">{t("aiIntro")}</p>
         {state && (
           <p className="ai-machine" data-testid="ai-machine">
-            {state.memoryGb ? t(state.suggestLight ? "aiMemoryLight" : "aiMemoryBest", { gb: Math.round(state.memoryGb) }) : t("aiMemoryUnknown")}
+            {t("aiTierNote", { tier: t(`devTier_${state.tier}` as Key) })}
+            {p.onDevice && (
+              <button className="link" onClick={p.onDevice} data-testid="ai-device">
+                {t("devTitle")}
+              </button>
+            )}
           </p>
         )}
         {state &&
@@ -66,7 +73,7 @@ export function AiModels(p: { onClose: () => void; onError: (e: unknown) => void
                         <span className="ai-radio" aria-hidden />
                         <span className="ai-name">
                           {t(NAMES[m.id]?.name ?? "aiBest")}
-                          {m.light === state.suggestLight && rows.length > 1 && <span className="ai-tag">{t("aiSuggested")}</span>}
+                          {m.suggested && rows.length > 1 && <span className="ai-tag">{t("aiSuggested")}</span>}
                         </span>
                         <span className="ai-note">{t(NAMES[m.id]?.note ?? "aiBest")}</span>
                       </button>

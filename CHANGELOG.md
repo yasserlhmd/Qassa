@@ -6,6 +6,9 @@ The milestone names (v0.1 to v1.x) below are the steps on the [roadmap](https://
 
 ## [Unreleased]
 
+### Added
+- **This computer**: a new screen on the home page says, in plain words, what runs well on your computer and what runs slower, with about how long each takes for a 10-minute video. A one-second speed test and your memory and graphics card place the computer in one of five levels, and Qassa picks the right size of AI model for it (new lightest captions and shorts models for older laptops). You can choose another size, test again or go back to the suggestions. Nothing leaves your computer.
+
 ### Changed
 - The app is now called **Qassa** (قصّة, "story"). Your videos, music and settings move over by themselves on first start, and old .sard project files still open.
 - Smoother playback: the preview draws at screen size while playing (sharp again on pause), and the timeline no longer redraws every clip as the playhead moves.

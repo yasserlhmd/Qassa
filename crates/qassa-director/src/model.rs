@@ -35,6 +35,15 @@ pub const QWEN3_1_7B: LanguageModel = LanguageModel {
     sha256: "",
 };
 
+/// Qwen3-0.6B, 4-bit (Unsloth's build): for computers with little memory.
+/// Picks Shorts well enough; hooks are plainer. Apache-2.0.
+pub const QWEN3_0_6B: LanguageModel = LanguageModel {
+    file: "Qwen3-0.6B-Q4_K_M.gguf",
+    url: "https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf",
+    bytes: 396_705_472,
+    sha256: "",
+};
+
 impl LanguageModel {
     pub fn path_in(&self, dir: &Path) -> PathBuf {
         dir.join(self.file)

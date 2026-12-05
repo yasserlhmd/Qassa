@@ -513,7 +513,7 @@ test("the AI models screen picks a lighter model and deletes a download", async 
   writeFileSync(part, "x".repeat(50_000_000 / 1000));
   await browser.$('[data-testid="home-ai"]').click();
   await browser.$('[data-testid="ai-models"]').waitForExist();
-  assert.equal((await browser.$$('[data-testid="ai-pick"]')).length, 5);
+  assert.equal((await browser.$$('[data-testid="ai-pick"]')).length, 7);
   await browser.$('[data-model="whisper-small"] [data-testid="ai-pick"]').click();
   await browser.waitUntil(async () => (await invoke("captions_model", {})).bytes === 190085487, { timeoutMsg: "captions did not switch to the lighter model" });
   await browser.$('[data-model="whisper-small"] [data-testid="ai-delete"]').waitForExist();
@@ -524,6 +524,18 @@ test("the AI models screen picks a lighter model and deletes a download", async 
   await browser.$('[data-model="whisper-turbo"] [data-testid="ai-pick"]').click();
   await browser.waitUntil(async () => (await invoke("captions_model", {})).bytes === 574041195);
   await browser.$('[data-testid="ai-done"]').click();
+});
+
+test("the device screen says what this computer can do", async () => {
+  await browser.$('[data-testid="home-device"]').click();
+  await browser.$('[data-testid="device-verdict"]').waitForExist({ timeout: 60000 });
+  const tier = await browser.$('[data-testid="device-verdict"]').getAttribute("data-tier");
+  assert.ok(["basic", "light", "standard", "strong", "workstation"].includes(tier), tier);
+  assert.equal((await browser.$$('[data-testid="device-screen"] li[data-feature]')).length, 11);
+  await browser.pause(200);
+  await shot("device-screen");
+  await browser.$('[data-testid="device-done"]').click();
+  await browser.$('[data-testid="device-screen"]').waitForExist({ reverse: true });
 });
 
 test("a new video asks what you are making and sets the size", async () => {

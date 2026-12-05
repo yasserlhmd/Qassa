@@ -25,6 +25,7 @@ gif = "0.13"
 
 [dev-dependencies]
 qassa-music = { path = "../qassa-music" }
+serde_json.workspace = true
 
 [lints]
 workspace = true

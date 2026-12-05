@@ -13,17 +13,49 @@ pub struct Choice {
     pub job: &'static str,
     pub file: &'static str,
     pub bytes: u64,
-    /// The smaller, faster, less accurate one.
-    pub light: bool,
+    /// The size name the device tiers pick by ("base", "small", "turbo",
+    /// "0.6b", "1.7b", "4b").
+    pub size: &'static str,
 }
 
 pub const CHOICES: &[Choice] = &[
-    Choice { id: "whisper-turbo", job: "captions", file: qassa_speech::TURBO.file, bytes: qassa_speech::TURBO.bytes, light: false },
-    Choice { id: "whisper-small", job: "captions", file: qassa_speech::SMALL.file, bytes: qassa_speech::SMALL.bytes, light: true },
-    Choice { id: "qwen3-4b", job: "shorts", file: qassa_director::QWEN3_4B.file, bytes: qassa_director::QWEN3_4B.bytes, light: false },
-    Choice { id: "qwen3-1.7b", job: "shorts", file: qassa_director::QWEN3_1_7B.file, bytes: qassa_director::QWEN3_1_7B.bytes, light: true },
-    Choice { id: "rvm", job: "background", file: qassa_matte::RVM_MOBILENET.file, bytes: qassa_matte::RVM_MOBILENET.bytes, light: false },
+    Choice { id: "whisper-turbo", job: "captions", file: qassa_speech::TURBO.file, bytes: qassa_speech::TURBO.bytes, size: "turbo" },
+    Choice { id: "whisper-small", job: "captions", file: qassa_speech::SMALL.file, bytes: qassa_speech::SMALL.bytes, size: "small" },
+    Choice { id: "whisper-base", job: "captions", file: qassa_speech::BASE.file, bytes: qassa_speech::BASE.bytes, size: "base" },
+    Choice { id: "qwen3-4b", job: "shorts", file: qassa_director::QWEN3_4B.file, bytes: qassa_director::QWEN3_4B.bytes, size: "4b" },
+    Choice { id: "qwen3-1.7b", job: "shorts", file: qassa_director::QWEN3_1_7B.file, bytes: qassa_director::QWEN3_1_7B.bytes, size: "1.7b" },
+    Choice { id: "qwen3-0.6b", job: "shorts", file: qassa_director::QWEN3_0_6B.file, bytes: qassa_director::QWEN3_0_6B.bytes, size: "0.6b" },
+    Choice { id: "rvm", job: "background", file: qassa_matte::RVM_MOBILENET.file, bytes: qassa_matte::RVM_MOBILENET.bytes, size: "rvm" },
 ];
+
+/// The size the device's tier suggests for a job.
+fn suggested_size(app: &AppHandle, job: &str) -> &'static str {
+    let tier = crate::device::tier(app);
+    match job {
+        "captions" => qassa_engine::device::whisper_for(tier),
+        "shorts" => qassa_engine::device::llm_for(tier),
+        _ => "rvm",
+    }
+}
+
+/// The size in use for a job ("own" for the person's own service).
+pub fn chosen_size(app: &AppHandle, job: &str) -> &'static str {
+    if job == "shorts" && settings(app).shorts.as_deref() == Some(OWN) && settings(app).service.is_some() {
+        return "own";
+    }
+    let id = chosen_id(app, job);
+    CHOICES.iter().find(|c| c.id == id).map_or("", |c| c.size)
+}
+
+/// Forgets the person's model picks (not their own service).
+pub fn reset_choices(app: &AppHandle) -> Result<(), String> {
+    let mut s = settings(app);
+    s.captions = None;
+    if s.shorts.as_deref() != Some(OWN) {
+        s.shorts = None;
+    }
+    save(app, &s)
+}
 
 /// Which model each job uses, saved for every video.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -64,10 +96,6 @@ fn memory_gb() -> Option<f32> {
     (total > 0).then(|| total as f32 / 1_073_741_824.0)
 }
 
-/// Under this much memory the lighter models are suggested: the bigger
-/// Shorts model alone needs about 4 GB while it runs.
-const LIGHT_BELOW_GB: f32 = 11.5;
-
 fn chosen_id(app: &AppHandle, job: &str) -> &'static str {
     let s = settings(app);
     let pick = match job {
@@ -80,24 +108,24 @@ fn chosen_id(app: &AppHandle, job: &str) -> &'static str {
     if let Some(c) = pick.and_then(|p| CHOICES.iter().filter(fits).find(|c| c.id == p)) {
         return c.id;
     }
-    // Not chosen yet: the lighter one on a computer with little memory.
-    let light = memory_gb().is_some_and(|g| g < LIGHT_BELOW_GB);
-    CHOICES.iter().filter(fits).find(|c| c.light == light).or_else(|| CHOICES.iter().find(|c| c.job == job)).map(|c| c.id).unwrap_or("")
+    // Not chosen yet: the size this device's tier suggests.
+    let size = suggested_size(app, job);
+    CHOICES.iter().filter(fits).find(|c| c.size == size).or_else(|| CHOICES.iter().find(|c| c.job == job)).map(|c| c.id).unwrap_or("")
 }
 
 pub fn speech_model(app: &AppHandle) -> qassa_speech::SpeechModel {
-    if chosen_id(app, "captions") == "whisper-small" {
-        qassa_speech::SMALL
-    } else {
-        qassa_speech::TURBO
+    match chosen_id(app, "captions") {
+        "whisper-small" => qassa_speech::SMALL,
+        "whisper-base" => qassa_speech::BASE,
+        _ => qassa_speech::TURBO,
     }
 }
 
 pub fn language_model(app: &AppHandle) -> qassa_director::LanguageModel {
-    if chosen_id(app, "shorts") == "qwen3-1.7b" {
-        qassa_director::QWEN3_1_7B
-    } else {
-        qassa_director::QWEN3_4B
+    match chosen_id(app, "shorts") {
+        "qwen3-1.7b" => qassa_director::QWEN3_1_7B,
+        "qwen3-0.6b" => qassa_director::QWEN3_0_6B,
+        _ => qassa_director::QWEN3_4B,
     }
 }
 
@@ -107,7 +135,9 @@ pub struct ModelRow {
     id: &'static str,
     job: &'static str,
     bytes: u64,
-    light: bool,
+    size: &'static str,
+    /// What this device's tier suggests.
+    suggested: bool,
     /// The whole file is on this computer.
     ready: bool,
     /// Bytes of an unfinished download, kept to resume.
@@ -120,7 +150,7 @@ pub struct ModelRow {
 pub struct ModelsState {
     models: Vec<ModelRow>,
     memory_gb: Option<f32>,
-    suggest_light: bool,
+    tier: qassa_engine::device::Tier,
     /// Where the files are kept.
     folder: Option<String>,
     /// The person's own AI service, if set up (never the key itself).
@@ -150,7 +180,8 @@ pub fn ai_models(app: AppHandle) -> ModelsState {
                 id: c.id,
                 job: c.job,
                 bytes: c.bytes,
-                light: c.light,
+                size: c.size,
+                suggested: c.size == suggested_size(&app, c.job),
                 ready: size(c.file.to_owned()) == c.bytes,
                 partial: size(format!("{}.part", c.file)),
                 chosen: c.job == "background" || chosen_id(&app, c.job) == c.id,
@@ -167,7 +198,7 @@ pub fn ai_models(app: AppHandle) -> ModelsState {
     ModelsState {
         models,
         memory_gb: memory,
-        suggest_light: memory.is_some_and(|g| g < LIGHT_BELOW_GB),
+        tier: crate::device::tier(&app),
         folder: dir.map(|d| d.display().to_string()),
         own_chosen: set.service.is_some() && set.shorts.as_deref() == Some(OWN),
         service,

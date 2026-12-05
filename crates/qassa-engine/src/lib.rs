@@ -11,6 +11,7 @@ pub mod beats;
 mod captions;
 pub mod colour;
 pub mod cover;
+pub mod device;
 mod export;
 pub mod faces;
 mod key;

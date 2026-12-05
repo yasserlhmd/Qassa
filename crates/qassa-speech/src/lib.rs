@@ -49,6 +49,15 @@ pub const SMALL: SpeechModel = SpeechModel {
     sha1: "6fe57ddcfdd1c6b07cdcc73aaf620810ce5fc771",
 };
 
+/// Whisper base, 5-bit: the smallest that still makes usable captions, for
+/// computers with little memory. Least accurate of the three. MIT.
+pub const BASE: SpeechModel = SpeechModel {
+    file: "ggml-base-q5_1.bin",
+    url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin",
+    bytes: 59_707_625,
+    sha1: "a3733eda680ef76256db5fc5dd9de8629e62c5e7",
+};
+
 impl SpeechModel {
     pub fn path_in(&self, dir: &Path) -> PathBuf {
         dir.join(self.file)

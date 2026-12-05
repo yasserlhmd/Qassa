@@ -9,6 +9,7 @@ mod brand;
 mod captions;
 mod chat;
 mod cover;
+mod device;
 mod legacy;
 mod matte;
 mod models;
@@ -452,6 +453,7 @@ pub fn run() {
                 qassa_engine::steady::set_cache_dir(dir.join("steady"));
                 qassa_engine::proxy::set_cache_dir(dir.join("proxies"));
             }
+            device::apply_saved(app.handle());
             proxies::start(app.handle().clone());
             // Media files start a new video named after the first one.
             if let Some(first) = media.first() {
@@ -538,6 +540,9 @@ pub fn run() {
             brand::save_brand,
             matte::matte_state,
             matte::prepare_background,
+            device::device_profile,
+            device::device_override,
+            device::device_reset,
             steady::prepare_steady,
             steady::cancel_steady,
             steady::steady_pending,

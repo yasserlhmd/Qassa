@@ -31,7 +31,7 @@ qassa-speech = { path = "../../../crates/qassa-speech", default-features = false
 qassa-director = { path = "../../../crates/qassa-director" }
 qassa-music = { path = "../../../crates/qassa-music" }
 qassa-voice = { path = "../../../crates/qassa-voice" }
-sysinfo = { version = "0.35", default-features = false, features = ["system"] }
+sysinfo = { version = "0.35", default-features = false, features = ["system", "disk"] }
 
 [features]
 default = ["whisper"]
