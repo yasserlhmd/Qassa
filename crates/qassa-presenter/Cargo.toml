@@ -1,0 +1,22 @@
+[package]
+name = "qassa-presenter"
+description = "Qassa's presenter: a consenting person's lips moved to match new words, through an optional helper installed on demand"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+qassa-timeline = { path = "../qassa-timeline" }
+qassa-media = { path = "../qassa-media" }
+qassa-engine = { path = "../qassa-engine" }
+qassa-clone = { path = "../qassa-clone" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tract-onnx = "0.23"
+sha2 = "0.10"
+
+[lints]
+workspace = true

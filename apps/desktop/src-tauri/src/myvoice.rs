@@ -263,7 +263,7 @@ fn to_16k(samples: &[f32], rate: u32) -> Vec<f32> {
 }
 
 /// What the speech model hears in 16 kHz sound, as timed words.
-fn listen(app: &AppHandle, pcm: &[f32], lang: &str, running: &AtomicBool) -> Result<Vec<Word>, String> {
+pub(crate) fn listen(app: &AppHandle, pcm: &[f32], lang: &str, running: &AtomicBool) -> Result<Vec<Word>, String> {
     let mut t: Box<dyn qassa_speech::Transcriber> = if crate::captions::fake() { Box::new(qassa_speech::FakeTranscriber) } else { whisper(app, running)? };
     let (_, words) = t.transcribe(pcm, Some(lang), &mut |_| running.load(Ordering::SeqCst)).map_err(|e| e.to_string())?;
     Ok(qassa_speech::tidy(words))
@@ -587,7 +587,7 @@ pub fn speak_with_profile(app: &AppHandle, running: &AtomicBool, id: &str, text:
 }
 
 /// Mono sound of `path` from `from` to `to` (its own time) at `rate`.
-fn decode_range(path: &str, setup: AudioSetup, from: Time, to: Time, rate: u32) -> Result<Vec<f32>, String> {
+pub(crate) fn decode_range(path: &str, setup: AudioSetup, from: Time, to: Time, rate: u32) -> Result<Vec<f32>, String> {
     let mut dec = qassa_media::AudioDecoder::open_with(path, rate, setup).map_err(|e| e.to_string())?;
     let start = (from.as_seconds() * rate as f64).round() as i64;
     let frames = ((to - from).as_seconds() * rate as f64).round().max(0.0) as usize;

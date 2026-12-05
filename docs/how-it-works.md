@@ -339,3 +339,43 @@ three words: say them again into the microphone, or let your voice say them. The
 new sound is matched in loudness and blended in with short fades, one undo step.
 **Change voice** (More menu) turns your speech in a clip into another person's
 consented voice.
+
+
+### Your presenter
+
+**Match lips to new words** (More menu, on a selected talking clip) fixes a
+sentence without filming again: new words are made by **Read in my voice**,
+recorded, or taken from the sound already under the clip, and the lips in that
+stretch are moved to match them (`crates/qassa-presenter`,
+`apps/desktop/src-tauri/src/presenter.rs`). The result goes on a "Lip sync"
+video track above the clip, the new words on a voice-over track, and the
+original sound of that stretch is turned down: one undo step.
+
+- **Consent first, for faces too.** In **Your presenter** (Home, Settings) each
+  person reads a sentence on camera saying they agree, with a random four-digit
+  code shown only then (the same check as Your voice). The take must show one
+  steady face. Qassa keeps a few face fingerprints from it, made with SFace
+  (Apache-2.0, ONNX, run with tract) on faces found by the SeetaFace detector.
+- **Only that face.** Before any work, faces in the chosen clip are compared with
+  the person's fingerprints. A different face is refused, and so is a face Qassa
+  is unsure about. There is no way to animate a photo or video of someone who
+  did not record their own consent take.
+- **The Presenter pack.** Moving lips needs MuseTalk 1.5 (MIT) with its
+  Stable Diffusion VAE (MIT) and Whisper tiny audio features (MIT), run by a
+  small Python helper. It is an optional download: Qassa first says whether this
+  computer can run it and how long a minute of video takes, from the device
+  check, and shows the download and disk size. It installs into the app data
+  folder (`presenter/pack`) with a pinned `uv`, a pinned Python 3.10, a lockfile
+  with hashes, and PyTorch for NVIDIA (CUDA) or AMD (ROCm, Linux, best effort).
+  Without a graphics card that can run it, nothing is offered. Remove it any
+  time from More options.
+- **The helper.** Qassa talks to it over its standard input and output, one JSON
+  message per line (`crates/qassa-presenter/src/protocol.rs`, versioned), with
+  progress and cancel. Qassa finds the faces and sends their boxes, so the
+  helper does no face detection of its own.
+- **Talking photo.** The same protocol carries a photo mode for a later pack
+  (EchoMimicV3-Flash, Apache-2.0). It is off by default and needs a graphics
+  card with 12 GB or more; the current pack answers that it isn't included yet.
+- **Marked as AI.** Every result is marked in the project (`aiMade`, kind
+  `lipSync` or `talkingPhoto`); the ready-to-post check asks for the platforms'
+  AI label, and a small "Made with AI" tag is added by default.

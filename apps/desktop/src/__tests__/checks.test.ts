@@ -105,7 +105,7 @@ describe("ready-to-post helpers", () => {
     const lines = [
       "safeArea_inside", "safeArea_notTall", "safeArea_outside", "punctuation_fine", "punctuation_latinMarks", "direction_fine", "direction_startsLatin",
       "contrast_fine", "contrast_low", "faces_clear", "faces_noFaces", "faces_covered", "loudness_levelled", "loudness_silent", "loudness_quiet",
-      "length_fine", "length_titleLong", "length_titleFast", "length_captionWords", "length_videoLong", "aiLabel_none", "aiLabel_computerVoice", "aiLabel_aiVoice",
+      "length_fine", "length_titleLong", "length_titleFast", "length_captionWords", "length_videoLong", "aiLabel_none", "aiLabel_computerVoice", "aiLabel_aiVoice", "aiLabel_aiFace",
       "licences_fine", "licences_credit",
     ];
     for (const l of lines) {

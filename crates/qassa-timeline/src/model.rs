@@ -300,9 +300,10 @@ pub struct Timeline {
     /// Which series this video is an episode of, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub episode: Option<crate::Episode>,
-    /// Files made by AI from a person's voice (a copy of a voice reading
-    /// text, or a reading changed into another voice), by asset id. The
-    /// ready-to-post check asks for the platforms' AI label when one is used.
+    /// Files made by AI from a person's voice or face (a copy of a voice
+    /// reading text, a reading changed into another voice, lips moved to new
+    /// words, a talking photo), by asset id. The ready-to-post check asks
+    /// for the platforms' AI label when one is used.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub ai_made: BTreeMap<Id, AiMade>,
 }
@@ -315,6 +316,17 @@ pub enum AiKind {
     ClonedVoice,
     /// Someone's reading changed into another (consenting) person's voice.
     ConvertedVoice,
+    /// A video of a (consenting) person whose lips were moved to match new words.
+    LipSync,
+    /// A still photo of a (consenting) person made to talk.
+    TalkingPhoto,
+}
+
+impl AiKind {
+    /// The picture was changed (a face), not only the sound.
+    pub fn is_picture(self) -> bool {
+        matches!(self, AiKind::LipSync | AiKind::TalkingPhoto)
+    }
 }
 
 /// The AI mark of one file: what made it and whose voice it is.
@@ -322,7 +334,7 @@ pub enum AiKind {
 #[serde(rename_all = "camelCase")]
 pub struct AiMade {
     pub kind: AiKind,
-    /// The name of the voice, as its owner gave it.
+    /// Whose voice (or face) it is, as they gave their name.
     pub voice: String,
 }
 

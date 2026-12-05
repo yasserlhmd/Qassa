@@ -88,7 +88,7 @@ export interface Timeline {
   overlays?: Overlay[];
   episode?: Episode | null;
   /** Files made by AI from a person's voice, by asset id (v1.9). */
-  aiMade?: Record<Id, { kind: "clonedVoice" | "convertedVoice"; voice: string }>;
+  aiMade?: Record<Id, { kind: "clonedVoice" | "convertedVoice" | "lipSync" | "talkingPhoto"; voice: string }>;
 }
 /** The series a video is an episode of: its look goes on clips added, its ending stays last. */
 export interface Episode { series: string; number: number; look?: Look | null; outro?: Id | null }

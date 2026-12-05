@@ -89,6 +89,8 @@ before(async () => {
     QASSA_FAKE_SEE: "1",
     // Copies of a voice are a hum, made with no model download.
     QASSA_FAKE_CLONE: "1",
+    // The Presenter pack sets up with nothing downloaded; moved lips are a drawn mouth.
+    QASSA_FAKE_PRESENTER: "1",
     ...(matteModel ? { QASSA_MATTE_MODEL: matteModel } : {}),
   };
   driver = spawn("tauri-driver", [], { env, stdio: ["ignore", "ignore", "inherit"] });
@@ -2381,4 +2383,165 @@ test("change voice: my reading in another person's consented voice, and deleting
   await row.$('[data-testid="voice-delete-yes"]').click();
   await browser.waitUntil(async () => (await invoke("voice_profiles", {})).profiles.every((p) => p.id !== huda.id), { timeoutMsg: "the voice was not deleted" });
   await browser.$('[data-testid="your-voice-close"]').click();
+});
+
+// v1.10 "Your presenter": an optional pack, offered only after the device
+// check says this computer can run it; faces that agreed on camera; lips
+// matched to new words only on those faces, marked as AI.
+test("your presenter: the device check, the size, then set up and remove the pack", async () => {
+  await toHome();
+  await home("home-presenter");
+  await browser.$('[data-testid="your-presenter"]').waitForExist({ timeoutMsg: "no Your presenter window" });
+  const pack = () => browser.$('[data-testid="presenter-pack"]');
+  await (await pack()).waitForExist({ timeoutMsg: "no pack section" });
+  assert.equal(await (await pack()).getAttribute("data-installed"), "0");
+  // What this computer can do and how long it takes, before any download.
+  const verdict = await text('[data-testid="presenter-verdict"]');
+  assert.ok(verdict.includes("can do it") && verdict.includes("min"), verdict);
+  assert.equal(await browser.$('[data-testid="presenter-add"]').isEnabled(), false, "no faces before the pack");
+  await browser.$('[data-testid="presenter-install"]').click();
+  const ask = await text('[data-testid="presenter-install-ask"]');
+  assert.match(ask, /downloads .*GB.* uses .*GB/, ask);
+  await shot("presenter-pack");
+  await browser.$('[data-testid="presenter-install-yes"]').click();
+  await browser.$('[data-testid="presenter-progress"]').waitForExist({ timeoutMsg: "no progress while setting up" });
+  await browser.waitUntil(async () => (await (await pack()).getAttribute("data-installed")) === "1", { timeout: 20000, timeoutMsg: "the pack was not set up" });
+  assert.equal((await invoke("presenter_state", {})).pack.installed, true);
+  // Removed from More options, then set up again for the next test.
+  await more("presenter");
+  await browser.$('[data-testid="presenter-remove"]').click();
+  await browser.$('[data-testid="presenter-remove-yes"]').click();
+  await browser.waitUntil(async () => (await (await pack()).getAttribute("data-installed")) === "0", { timeoutMsg: "the pack was not removed" });
+  assert.equal((await invoke("presenter_state", {})).pack.installed, false);
+  await browser.$('[data-testid="presenter-install"]').click();
+  await browser.$('[data-testid="presenter-install-yes"]').click();
+  await browser.waitUntil(async () => (await (await pack()).getAttribute("data-installed")) === "1", { timeout: 20000, timeoutMsg: "the pack was not set up again" });
+  await browser.$('[data-testid="presenter-close"]').click();
+});
+
+async function openRed() {
+  const card = await browser.$(".project-card*=red");
+  await card.waitForExist({ timeout: 10000 });
+  await card.click();
+  await browser.waitUntil(async () => (await clips()).length >= 2, { timeout: 10000 });
+}
+async function lipSyncOn(clipId) {
+  await browser.$(`[data-clip-id="${clipId}"]`).click();
+  await browser.$('[data-testid="more"]').click();
+  await browser.$('[data-more="lipSync"]').click();
+  await browser.$('[data-testid="lip-sync"]').waitForExist({ timeoutMsg: "no Match lips window" });
+}
+const lipMarks = async () => Object.values((await project()).timeline.aiMade ?? {}).filter((m) => m.kind === "lipSync" || m.kind === "talkingPhoto");
+
+test("match lips: a face that agreed on camera, new words recorded, one undo step marked as AI", async () => {
+  await toHome();
+  await home("home-presenter");
+  await browser.$('[data-testid="presenter-add"]').click();
+  await browser.$('[data-testid="face-consent"][data-step="name"]').waitForExist({ timeoutMsg: "no name step" });
+  await setInput('[data-testid="presenter-speaker"]', "Sara");
+  await browser.$('[data-testid="presenter-lang-en"]').click();
+  await browser.$('[data-testid="presenter-consent-start"]').click();
+  await browser.$('[data-testid="face-consent"][data-step="consent"]').waitForExist({ timeoutMsg: "no consent step" });
+  const code = (await text('[data-testid="presenter-code"]')).replace(/\s/g, "");
+  assert.match(code, /^\d{4}$/, "a four-digit code to say");
+  const sentence = await text('[data-testid="presenter-sentence"]');
+  assert.ok(sentence.includes("Sara") && sentence.includes("lips"), sentence);
+  await shot("presenter-consent");
+  await browser.$('[data-testid="presenter-said-it"]').click();
+  await browser.$('[data-testid="presenter-added"]').waitForExist({ timeout: 20000, timeoutMsg: "the face was not added" });
+  await browser.$('[data-testid="face-consent-close"]').click();
+  await browser.waitUntil(async () => (await browser.$$("[data-person]")).length === 1, { timeoutMsg: "the face is not listed" });
+  await shot("your-presenter");
+  await browser.$('[data-testid="presenter-close"]').click();
+
+  // The red clip is Sara (the stand-in take is red): her lips follow a recording.
+  await openRed();
+  const red = (await project()).timeline.tracks[0].clips[0];
+  const blue = (await project()).timeline.tracks[0].clips[1];
+  const before = (await lipMarks()).length;
+  await lipSyncOn(red.id);
+  await browser.$('[data-testid="lip-sync-source-record"]').click();
+  assert.equal(await browser.$('[data-testid="lip-sync-tag"]').isSelected(), true, "the AI tag is on by default");
+  await browser.$('[data-testid="lip-sync-record"]').click();
+  await browser.pause(1500);
+  await shot("match-lips");
+  await browser.$('[data-testid="lip-sync-go"]').click();
+  await browser.$('[data-testid="lip-sync"]').waitForExist({ reverse: true, timeout: 30000, timeoutMsg: "the lips were not matched" });
+  const tl = (await project()).timeline;
+  const marks = await lipMarks();
+  assert.equal(marks.length, before + 1, "the moved picture is marked");
+  assert.equal(marks.at(-1).kind, "lipSync");
+  assert.equal(marks.at(-1).voice, "Sara");
+  const lips = tl.tracks.find((t) => t.name === "Lip sync");
+  assert.ok(lips?.clips.length === 1, JSON.stringify(tl.tracks.map((t) => t.name)));
+  assert.ok(JSON.stringify(tl).includes("Made with AI"), "the AI tag is on the video");
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo matching lips");
+  const report = await invoke("post_check", { whereTo: "tiktok" });
+  const label = report.items.find((i) => i.code === "aiLabel");
+  assert.equal(label.ok, false);
+  assert.equal(label.reason, "aiFace");
+  await browser.$('[data-testid="undo"]').click();
+  await browser.waitUntil(async () => (await lipMarks()).length === before, { timeoutMsg: "undo left the AI mark" });
+  assert.ok(!(await project()).timeline.tracks.some((t) => t.name === "Lip sync" && t.clips.length), "undo took the picture away");
+
+  // The blue clip is someone else: refused, nothing changes.
+  await lipSyncOn(blue.id);
+  await browser.$('[data-testid="lip-sync-source-record"]').click();
+  await browser.$('[data-testid="lip-sync-record"]').click();
+  await browser.pause(1000);
+  await browser.$('[data-testid="lip-sync-go"]').click();
+  await browser.waitUntil(async () => (await text(".toast-error"))?.includes("isn't the person"), { timeout: 20000, timeoutMsg: "another face was not refused" });
+  await shot("match-lips-refused");
+  assert.equal((await lipMarks()).length, before);
+  await browser.$('[data-testid="lip-sync"] .modal-row .ghost').click();
+  await browser.$('[data-testid="lip-sync"]').waitForExist({ reverse: true });
+});
+
+test("talking photo: off until turned on, then a photo of a face that agreed talks", async () => {
+  const photo = join(work, "red-face.png");
+  execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=red:size=360x640", "-frames:v", "1", photo]);
+  await toHome();
+  await openRed();
+  const imported = await invoke("import_media", { paths: [photo] });
+  assert.ok(!imported.error, imported.error);
+  const tl = (await project()).timeline;
+  const still = tl.tracks.flatMap((t) => t.clips).find((c) => tl.assets[c.asset]?.kind === "image");
+  assert.ok(still, "the photo is on the timeline");
+  await browser.waitUntil(async () => browser.$(`[data-clip-id="${still.id}"]`).isExisting(), { timeoutMsg: "no photo clip" });
+  // Off by default: the window says so and offers nothing.
+  await lipSyncOn(still.id);
+  assert.ok((await text('[data-testid="lip-sync"]')).includes("Talking photos are off"));
+  assert.equal(await browser.$('[data-testid="lip-sync-record"]').isEnabled(), false);
+  await browser.$('[data-testid="lip-sync"] .modal-row .ghost').click();
+
+  // Turned on in Your presenter's More options (this stand-in card is strong enough).
+  await browser.$('[data-testid="back"]').click();
+  await home("home-presenter");
+  await more("presenter");
+  await browser.$('[data-testid="presenter-photo"]').click();
+  await browser.waitUntil(async () => (await invoke("presenter_state", {})).photo === true, { timeoutMsg: "talking photos did not turn on" });
+  await shot("presenter-photo");
+  await browser.$('[data-testid="presenter-close"]').click();
+
+  await openRed();
+  const before = (await lipMarks()).length;
+  await lipSyncOn(still.id);
+  await browser.$('[data-testid="lip-sync-source-record"]').click();
+  await browser.$('[data-testid="lip-sync-record"]').click();
+  await browser.pause(1200);
+  await browser.$('[data-testid="lip-sync-go"]').click();
+  await browser.$('[data-testid="lip-sync"]').waitForExist({ reverse: true, timeout: 30000, timeoutMsg: "the photo did not talk" });
+  const marks = await lipMarks();
+  assert.equal(marks.length, before + 1);
+  assert.equal(marks.at(-1).kind, "talkingPhoto");
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo making a talking photo");
+  await browser.$('[data-testid="undo"]').click();
+  await browser.waitUntil(async () => (await lipMarks()).length === before, { timeoutMsg: "undo left the talking photo" });
+  // Off again, so later runs start from the default.
+  await browser.$('[data-testid="back"]').click();
+  await home("home-presenter");
+  await more("presenter");
+  await browser.$('[data-testid="presenter-photo"]').click();
+  await browser.waitUntil(async () => (await invoke("presenter_state", {})).photo === false);
+  await browser.$('[data-testid="presenter-close"]').click();
 });

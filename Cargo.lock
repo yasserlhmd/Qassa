@@ -5526,6 +5526,7 @@ dependencies = [
  "qassa-matte",
  "qassa-media",
  "qassa-music",
+ "qassa-presenter",
  "qassa-speech",
  "qassa-style",
  "qassa-sync",
@@ -5614,6 +5615,21 @@ name = "qassa-music"
 version = "0.1.0-dev"
 dependencies = [
  "serde",
+]
+
+[[package]]
+name = "qassa-presenter"
+version = "0.1.0-dev"
+dependencies = [
+ "qassa-clone",
+ "qassa-engine",
+ "qassa-media",
+ "qassa-timeline",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+ "tract-onnx 0.23.11",
 ]
 
 [[package]]

@@ -1,0 +1,25 @@
+# What the presenter helper needs besides PyTorch, for Python 3.10.
+# PyTorch itself comes from PyTorch's own index for the graphics card (CUDA
+# or ROCm), so it is left out of the locks; torch is named here only so the
+# versions of its own dependencies (sympy, networkx, ...) fit it.
+#
+# One lock per system, made again with (triple: x86_64-unknown-linux-gnu,
+# x86_64-pc-windows-msvc, aarch64-apple-darwin):
+#   uv pip compile requirements.in --python-platform <triple> \
+#     --python-version 3.10 --exclude-newer 2026-11-15 --generate-hashes \
+#     --no-emit-package torch --no-emit-package torchvision \
+#     --no-emit-package triton -o requirements-<linux|windows|macos>.lock
+# then each nvidia-* entry (CUDA's own wheels, which torch brings from its
+# index) is taken out. A test in install.rs checks the locks stay that way.
+torch==2.5.1
+torchvision==0.20.1
+diffusers==0.30.2
+transformers==4.39.2
+accelerate==0.28.0
+huggingface-hub==0.25.2
+safetensors==0.4.5
+numpy==1.26.4
+opencv-python-headless==4.10.0.84
+soundfile==0.12.1
+librosa==0.10.2.post1
+einops==0.8.0

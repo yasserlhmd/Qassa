@@ -13,6 +13,8 @@ crates/qassa-director   the AI director: best moments for shorts, titles and hoo
 crates/qassa-matte      background removal: finds the person in each frame (RVM, tract), mask cache
 crates/qassa-music      original music per mood, written by code to fit the video length
 crates/qassa-think      helper program that runs the language model (llama.cpp) in its own process
+crates/qassa-clone      Your voice: consent check, voice copies, read in my voice, change voice
+crates/qassa-presenter  Your presenter: face consent and matching, Presenter pack install, lip-sync helper protocol
 apps/desktop           Tauri 2 desktop app (React + TypeScript UI in src/, Rust shell in src-tauri/)
 ```
 
@@ -60,6 +62,8 @@ microphone, so they need no downloads:
 | `QASSA_FAKE_THINK=1` | Simple rules instead of the Qwen model (Shorts, Ask Qassa) |
 | `QASSA_FAKE_MIC=1` | Records a hum instead of the microphone |
 | `QASSA_FAKE_CLONE=1` | Copies of a voice are a hum, with no model download (Your voice) |
+| `QASSA_FAKE_PRESENTER=1` | Presenter pack installs in a moment with nothing downloaded; matched lips are drawn as a dark mouth; the consent take is a coloured stand-in clip (Your presenter) |
+| `QASSA_FAKE_FACE` | With the above, the stand-in consent take is `blue` or `green` instead of red |
 | `QASSA_MODEL_MIRROR` | Replaces `https://huggingface.co/` in the voice models' addresses |
 | `QASSA_PROJECTS_DIR` | Use another folder for projects and settings |
 | `QASSA_MODELS_DIR` | Use another folder for AI models |

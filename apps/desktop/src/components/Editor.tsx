@@ -27,6 +27,7 @@ import { LayoutControl } from "./Layout";
 import { MoreMenu, Shortcuts, VoiceOver, type MoreItem } from "./More";
 import { Speak } from "./Speak";
 import { ChangeVoice } from "./YourVoice";
+import { LipSync, type LipSyncClip } from "./Presenter";
 import { PostKit } from "./PostKit";
 import { Cover } from "./Cover";
 import { allJoinClips } from "../transitionMath";
@@ -124,6 +125,8 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
   const [speakAt, setSpeakAt] = useState<Time | null>(null);
   // "Change voice": the clip it works on (null: none with sound selected).
   const [changing, setChanging] = useState<{ clip: Id | null } | null>(null);
+  // "Match lips to new voice": the clip it works on (null: no picture selected).
+  const [lipSync, setLipSync] = useState<{ clip: LipSyncClip | null } | null>(null);
   const [postKitOpen, setPostKitOpen] = useState(false);
   const [coverOpen, setCoverOpen] = useState(false);
   const [slideOffer, setSlideOffer] = useState<Id[] | null>(null);
@@ -342,6 +345,13 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
           const tl = snap.timeline;
           const clip = tl.tracks.flatMap((tr) => tr.clips).find((c) => state.current.selected.includes(c.id) && tl.assets[c.asset]?.hasAudio);
           setChanging({ clip: clip?.id ?? null });
+        } else if (what === "lipSync") {
+          setPlaying(false);
+          const tl = snap.timeline;
+          const pictures = tl.tracks.filter((tr) => tr.kind === "video").flatMap((tr) => tr.clips);
+          const clip = pictures.find((c) => state.current.selected.includes(c.id));
+          const asset = clip ? tl.assets[clip.asset] : undefined;
+          setLipSync({ clip: clip && asset ? { id: clip.id, kind: asset.kind, speed: clip.speed ?? 1, seconds: clip.duration / TICKS_PER_SECOND } : null });
         } else if (what === "postKit") {
           setPlaying(false);
           setPostKitOpen(true);
@@ -1020,6 +1030,7 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
           onClose={() => setSpeakAt(null)}
         />
       )}
+      {lipSync && <LipSync clip={lipSync.clip} onDone={update} onError={onError} onClose={() => setLipSync(null)} />}
       {changing && <ChangeVoice clip={changing.clip} onDone={update} onError={onError} onClose={() => setChanging(null)} />}
       {voiceAt !== null && (
         <VoiceOver

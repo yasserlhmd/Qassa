@@ -74,6 +74,34 @@ fn every_feature_gets_a_row() {
 }
 
 #[test]
+fn the_presenter_needs_a_graphics_card_that_can_run_it() {
+    let nvidia = |gb: f32| presenter_fit(&facts(32.0, Some(gb)));
+    assert_eq!((nvidia(16.0).accel, nvidia(16.0).level, nvidia(16.0).photo), (Accel::Cuda, Level::Fast, true));
+    assert_eq!((nvidia(8.0).level, nvidia(8.0).photo, nvidia(8.0).seconds_per_second), (Level::Fast, false, 2.0));
+    assert_eq!(nvidia(6.0).level, Level::Slower);
+    assert_eq!((nvidia(4.0).accel, nvidia(4.0).reason), (Accel::None, Some("cardMemory")));
+    // The processor alone is not offered, and a small computer is not either.
+    assert_eq!(presenter_fit(&facts(32.0, None)).reason, Some("card"));
+    assert_eq!(presenter_fit(&facts(8.0, Some(16.0))).reason, Some("memory"));
+    // NVIDIA on the open driver has no CUDA.
+    assert_eq!(presenter_fit(&Facts { nouveau: true, ..facts(32.0, Some(12.0)) }).reason, Some("driver"));
+    // AMD on Linux: best effort, slower; not on Windows.
+    let amd = |os: &str| {
+        let mut f = facts(32.0, None);
+        f.os = os.into();
+        f.gpus = vec![Gpu { name: "Radeon".into(), vendor: "amd".into(), discrete: true, memory_gb: Some(16.0) }];
+        presenter_fit(&f)
+    };
+    assert_eq!((amd("linux").accel, amd("linux").level, amd("linux").photo), (Accel::Rocm, Level::Slower, false));
+    assert_eq!(amd("windows").accel, Accel::None);
+    let mac = Facts { os: "macos".into(), arm: true, ..facts(16.0, None) };
+    assert_eq!(presenter_fit(&mac).accel, Accel::Mps);
+    // The device screen's row says how long ten minutes take.
+    let v = verdicts(&profile(facts(32.0, Some(8.0)), fast(), "nvenc"));
+    assert_eq!(v.iter().find(|v| v.feature == "presenter").unwrap().minutes_per_10, Some(20.0));
+}
+
+#[test]
 fn a_chosen_model_shows_in_its_row() {
     let mut p = profile(facts(32.0, Some(16.0)), fast(), "nvenc");
     p.overrides.insert("captions".into(), "small".into());

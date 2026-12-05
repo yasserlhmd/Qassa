@@ -39,6 +39,9 @@ What the words mean:
 | Music, Cut to the beat, sound effects, read aloud | Fast | Fast | Fast | Fast | Fast |
 | Export 1080p | Slower | Slower | Fast | Fast | Fast |
 | Export 4K | Slower | Slower | Slower | Fast | Fast |
+| Your presenter (match lips to new words) | Not on this device | Not on this device | Not on this device† | Slower† | Fast† |
+
+† Needs an NVIDIA card with 6 GB or more (fast from 8 GB) and the maker's driver, an AMD card with 8 GB or more on Linux (slower, still being tested), or an Apple silicon Mac with 16 GB (slower), plus 12 GB of memory. It is an optional download, shown only when this computer can run it.
 
 \* Turn on smooth preview copies and it becomes fast. See [Make Qassa faster](tutorials/faster.md#smooth-preview-copies-for-4k-and-phone-video).
 
