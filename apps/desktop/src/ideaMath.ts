@@ -45,6 +45,14 @@ export function voicesFor(voices: TtsVoice[], lang: AdLang): TtsVoice[] {
   return voices.filter((v) => v.language === lang).sort((a, b) => Number(a.missing > 0) - Number(b.missing > 0));
 }
 
+/** The voice picked first for a text-and-voice video: the first Piper voice
+ * offered, or `own` ("My own voice") where Piper cannot read (phones). Null
+ * while the voices are still loading. */
+export function startVoice(offered: readonly { id: string }[], piper: boolean, own: string): string | null {
+  if (!piper) return own;
+  return offered[0]?.id ?? null;
+}
+
 /** The project's name: the idea, short; else the fallback. */
 export function draftName(topic: string, fallback: string): string {
   const one = topic.replace(/\s+/g, " ").trim();

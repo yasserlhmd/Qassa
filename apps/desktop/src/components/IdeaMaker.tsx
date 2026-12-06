@@ -9,7 +9,8 @@ import type { Snapshot } from "../types";
 import { fileName } from "../types";
 import { Prompter } from "./Prompter";
 import { beatSeconds, finalScript, makeDraft, num, shotFor, sizeText, sortIssues, type AdIssue, type AdQuestion, type BeatKind } from "../adsMath";
-import { draftName, ideaBrief, ideaErrorCode, textCards, voicesFor, wayFor, type IdeaBrief, type IdeaPlan, type IdeaVoice, type IdeaWay } from "../ideaMath";
+import { offered as deviceOffers } from "../platform";
+import { draftName, ideaBrief, ideaErrorCode, startVoice, textCards, voicesFor, wayFor, type IdeaBrief, type IdeaPlan, type IdeaVoice, type IdeaWay } from "../ideaMath";
 
 const STEPS = ["idea", "questions", "plan", "make"] as const;
 type Step = (typeof STEPS)[number];
@@ -88,6 +89,8 @@ export function IdeaMaker(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
   const beatLabels = useMemo(() => Object.fromEntries(Object.entries(BEAT_KEYS).map(([k, key]) => [k, t(key)])) as Record<BeatKind, string>, [t]);
   const scriptLang = plan?.scriptLanguage ?? lang;
   const offered = useMemo(() => voicesFor(voices, scriptLang), [voices, scriptLang]);
+  // Piper reads aloud only on a computer (the same as "Read aloud").
+  const piper = deviceOffers("speak");
 
   // ---- Idea and questions ----
 
@@ -168,12 +171,14 @@ export function IdeaMaker(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
 
   useEffect(() => {
     if (step !== "make" || way !== "text" || voices.length) return;
-    api.ttsVoices().then(setVoices, onError);
+    if (piper) api.ttsVoices().then(setVoices, onError);
     voiceApi.state().then((s) => setCopies(readingVoices(s.profiles)), () => setCopies([]));
-  }, [step, way, voices.length, onError]);
+  }, [step, way, voices.length, onError, piper]);
   useEffect(() => {
-    if (voiceId === null && offered.length) setVoiceId(offered[0].id);
-  }, [offered, voiceId]);
+    if (voiceId !== null) return;
+    const first = startVoice(offered, piper, OWN);
+    if (first !== null) setVoiceId(first);
+  }, [offered, voiceId, piper]);
 
   useEffect(() => {
     const un = listen<number>("idea-voice-read", (e) => setReading(e.payload));

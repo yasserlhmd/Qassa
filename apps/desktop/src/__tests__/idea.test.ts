@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { draftName, ideaBrief, ideaErrorCode, textCards, voicesFor, wayFor } from "../ideaMath";
+import { draftName, ideaBrief, ideaErrorCode, startVoice, textCards, voicesFor, wayFor } from "../ideaMath";
 import type { TtsVoice } from "../api";
 
 const voice = (id: string, language: string, missing: number): TtsVoice => ({ id, name: id, language, female: false, bytes: 1, licence: "", free: true, missing });
@@ -37,6 +37,10 @@ describe("make a video from an idea", () => {
     const all = [voice("ar-a", "ar", 100), voice("en-a", "en", 0), voice("ar-b", "ar", 0)];
     expect(voicesFor(all, "ar").map((v) => v.id)).toEqual(["ar-b", "ar-a"]);
     expect(voicesFor(all, "en").map((v) => v.id)).toEqual(["en-a"]);
+    // A phone has no Piper: "My own voice" from the start, not a voice that would fail.
+    expect(startVoice(voicesFor(all, "ar"), true, "")).toBe("ar-b");
+    expect(startVoice([], true, "")).toBeNull();
+    expect(startVoice(voicesFor(all, "ar"), false, "")).toBe("");
   });
 
   it("names the project after the idea, kept short", () => {

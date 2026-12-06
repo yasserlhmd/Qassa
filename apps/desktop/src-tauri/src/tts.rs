@@ -46,13 +46,24 @@ pub struct VoiceInfo {
     missing: u64,
 }
 
+/// Piper's voices, or none on a phone: Piper has no Android or iOS build,
+/// so reading there would only fail (the idea video then uses "My own
+/// voice", like read aloud, which phones hide too).
 #[tauri::command]
 pub fn tts_voices(app: AppHandle) -> Vec<VoiceInfo> {
+    if !piper_here(cfg!(mobile)) {
+        return Vec::new();
+    }
     let v = voices(&app);
     VOICES
         .iter()
         .map(|voice| VoiceInfo { voice: *voice, missing: if fake() { 0 } else { v.as_ref().map_or(voice.bytes, |v| v.missing_bytes(voice)) } })
         .collect()
+}
+
+/// Whether Piper can read on this device.
+fn piper_here(phone: bool) -> bool {
+    !phone
 }
 
 #[derive(Clone, Serialize)]
@@ -237,6 +248,13 @@ pub(crate) fn tone(seconds: f32) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn phones_offer_no_piper_voices() {
+        assert!(!piper_here(true));
+        assert!(piper_here(false));
+        assert_eq!(piper_here(cfg!(mobile)), !cfg!(mobile));
+    }
 
     #[test]
     fn a_file_is_named_after_the_voice_that_really_read_it() {
