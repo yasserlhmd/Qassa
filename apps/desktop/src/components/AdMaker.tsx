@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { open } from "@tauri-apps/plugin-dialog";
+import { pickFiles as pickLocal } from "../pick";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { adsApi, api, type AdSeeProgress } from "../api";
@@ -70,9 +70,7 @@ const CLIP_EXTENSIONS = ["mp4", "mov", "m4v", "webm", "mkv", "avi", ...PHOTO_EXT
 async function pickFiles(name: string, extensions: string[], multiple: boolean): Promise<string[]> {
   const hook = (window as { __qassaPickFiles?: () => string[] }).__qassaPickFiles;
   if (hook) return hook();
-  const picked = await open({ multiple, filters: [{ name, extensions }] });
-  if (!picked) return [];
-  return Array.isArray(picked) ? picked : [picked];
+  return pickLocal({ filters: [{ name, extensions }] }, multiple);
 }
 
 /** "Make an ad": product → questions → plan → film → finish, then a draft on the timeline. */

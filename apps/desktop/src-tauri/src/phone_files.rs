@@ -4,6 +4,10 @@
 //! ending. iOS hands out `file://` addresses of copies in the app's temporary
 //! folder, which iOS empties when it likes: those are moved into "Media" too.
 //! On a computer, paths pass through unchanged.
+//!
+//! Every picker on a phone goes through here: "Add clips" inside
+//! import_media, every other picker (logo, background, subtitles, "On top",
+//! series and ad clips, style videos) through [`local_files`] first.
 
 // The naming helpers are only called on a phone (and in the tests).
 #![cfg_attr(desktop, allow(dead_code))]
@@ -46,8 +50,36 @@ pub fn sniff_ext(head: &[u8]) -> &'static str {
         "flac"
     } else if at(0, b"ID3") || (head.len() > 1 && head[0] == 0xFF && head[1] & 0xE0 == 0xE0) {
         "mp3"
+    } else if head.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(head).starts_with(b"WEBVTT") {
+        "vtt"
+    } else if head.windows(3).any(|w| w == b"-->") {
+        "srt"
     } else {
         "mp4"
+    }
+}
+
+/// The ending in a picked address's name ("subs.SRT" gives "srt"), when it
+/// has one: subtitles, styles and pictures keep what they are.
+pub fn ext_from_uri(uri: &str) -> Option<String> {
+    let name = last_name(uri);
+    let (stem, ext) = name.rsplit_once('.')?;
+    (!stem.is_empty() && is_ending(ext)).then(|| ext.to_ascii_lowercase())
+}
+
+/// A name ending: a few letters or digits ("mp4", "qassastyle").
+fn is_ending(e: &str) -> bool {
+    (1..=10).contains(&e.len()) && e.chars().all(|c| c.is_ascii_alphanumeric())
+}
+
+/// The address's last part, decoded: ".../document/primary%3ADownload%2Fa.srt"
+/// gives "a.srt" (a folder inside the part counts too).
+fn last_name(uri: &str) -> String {
+    let last = uri.trim_end_matches('/').rsplit('/').next().unwrap_or("");
+    let decoded = percent_decode(last);
+    match decoded.rsplit_once('/') {
+        Some((_, tail)) if !tail.is_empty() => tail.to_owned(),
+        _ => decoded,
     }
 }
 
@@ -55,11 +87,10 @@ pub fn sniff_ext(head: &[u8]) -> &'static str {
 /// ".../document/video%3A1234" becomes "video 1234". Never empty, never a
 /// character a file name cannot have.
 pub fn name_from_uri(uri: &str) -> String {
-    let last = uri.trim_end_matches('/').rsplit('/').next().unwrap_or("");
-    let decoded = percent_decode(last);
+    let decoded = last_name(uri);
     // A name that already has an ending keeps only its stem.
     let stem = match decoded.rsplit_once('.') {
-        Some((s, e)) if !s.is_empty() && e.len() <= 5 && e.chars().all(|c| c.is_ascii_alphanumeric()) => s.to_owned(),
+        Some((s, e)) if !s.is_empty() && is_ending(e) => s.to_owned(),
         _ => decoded,
     };
     let clean: String = stem.chars().map(|c| if "/\\:*?\"<>|%".contains(c) || c.is_control() { ' ' } else { c }).collect();
@@ -117,7 +148,8 @@ pub fn local_copies(app: &AppHandle, paths: &[String]) -> Result<Vec<String>, St
         let dir = crate::projects::projects_dir(app)?.join("Media");
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let size = src.metadata().map(|m| m.len()).ok();
-        let target = free_target(&dir, &name_from_uri(p), sniff_ext(&head), size);
+        let ext = ext_from_uri(p).unwrap_or_else(|| sniff_ext(&head).to_owned());
+        let target = free_target(&dir, &name_from_uri(p), &ext, size);
         if !target.exists() {
             let part = target.with_extension("part");
             let mut dst = std::fs::File::create(&part).map_err(|e| e.to_string())?;
@@ -206,6 +238,13 @@ pub fn local_copies(_app: &tauri::AppHandle, paths: &[String]) -> Result<Vec<Str
     Ok(paths.to_vec())
 }
 
+/// Picked files the app can open (see [`local_copies`]): the web side calls
+/// this after every file picker on a phone, before using what was picked.
+#[tauri::command(async)]
+pub fn local_files(app: tauri::AppHandle, paths: Vec<String>) -> Result<Vec<String>, String> {
+    local_copies(&app, &paths)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -225,7 +264,19 @@ mod tests {
         assert_eq!(sniff_ext(b"ID3\x04"), "mp3");
         assert_eq!(sniff_ext(&[0xFF, 0xFB, 0x90]), "mp3");
         assert_eq!(sniff_ext(b"OggS"), "ogg");
+        assert_eq!(sniff_ext(b"WEBVTT\n\n00:01.000 --> 00:02.000"), "vtt");
+        assert_eq!(sniff_ext(b"\xEF\xBB\xBFWEBVTT"), "vtt");
+        assert_eq!(sniff_ext(b"1\r\n00:00:01,000 --> 00:00:02,000\r\nHi"), "srt");
         assert_eq!(sniff_ext(b""), "mp4", "unknown: FFmpeg looks inside anyway");
+    }
+
+    #[test]
+    fn endings_from_phone_addresses() {
+        assert_eq!(ext_from_uri("content://com.android.providers.downloads.documents/document/primary%3ADownload%2Fsubs.SRT").as_deref(), Some("srt"));
+        assert_eq!(ext_from_uri("content://x/root/Look.qassastyle").as_deref(), Some("qassastyle"));
+        assert_eq!(ext_from_uri("content://com.android.providers.media.documents/document/image%3A42"), None);
+        assert_eq!(ext_from_uri("content://media/external/video/media/42"), None);
+        assert_eq!(ext_from_uri("content://x/.hidden"), None);
     }
 
     #[test]
@@ -247,5 +298,6 @@ mod tests {
         assert_eq!(name_from_uri("content://x/"), "x");
         assert_eq!(name_from_uri("content://x/%2F%3A"), "Phone video");
         assert_eq!(name_from_uri("content://x/%D8%B1%D8%AD%D9%84%D8%A9.mp4"), "رحلة");
+        assert_eq!(name_from_uri("content://downloads/document/primary%3ADownload%2FMy%20subs.srt"), "My subs");
     }
 }

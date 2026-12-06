@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { open } from "@tauri-apps/plugin-dialog";
+import { pickFile } from "../pick";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { api, type CaptionLine, type ThinkState } from "../api";
 import { useLang, useT, type Key } from "../i18n";
@@ -192,7 +192,7 @@ export function CaptionsPanel(p: Props) {
 
   async function importFile() {
     const hook = (window as { __qassaPickFile?: () => string }).__qassaPickFile;
-    const picked = hook ? hook() : await open({ multiple: false, filters: [{ name: t("subsFiles"), extensions: ["srt", "vtt"] }] });
+    const picked = hook ? hook() : await pickFile({ filters: [{ name: t("subsFiles"), extensions: ["srt", "vtt"] }] });
     if (typeof picked !== "string") return;
     try {
       onSnap(await api.importSubtitles(picked));

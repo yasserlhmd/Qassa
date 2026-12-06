@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { open } from "@tauri-apps/plugin-dialog";
+import { pickFile } from "../pick";
 import { useT, type Key } from "../i18n";
 import type { Asset, Clip, Command, Corner, Id, Snapshot, Time, Track } from "../types";
 import { api } from "../api";
@@ -83,7 +83,7 @@ export function LayoutControl(p: {
     const hook = (window as { __qassaPickFile?: () => string }).__qassaPickFile;
     const picked = hook
       ? hook()
-      : await open({ multiple: false, filters: [{ name: t("onTopFiles"), extensions: ["mp4", "mov", "mkv", "webm", "m4v", "avi", "png", "jpg", "jpeg", "webp"] }] });
+      : await pickFile({ filters: [{ name: t("onTopFiles"), extensions: ["mp4", "mov", "mkv", "webm", "m4v", "avi", "png", "jpg", "jpeg", "webp"] }] });
     if (typeof picked !== "string") return;
     try {
       p.onSnap(await p.addOnTop(picked, p.playhead));

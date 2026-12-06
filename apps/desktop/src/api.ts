@@ -136,6 +136,8 @@ export const api = {
   syncPrefs: () => invoke<Record<string, unknown>>("sync_prefs"),
   getProject: () => invoke<Snapshot>("get_project"),
   importMedia: (paths: string[]) => invoke<Snapshot>("import_media", { paths }),
+  /** Picked files copied into Qassa's folder on a phone (see pick.ts). */
+  localFiles: (paths: string[]) => invoke<string[]>("local_files", { paths }),
   execute: (command: Command) => invoke<Snapshot>("execute", { command }),
   newId: (prefix: string) => invoke<string>("new_id", { prefix }),
   undo: () => invoke<Snapshot>("undo"),

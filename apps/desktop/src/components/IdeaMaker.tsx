@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { open } from "@tauri-apps/plugin-dialog";
+import { pickFile } from "../pick";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { adsApi, api, ideaApi, voiceApi, type TtsVoice } from "../api";
@@ -25,8 +25,7 @@ const OWN = "";
 async function pickClip(name: string): Promise<string | null> {
   const hook = (window as { __qassaPickFiles?: () => string[] }).__qassaPickFiles;
   if (hook) return hook()[0] ?? null;
-  const picked = await open({ multiple: false, filters: [{ name, extensions: CLIP_EXTENSIONS }] });
-  return typeof picked === "string" ? picked : null;
+  return pickFile({ filters: [{ name, extensions: CLIP_EXTENSIONS }] });
 }
 
 /** "Make a video from an idea": idea → questions → plan → make. Make is

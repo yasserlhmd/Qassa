@@ -6,7 +6,7 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { ExportIcon } from "./Icons";
 import { useDismiss } from "../hooks";
 // Try two hooks
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { pickFile } from "../pick";
 import { MAX_TRIES, hookLetter, savedTries, startTries, triesToMake, type HookTry } from "../hookMath";
 import { fileName } from "../types";
 
@@ -14,8 +14,7 @@ import { fileName } from "../types";
 async function pickClip(name: string): Promise<string | null> {
   const hook = (window as { __qassaPickFiles?: () => string[] }).__qassaPickFiles;
   if (hook) return hook()[0] ?? null;
-  const picked = await openDialog({ multiple: false, filters: [{ name, extensions: ["mp4", "mov", "m4v", "webm", "mkv", "jpg", "jpeg", "png", "webp"] }] });
-  return typeof picked === "string" ? picked : null;
+  return pickFile({ filters: [{ name, extensions: ["mp4", "mov", "m4v", "webm", "mkv", "jpg", "jpeg", "png", "webp"] }] });
 }
 
 type Where = "tiktok" | "reels" | "shorts" | "youtube" | "any";

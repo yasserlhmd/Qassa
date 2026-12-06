@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { open } from "@tauri-apps/plugin-dialog";
+import { pickFile } from "../pick";
 import { api, type VideoFormat } from "../api";
 import { useLang, useT, type Key } from "../i18n";
 import { PRESETS } from "../lookMath";
@@ -247,7 +247,7 @@ function PartPicker(p: { which: "intro" | "outro"; part: SeriesPart | null; card
     const hook = (window as { __qassaPickFile?: () => string }).__qassaPickFile;
     const picked = hook
       ? hook()
-      : await open({ multiple: false, filters: [{ name: t("seriesClipFiles"), extensions: ["mp4", "mov", "m4v", "webm", "mkv", "png", "jpg", "jpeg"] }] });
+      : await pickFile({ filters: [{ name: t("seriesClipFiles"), extensions: ["mp4", "mov", "m4v", "webm", "mkv", "png", "jpg", "jpeg"] }] });
     if (typeof picked === "string") p.onPart({ kind: "file", path: picked });
   }
   return (

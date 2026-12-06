@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { MoreOptions } from "./MoreOptions";
 import { listen } from "@tauri-apps/api/event";
-import { open } from "@tauri-apps/plugin-dialog";
+import { pickFile } from "../pick";
 import { api } from "../api";
 import { useT } from "../i18n";
 import type { Backdrop, Clip, Command, GreenScreen } from "../types";
@@ -92,7 +92,7 @@ export function BackgroundButton(p: {
 
   async function picture() {
     const hook = (window as { __qassaPickFile?: () => string }).__qassaPickFile;
-    const picked = hook ? hook() : await open({ multiple: false, filters: [{ name: "Pictures", extensions: ["png", "jpg", "jpeg", "webp"] }] });
+    const picked = hook ? hook() : await pickFile({ filters: [{ name: "Pictures", extensions: ["png", "jpg", "jpeg", "webp"] }] });
     if (typeof picked === "string") choose({ kind: "image", path: picked });
   }
 

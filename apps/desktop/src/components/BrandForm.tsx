@@ -1,4 +1,4 @@
-import { open } from "@tauri-apps/plugin-dialog";
+import { pickFile } from "../pick";
 import { useState } from "react";
 import { api } from "../api";
 import { swatchesFor } from "../brandMath";
@@ -32,7 +32,7 @@ export function BrandForm({ brand, onChange, showToggle }: Props) {
 
   async function coloursFromPicture() {
     const hook = (window as { __qassaPickFile?: () => string }).__qassaPickFile;
-    const picked = hook ? hook() : await open({ multiple: false, filters: [{ name: "Pictures", extensions: ["png", "jpg", "jpeg", "webp"] }] });
+    const picked = hook ? hook() : await pickFile({ filters: [{ name: "Pictures", extensions: ["png", "jpg", "jpeg", "webp"] }] });
     if (typeof picked !== "string") return;
     setPaletteError(null);
     try {
@@ -46,7 +46,7 @@ export function BrandForm({ brand, onChange, showToggle }: Props) {
   async function chooseLogo() {
     // End-to-end tests answer the system file picker through this hook.
     const hook = (window as { __qassaPickFile?: () => string }).__qassaPickFile;
-    const picked = hook ? hook() : await open({ multiple: false, filters: [{ name: "Pictures", extensions: ["png", "jpg", "jpeg", "webp"] }] });
+    const picked = hook ? hook() : await pickFile({ filters: [{ name: "Pictures", extensions: ["png", "jpg", "jpeg", "webp"] }] });
     if (typeof picked === "string") set({ logo: picked });
   }
 

@@ -1,6 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { MoreOptions } from "./MoreOptions";
-import { open, save } from "@tauri-apps/plugin-dialog";
+import { save } from "@tauri-apps/plugin-dialog";
+import { pickFile } from "../pick";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { useLang, useT, type Key } from "../i18n";
@@ -67,8 +68,8 @@ export function StylePanel(p: { onSnap: (s: Snapshot) => void; onError: (e: unkn
   }
 
   async function copyFrom() {
-    const path = await open({ multiple: false, filters: [{ name: t("styleVideos"), extensions: VIDEO_EXTENSIONS }] });
-    if (typeof path !== "string") return;
+    const path = await pickFile({ filters: [{ name: t("styleVideos"), extensions: VIDEO_EXTENSIONS }] });
+    if (!path) return;
     setStudy(0);
     setNote(null);
     const stop = await listen<number>("style-progress", (e) => setStudy(e.payload));
@@ -114,8 +115,8 @@ export function StylePanel(p: { onSnap: (s: Snapshot) => void; onError: (e: unkn
   }
 
   async function openStyle() {
-    const path = await open({ multiple: false, filters: [{ name: t("styleFiles"), extensions: [STYLE_EXTENSION] }] });
-    if (typeof path !== "string") return;
+    const path = await pickFile({ filters: [{ name: t("styleFiles"), extensions: [STYLE_EXTENSION] }] });
+    if (!path) return;
     try {
       choose(await api.styleOpen(path, lang), true);
     } catch (e) {

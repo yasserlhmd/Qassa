@@ -630,6 +630,7 @@ pub fn run() {
             get_project,
             testing::test_switch,
             import_media,
+            phone_files::local_files,
             execute,
             new_id,
             undo,
