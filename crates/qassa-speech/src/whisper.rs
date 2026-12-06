@@ -102,9 +102,15 @@ impl WhisperTranscriber {
             let latest = latest.clone();
             params.set_progress_callback_safe(move |p: i32| *latest.lock().unwrap_or_else(|e| e.into_inner()) = p as f32 / 100.0);
         }
-        {
-            let cancel = cancel.clone();
-            params.set_abort_callback_safe(move || cancel.load(Ordering::Relaxed));
+        // Not set_abort_callback_safe: whisper-rs 0.16 hands whisper.cpp a
+        // pointer of the wrong type there, so the check reads junk, says
+        // "stop" and every run ends in "failed to encode". A plain function
+        // reading our flag instead.
+        // SAFETY: `cancel` outlives `state.full` below, which is the only
+        // time whisper.cpp calls `should_stop`.
+        unsafe {
+            params.set_abort_callback(Some(should_stop));
+            params.set_abort_callback_user_data(Arc::as_ptr(&cancel).cast_mut().cast());
         }
         let result = std::thread::scope(|s| {
             let worker = s.spawn(|| state.full(params, pcm).map(|_| state));
@@ -129,5 +135,38 @@ impl WhisperTranscriber {
         }
         progress(1.0);
         Ok((lang, words))
+    }
+}
+
+/// Asked by whisper.cpp between steps; true stops the run.
+unsafe extern "C" fn should_stop(flag: *mut std::ffi::c_void) -> bool {
+    // SAFETY: `flag` is the `AtomicBool` set in `run`, alive while whisper.cpp runs.
+    unsafe { &*flag.cast::<AtomicBool>() }.load(Ordering::Relaxed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn should_stop_reads_the_flag() {
+        let flag = AtomicBool::new(false);
+        let ptr = std::ptr::from_ref(&flag).cast_mut().cast();
+        assert!(!unsafe { should_stop(ptr) });
+        flag.store(true, Ordering::Relaxed);
+        assert!(unsafe { should_stop(ptr) });
+    }
+
+    /// With a real model (QASSA_WHISPER_MODEL=path, QASSA_WHISPER_CLIP=a
+    /// talking clip): words come back instead of "failed to encode".
+    #[test]
+    fn a_real_model_writes_words() {
+        let (Some(model), Some(clip)) = (std::env::var_os("QASSA_WHISPER_MODEL"), std::env::var_os("QASSA_WHISPER_CLIP")) else {
+            return;
+        };
+        let pcm = crate::load_pcm(clip).unwrap();
+        let mut t = WhisperTranscriber::load(model).unwrap();
+        let (_, words) = t.transcribe(&pcm, None, &mut |_| true).unwrap();
+        assert!(!words.is_empty());
     }
 }
