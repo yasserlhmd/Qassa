@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and later: what goes in Google's backup and what moves to a
+     new phone. Never the AI service key (kept in no_backup, which Android
+     leaves out by itself; an older copy beside the settings is left out
+     here) or this phone's sync identity (sync/), which must not appear on
+     a second phone. Cloud backups also skip downloaded models and fonts and
+     the videos themselves: they would pass the 25 MB backup limit, and then
+     nothing would be backed up at all. Paths are inside the app's data
+     folder, where Tauri's app folders are named after the app id. -->
+<data-extraction-rules>
+  <cloud-backup>
+    <exclude domain="root" path="org.qassa.editor/.ai-key" />
+    <exclude domain="root" path="org.qassa.editor/sync/" />
+    <exclude domain="root" path="org.qassa.editor/models/" />
+    <exclude domain="root" path="org.qassa.editor/fonts/" />
+    <exclude domain="external" path="." />
+  </cloud-backup>
+  <device-transfer>
+    <exclude domain="root" path="org.qassa.editor/.ai-key" />
+    <exclude domain="root" path="org.qassa.editor/sync/" />
+  </device-transfer>
+</data-extraction-rules>

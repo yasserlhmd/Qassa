@@ -87,6 +87,10 @@ webkit2gtk = "=3.1.0"
 keyring = { version = "3", features = ["apple-native"] }
 [target.'cfg(target_os = "windows")'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
+# On an iPhone the iOS keychain (not a file that iCloud and device backups copy).
+[target.'cfg(target_os = "ios")'.dependencies.keyring]
+version = "3"
+features = ["apple-native"]
 
 [lints]
 workspace = true

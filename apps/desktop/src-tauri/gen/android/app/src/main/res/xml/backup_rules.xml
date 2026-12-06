@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older: the same as data_extraction_rules.xml's cloud
+     backup. Never the AI service key or this phone's sync identity; no
+     models, fonts or videos (over the 25 MB limit nothing is backed up). -->
+<full-backup-content>
+  <exclude domain="root" path="org.qassa.editor/.ai-key" />
+  <exclude domain="root" path="org.qassa.editor/sync/" />
+  <exclude domain="root" path="org.qassa.editor/models/" />
+  <exclude domain="root" path="org.qassa.editor/fonts/" />
+  <exclude domain="external" path="." />
+</full-backup-content>

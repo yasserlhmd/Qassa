@@ -4,7 +4,7 @@
 //! job runs, as before.
 
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 
 /// One AI job ("captions", "shorts", "background") and a model it can use.
@@ -345,10 +345,11 @@ pub fn ai_delete(app: AppHandle, id: String) -> Result<ModelsState, String> {
 /// The choice id for "use my own AI service" (Shorts picks and hooks).
 pub const OWN: &str = "own";
 
-// Computers keep the key in the system keychain; phones in a private file.
-#[cfg_attr(mobile, allow(dead_code))]
+// Computers and iPhones keep the key in the system keychain; Android phones
+// in a private file that backups leave out.
+#[cfg_attr(target_os = "android", allow(dead_code))]
 const KEYCHAIN_SERVICE: &str = "Qassa";
-#[cfg_attr(mobile, allow(dead_code))]
+#[cfg_attr(target_os = "android", allow(dead_code))]
 const KEYCHAIN_USER: &str = "ai-service-key";
 
 /// In tests (`QASSA_PROJECTS_DIR`) the key is kept in a file beside the
@@ -357,22 +358,60 @@ fn test_key_file() -> Option<PathBuf> {
     std::env::var_os("QASSA_PROJECTS_DIR").map(|d| PathBuf::from(d).join(".ai-key"))
 }
 
-/// Phones have no system keychain Qassa can reach: the key is kept in the
-/// app's private folder, which other apps cannot read.
-#[cfg(mobile)]
+/// Android has no system keychain Qassa can reach: the key is kept in the
+/// app's private folder, which other apps cannot read, in its no_backup
+/// part, which Android never puts in a backup or moves to a new phone.
+#[cfg(target_os = "android")]
 static PHONE_KEY_FILE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
-/// At start-up on a phone: where the own-key setting keeps the key.
+/// Where Android keeps the key: `<data>/no_backup/.ai-key` (the folder
+/// Context.getNoBackupFilesDir() names).
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn no_backup_key_file(data_dir: &Path) -> PathBuf {
+    data_dir.join("no_backup").join(".ai-key")
+}
+
+/// A key saved by an older Qassa in a place backups copy: moved to `to`
+/// (or into the keychain when `to` is None), and the old file removed.
+#[cfg_attr(desktop, allow(dead_code))]
+fn move_old_key(old: &Path, to: Option<&Path>) {
+    let Ok(key) = std::fs::read_to_string(old) else { return };
+    let kept = match to {
+        _ if key.is_empty() => true,
+        Some(new) if new.exists() => true,
+        Some(new) => new.parent().is_some_and(|d| std::fs::create_dir_all(d).is_ok()) && std::fs::write(new, &key).is_ok(),
+        None => keychain_store(Some(&key)).is_ok(),
+    };
+    if kept {
+        let _ = std::fs::remove_file(old);
+    }
+}
+
+/// At start-up on a phone: where the own-key setting keeps the key, and a
+/// key an older Qassa kept in a backed-up file moved out of it.
 pub fn set_key_dir(app: &AppHandle) {
     #[cfg(mobile)]
-    if let Ok(dir) = app.path().app_config_dir() {
-        let _ = PHONE_KEY_FILE.set(dir.join(".ai-key"));
+    let old = app.path().app_config_dir().ok().map(|d| d.join(".ai-key"));
+    #[cfg(target_os = "android")]
+    if let Ok(dir) = app.path().data_dir() {
+        let file = no_backup_key_file(&dir);
+        if let Some(old) = &old {
+            move_old_key(old, Some(&file));
+        }
+        let _ = PHONE_KEY_FILE.set(file);
+    }
+    // iOS: the keychain, which iCloud does not sync for Qassa's item.
+    #[cfg(target_os = "ios")]
+    if let Some(old) = &old {
+        if test_key_file().is_none() {
+            move_old_key(old, None);
+        }
     }
     let _ = app;
 }
 
 fn key_file() -> Option<PathBuf> {
-    #[cfg(mobile)]
+    #[cfg(target_os = "android")]
     if let Some(f) = PHONE_KEY_FILE.get() {
         return Some(test_key_file().unwrap_or_else(|| f.clone()));
     }
@@ -386,9 +425,14 @@ fn load_key(_app: &AppHandle) -> Option<String> {
     keychain_load()
 }
 
-#[cfg(mobile)]
+#[cfg(target_os = "android")]
 fn keychain_load() -> Option<String> {
     None
+}
+
+#[cfg(target_os = "ios")]
+fn keychain_load() -> Option<String> {
+    keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_USER).ok()?.get_password().ok().filter(|k| !k.is_empty())
 }
 
 #[cfg(desktop)]
@@ -423,9 +467,21 @@ fn store_key(key: Option<&str>) -> Result<(), String> {
     keychain_store(key)
 }
 
-#[cfg(mobile)]
+#[cfg(target_os = "android")]
 fn keychain_store(_key: Option<&str>) -> Result<(), String> {
     Err("This phone could not keep the key.".into())
+}
+
+#[cfg(target_os = "ios")]
+fn keychain_store(key: Option<&str>) -> Result<(), String> {
+    let entry = keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_USER).map_err(|e| e.to_string())?;
+    match key {
+        Some(k) => entry.set_password(k).map_err(|e| format!("This phone could not keep the key ({e}).")),
+        None => match entry.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(e) => Err(e.to_string()),
+        },
+    }
 }
 
 #[cfg(desktop)]
@@ -506,4 +562,35 @@ pub fn ai_service_forget(app: AppHandle) -> Result<ModelsState, String> {
     }
     save(&app, &s)?;
     Ok(ai_models(app))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn android_keeps_the_key_where_backups_never_look() {
+        assert_eq!(no_backup_key_file(Path::new("/data/user/0/org.qassa.editor")), PathBuf::from("/data/user/0/org.qassa.editor/no_backup/.ai-key"));
+    }
+
+    #[test]
+    fn a_key_in_a_backed_up_file_moves_out_of_it() {
+        let dir = std::env::temp_dir().join(format!("qassa-key-move-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let old = dir.join("org.qassa.editor/.ai-key");
+        let new = no_backup_key_file(&dir);
+        std::fs::create_dir_all(old.parent().unwrap()).unwrap();
+        std::fs::write(&old, "sk-test").unwrap();
+        move_old_key(&old, Some(&new));
+        assert_eq!(std::fs::read_to_string(&new).unwrap(), "sk-test");
+        assert!(!old.exists(), "the backed-up copy is gone");
+        // A key saved since wins over an older copy, which is still removed.
+        std::fs::write(&old, "sk-old").unwrap();
+        move_old_key(&old, Some(&new));
+        assert_eq!(std::fs::read_to_string(&new).unwrap(), "sk-test");
+        assert!(!old.exists());
+        // Nothing to move: nothing happens.
+        move_old_key(&old, Some(&new));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
