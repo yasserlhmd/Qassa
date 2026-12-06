@@ -171,9 +171,7 @@ fn save(app: &AppHandle, s: &AiSettings) -> Result<(), String> {
 
 /// Memory in GB, if the system says.
 fn memory_gb() -> Option<f32> {
-    let mut sys = sysinfo::System::new();
-    sys.refresh_memory();
-    let total = sys.total_memory();
+    let total = crate::sysfacts::total_memory();
     (total > 0).then_some(total as f32 / 1_073_741_824.0)
 }
 

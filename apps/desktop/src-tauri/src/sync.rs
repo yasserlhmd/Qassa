@@ -65,7 +65,7 @@ fn save_settings(dir: &Path, s: &Settings) -> Result<(), String> {
 
 /// This computer's name as people know it, e.g. "kubuntu-desk".
 fn host_name() -> String {
-    sysinfo::System::host_name().filter(|h| !h.trim().is_empty()).unwrap_or_else(|| "My computer".into())
+    crate::sysfacts::host_name().filter(|h| !h.trim().is_empty()).unwrap_or_else(|| "My computer".into())
 }
 
 fn network(s: &Settings) -> Network {

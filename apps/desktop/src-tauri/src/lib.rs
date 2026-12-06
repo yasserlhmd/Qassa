@@ -42,6 +42,8 @@ mod shorts;
 mod steady;
 mod style;
 mod sync;
+// Memory, processor, free space, device name (sysinfo, or iOS's own calls)
+mod sysfacts;
 mod textedit;
 mod translate;
 mod tts;
