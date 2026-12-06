@@ -109,9 +109,22 @@ export function voiceErrorKey(e: unknown): Key | null {
   if (!m) return null;
   const known = [
     "noName", "notRecording", "noConsent", "tooShort", "readingShort", "busy", "notTheScript", "noProfile", "noTone",
-    "noClip", "noSound", "speed", "noWord", "notOnTimeline", "silent", "changed", "noText",
+    "noClip", "noSound", "speed", "noWord", "notOnTimeline", "silent", "changed", "noText", "notSameVoice", "notHere",
   ];
   return (known.includes(m[1]) ? `voiceErr_${m[1]}` : "voiceErr_other") as Key;
+}
+
+/** Why a consent was not accepted: the code, or the sentence (the words
+ * that must be said are listed with it). */
+export function notHeardKey(r: { codeHeard: boolean }): Key {
+  return r.codeHeard ? "myVoiceNotHeardWords" : "myVoiceNotHeardCode";
+}
+
+/** Where the voice maker goes after making a voice failed: back to the
+ * reading (the consent still holds), or to the start when the consent
+ * itself is gone (it ran out). */
+export function stepAfterFailedMake(e: unknown): "reading" | "name" {
+  return /voice:noConsent/.test(String(e)) ? "name" : "reading";
 }
 
 /** The selected words in the text panel that "Fix one word" works on:

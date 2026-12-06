@@ -6,27 +6,35 @@
 //!    SHA-256;
 //! 2. its own Python 3.10, installed by uv (nothing changes in the system);
 //! 3. the helper's packages from a lock file with every file's hash
-//!    (`helper/requirements-<os>.lock`), then PyTorch from PyTorch's own
-//!    index for the graphics card (CUDA for NVIDIA, ROCm for AMD on Linux);
-//! 4. the helper script (`helper/helper.py`) and the model files.
+//!    (`helper/requirements-<os>.lock`), then PyTorch for the graphics card
+//!    (CUDA for NVIDIA, ROCm for AMD on Linux, Metal on a Mac) from a lock
+//!    of its own, every file's hash too (`helper/torch-<kind>.lock`), both
+//!    with `--require-hashes --no-deps` and no package index or setting
+//!    taken from the computer's environment;
+//! 4. the helper script (`helper/helper.py`) and the model files, each at a
+//!    fixed revision and checked against its digest.
 //!
 //! Removing the pack deletes that folder. [`plan`] decides what to do from
 //! the device's facts; [`install`] does it through a [`Runner`], so the
 //! steps are tested without a network.
 
-use crate::faces::{SFACE, SFACE_SHA256};
+use crate::faces::SFACE;
 use crate::{PresenterError, PresenterResult};
-use qassa_clone::models::ModelFile;
+use qassa_clone::hf;
+use qassa_clone::models::{Digest, ModelFile};
 use qassa_engine::device::{Accel, PresenterFit};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 /// Bumped when the helper, its packages or its models change, so an older
 /// pack is set up again.
-pub const PACK_VERSION: u32 = 1;
+pub const PACK_VERSION: u32 = 2;
 pub const UV_VERSION: &str = "0.13.12";
 pub const PYTHON: &str = "3.10";
+/// The PyTorch every torch lock pins.
 pub const TORCH: [&str; 2] = ["torch==2.5.1", "torchvision==0.20.1"];
+/// Where packages come from when the lock does not say: PyPI.
+pub const PYPI: &str = "https://pypi.org/simple";
 pub const HELPER: &str = include_str!("../helper/helper.py");
 
 /// One uv release file.
@@ -91,45 +99,99 @@ pub fn lock_for(os: &str, arch: &str) -> Option<&'static str> {
     }
 }
 
-/// PyTorch's own index for the card; None takes PyTorch from PyPI (Macs).
-pub fn torch_index(accel: Accel) -> Option<&'static str> {
-    match accel {
-        Accel::Cuda => Some("https://download.pytorch.org/whl/cu124"),
-        Accel::Rocm => Some("https://download.pytorch.org/whl/rocm6.2"),
-        Accel::Mps | Accel::None => None,
+/// Where PyTorch for the card comes from: PyPI for NVIDIA on Linux (its
+/// wheels are the CUDA 12.4 build) and for Macs; PyTorch's own index for
+/// NVIDIA on Windows and AMD on Linux.
+pub fn torch_index(accel: Accel, os: &str) -> &'static str {
+    match (accel, os) {
+        (Accel::Cuda, "windows") => "https://download.pytorch.org/whl/cu124",
+        (Accel::Rocm, _) => "https://download.pytorch.org/whl/rocm6.2",
+        _ => PYPI,
     }
+}
+
+/// The lock of PyTorch's files for the card on this system (every file's
+/// hash), if there is one.
+pub fn torch_lock_for(os: &str, accel: Accel) -> Option<&'static str> {
+    match (os, accel) {
+        ("linux", Accel::Cuda) => Some(include_str!("../helper/torch-linux-cuda.lock")),
+        ("windows", Accel::Cuda) => Some(include_str!("../helper/torch-windows-cuda.lock")),
+        ("linux", Accel::Rocm) => Some(include_str!("../helper/torch-linux-rocm.lock")),
+        ("macos", Accel::Mps) => Some(include_str!("../helper/torch-macos.lock")),
+        _ => None,
+    }
+}
+
+/// The packages a lock pins ("name==version" lines).
+pub fn lock_pins(lock: &str) -> Vec<&str> {
+    lock.lines().filter(|l| l.chars().next().is_some_and(|c| c.is_ascii_lowercase())).map(|l| l.trim_end_matches(['\\', ' '])).collect()
+}
+
+/// Whether every pin in `lock` has at least one hash.
+pub fn fully_hashed(lock: &str) -> bool {
+    let mut pins = 0;
+    let mut hashed = 0;
+    let mut open = false;
+    for line in lock.lines() {
+        if line.chars().next().is_some_and(|c| c.is_ascii_lowercase()) {
+            pins += 1;
+            open = true;
+        } else if open && line.trim_start().starts_with("--hash=sha256:") {
+            hashed += 1;
+            open = false;
+        }
+    }
+    pins > 0 && hashed == pins
 }
 
 /// The model files, in the pack's "models" folder. MuseTalk 1.5 (MIT), the
 /// VAE it was trained with (stabilityai/sd-vae-ft-mse, MIT), Whisper tiny
 /// (MIT) for the sound, and SFace (Apache-2.0) for the face check.
+/// Each at a fixed revision of its repository, with its digest (SHA-256 for
+/// the large files; Git's SHA-1 for the small config files, the only digest
+/// published for those).
 pub const MODELS: [ModelFile; 8] = [
     ModelFile {
         file: "musetalkV15/unet.pth",
-        url: "https://huggingface.co/TMElyralab/MuseTalk/resolve/main/musetalkV15/unet.pth",
-        approx_bytes: 3_400_000_000,
+        url: hf!("TMElyralab/MuseTalk", "2bcb936e2fddb4d86db4c62fd45b387d0c061571", "musetalkV15/unet.pth"),
+        approx_bytes: 3_400_074_924,
+        digest: Digest::Sha256("7ebf6c98c181e20838e4c0054e96e944ac60d5d692cc01db42839fe11b787007"),
     },
     ModelFile {
         file: "musetalkV15/musetalk.json",
-        url: "https://huggingface.co/TMElyralab/MuseTalk/resolve/main/musetalkV15/musetalk.json",
-        approx_bytes: 1_000,
+        url: hf!("TMElyralab/MuseTalk", "2bcb936e2fddb4d86db4c62fd45b387d0c061571", "musetalkV15/musetalk.json"),
+        approx_bytes: 748,
+        digest: Digest::GitBlobSha1("b822db87e503a283fbbee73617f89dcd294cb91c"),
     },
-    ModelFile { file: "sd-vae/config.json", url: "https://huggingface.co/stabilityai/sd-vae-ft-mse/resolve/main/config.json", approx_bytes: 1_000 },
+    ModelFile {
+        file: "sd-vae/config.json",
+        url: hf!("stabilityai/sd-vae-ft-mse", "31f26fdeee1355a5c34592e401dd41e45d25a493", "config.json"),
+        approx_bytes: 547,
+        digest: Digest::GitBlobSha1("0db26717579be63eb0ddbf15b43faa43700dfe5a"),
+    },
     ModelFile {
         file: "sd-vae/diffusion_pytorch_model.safetensors",
-        url: "https://huggingface.co/stabilityai/sd-vae-ft-mse/resolve/main/diffusion_pytorch_model.safetensors",
-        approx_bytes: 334_643_268,
+        url: hf!("stabilityai/sd-vae-ft-mse", "31f26fdeee1355a5c34592e401dd41e45d25a493", "diffusion_pytorch_model.safetensors"),
+        approx_bytes: 334_643_276,
+        digest: Digest::Sha256("a1d993488569e928462932c8c38a0760b874d166399b14414135bd9c42df5815"),
     },
-    ModelFile { file: "whisper/config.json", url: "https://huggingface.co/openai/whisper-tiny/resolve/main/config.json", approx_bytes: 2_000 },
+    ModelFile {
+        file: "whisper/config.json",
+        url: hf!("openai/whisper-tiny", "169d4a4341b33bc18d8881c4b69c2e104e1cc0af", "config.json"),
+        approx_bytes: 1_983,
+        digest: Digest::GitBlobSha1("417aa9de49a132dd3eb6a56d3be2718b15f08917"),
+    },
     ModelFile {
         file: "whisper/preprocessor_config.json",
-        url: "https://huggingface.co/openai/whisper-tiny/resolve/main/preprocessor_config.json",
-        approx_bytes: 200_000,
+        url: hf!("openai/whisper-tiny", "169d4a4341b33bc18d8881c4b69c2e104e1cc0af", "preprocessor_config.json"),
+        approx_bytes: 184_990,
+        digest: Digest::GitBlobSha1("c2048dfa9fd94a052e62e908d2c4dfb18534b4d2"),
     },
     ModelFile {
         file: "whisper/model.safetensors",
-        url: "https://huggingface.co/openai/whisper-tiny/resolve/main/model.safetensors",
+        url: hf!("openai/whisper-tiny", "169d4a4341b33bc18d8881c4b69c2e104e1cc0af", "model.safetensors"),
         approx_bytes: 151_061_672,
+        digest: Digest::Sha256("7ebd0e69e78190ffe1438491fa05cc1f5c1aa3a4c4db3bc1723adbb551ea2395"),
     },
     SFACE,
 ];
@@ -184,6 +246,9 @@ pub enum PlanError {
     NotHere(&'static str),
     /// No uv or lock file for this system.
     System,
+    /// This card's PyTorch is not pinned in this version yet (its lock has
+    /// no hashes): not offered until an update brings it.
+    NotReady,
 }
 
 /// Rounded sizes by what runs the models (download, disk).
@@ -215,6 +280,9 @@ pub fn plan(fit: &PresenterFit, os: &str, arch: &str, models_missing: u64) -> Re
     };
     let uv = uv_build(os, arch).ok_or(PlanError::System)?;
     lock_for(os, arch).ok_or(PlanError::System)?;
+    if !torch_lock_for(os, fit.accel).is_some_and(fully_hashed) {
+        return Err(PlanError::NotReady);
+    }
     let (torch_down, torch_disk) = torch_size(fit.accel);
     let steps = vec![
         Step { kind: StepKind::Uv, download: uv.approx_bytes, disk: 50_000_000 },
@@ -264,13 +332,18 @@ impl Layout {
     pub fn lock(&self) -> PathBuf {
         self.dir.join("requirements.lock")
     }
+    pub fn torch_lock(&self) -> PathBuf {
+        self.dir.join("torch.lock")
+    }
     pub fn marker(&self) -> PathBuf {
         self.dir.join("pack.json")
     }
     pub fn log(&self) -> PathBuf {
         self.dir.join("helper.log")
     }
-    /// What uv is told, so it keeps everything inside the pack.
+    /// What uv is told, so it keeps everything inside the pack. Whatever
+    /// the computer's environment says about uv, pip or Python is not passed
+    /// on at all ([`cleared_env`]).
     pub fn uv_env(&self) -> Vec<(String, String)> {
         vec![
             ("UV_CACHE_DIR".into(), self.dir.join("cache").display().to_string()),
@@ -290,6 +363,18 @@ fn find_file(dir: &Path, name: &str, depth: u32) -> Option<PathBuf> {
         return None;
     }
     std::fs::read_dir(dir).ok()?.flatten().filter(|e| e.path().is_dir()).find_map(|e| find_file(&e.path(), name, depth - 1))
+}
+
+/// Settings from the computer's environment that could send uv to another
+/// package index or change what Python loads: never passed to the pack's
+/// programs (`UV_*`, `PIP_*`, `PYTHON*`, and the system's proxy-free CA
+/// overrides stay as they are).
+pub fn cleared_env(vars: impl Iterator<Item = String>) -> Vec<String> {
+    vars.filter(|k| {
+        let up = k.to_ascii_uppercase();
+        up.starts_with("UV_") || up.starts_with("PIP_") || up.starts_with("PYTHON") || up == "VIRTUAL_ENV" || up == "CONDA_PREFIX"
+    })
+    .collect()
 }
 
 /// Written last, when everything is in place.
@@ -360,20 +445,25 @@ pub trait Runner {
 pub fn commands(plan: &Plan, layout: &Layout, uv: &Path) -> Vec<(StepKind, PathBuf, Vec<String>)> {
     let s = |x: &str| x.to_owned();
     let py = layout.python().display().to_string();
-    let mut torch = vec![s("pip"), s("install"), s("--python"), py.clone()];
-    if let Some(index) = torch_index(plan.accel) {
-        torch.extend([s("--index-url"), s(index)]);
-    }
-    torch.extend(TORCH.iter().map(|t| s(t)));
+    let locked = |index: &str, lock: PathBuf| {
+        vec![
+            s("pip"),
+            s("install"),
+            s("--python"),
+            py.clone(),
+            s("--require-hashes"),
+            s("--no-deps"),
+            s("--index-url"),
+            s(index),
+            s("-r"),
+            lock.display().to_string(),
+        ]
+    };
     vec![
         (StepKind::Python, uv.to_path_buf(), vec![s("python"), s("install"), s(PYTHON)]),
         (StepKind::Python, uv.to_path_buf(), vec![s("venv"), s("--python"), s(PYTHON), layout.venv().display().to_string()]),
-        (
-            StepKind::Packages,
-            uv.to_path_buf(),
-            vec![s("pip"), s("install"), s("--python"), py, s("--require-hashes"), s("--no-deps"), s("-r"), layout.lock().display().to_string()],
-        ),
-        (StepKind::Torch, uv.to_path_buf(), torch),
+        (StepKind::Packages, uv.to_path_buf(), locked(PYPI, layout.lock())),
+        (StepKind::Torch, uv.to_path_buf(), locked(torch_index(plan.accel, plan.os), layout.torch_lock())),
     ]
 }
 
@@ -397,7 +487,7 @@ pub fn install(
     let uv = match layout.uv() {
         Some(uv) => uv,
         None => {
-            let file = ModelFile { file: plan.uv.file, url: plan.uv.url, approx_bytes: plan.uv.approx_bytes };
+            let file = ModelFile { file: plan.uv.file, url: plan.uv.url, approx_bytes: plan.uv.approx_bytes, digest: Digest::Sha256(plan.uv.sha256) };
             let mut going = true;
             runner.fetch(&[file], &layout.dir, &mut |d, t| {
                 going = progress(StepKind::Uv, d as f32 / t.max(1) as f32 * 0.9);
@@ -413,12 +503,16 @@ pub fn install(
             let args = vec!["-xf".to_owned(), archive.display().to_string(), "-C".to_owned(), layout.uv_dir().display().to_string()];
             runner.run(&tar, &args, &[], go)?;
             let _ = std::fs::remove_file(&archive);
+            let _ = std::fs::remove_file(layout.dir.join(format!("{}.verified", plan.uv.file)));
             layout.uv().ok_or_else(|| PresenterError::Install("uv is not in its archive".into()))?
         }
     };
     // 2-4. Python, the packages, PyTorch.
     let lock = lock_for(plan.os, plan.arch).ok_or_else(|| PresenterError::Install("no packages for this system".into()))?;
     std::fs::write(layout.lock(), lock)?;
+    let torch =
+        torch_lock_for(plan.os, plan.accel).filter(|l| fully_hashed(l)).ok_or_else(|| PresenterError::Install("PyTorch is not pinned for this card".into()))?;
+    std::fs::write(layout.torch_lock(), torch)?;
     let env = layout.uv_env();
     let runs = commands(plan, layout, &uv);
     for (i, (kind, program, args)) in runs.iter().enumerate() {
@@ -442,11 +536,6 @@ pub fn install(
     if !going {
         return Err(stop());
     }
-    let face = SFACE.path_in(&models);
-    if runner.checks_sums() && face.is_file() && crate::faces::sha256_file(&face)? != SFACE_SHA256 {
-        let _ = std::fs::remove_file(&face);
-        return Err(PresenterError::Damaged);
-    }
     // 6. The helper, then the mark.
     std::fs::write(layout.helper(), HELPER)?;
     let marker = Marker { pack_version: PACK_VERSION, accel: plan.accel, uv: UV_VERSION.into(), installed_at: now };
@@ -466,6 +555,9 @@ impl Runner for SystemRunner {
 
     fn run(&mut self, program: &Path, args: &[String], env: &[(String, String)], go: &dyn Fn() -> bool) -> PresenterResult<()> {
         let mut cmd = std::process::Command::new(program);
+        for k in cleared_env(std::env::vars_os().filter_map(|(k, _)| k.into_string().ok())) {
+            cmd.env_remove(k);
+        }
         cmd.args(args).envs(env.iter().map(|(k, v)| (k, v))).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null());
         cmd.stderr(std::process::Stdio::piped());
         no_window(&mut cmd);
@@ -590,13 +682,13 @@ mod tests {
     fn the_plan_follows_the_card_and_shows_the_size() {
         let models: u64 = MODELS.iter().map(|m| m.approx_bytes).sum();
         let cuda = plan(&fit(Accel::Cuda), "linux", "x86_64", models).unwrap();
-        let rocm = plan(&fit(Accel::Rocm), "linux", "x86_64", models).unwrap();
+        let rocm = PresenterFit { accel: Accel::Rocm, ..fit(Accel::Rocm) };
         assert_eq!(
             cuda.steps.iter().map(|s| s.kind).collect::<Vec<_>>(),
             [StepKind::Uv, StepKind::Python, StepKind::Packages, StepKind::Torch, StepKind::Models, StepKind::Finish]
         );
         assert!(cuda.download_bytes > 6_000_000_000 && cuda.download_bytes < 9_000_000_000, "{}", cuda.download_bytes);
-        assert!(rocm.disk_bytes > cuda.disk_bytes, "ROCm's PyTorch is bigger");
+        assert!(torch_size(rocm.accel).1 > torch_size(cuda.accel).1, "ROCm's PyTorch is bigger");
         // Models already here are not counted again.
         assert_eq!(plan(&fit(Accel::Cuda), "linux", "x86_64", 0).unwrap().download_bytes, cuda.download_bytes - models);
         assert_eq!(cuda.uv.sha256.len(), 64);
@@ -609,20 +701,61 @@ mod tests {
     }
 
     #[test]
-    fn pytorch_comes_from_its_own_index_for_the_card() {
-        assert_eq!(torch_index(Accel::Cuda), Some("https://download.pytorch.org/whl/cu124"));
-        assert!(torch_index(Accel::Rocm).unwrap().contains("rocm"));
-        assert_eq!(torch_index(Accel::Mps), None);
+    fn pytorch_is_installed_from_a_hashed_lock_for_the_card() {
+        assert_eq!(torch_index(Accel::Cuda, "windows"), "https://download.pytorch.org/whl/cu124");
+        assert_eq!(torch_index(Accel::Cuda, "linux"), PYPI, "PyPI's Linux wheels are the CUDA 12.4 build");
+        assert!(torch_index(Accel::Rocm, "linux").contains("rocm"));
+        assert_eq!(torch_index(Accel::Mps, "macos"), PYPI);
         let layout = Layout::new("/p");
-        let p = plan(&fit(Accel::Rocm), "linux", "x86_64", 0).unwrap();
+        let p = plan(&fit(Accel::Cuda), "linux", "x86_64", 0).unwrap();
         let runs = commands(&p, &layout, Path::new("/p/uv/uv"));
+        for step in [StepKind::Packages, StepKind::Torch] {
+            let args = &runs.iter().find(|r| r.0 == step).unwrap().2;
+            assert!(args.contains(&"--require-hashes".to_owned()) && args.contains(&"--no-deps".to_owned()), "{step:?}: {args:?}");
+            assert!(args.windows(2).any(|w| w[0] == "--index-url"), "{step:?}: the index is always named");
+            assert!(args.windows(2).any(|w| w[0] == "-r"), "{step:?}: from a lock");
+            assert!(!args.iter().any(|a| a.starts_with("torch==")), "{step:?}: never an unhashed name");
+        }
         let torch = &runs.iter().find(|r| r.0 == StepKind::Torch).unwrap().2;
-        assert!(torch.windows(2).any(|w| w[0] == "--index-url" && w[1].contains("rocm6.2")), "{torch:?}");
-        assert!(torch.contains(&"torch==2.5.1".to_owned()));
-        let packages = &runs.iter().find(|r| r.0 == StepKind::Packages).unwrap().2;
-        assert!(packages.contains(&"--require-hashes".to_owned()) && packages.contains(&"--no-deps".to_owned()));
+        assert!(torch.contains(&layout.torch_lock().display().to_string()));
         // uv keeps its cache and Python inside the pack.
         assert!(layout.uv_env().iter().all(|(_, v)| !v.contains('/') || v.starts_with("/p")));
+    }
+
+    #[test]
+    fn every_torch_lock_pins_with_hashes_or_the_card_is_not_offered() {
+        for (os, accel) in [("linux", Accel::Cuda), ("macos", Accel::Mps)] {
+            let lock = torch_lock_for(os, accel).unwrap();
+            assert!(fully_hashed(lock), "{os} {accel:?}");
+            let pins = lock_pins(lock);
+            assert!(pins.iter().any(|p| p.starts_with(TORCH[0])) && pins.iter().any(|p| p.starts_with(TORCH[1])), "{pins:?}");
+        }
+        assert!(lock_pins(torch_lock_for("linux", Accel::Cuda).unwrap()).iter().any(|p| p.starts_with("nvidia-cudnn-cu12==")));
+        // A card whose lock has no hashes yet: no plan, so nothing is downloaded.
+        for (os, arch, accel) in [("windows", "x86_64", Accel::Cuda), ("linux", "x86_64", Accel::Rocm)] {
+            let lock = torch_lock_for(os, accel).unwrap();
+            if !fully_hashed(lock) {
+                assert_eq!(plan(&fit(accel), os, arch, 0), Err(PlanError::NotReady));
+            }
+        }
+        assert!(!fully_hashed("torch==2.5.1\n"));
+        assert!(!fully_hashed("# only a comment\n"));
+        assert!(fully_hashed("torch==2.5.1 \\\n    --hash=sha256:ab\n"));
+    }
+
+    #[test]
+    fn the_environment_never_points_the_pack_elsewhere() {
+        let vars = ["UV_INDEX_URL", "UV_EXTRA_INDEX_URL", "PIP_INDEX_URL", "PYTHONPATH", "PYTHONHOME", "pip_extra_index_url", "HOME", "PATH", "VIRTUAL_ENV"];
+        let cleared = cleared_env(vars.iter().map(|v| v.to_string()));
+        assert_eq!(cleared, ["UV_INDEX_URL", "UV_EXTRA_INDEX_URL", "PIP_INDEX_URL", "PYTHONPATH", "PYTHONHOME", "pip_extra_index_url", "VIRTUAL_ENV"]);
+    }
+
+    #[test]
+    fn every_model_file_is_pinned_and_has_a_digest() {
+        for f in MODELS.iter() {
+            assert!(!f.url.contains("/resolve/main/"), "{}", f.url);
+            assert!(f.digest != Digest::Unknown, "{}", f.file);
+        }
     }
 
     #[test]

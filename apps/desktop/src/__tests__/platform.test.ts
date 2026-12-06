@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { codeFromScan, isIos, isPhone, markPhone } from "../platform";
+import { codeFromScan, isIos, isPhone, markPhone, offered } from "../platform";
 
 const ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36";
 const LINUX = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15";
@@ -48,5 +48,16 @@ describe("pairing by scanning", () => {
     expect(codeFromScan("qassa://pair/12345")).toBeNull();
     expect(codeFromScan("qassa://open/123456789")).toBeNull();
     expect(codeFromScan("")).toBeNull();
+  });
+});
+
+describe("what a phone offers", () => {
+  it("leaves out copied voices and moved lips, which need programs a phone does not have", () => {
+    for (const id of ["home-voice", "home-presenter", "changeVoice", "lipSync", "fix-word-mine", "speak", "shortcuts"]) {
+      expect(offered(id, true)).toBe(false);
+      expect(offered(id, false)).toBe(true);
+    }
+    expect(offered("freeze", true)).toBe(true);
+    expect(offered("home-brand", true)).toBe(true);
   });
 });

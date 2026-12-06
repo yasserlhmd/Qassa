@@ -1,38 +1,90 @@
-//! The files the voice tools need, downloaded once on first use (after the
-//! person agreed to the size shown), resuming an interrupted download.
+//! The files the voice tools (and the Presenter pack) need, downloaded once
+//! on first use (after the person agreed to the size shown), resuming an
+//! interrupted download.
 //!
-//! Only rounded sizes are published for these files, so a download is kept
-//! when it is as long as the server said (its Content-Length) rather than
-//! against a size written here; `approx_bytes` is for showing.
+//! Every file is pinned: its address names a fixed revision of the model's
+//! repository (never a branch that can move), and it carries the digest of
+//! its bytes ([`Digest`]). A download is checked before it is put in place;
+//! one that does not match is thrown away. A file that passed leaves a small
+//! note next to it ("<file>.verified"), so the check is not repeated on every
+//! start; a file without that note (from an older version, or copied in by
+//! hand) is checked again before it is used.
 
 use crate::{CloneError, CloneResult};
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
+/// What a file's bytes must hash to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Digest {
+    /// SHA-256 of the file, lower-case hex. Model repositories publish it
+    /// for every large (Git LFS) file.
+    Sha256(&'static str),
+    /// Git's own SHA-1 of the file ("blob <size>\0" then the bytes), the
+    /// only digest Hugging Face publishes for small files kept directly in
+    /// Git (a model's config JSON). With the revision pinned, it names the
+    /// exact bytes just the same.
+    GitBlobSha1(&'static str),
+    /// Not known to this build yet: such a file is never downloaded or used
+    /// (see the TODO next to it).
+    Unknown,
+}
+
+impl Digest {
+    /// The note kept next to a checked file.
+    fn note(&self) -> String {
+        match self {
+            Digest::Sha256(h) => format!("sha256:{h}"),
+            Digest::GitBlobSha1(h) => format!("gitsha1:{h}"),
+            Digest::Unknown => String::new(),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ModelFile {
     /// Name in the models folder (inside "voice-maker").
     pub file: &'static str,
+    /// Its address, at a fixed revision.
     pub url: &'static str,
     /// About how big it is, to show before downloading.
     pub approx_bytes: u64,
+    pub digest: Digest,
+}
+
+/// An address on Hugging Face pinned to one revision of its repository.
+#[macro_export]
+macro_rules! hf {
+    ($repo:literal, $rev:literal, $path:literal) => {
+        concat!("https://huggingface.co/", $repo, "/resolve/", $rev, "/", $path)
+    };
 }
 
 impl ModelFile {
     pub fn path_in(&self, dir: &Path) -> PathBuf {
         dir.join(self.file)
     }
-    pub fn is_ready_in(&self, dir: &Path) -> bool {
-        fs::metadata(self.path_in(dir)).is_ok_and(|m| m.len() > 0)
+    fn note_in(&self, dir: &Path) -> PathBuf {
+        let mut name = self.path_in(dir).into_os_string();
+        name.push(".verified");
+        PathBuf::from(name)
     }
-    /// `QASSA_MODEL_MIRROR` (a base address) replaces Hugging Face's, for a
-    /// copy of the files kept elsewhere (the NeuCodec files ask for a
-    /// sign-in on Hugging Face).
+    /// Here, and checked against its digest when it came.
+    pub fn is_ready_in(&self, dir: &Path) -> bool {
+        self.digest != Digest::Unknown
+            && fs::metadata(self.path_in(dir)).is_ok_and(|m| m.len() > 0)
+            && fs::read_to_string(self.note_in(dir)).is_ok_and(|n| n.trim() == self.digest.note())
+    }
+    /// Where to download it from. In debug builds (the tests),
+    /// `QASSA_MODEL_MIRROR` (an https base address) replaces Hugging Face's;
+    /// the app people install always uses the pinned address (the digest is
+    /// checked either way).
     pub fn source(&self) -> String {
-        match std::env::var("QASSA_MODEL_MIRROR") {
-            Ok(m) if !m.trim().is_empty() => mirrored(self.url, m.trim()),
-            _ => self.url.to_owned(),
+        let mirror = if cfg!(debug_assertions) { std::env::var("QASSA_MODEL_MIRROR").ok() } else { None };
+        match mirror.as_deref().map(str::trim).filter(|m| m.starts_with("https://")) {
+            Some(m) => mirrored(self.url, m),
+            None => self.url.to_owned(),
         }
     }
 }
@@ -51,41 +103,115 @@ pub fn missing_bytes(files: &[ModelFile], dir: &Path) -> u64 {
 }
 
 fn agent() -> ureq::Agent {
-    use ureq::tls::{RootCerts, TlsConfig};
-    // Android's own certificate check needs its Java side set up first:
-    // there the built-in list is used.
-    let roots = if cfg!(target_os = "android") { RootCerts::WebPki } else { RootCerts::PlatformVerifier };
-    ureq::Agent::config_builder().tls_config(TlsConfig::builder().root_certs(roots).build()).build().new_agent()
+    // Never follow a redirect from https to plain http.
+    ureq::Agent::config_builder().tls_config(qassa_speech::tls_config()).https_only(true).build().new_agent()
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Whether the file at `path` has `digest`.
+pub fn matches(path: &Path, digest: Digest) -> CloneResult<bool> {
+    use sha1::Digest as _;
+    let mut f = File::open(path)?;
+    let mut buf = vec![0u8; 1 << 16];
+    let got = match digest {
+        Digest::Unknown => return Ok(false),
+        Digest::Sha256(_) => {
+            let mut h = sha2::Sha256::new();
+            loop {
+                let n = f.read(&mut buf)?;
+                if n == 0 {
+                    break;
+                }
+                h.update(&buf[..n]);
+            }
+            hex(&h.finalize())
+        }
+        Digest::GitBlobSha1(_) => {
+            let mut h = sha1::Sha1::new();
+            h.update(format!("blob {}\0", f.metadata()?.len()).as_bytes());
+            loop {
+                let n = f.read(&mut buf)?;
+                if n == 0 {
+                    break;
+                }
+                h.update(&buf[..n]);
+            }
+            hex(&h.finalize())
+        }
+    };
+    Ok(match digest {
+        Digest::Sha256(want) | Digest::GitBlobSha1(want) => got == want,
+        Digest::Unknown => false,
+    })
+}
+
+/// Checks a file that is here but has no note (from an older version):
+/// kept with a note when it matches, deleted when not.
+fn check_unnoted(f: &ModelFile, dir: &Path) -> CloneResult<bool> {
+    let path = f.path_in(dir);
+    if !path.is_file() || f.digest == Digest::Unknown {
+        return Ok(false);
+    }
+    if matches(&path, f.digest)? {
+        fs::write(f.note_in(dir), f.digest.note())?;
+        return Ok(true);
+    }
+    let _ = fs::remove_file(&path);
+    Ok(false)
 }
 
 /// Downloads whatever of `files` is missing into `dir`. `progress(done,
 /// total)` (rounded bytes over all files) returns false to stop; a stopped
-/// download goes on from where it was next time.
+/// download goes on from where it was next time. A file whose digest this
+/// build does not know is refused before anything is downloaded.
 pub fn prepare(files: &[ModelFile], dir: &Path, progress: &mut dyn FnMut(u64, u64) -> bool) -> CloneResult<()> {
     fs::create_dir_all(dir)?;
+    if let Some(f) = files.iter().find(|f| f.digest == Digest::Unknown) {
+        return Err(CloneError::Unpinned(f.file.to_owned()));
+    }
     let total = missing_bytes(files, dir).max(1);
     let mut base = 0u64;
     for f in files.iter().filter(|f| !f.is_ready_in(dir)) {
-        fetch(&f.source(), &f.path_in(dir), &mut |d| progress((base + d).min(total), total))?;
+        if !check_unnoted(f, dir)? {
+            if let Some(parent) = f.path_in(dir).parent() {
+                fs::create_dir_all(parent)?;
+            }
+            fetch(&f.source(), f, dir, &mut |d| progress((base + d).min(total), total))?;
+        }
         base += f.approx_bytes;
     }
     Ok(())
 }
 
-/// One file, resumed from its ".download" part when there is one.
-fn fetch(url: &str, target: &Path, progress: &mut dyn FnMut(u64) -> bool) -> CloneResult<()> {
-    let part = target.with_extension("download");
+/// The first byte a "206 Partial Content" answer starts at.
+fn range_start(content_range: Option<&str>) -> Option<u64> {
+    content_range?.trim().strip_prefix("bytes ")?.split('-').next()?.trim().parse().ok()
+}
+
+/// One file, resumed from its ".download" part when there is one, checked
+/// against its digest before it takes its name.
+fn fetch(url: &str, f: &ModelFile, dir: &Path, progress: &mut dyn FnMut(u64) -> bool) -> CloneResult<()> {
+    let target = f.path_in(dir);
+    let mut part = target.clone().into_os_string();
+    part.push(".download");
+    let part = PathBuf::from(part);
     let mut have = fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
     let mut req = agent().get(url);
     if have > 0 {
         req = req.header("Range", &format!("bytes={have}-"));
     }
     let mut resp = req.call().map_err(|e| CloneError::Network(e.to_string()))?;
-    if have > 0 && resp.status().as_u16() != 206 {
+    let header = |name: &str| resp.headers().get(name).and_then(|v| v.to_str().ok()).map(str::to_owned);
+    if have > 0 && (resp.status().as_u16() != 206 || range_start(header("content-range").as_deref()) != Some(have)) {
         have = 0;
     }
-    let length: Option<u64> = resp.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok());
-    let want = length.map(|l| l + have);
+    // The length must be known, so a download cut short is never kept.
+    let length: u64 =
+        header("content-length").and_then(|v| v.parse().ok()).ok_or_else(|| CloneError::Network("the server did not say how big the file is".into()))?;
+    let want = length + have;
     let mut file = if have > 0 { OpenOptions::new().append(true).open(&part)? } else { File::create(&part)? };
     let mut body = resp.body_mut().with_config().limit(u64::MAX).reader();
     let mut buf = vec![0u8; 1 << 16];
@@ -103,11 +229,22 @@ fn fetch(url: &str, target: &Path, progress: &mut dyn FnMut(u64) -> bool) -> Clo
     }
     file.sync_all()?;
     drop(file);
-    if done == 0 || want.is_some_and(|w| w != done) {
-        let _ = fs::remove_file(&part);
+    if done != want {
+        // Cut short: what came is kept for the next try (resumed from there).
+        return Err(CloneError::Network("the download stopped early".into()));
+    }
+    finish(&part, f, dir)
+}
+
+/// Puts a finished download in place if it has the file's digest; throws it
+/// away if not.
+fn finish(part: &Path, f: &ModelFile, dir: &Path) -> CloneResult<()> {
+    if !matches(part, f.digest)? {
+        let _ = fs::remove_file(part);
         return Err(CloneError::Damaged);
     }
-    fs::rename(&part, target)?;
+    fs::rename(part, f.path_in(dir))?;
+    fs::write(f.note_in(dir), f.digest.note())?;
     Ok(())
 }
 
@@ -115,20 +252,104 @@ fn fetch(url: &str, target: &Path, progress: &mut dyn FnMut(u64) -> bool) -> Clo
 mod tests {
     use super::*;
 
-    #[test]
-    fn missing_files_are_counted_and_mirrors_keep_the_path() {
-        let dir = std::env::temp_dir().join(format!("qassa-clone-models-{}", std::process::id()));
+    fn temp(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("qassa-clone-models-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
-        let a = ModelFile { file: "a.onnx", url: "https://huggingface.co/x/y/resolve/main/a.onnx", approx_bytes: 100 };
-        let b = ModelFile { file: "b.gguf", url: "https://example.org/b.gguf", approx_bytes: 50 };
+        dir
+    }
+
+    // SHA-256 and Git blob SHA-1 of "abc".
+    const ABC_SHA256: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    const ABC_GIT: &str = "f2ba8f84ab5c1bce84a7b441cb1959cfc7093b7f";
+
+    #[test]
+    fn missing_files_are_counted_and_mirrors_keep_the_path() {
+        let dir = temp("count");
+        let a = ModelFile { file: "a.onnx", url: hf!("x/y", "0123abc", "a.onnx"), approx_bytes: 100, digest: Digest::Sha256(ABC_SHA256) };
+        let b = ModelFile { file: "b.gguf", url: "https://example.org/b.gguf", approx_bytes: 50, digest: Digest::GitBlobSha1(ABC_GIT) };
+        assert_eq!(a.url, "https://huggingface.co/x/y/resolve/0123abc/a.onnx");
         assert_eq!(missing_bytes(&[a, b], &dir), 150);
-        fs::write(a.path_in(&dir), b"x").unwrap();
-        assert_eq!(missing_bytes(&[a, b], &dir), 50);
-        assert_eq!(mirrored(a.url, "https://files.example.com/m/"), "https://files.example.com/m/x/y/resolve/main/a.onnx");
-        assert_eq!(mirrored(b.url, "https://m"), b.url, "only Hugging Face addresses move");
-        // Nothing missing: nothing is fetched (no network needed).
+        // Here but never checked: still missing until checked.
+        fs::write(a.path_in(&dir), b"abc").unwrap();
+        assert_eq!(missing_bytes(&[a, b], &dir), 150);
+        // Checked on the way (no network needed: it matches).
         prepare(&[a], &dir, &mut |_, _| panic!("no download")).unwrap();
+        assert!(a.is_ready_in(&dir));
+        assert_eq!(missing_bytes(&[a, b], &dir), 50);
+        assert_eq!(mirrored(a.url, "https://files.example.com/m/"), "https://files.example.com/m/x/y/resolve/0123abc/a.onnx");
+        assert_eq!(mirrored(b.url, "https://m"), b.url, "only Hugging Face addresses move");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn files_are_checked_by_their_digest_before_they_are_used() {
+        let dir = temp("digest");
+        let p = dir.join("x");
+        fs::write(&p, b"abc").unwrap();
+        assert!(matches(&p, Digest::Sha256(ABC_SHA256)).unwrap());
+        assert!(matches(&p, Digest::GitBlobSha1(ABC_GIT)).unwrap());
+        assert!(!matches(&p, Digest::Sha256(ABC_GIT)).unwrap());
+        assert!(!matches(&p, Digest::Unknown).unwrap());
+        // A file from an older version that does not match is deleted, not used.
+        let f = ModelFile { file: "old.onnx", url: "https://example.org/old.onnx", approx_bytes: 3, digest: Digest::Sha256(ABC_SHA256) };
+        fs::write(f.path_in(&dir), b"abd").unwrap();
+        assert!(!check_unnoted(&f, &dir).unwrap());
+        assert!(!f.path_in(&dir).exists());
+        // A finished download that does not match never takes the file's name.
+        let part = dir.join("old.onnx.download");
+        fs::write(&part, b"tampered").unwrap();
+        assert!(matches!(finish(&part, &f, &dir), Err(CloneError::Damaged)));
+        assert!(!part.exists() && !f.path_in(&dir).exists());
+        fs::write(&part, b"abc").unwrap();
+        finish(&part, &f, &dir).unwrap();
+        assert!(f.is_ready_in(&dir));
+        // A changed note (another digest) means checking again.
+        fs::write(f.note_in(&dir), "sha256:0000").unwrap();
+        assert!(!f.is_ready_in(&dir));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_file_with_no_known_digest_is_never_fetched() {
+        let dir = temp("unknown");
+        let f = ModelFile { file: "u.onnx", url: "https://example.org/u.onnx", approx_bytes: 3, digest: Digest::Unknown };
+        fs::write(f.path_in(&dir), b"abc").unwrap();
+        assert!(!f.is_ready_in(&dir), "never counted as ready");
+        assert!(matches!(prepare(&[f], &dir, &mut |_, _| panic!("no download")), Err(CloneError::Unpinned(_))));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_resumed_download_must_start_where_ours_stopped() {
+        assert_eq!(range_start(Some("bytes 100-199/200")), Some(100));
+        assert_eq!(range_start(Some("bytes */200")), None);
+        assert_eq!(range_start(None), None);
+    }
+
+    #[test]
+    fn every_model_file_is_pinned_to_a_revision() {
+        for f in crate::audar::FILES.iter().chain(crate::openvoice::FILES.iter()) {
+            assert!(!f.url.contains("/resolve/main/"), "{}", f.url);
+            assert!(f.url.starts_with("https://"), "{}", f.url);
+        }
+    }
+
+    /// Run by hand (or in CI with network): downloads each pinned file and
+    /// checks it has the digest written here. `cargo test -p qassa-clone --
+    /// --ignored pinned`.
+    #[test]
+    #[ignore]
+    fn pinned_files_have_the_digests_written_here() {
+        let dir = temp("pinned");
+        for f in crate::audar::FILES.iter().chain(crate::openvoice::FILES.iter()) {
+            if f.digest == Digest::Unknown {
+                eprintln!("TODO: no digest yet for {}", f.url);
+                continue;
+            }
+            prepare(&[*f], &dir, &mut |_, _| true).unwrap_or_else(|e| panic!("{}: {e}", f.url));
+            let _ = fs::remove_file(f.path_in(&dir));
+        }
         let _ = fs::remove_dir_all(dir);
     }
 }

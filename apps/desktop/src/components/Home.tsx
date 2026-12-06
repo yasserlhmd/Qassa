@@ -10,6 +10,7 @@ import { BrandForm } from "./BrandForm";
 import { BrandProfiles } from "./BrandProfiles";
 import { AiModels } from "./AiModels";
 import { YourVoice } from "./YourVoice";
+import { offered } from "../platform";
 import { YourPresenter } from "./Presenter";
 import { DeviceScreen } from "./DeviceScreen";
 import { UpdateBanner } from "./UpdateBanner";
@@ -165,7 +166,7 @@ export function Home({ onOpen, onError }: Props) {
               { id: "home-ai", label: t("aiModels"), go: () => setModels(true) },
               { id: "home-sync", label: t("syncTitle"), go: () => setDevices(true), badge: syncedWith > 0 ? syncedWith + 1 : 0 },
               { id: "home-device", label: t("devButton"), go: () => setDevice(true) },
-            ]}
+            ].filter((i) => offered(i.id))}
           />
           <button className="ghost" onClick={() => setLang(lang === "ar" ? "en" : "ar")}>
             {t("language")}

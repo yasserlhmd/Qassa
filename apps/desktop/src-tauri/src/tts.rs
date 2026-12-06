@@ -30,7 +30,7 @@ impl Speaking {
 /// `QASSA_FAKE_TTS=1` makes a tone as long as the words would take instead
 /// of downloading Piper. For tests.
 pub(crate) fn fake() -> bool {
-    std::env::var_os("QASSA_FAKE_TTS").is_some_and(|v| v == "1")
+    crate::testing::on("QASSA_FAKE_TTS")
 }
 
 fn voices(app: &AppHandle) -> Option<Voices> {
@@ -188,23 +188,35 @@ pub(crate) fn read_aloud(
     Ok(Read { mark: None, fell_back })
 }
 
-fn speak(app: &AppHandle, running: &AtomicBool, voice: &str, text: &str, speed: f32, at: Option<i64>) -> Result<(PathBuf, bool), String> {
-    let dir = made_dir(app, "voice-overs")?;
-    let copied = crate::myvoice::profile_id(voice).is_some();
-    let name = match (at.is_some(), copied) {
+/// The name a read-aloud file gets, from what actually read it: a copied
+/// voice ("cloned-", marked as AI) or a computer voice ("spoken-", which the
+/// ready-to-post check knows by its name), or a try ("hear-first-").
+pub(crate) fn made_name(placed: bool, copied: bool) -> &'static str {
+    match (placed, copied) {
         (false, _) => "hear-first",
         (true, true) => "cloned",
         (true, false) => "spoken",
-    };
-    let out = dir.join(format!("{name}-{}.wav", crate::basics::stamp()));
+    }
+}
+
+fn speak(app: &AppHandle, running: &AtomicBool, voice: &str, text: &str, speed: f32, at: Option<i64>) -> Result<(PathBuf, bool), String> {
+    let dir = made_dir(app, "voice-overs")?;
+    let n = crate::basics::stamp();
+    let reading = dir.join(format!("reading-{n}.wav"));
     let emit = |stage, progress: f32| {
         let _ = app.emit("tts-progress", Progress { stage, progress });
     };
-    let read = read_aloud(app, running, voice, text, speed, &out, &emit)?;
+    let read = read_aloud(app, running, voice, text, speed, &reading, &emit).inspect_err(|_| {
+        let _ = std::fs::remove_file(&reading);
+    })?;
     if !running.load(Ordering::SeqCst) {
-        let _ = std::fs::remove_file(&out);
+        let _ = std::fs::remove_file(&reading);
         return Err(VoiceError::Cancelled.to_string());
     }
+    // Named after what read it: a copied voice that fell back to a computer
+    // voice gives a "spoken-" file, so its AI label is still asked for.
+    let out = dir.join(format!("{}-{n}.wav", made_name(at.is_some(), read.mark.is_some())));
+    std::fs::rename(&reading, &out).map_err(|e| e.to_string())?;
     if let Some(at) = at {
         let engine = app.state::<Mutex<Engine>>();
         let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
@@ -225,6 +237,16 @@ pub(crate) fn tone(seconds: f32) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_is_named_after_the_voice_that_really_read_it() {
+        assert_eq!(made_name(true, true), "cloned");
+        // A copied voice that could not read: a computer voice did, so the
+        // file is named like one and the ready-to-post check asks for the label.
+        assert_eq!(made_name(true, false), "spoken");
+        assert!(qassa_checks::post::is_computer_voice(&format!("/a/voice-overs/{}-1.wav", made_name(true, false))));
+        assert_eq!(made_name(false, true), "hear-first");
+    }
 
     #[test]
     fn a_copied_voice_that_cannot_read_falls_back_to_the_texts_language() {

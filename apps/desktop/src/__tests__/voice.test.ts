@@ -11,6 +11,8 @@ import {
   profileVoice,
   readingStage,
   readingVoices,
+  notHeardKey,
+  stepAfterFailedMake,
   voiceErrorKey,
   type VoiceProfile,
 } from "../voiceMath";
@@ -110,5 +112,26 @@ describe("your voice", () => {
     for (const lang of ["en", "ar"] as const) {
       for (const k of ["op:Fix a word", "op:Change voice", "ready_aiLabel_aiVoice"]) expect(translate(lang, k as never)).not.toBe(k);
     }
+  });
+});
+
+describe("consent and making a voice (audit fixes)", () => {
+  it("words a reading by someone else and a phone in plain words", () => {
+    expect(voiceErrorKey("voice:notSameVoice")).toBe("voiceErr_notSameVoice");
+    expect(voiceErrorKey("voice:notHere")).toBe("voiceErr_notHere");
+    expect(voiceErrorKey("voice:changed")).toBe("voiceErr_changed");
+    for (const l of ["en", "ar"] as const) {
+      expect(translate(l, "voiceErr_notSameVoice")).not.toMatch(/embedding|cosine|tone/i);
+      expect(translate(l, "consentMissing", { words: "Sara" })).toContain("Sara");
+    }
+  });
+  it("after a failed make goes back to the reading while the consent holds", () => {
+    expect(stepAfterFailedMake("voice:notSameVoice")).toBe("reading");
+    expect(stepAfterFailedMake("voice:notTheScript")).toBe("reading");
+    expect(stepAfterFailedMake("voice:noConsent")).toBe("name");
+  });
+  it("says whether the code or the words were missed", () => {
+    expect(notHeardKey({ codeHeard: false })).toBe("myVoiceNotHeardCode");
+    expect(notHeardKey({ codeHeard: true })).toBe("myVoiceNotHeardWords");
   });
 });

@@ -11,6 +11,7 @@ mod captions;
 mod chat;
 // v1.7: clip check on import and ready-to-post check before export.
 mod checks;
+mod consenting;
 mod cover;
 mod crash;
 mod device;
@@ -46,6 +47,7 @@ mod style;
 mod sync;
 // Memory, processor, free space, device name (sysinfo, or iOS's own calls)
 mod sysfacts;
+mod testing;
 mod textedit;
 mod translate;
 mod tts;
@@ -76,6 +78,8 @@ pub(crate) struct Snapshot {
     project_path: Option<String>,
     dirty: bool,
     missing_media: Vec<String>,
+    /// Made with a newer Qassa: it opens, but changes are never saved.
+    read_only: bool,
 }
 
 pub(crate) fn snapshot(engine: &Engine) -> Snapshot {
@@ -91,6 +95,7 @@ pub(crate) fn snapshot(engine: &Engine) -> Snapshot {
         project_path: engine.path().map(|p| p.display().to_string()),
         dirty: engine.is_dirty(),
         missing_media: engine.missing_media(),
+        read_only: engine.read_only(),
     }
 }
 
@@ -182,7 +187,8 @@ fn rename_project(app: AppHandle, engine: Shared, name: String) -> Result<Snapsh
 fn close_project(engine: Shared, player: State<AudioPlayer>) -> Result<Snapshot, String> {
     player.stop();
     let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
-    if engine.is_dirty() {
+    // A project from a newer Qassa is never written over.
+    if engine.is_dirty() && !engine.read_only() {
         if let Some(path) = engine.path().map(|p| p.to_owned()) {
             engine.save_as(path).map_err(|e| e.to_string())?;
         }
@@ -383,7 +389,7 @@ fn save_project(app: AppHandle, engine: Shared, path: String) -> Result<Snapshot
 #[tauri::command(async)]
 fn autosave(app: AppHandle, engine: Shared) -> Result<Snapshot, String> {
     let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
-    if !engine.is_dirty() {
+    if !engine.is_dirty() || engine.read_only() {
         return Ok(snapshot(&engine));
     }
     match engine.path().map(|p| p.to_owned()) {
@@ -569,6 +575,8 @@ pub fn run() {
                 crash::install(&dir);
             }
             legacy::migrate(app.handle());
+            // Consent recordings and job files a stopped session left behind.
+            consenting::sweep(app.handle());
             recording::allow_camera(app);
             library::find(app);
             fonts::set_dir(app);
@@ -620,6 +628,7 @@ pub fn run() {
         .manage(sync::SyncState::default())
         .invoke_handler(tauri::generate_handler![
             get_project,
+            testing::test_switch,
             import_media,
             execute,
             new_id,

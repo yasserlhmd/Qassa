@@ -257,6 +257,39 @@ async fn a_missing_projects_folder_is_not_taken_as_deleting_everything() {
     assert!(b.path("projects/One.qassa").exists() && !b.path("projects/Two.qassa").exists());
 }
 
+#[tokio::test]
+async fn deleting_the_last_voice_reaches_the_other_device() {
+    let t = temp("voices");
+    let device = |id: &str, name: &str| {
+        let root = t.join(name);
+        for d in ["voices/v1", "sync"] {
+            std::fs::create_dir_all(root.join(d)).unwrap();
+        }
+        let collections = vec![Collection::new("voices", root.join("voices"), Policy::LastWins).depth(1).trust_empty()];
+        let mut store = Store::open(root.join("sync"), id, collections).unwrap();
+        store.set_circle("c1");
+        Device { root, store: Arc::new(Mutex::new(store)), name: name.into() }
+    };
+    let (a, b) = (device("a", "Desk"), device("b", "Laptop"));
+    a.write("voices/v1/profile.json", r#"{"id":"v1"}"#);
+    a.write("voices/v1/consent.wav", "RIFF");
+    sync(&a, &b).await;
+    assert!(b.path("voices/v1/consent.wav").exists());
+    // The person deletes their only voice on the desk: it goes everywhere.
+    std::fs::remove_dir_all(a.path("voices/v1")).unwrap();
+    sync(&a, &b).await;
+    assert!(!b.path("voices/v1/consent.wav").exists() && !b.path("voices/v1/profile.json").exists(), "the copy on the laptop is deleted too");
+    // A missing folder is still never taken as deleting everything.
+    b.write("voices/v1/profile.json", r#"{"id":"v1","again":true}"#);
+    b.write("voices/v1/consent.wav", "RIFF2");
+    sync(&a, &b).await;
+    assert!(a.path("voices/v1/consent.wav").exists());
+    std::fs::rename(a.path("voices"), a.path("moved")).unwrap();
+    sync(&a, &b).await;
+    assert!(b.path("voices/v1/consent.wav").exists());
+    std::fs::remove_dir_all(&t).unwrap();
+}
+
 #[test]
 fn hashes_from_another_device_must_be_real_hashes() {
     use qassa_sync::{Item, Value};

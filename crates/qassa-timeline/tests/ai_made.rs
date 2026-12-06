@@ -43,3 +43,23 @@ fn moved_lips_and_talking_photos_are_picture_marks_saved_by_name() {
     }
     assert!(!AiKind::ClonedVoice.is_picture() && !AiKind::ConvertedVoice.is_picture());
 }
+
+#[test]
+fn a_mark_from_a_newer_qassa_is_kept_as_ai_and_the_project_is_not_saved() {
+    let mut ed = Editor::new(Timeline::default());
+    let mark = AiMade { kind: AiKind::ClonedVoice, voice: "Sara".into() };
+    ed.apply("x", vec![Op::AddAsset { asset: voice_asset("a1") }, Op::SetAiMade { asset: "a1".into(), mark: Some(mark) }]).unwrap();
+    // A newer version wrote a kind this one doesn't know.
+    let json = ed.timeline().to_json().replace("clonedVoice", "faceSwap").replace(&format!("\"formatVersion\": {FORMAT_VERSION}"), "\"formatVersion\": 99");
+    assert!(json.contains("faceSwap") && json.contains("99"), "{json}");
+    let tl = Timeline::from_json(&json).unwrap();
+    let mark = &tl.ai_made[&Id::from("a1")];
+    assert_eq!(mark.kind, AiKind::Unknown);
+    assert!(mark.kind.is_picture(), "an unknown kind asks for the stricter label");
+    assert!(tl.newer_format());
+    // Older files are raised to this version and can be saved.
+    let old = Timeline::from_json(r#"{"formatVersion":1}"#).unwrap();
+    assert_eq!(old.format_version, FORMAT_VERSION);
+    assert!(!old.newer_format());
+    assert!(!Timeline::default().newer_format());
+}

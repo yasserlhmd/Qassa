@@ -78,7 +78,8 @@ pub fn place_ops(engine: &mut Engine, clip: &Clip, video: Asset, kind: AiKind, p
         let (vo, add) = free_audio_track(engine, "Voice-over", clip.start, clip.start + len, added);
         ops.push(Op::AddAsset { asset: w.asset.clone() });
         ops.extend(add);
-        ops.push(Op::InsertClip { track: vo, clip: Clip::new(engine.new_id("clip"), w.asset.id.clone(), clip.start, Time::ZERO, len) });
+        // The new words sound as the clip's own were set (volume, clean-up).
+        ops.push(Op::InsertClip { track: vo, clip: Clip::new(engine.new_id("clip"), w.asset.id.clone(), clip.start, Time::ZERO, len).with_sound_of(clip) });
         ops.push(Op::SetClipVolume { clip: clip.id.clone(), volume: 0.0 });
         if let Some(m) = w.mark {
             ops.push(Op::SetAiMade { asset: w.asset.id, mark: Some(m) });
@@ -134,6 +135,7 @@ mod tests {
         track.clips.push(Clip::new("c0", "intro", Time::ZERO, Time::ZERO, s(2.0)));
         let mut talk = Clip::new("c1", "talk", s(2.0), s(1.0), s(6.0));
         talk.volume = 0.8;
+        talk.clean_voice = true;
         track.clips.push(talk);
         e.apply_ops(
             "setup",
@@ -167,6 +169,7 @@ mod tests {
         assert_eq!(tl.tracks[1].clips[1].volume, 0.0, "the clip's own words are off");
         let vo = tl.tracks.iter().find(|t| t.name == "Voice-over").unwrap();
         assert_eq!((vo.clips[0].start, vo.clips[0].duration), (s(2.0), s(6.0)), "the new words no longer than the clip");
+        assert_eq!((vo.clips[0].volume, vo.clips[0].clean_voice), (0.8, true), "the new words keep the clip's sound settings");
         assert_eq!(tl.ai_made[&Id::new("lips")], AiMade { kind: AiKind::LipSync, voice: "Sara".into() });
         assert_eq!(tl.ai_made[&Id::new("vo")].kind, AiKind::ClonedVoice);
         assert_eq!(tl.titles.len(), 1);

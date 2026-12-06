@@ -5,7 +5,7 @@ import { useLang, useT, type Key } from "../i18n";
 import { niceSize } from "../shortsMath";
 import { recordingExt, serialQueue } from "../prompterMath";
 import type { Snapshot } from "../types";
-import { readingVoices, voiceErrorKey, type VoiceProfile } from "../voiceMath";
+import { notHeardKey, readingVoices, voiceErrorKey, type VoiceProfile } from "../voiceMath";
 import { MoreOptions } from "./MoreOptions";
 import {
   lipSyncable,
@@ -264,9 +264,10 @@ function FaceConsent(p: { fake: boolean; onError: (e: unknown) => void; onClose:
   const { lang } = useLang();
   const [step, setStep] = useState<FaceStep>("name");
   const [speaker, setSpeaker] = useState("");
+  const [owner, setOwner] = useState("");
   const [faceLang, setFaceLang] = useState<"ar" | "en">(lang === "ar" ? "ar" : "en");
   const [ask, setAsk] = useState<{ spaced: string; sentence: string } | null>(null);
-  const [problem, setProblem] = useState<Key | null>(null);
+  const [problem, setProblem] = useState<{ key: Key; missing: string[] } | null>(null);
   const [recording, setRecording] = useState(false);
   const [noCamera, setNoCamera] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
@@ -279,12 +280,23 @@ function FaceConsent(p: { fake: boolean; onError: (e: unknown) => void; onClose:
     stream.current = null;
   };
   useEffect(() => () => {
-    if (rec.current?.recorder.state === "recording") rec.current.recorder.stop();
+    const r = rec.current;
+    if (r) {
+      if (r.recorder.state === "recording") r.recorder.stop();
+      api.recordingCancel(r.id).catch(() => {});
+    }
     stream.current?.getTracks().forEach((tr) => tr.stop());
   }, []);
 
   const close = () => {
     if (step !== "done") presenterApi.cancel().catch(() => {});
+    // A take being saved is thrown away, not left half-written on disk.
+    const r = rec.current;
+    rec.current = null;
+    if (r) {
+      if (r.recorder.state === "recording") r.recorder.stop();
+      r.pieces.end().finally(() => api.recordingCancel(r.id).catch(() => {}));
+    }
     stopCamera();
     onClose();
   };
@@ -292,7 +304,7 @@ function FaceConsent(p: { fake: boolean; onError: (e: unknown) => void; onClose:
   async function start() {
     setProblem(null);
     try {
-      const a = await presenterApi.consentStart(speaker, faceLang);
+      const a = await presenterApi.consentStart(speaker, owner.trim() || null, faceLang);
       setAsk(a);
       setStep("consent");
       if (p.fake) {
@@ -344,7 +356,7 @@ function FaceConsent(p: { fake: boolean; onError: (e: unknown) => void; onClose:
         stopCamera();
         setStep("done");
       } else {
-        setProblem(res.face ? (`presenterFace_${res.face}` as Key) : res.codeHeard ? "myVoiceNotHeardWords" : "myVoiceNotHeardCode");
+        setProblem({ key: res.face ? (`presenterFace_${res.face}` as Key) : notHeardKey(res), missing: res.face ? [] : res.missing });
         setStep("name");
       }
     } catch (e) {
@@ -362,13 +374,21 @@ function FaceConsent(p: { fake: boolean; onError: (e: unknown) => void; onClose:
             <p className="panel-note">{t("presenterConsentSteps")}</p>
             {problem && (
               <p className="panel-note warn" role="status" data-testid="face-consent-problem">
-                {t(problem)}
+                {t(problem.key)}
+                {problem.missing.length > 0 && ` ${t("consentMissing", { words: problem.missing.join(t("listComma")) })}`}
               </p>
             )}
             <label className="field-label" htmlFor="presenter-speaker">
-              {t("myVoiceYourName")}
+              {t("presenterOnCamera")}
             </label>
             <input id="presenter-speaker" dir="auto" value={speaker} maxLength={40} onChange={(e) => setSpeaker(e.target.value)} data-testid="presenter-speaker" autoFocus />
+            <MoreOptions id="face-owner" hint="presenterOwnerHint">
+              <label className="field-label" htmlFor="presenter-owner">
+                {t("presenterOwner")}
+              </label>
+              <input id="presenter-owner" dir="auto" value={owner} maxLength={40} onChange={(e) => setOwner(e.target.value)} data-testid="presenter-owner" />
+              <p className="panel-note">{t("presenterOwnerNote")}</p>
+            </MoreOptions>
             <div className="field-label">{t("myVoiceLanguage")}</div>
             <div className="chips" role="radiogroup" aria-label={t("myVoiceLanguage")}>
               {(["ar", "en"] as const).map((l) => (
@@ -564,18 +584,7 @@ export function LipSync(p: { clip: LipSyncClip | null; onDone: (s: Snapshot) => 
           ))}
         </div>
         {source === "voice" && (
-          <>
-            {voices.length > 1 && (
-              <div className="chips" role="radiogroup" aria-label={t("lipSyncMyVoice")}>
-                {voices.map((v) => (
-                  <button key={v.id} role="radio" aria-checked={voice === v.id} className={voice === v.id ? "chip on" : "chip"} onClick={() => setVoice(v.id)} disabled={running}>
-                    <bdi>{v.name}</bdi>
-                  </button>
-                ))}
-              </div>
-            )}
-            <textarea dir="auto" rows={3} value={text} placeholder={t("lipSyncTextHint")} onChange={(e) => setText(e.target.value)} disabled={running} data-testid="lip-sync-text" />
-          </>
+          <textarea dir="auto" rows={3} value={text} placeholder={t("lipSyncTextHint")} onChange={(e) => setText(e.target.value)} disabled={running} data-testid="lip-sync-text" />
         )}
         {source === "record" && (
           <p className="panel-note" data-testid="lip-sync-record-note">
@@ -583,10 +592,24 @@ export function LipSync(p: { clip: LipSyncClip | null; onDone: (s: Snapshot) => 
           </p>
         )}
         {source === "under" && <p className="panel-note">{t("lipSyncUnderNote")}</p>}
-        <label className="check-row">
-          <input type="checkbox" checked={tag} onChange={(e) => setTag(e.target.checked)} disabled={running} data-testid="lip-sync-tag" />
-          <span>{t("lipSyncTag")}</span>
-        </label>
+        <MoreOptions id="lip-sync" hint="lipSyncMoreHint">
+          {source === "voice" && voices.length > 1 && (
+            <>
+              <div className="field-label">{t("lipSyncWhichVoice")}</div>
+              <div className="chips" role="radiogroup" aria-label={t("lipSyncWhichVoice")}>
+                {voices.map((v) => (
+                  <button key={v.id} role="radio" aria-checked={voice === v.id} className={voice === v.id ? "chip on" : "chip"} onClick={() => setVoice(v.id)} disabled={running}>
+                    <bdi>{v.name}</bdi>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+          <label className="check-row">
+            <input type="checkbox" checked={tag} onChange={(e) => setTag(e.target.checked)} disabled={running} data-testid="lip-sync-tag" />
+            <span>{t("lipSyncTag")}</span>
+          </label>
+        </MoreOptions>
         <p className="panel-note" data-testid="lip-sync-note">
           {t("lipSyncConsentNote")}
           {minutes > 0 && ` ${t("lipSyncTime", { n: minutes })}`}

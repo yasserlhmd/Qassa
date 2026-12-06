@@ -6,7 +6,7 @@
 // plus tauri-driver and WebKitWebDriver on PATH, ffmpeg, and a display
 // (CI uses xvfb-run). Run with: pnpm e2e
 import { spawn, execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, test } from "node:test";
@@ -125,6 +125,11 @@ const invoke = (cmd, args) =>
     args,
   );
 const project = () => invoke("get_project", {});
+// Test switches (debug builds only) set while the app runs; no value clears one.
+const testSwitch = async (name, value) => {
+  const r = await invoke("test_switch", { name, value: value ?? null });
+  assert.ok(!r?.error, r?.error);
+};
 // Advanced controls wait behind "More options" (docs/UX.md rule 12); open one
 // the way a person would. It stays open from then on.
 async function more(id) {
@@ -2218,7 +2223,7 @@ async function toHome() {
   if (await back.isExisting()) await back.click();
   await browser.$('[data-testid="home-settings"]').waitForExist({ timeoutMsg: "not on the start screen" });
 }
-async function makeVoice({ other }) {
+async function makeVoice({ other, otherReader = false }) {
   await home("home-voice");
   await browser.$('[data-testid="your-voice"]').waitForExist({ timeoutMsg: "no Your voice window" });
   await browser.$(`[data-testid="${other ? "voice-make-other" : "voice-make"}"]`).click();
@@ -2232,11 +2237,29 @@ async function makeVoice({ other }) {
   assert.match(code, /^\d{4}$/, "a four-digit code to say");
   const sentence = await text('[data-testid="consent-sentence"]');
   assert.ok(sentence.includes(other ? "Huda" : "Sara"), sentence);
+  // Another person's consent names who may use the voice, too.
+  if (other) assert.ok(sentence.includes("Sara"), sentence);
   await shot(other ? "voice-consent-other" : "voice-consent");
   // The microphone needs at least two seconds of the sentence.
   await browser.pause(2500);
   await browser.$('[data-testid="consent-done"]').click();
   await browser.$('[data-testid="voice-maker"][data-step="reading"]').waitForExist({ timeout: 15000, timeoutMsg: "the consent was not accepted" });
+  if (otherReader) {
+    // Someone else reads (the stand-in microphone hums higher): refused, and
+    // the consent still holds, so the right person can read again.
+    await testSwitch("QASSA_FAKE_MIC_HZ", "440");
+    await browser.$('[data-testid="reading-start"]').click();
+    await browser.$('[data-testid="reading-meter"]').waitForExist({ timeoutMsg: "the reading is not recording" });
+    await browser.pause(1500);
+    await browser.$('[data-testid="reading-done"]').click();
+    await browser.waitUntil(async () => (await text(".toast-error"))?.includes("doesn't sound like the person who agreed"), {
+      timeout: 20000,
+      timeoutMsg: "a reading by someone else was not refused",
+    });
+    await shot("voice-other-reader");
+    await testSwitch("QASSA_FAKE_MIC_HZ");
+    await browser.$('[data-testid="voice-maker"][data-step="reading"]').waitForExist({ timeoutMsg: "not back at the reading" });
+  }
   await browser.$('[data-testid="reading-start"]').click();
   await browser.$('[data-testid="reading-meter"]').waitForExist({ timeoutMsg: "the reading is not recording" });
   await browser.pause(1500);
@@ -2353,7 +2376,7 @@ test("fix one word: say it again, or use my voice, each one undo step", async ()
 
 test("change voice: my reading in another person's consented voice, and deleting a voice", async () => {
   await toHome();
-  await makeVoice({ other: true });
+  await makeVoice({ other: true, otherReader: true });
   const state = await invoke("voice_profiles", {});
   const huda = state.profiles.find((p) => !p.own);
   assert.ok(huda?.canChange, JSON.stringify(state.profiles));
@@ -2443,6 +2466,25 @@ test("match lips: a face that agreed on camera, new words recorded, one undo ste
   await browser.$('[data-testid="presenter-add"]').click();
   await browser.$('[data-testid="face-consent"][data-step="name"]').waitForExist({ timeoutMsg: "no name step" });
   await setInput('[data-testid="presenter-speaker"]', "Sara");
+  // Someone else will use the face: the sentence names them. And a face
+  // whose mouth never moves (a photo held up) is refused.
+  await more("face-owner");
+  await setInput('[data-testid="presenter-owner"]', "Huda");
+  await browser.$('[data-testid="presenter-lang-en"]').click();
+  await browser.$('[data-testid="presenter-consent-start"]').click();
+  await browser.$('[data-testid="face-consent"][data-step="consent"]').waitForExist({ timeoutMsg: "no consent step" });
+  const forHuda = await text('[data-testid="presenter-sentence"]');
+  assert.ok(forHuda.includes("Sara") && forHuda.includes("Huda"), forHuda);
+  await testSwitch("QASSA_FAKE_TAKE", "still");
+  await browser.$('[data-testid="presenter-said-it"]').click();
+  await browser.waitUntil(async () => (await text('[data-testid="face-consent-problem"]'))?.includes("hardly moved"), {
+    timeout: 20000,
+    timeoutMsg: "a face that never moved was not refused",
+  });
+  await shot("presenter-still-face");
+  await testSwitch("QASSA_FAKE_TAKE");
+  assert.equal((await invoke("presenter_state", {})).people.length, 0, "nobody was added");
+  await setInput('[data-testid="presenter-owner"]', "");
   await browser.$('[data-testid="presenter-lang-en"]').click();
   await browser.$('[data-testid="presenter-consent-start"]').click();
   await browser.$('[data-testid="face-consent"][data-step="consent"]').waitForExist({ timeoutMsg: "no consent step" });
@@ -2465,6 +2507,8 @@ test("match lips: a face that agreed on camera, new words recorded, one undo ste
   const before = (await lipMarks()).length;
   await lipSyncOn(red.id);
   await browser.$('[data-testid="lip-sync-source-record"]').click();
+  // The AI tag waits behind More options (on by default, nothing to touch).
+  await more("lip-sync");
   assert.equal(await browser.$('[data-testid="lip-sync-tag"]').isSelected(), true, "the AI tag is on by default");
   await browser.$('[data-testid="lip-sync-record"]').click();
   await browser.pause(1500);
@@ -2552,4 +2596,22 @@ test("talking photo: off until turned on, then a photo of a face that agreed tal
   await browser.$('[data-testid="presenter-photo"]').click();
   await browser.waitUntil(async () => (await invoke("presenter_state", {})).photo === false);
   await browser.$('[data-testid="presenter-close"]').click();
+});
+
+test("a project from a newer Qassa opens read-only and is never saved over", async () => {
+  await toHome();
+  const file = join(library, "From a newer Qassa.qassa");
+  const newer = JSON.stringify({ formatVersion: 99, aiMade: {} });
+  writeFileSync(file, newer);
+  const snap = await invoke("open_project", { path: file });
+  assert.ok(!snap.error, snap.error);
+  assert.equal(snap.readOnly, true);
+  // Autosave and closing leave the file as it was; saving says why it can't.
+  assert.ok(!(await invoke("autosave", {})).error);
+  // A refusal comes back as an object with an error, which WebDriver raises.
+  const refused = await invoke("save_project", { path: file }).then((r) => r?.error ?? "", (e) => String(e));
+  assert.match(refused, /newer version of Qassa/);
+  assert.ok(!(await invoke("close_project", {})).error);
+  assert.equal(readFileSync(file, "utf8"), newer, "the file was not written over");
+  rmSync(file);
 });

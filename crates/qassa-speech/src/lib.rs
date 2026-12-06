@@ -10,7 +10,7 @@ mod download;
 #[cfg(feature = "whisper")]
 mod whisper;
 
-pub use download::{download_model, DownloadError};
+pub use download::{download_model, tls_config, DownloadError};
 #[cfg(feature = "whisper")]
 pub use whisper::{gpu_allowed, WhisperTranscriber};
 

@@ -6,11 +6,11 @@ use crate::protocol::{decode, encode, is_message, FaceAt, FromHelper, LipSyncJob
 use crate::{PresenterError, PresenterResult};
 use qassa_media::{Mp4Writer, RgbaFrame, VideoDecoder, VideoQuality};
 use qassa_timeline::Time;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// `progress(stage, share)` returns false to stop.
 pub type Progress<'a> = &'a mut dyn FnMut(&str, f32) -> bool;
@@ -158,16 +158,66 @@ pub struct Helper {
     pub device: String,
     pub version: String,
     pub modes: Vec<String>,
-    next: u64,
+    /// How long a job may go without a word from the helper before it is
+    /// taken as hung and stopped.
+    pub stall: Duration,
+    /// How long a cancelled job may take to stop before the helper is stopped.
+    pub grace: Duration,
+    /// Stopped (or found stopped): never used again.
+    dead: bool,
 }
 
 /// How long the helper may take to start (it loads PyTorch).
 pub const START_TIMEOUT: Duration = Duration::from_secs(180);
+/// A job silent this long is hung (loading the lip model on a first job
+/// takes a few minutes at most, and the helper reports every few frames).
+pub const STALL_TIMEOUT: Duration = Duration::from_secs(600);
+/// A cancelled job stops within this, or the helper is stopped.
+pub const CANCEL_GRACE: Duration = Duration::from_secs(10);
+/// The longest line read from the helper; anything longer is skipped.
+pub const MAX_LINE: usize = 1 << 20;
 
-fn reader(stdout: ChildStdout) -> mpsc::Receiver<String> {
+/// One line of at most `max` bytes (without its end); a longer line is
+/// read to its end and given back empty. None at the end of the stream.
+pub fn read_line_capped(r: &mut impl BufRead, max: usize) -> Option<String> {
+    let mut line = Vec::new();
+    let mut too_long = false;
+    let mut any = false;
+    loop {
+        let buf = match r.fill_buf() {
+            Ok(b) => b,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => return None,
+        };
+        if buf.is_empty() {
+            return any.then(|| if too_long { String::new() } else { String::from_utf8_lossy(&line).into_owned() });
+        }
+        any = true;
+        let (take, end) = match buf.iter().position(|b| *b == b'\n') {
+            Some(i) => (i, true),
+            None => (buf.len(), false),
+        };
+        if !too_long {
+            if line.len() + take > max {
+                too_long = true;
+                line.clear();
+            } else {
+                line.extend_from_slice(&buf[..take]);
+            }
+        }
+        r.consume(take + usize::from(end));
+        if end {
+            let text = if too_long { String::new() } else { String::from_utf8_lossy(&line).trim_end_matches('\r').to_owned() };
+            return Some(text);
+        }
+    }
+}
+
+fn reader(stdout: impl Read + Send + 'static) -> mpsc::Receiver<String> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+        let mut r = BufReader::new(stdout);
+        while let Some(line) = read_line_capped(&mut r, MAX_LINE) {
             if tx.send(line).is_err() {
                 break;
             }
@@ -181,18 +231,33 @@ fn helper_err(code: &str, message: impl Into<String>) -> PresenterError {
 }
 
 impl Helper {
-    /// Starts `python helper.py args…` (what it prints to stderr goes to
-    /// `log`) and waits for it to say it is ready.
+    /// Starts `python -I -u helper.py args…` (what it prints to stderr goes
+    /// to `log`) and waits for it to say it is ready. Isolated mode (`-I`):
+    /// Python ignores PYTHONPATH, PYTHONHOME and the user's own packages,
+    /// so nothing from the computer's environment is loaded into it.
     pub fn start(python: &Path, script: &Path, args: &[String], log: &Path, timeout: Duration) -> PresenterResult<Helper> {
         let err = std::fs::File::create(log)?;
         let mut cmd = Command::new(python);
-        cmd.arg(script).args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(err).env("PYTHONUNBUFFERED", "1").env("PYTHONNOUSERSITE", "1");
+        for k in crate::install::cleared_env(std::env::vars_os().filter_map(|(k, _)| k.into_string().ok())) {
+            cmd.env_remove(k);
+        }
+        cmd.arg("-I").arg("-u").arg(script).args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(err);
         crate::install::no_window(&mut cmd);
         let mut child = cmd.spawn().map_err(|e| helper_err("noHelper", e.to_string()))?;
         let stdin = child.stdin.take().ok_or_else(|| helper_err("noHelper", "no stdin"))?;
         let stdout = child.stdout.take().ok_or_else(|| helper_err("noHelper", "no stdout"))?;
         let lines = reader(stdout);
-        let mut h = Helper { child, stdin, lines, device: String::new(), version: String::new(), modes: vec![], next: 1 };
+        let mut h = Helper {
+            child,
+            stdin,
+            lines,
+            device: String::new(),
+            version: String::new(),
+            modes: vec![],
+            stall: STALL_TIMEOUT,
+            grace: CANCEL_GRACE,
+            dead: false,
+        };
         let deadline = std::time::Instant::now() + timeout;
         loop {
             let left = deadline.saturating_duration_since(std::time::Instant::now());
@@ -221,43 +286,73 @@ impl Helper {
         self.stdin.write_all(line.as_bytes()).and_then(|_| self.stdin.flush()).map_err(|e| helper_err("stopped", e.to_string()))
     }
 
-    /// A fresh job id.
-    pub fn new_id(&mut self) -> String {
-        self.next += 1;
-        format!("j{}", self.next - 1)
+    /// Whether it can take another job: running, and never stopped by us.
+    pub fn alive(&mut self) -> bool {
+        if !self.dead && matches!(self.child.try_wait(), Ok(Some(_)) | Err(_)) {
+            self.dead = true;
+        }
+        !self.dead
     }
 
-    /// Sends a job and follows it to its end.
+    /// Stops the helper for good (it hung, or ignored a cancel).
+    fn stop(&mut self) {
+        self.dead = true;
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+
+    /// Sends a job and follows it to its end. A cancelled job that does not
+    /// stop within [`Helper::grace`], or a job silent for [`Helper::stall`],
+    /// stops the helper itself, so nothing waits for ever.
     fn follow(&mut self, id: &str, msg: ToHelper, progress: Progress) -> PresenterResult<()> {
+        if self.dead {
+            return Err(helper_err("stopped", "the helper stopped"));
+        }
         self.send(&msg)?;
-        let mut cancelled = false;
+        let mut cancelled: Option<Instant> = None;
+        let mut heard = Instant::now();
         loop {
-            let line = match self.lines.recv_timeout(Duration::from_millis(500)) {
+            if let Some(at) = cancelled {
+                if at.elapsed() >= self.grace {
+                    self.stop();
+                    return Err(PresenterError::Cancelled);
+                }
+            }
+            if heard.elapsed() >= self.stall {
+                self.stop();
+                return Err(helper_err("stalled", "the helper stopped answering"));
+            }
+            let line = match self.lines.recv_timeout(Duration::from_millis(200)) {
                 Ok(l) => l,
                 Err(mpsc::RecvTimeoutError::Timeout) => {
                     if let Ok(Some(_)) = self.child.try_wait() {
+                        self.dead = true;
                         return Err(helper_err("stopped", "the helper stopped"));
                     }
-                    if !cancelled && !progress("wait", -1.0) {
-                        cancelled = true;
-                        self.send(&ToHelper::Cancel { id: id.into() })?;
+                    if cancelled.is_none() && !progress("wait", -1.0) {
+                        cancelled = Some(Instant::now());
+                        let _ = self.send(&ToHelper::Cancel { id: id.into() });
                     }
                     continue;
                 }
-                Err(mpsc::RecvTimeoutError::Disconnected) => return Err(helper_err("stopped", "the helper stopped")),
+                Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    self.dead = true;
+                    return Err(helper_err("stopped", "the helper stopped"));
+                }
             };
+            heard = Instant::now();
             if !is_message(&line) {
                 continue;
             }
             match decode(&line) {
                 Ok(FromHelper::Progress { id: pid, stage, progress: p }) if pid == id => {
-                    if !cancelled && !progress(&stage, p) {
-                        cancelled = true;
-                        self.send(&ToHelper::Cancel { id: id.into() })?;
+                    if cancelled.is_none() && !progress(&stage, p) {
+                        cancelled = Some(Instant::now());
+                        let _ = self.send(&ToHelper::Cancel { id: id.into() });
                     }
                 }
                 Ok(FromHelper::Done { id: did, .. }) if did == id => {
-                    return if cancelled { Err(PresenterError::Cancelled) } else { Ok(()) };
+                    return if cancelled.is_some() { Err(PresenterError::Cancelled) } else { Ok(()) };
                 }
                 Ok(FromHelper::Error { id: eid, code, message }) if eid.as_deref().is_none_or(|e| e == id) => {
                     return Err(if code == "cancelled" { PresenterError::Cancelled } else { helper_err(&code, message) });
@@ -283,6 +378,11 @@ impl Presenter for Helper {
 
 impl Drop for Helper {
     fn drop(&mut self) {
+        if self.dead {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+            return;
+        }
         let _ = self.send(&ToHelper::Quit);
         for _ in 0..20 {
             if let Ok(Some(_)) = self.child.try_wait() {
@@ -316,6 +416,17 @@ mod tests {
         assert!(dark(&open) > dark(&shut) * 3, "{} {}", dark(&open), dark(&shut));
         // Off the edge it stays inside the picture.
         draw_mouth(&mut solid(10, 10), [0.9, 0.9, 0.5, 0.5], 1.0);
+    }
+
+    #[test]
+    fn lines_from_the_helper_are_capped() {
+        let text = format!("short\r\n{}\nafter\nend", "x".repeat(50));
+        let mut r = BufReader::with_capacity(8, text.as_bytes());
+        assert_eq!(read_line_capped(&mut r, 20).as_deref(), Some("short"));
+        assert_eq!(read_line_capped(&mut r, 20).as_deref(), Some(""), "a line too long is skipped, not kept");
+        assert_eq!(read_line_capped(&mut r, 20).as_deref(), Some("after"));
+        assert_eq!(read_line_capped(&mut r, 20).as_deref(), Some("end"));
+        assert_eq!(read_line_capped(&mut r, 20), None);
     }
 
     #[test]

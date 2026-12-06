@@ -43,11 +43,19 @@ pub struct Collection {
     pub media: bool,
     /// How many folder levels below `dir` to look in (0 = only `dir`).
     pub depth: usize,
+    /// An emptied folder is the person deleting everything in it (it lives
+    /// in the app's own data, not on a drive that could be swapped), so the
+    /// deletions are shared like any other. A missing folder is still not.
+    pub trust_empty: bool,
 }
 
 impl Collection {
     pub fn new(name: &str, dir: impl Into<PathBuf>, policy: Policy) -> Collection {
-        Collection { name: name.to_owned(), dir: dir.into(), policy, extensions: vec![], media: false, depth: 2 }
+        Collection { name: name.to_owned(), dir: dir.into(), policy, extensions: vec![], media: false, depth: 2, trust_empty: false }
+    }
+    pub fn trust_empty(mut self) -> Collection {
+        self.trust_empty = true;
+        self
     }
     pub fn only(mut self, exts: &[&str]) -> Collection {
         self.extensions = exts.iter().map(|e| e.to_string()).collect();
@@ -438,7 +446,7 @@ impl Store {
             };
             let live = |k: &String, it: &Item| k.starts_with(&format!("{}/", c.name)) && matches!(it.value, Value::File { .. });
             let had = self.saved.items.iter().filter(|(k, it)| live(k, it)).count();
-            if files.is_empty() && had >= 2 {
+            if files.is_empty() && had >= 2 && !c.trust_empty {
                 // Every file vanished at once: more likely a swapped or
                 // emptied drive than a person deleting them all.
                 eprintln!("sync: {} looks empty; not sharing that as deletions", c.name);

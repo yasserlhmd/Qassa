@@ -95,10 +95,10 @@ fn on_a_phone_the_heavy_ai_has_a_way_out() {
     let row = |v: &[Verdict], f: &str| v.iter().find(|r| r.feature == f).unwrap().clone();
     assert_eq!(row(&v, "captions").model.as_deref(), Some("small"));
     assert_eq!(row(&v, "captions").level, Level::Lighter);
-    for f in ["shorts", "translate", "readAloud", "presenter"] {
+    // Copied voices need the AI helper program, which phones do not have.
+    for f in ["shorts", "translate", "readAloud", "yourVoice", "presenter"] {
         assert_eq!(row(&v, f).level, Level::NotHere, "{f}");
     }
-    assert_eq!(row(&v, "yourVoice").level, Level::Slower, "voice only, no presenter");
     // With their own AI key, Shorts and translating work on the phone too.
     let mut own = p.clone();
     own.overrides.insert("shorts".into(), "own".into());

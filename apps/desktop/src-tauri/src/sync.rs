@@ -84,8 +84,10 @@ async fn start_node(app: AppHandle) -> Result<Node, String> {
         Collection::new("projects", crate::projects::projects_dir(&app)?, Policy::KeepBoth).only(&["qassa"]).with_media().depth(0),
     ];
     // Copied voices stay on this computer unless the person turned sharing on.
+    // Deleting the last voice is a deletion like any other (it reaches the
+    // other devices), so an emptied folder is trusted.
     if crate::myvoice::sync_on(&app) {
-        collections.push(Collection::new("voices", crate::myvoice::profiles_dir(&app)?, Policy::LastWins).depth(1));
+        collections.push(Collection::new("voices", crate::myvoice::profiles_dir(&app)?, Policy::LastWins).depth(1).trust_empty());
     }
     let cfg = Config {
         dir,

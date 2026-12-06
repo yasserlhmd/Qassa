@@ -15,20 +15,23 @@
 
 use crate::audio::{join_windows, noise, resample, spectrogram, windows};
 use crate::backend::Converter;
-use crate::models::ModelFile;
+use crate::hf;
+use crate::models::{Digest, ModelFile};
 use crate::{CloneError, CloneResult};
 use std::path::{Path, PathBuf};
 use tract_onnx::prelude::*;
 
 pub const CONVERTER: ModelFile = ModelFile {
     file: "openvoice_v2_converter.onnx",
-    url: "https://huggingface.co/moonbox-dev/OpenVoiceV2-ONNX/resolve/main/fp16/converter.onnx",
-    approx_bytes: 64_300_000,
+    url: hf!("moonbox-dev/OpenVoiceV2-ONNX", "1be2e319a10a88ff2d268eb1ec2977740df729f2", "fp16/converter.onnx"),
+    approx_bytes: 64_313_099,
+    digest: Digest::Sha256("22a79ab872d1fd3b9da5853f7725b97fddac1a6eee18f8478ea5d010973fa4c3"),
 };
 pub const TONE: ModelFile = ModelFile {
     file: "openvoice_v2_ref_encoder.onnx",
-    url: "https://huggingface.co/moonbox-dev/OpenVoiceV2-ONNX/resolve/main/fp16/ref_encoder.onnx",
-    approx_bytes: 1_640_000,
+    url: hf!("moonbox-dev/OpenVoiceV2-ONNX", "1be2e319a10a88ff2d268eb1ec2977740df729f2", "fp16/ref_encoder.onnx"),
+    approx_bytes: 1_635_922,
+    digest: Digest::Sha256("50742432520f98aabe70148674109fbe66a33f3a73fa5cd014edd600830b6321"),
 };
 pub const FILES: [ModelFile; 2] = [CONVERTER, TONE];
 
@@ -172,6 +175,7 @@ mod tests {
         assert_eq!(flat.len(), WINDOW * BINS);
         assert_eq!(flat[3 * BINS - 1], 1.0);
         assert_eq!(flat[3 * BINS], 0.0);
-        assert!(FILES.iter().all(|f| f.url.contains("OpenVoiceV2-ONNX")));
+        // Pinned to the export's revision.
+        assert!(FILES.iter().all(|f| f.url.contains("OpenVoiceV2-ONNX") && f.url.contains("/resolve/1be2e319a10a88ff2d268eb1ec2977740df729f2/")));
     }
 }
