@@ -111,6 +111,36 @@ The phone layout (bottom toolbar, panels as bottom sheets, bigger touch targets)
 computer, add `?phone=1` to the address in `pnpm dev`, or run the smoke test:
 `pnpm build && pnpm phone-smoke` (needs Playwright).
 
+### iPhone and iPad (v2.0, in progress)
+
+The Xcode project is `apps/desktop/src-tauri/gen/apple` (made by `tauri ios init` on a Mac,
+with Qassa's icon, the English and Arabic name and permission texts in
+`qassa-desktop_iOS/{en,ar}.lproj/InfoPlist.strings`). `Info.ios.plist` adds what only the
+iPhone app needs: camera, microphone, photo library and local network texts, the Bonjour
+name iroh uses on the Wi-Fi (`_irohv1._udp`), and Files app access to Qassa's folder.
+`tauri.ios.conf.json` turns off the same things as on Android (helper programs, updater,
+bundled library resources) and asks for iOS 14 or newer.
+
+What differs from Android: exports use the phone's own H.264 encoder (VideoToolbox) and
+hardware decoding when they work, x264 and software decoding when not; "Add clips" opens
+Photos and "From Files" opens the Files app; projects and exports live in the app's
+Documents folder, which the Files app shows as "On My iPhone › Qassa". Sync runs only
+while Qassa is on the screen (iOS stops an app's networking soon after it leaves), and
+Your devices says so.
+
+GitHub Actions (`.github/workflows/ios.yml`) builds on every push to `claude/ios` and on
+tags: an unsigned Simulator app and an unsigned phone build (.ipa). With the Apple signing
+secrets it also makes a signed .ipa (tags and manual runs) and can send it to TestFlight;
+the workflow's header lists the secrets. To build on a Mac yourself (Xcode, `brew install
+xcodegen`, the Rust targets `aarch64-apple-ios` and `aarch64-apple-ios-sim`):
+
+```sh
+scripts/ios-ffmpeg.sh iphonesimulator ~/ios-ffmpeg/sim     # FFmpeg 7.1 + x264, static
+scripts/ios-cargo-env.sh sim ~/ios-ffmpeg/sim   # Xcode hides shell variables from Cargo: writes ~/.cargo/config.toml
+cd apps/desktop && pnpm tauri ios build --debug --target aarch64-sim --no-sign
+# or, with the Simulator open: pnpm tauri ios dev
+```
+
 ### Release builds
 
 ```sh

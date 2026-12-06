@@ -249,7 +249,7 @@ impl HwDecode {
         if cfg!(target_os = "android") {
             // Phone decoders (MediaCodec) are not used yet: software decoding.
             &[]
-        } else if cfg!(target_os = "macos") {
+        } else if cfg!(any(target_os = "macos", target_os = "ios")) {
             &[HwDecode::VideoToolbox]
         } else if cfg!(windows) {
             &[HwDecode::D3d11, HwDecode::Cuda]

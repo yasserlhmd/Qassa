@@ -1,18 +1,22 @@
-//! On Android, FFmpeg is linked into the app from static libraries
-//! (scripts/android-ffmpeg.sh builds them). ffmpeg-sys-next links FFmpeg's
-//! own libraries; this adds x264, which FFmpeg's encoder calls, and the
-//! system libraries FFmpeg uses on a phone. Nothing happens elsewhere.
+//! On Android and iOS, FFmpeg is linked into the app from static libraries
+//! (scripts/android-ffmpeg.sh and scripts/ios-ffmpeg.sh build them).
+//! ffmpeg-sys-next links FFmpeg's own libraries (and, on iOS, Apple's
+//! frameworks such as VideoToolbox); this adds x264, which FFmpeg's encoder
+//! calls, and the system libraries FFmpeg uses on a phone. Nothing happens
+//! elsewhere.
 
 use std::path::PathBuf;
 
 fn main() {
     println!("cargo:rerun-if-env-changed=FFMPEG_DIR");
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("android") {
+    let os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    if os != "android" && os != "ios" {
         return;
     }
     if let Some(dir) = std::env::var_os("FFMPEG_DIR") {
-        // One FFMPEG_DIR for every phone type: lib/arm64 and lib/x64, the
-        // folders ffmpeg-sys-next looks in too.
+        // Android: one FFMPEG_DIR for every phone type, lib/arm64 and
+        // lib/x64, the folders ffmpeg-sys-next looks in too. iOS: one
+        // FFMPEG_DIR per build (phone or simulator), with a plain lib.
         let lib = PathBuf::from(dir).join("lib");
         let arch = match std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() {
             Ok("aarch64") => "arm64",
@@ -25,7 +29,8 @@ fn main() {
             println!("cargo:rustc-link-lib=static=x264");
         }
     }
-    for system in ["z", "m", "log"] {
-        println!("cargo:rustc-link-lib={system}");
+    let system: &[&str] = if os == "android" { &["z", "m", "log"] } else { &["z"] };
+    for lib in system {
+        println!("cargo:rustc-link-lib={lib}");
     }
 }

@@ -12,6 +12,10 @@ use tauri::{AppHandle, Manager};
 pub fn projects_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = match std::env::var_os("QASSA_PROJECTS_DIR") {
         Some(d) => PathBuf::from(d),
+        // An iPhone app keeps its files in its own Documents folder, which is
+        // Qassa's folder already: with UIFileSharingEnabled people find it in
+        // the Files app as "On My iPhone › Qassa".
+        None if cfg!(target_os = "ios") => app.path().document_dir().map_err(|e| e.to_string())?,
         None => app.path().video_dir().or_else(|_| app.path().home_dir().map(|h| h.join("Videos"))).map_err(|e| e.to_string())?.join("Qassa"),
     };
     std::fs::create_dir_all(&dir).map_err(|e| format!("could not create {}: {e}", dir.display()))?;

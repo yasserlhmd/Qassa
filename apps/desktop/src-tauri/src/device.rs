@@ -128,24 +128,14 @@ fn on_battery() -> Option<bool> {
 
 /// Reads the facts. Takes a moment (asks the system's tools).
 pub fn facts() -> Facts {
-    let mut sys = sysinfo::System::new();
-    sys.refresh_memory();
-    sys.refresh_cpu_all();
-    let cpu = sys.cpus().first().map(|c| c.brand().trim().to_owned()).unwrap_or_default();
-    let disks = sysinfo::Disks::new_with_refreshed_list();
-    let home = dirs_home();
-    let free_disk_gb = disks
-        .list()
-        .iter()
-        .filter(|d| home.as_ref().is_some_and(|h| h.starts_with(d.mount_point())))
-        .max_by_key(|d| d.mount_point().as_os_str().len())
-        .map(|d| d.available_space() as f32 / 1_073_741_824.0);
+    let (cpu, cores) = crate::sysfacts::cpu();
+    let free_disk_gb = dirs_home().and_then(|h| crate::sysfacts::free_disk_gb(&h));
     Facts {
         os: std::env::consts::OS.into(),
         cpu,
-        cores: sys.cpus().len() as u32,
+        cores,
         arm: cfg!(target_arch = "aarch64"),
-        memory_gb: sys.total_memory() as f32 / 1_073_741_824.0,
+        memory_gb: crate::sysfacts::total_memory() as f32 / 1_073_741_824.0,
         free_disk_gb,
         on_battery: on_battery(),
         gpus: gpus(),
@@ -182,9 +172,7 @@ pub fn saved(app: &AppHandle) -> Option<Profile> {
 /// The tier to pick models by: the profile's, else one from memory alone.
 pub fn tier(app: &AppHandle) -> Tier {
     saved(app).map(|p| p.tier()).unwrap_or_else(|| {
-        let mut sys = sysinfo::System::new();
-        sys.refresh_memory();
-        let f = Facts { memory_gb: sys.total_memory() as f32 / 1_073_741_824.0, ..Facts::default() };
+        let f = Facts { memory_gb: crate::sysfacts::total_memory() as f32 / 1_073_741_824.0, ..Facts::default() };
         device::tier_of(&f, &device::Speed::default())
     })
 }

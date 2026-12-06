@@ -46,7 +46,13 @@ qassa-checks = { path = "../../../crates/qassa-checks" }
 # Make an ad: the product page's address and its declared character set.
 url = "2"
 encoding_rs = "0.8"
+
+# Memory, processor and free space (src/sysfacts.rs). sysinfo does not build
+# for iOS; there the system is asked directly.
+[target.'cfg(not(target_os = "ios"))'.dependencies]
 sysinfo = { version = "0.35", default-features = false, features = ["system", "disk"] }
+[target.'cfg(target_os = "ios")'.dependencies]
+libc = "0.2"
 
 # Computers update Qassa themselves; phones get it from a store or an APK.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]

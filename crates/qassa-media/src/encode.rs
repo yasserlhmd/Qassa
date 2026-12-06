@@ -118,7 +118,8 @@ impl VideoEncoder {
         if cfg!(target_os = "android") {
             // The phone's own encoder (MediaCodec) is not used yet: x264.
             &[]
-        } else if cfg!(target_os = "macos") {
+        } else if cfg!(any(target_os = "macos", target_os = "ios")) {
+            // iPhones and iPads have the same encoder as Macs.
             &[VideoEncoder::VideoToolbox]
         } else if cfg!(windows) {
             &[VideoEncoder::Nvenc, VideoEncoder::Amf, VideoEncoder::Qsv, VideoEncoder::MediaFoundation]
