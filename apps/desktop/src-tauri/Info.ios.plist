@@ -21,7 +21,7 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Qassa opens the videos and photos you choose so you can edit them. It never changes or uploads your library.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Qassa looks for your other devices on this Wi-Fi so your brand kit, settings and videos stay the same on all of them. Nothing goes to a server.</string>
+	<string>Qassa looks for your other devices on this Wi-Fi so your brand kit, settings and videos stay the same on all of them. Your devices talk directly, or through an encrypted relay when they cannot reach each other. Qassa has no server of its own.</string>
 	<!-- Your devices: iroh finds devices on the same Wi-Fi with mDNS under this name. -->
 	<key>NSBonjourServices</key>
 	<array>

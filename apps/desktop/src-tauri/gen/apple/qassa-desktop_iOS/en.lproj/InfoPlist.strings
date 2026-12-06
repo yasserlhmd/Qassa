@@ -4,4 +4,4 @@
 "NSCameraUsageDescription" = "Qassa uses the camera when you scan the code shown on your computer in Your devices, and when you record yourself in Read from a script. Nothing is sent anywhere.";
 "NSMicrophoneUsageDescription" = "Qassa uses the microphone only when you record your voice or record in Read from a script, so your words are saved with the video. Nothing is sent anywhere.";
 "NSPhotoLibraryUsageDescription" = "Qassa opens the videos and photos you choose so you can edit them. It never changes or uploads your library.";
-"NSLocalNetworkUsageDescription" = "Qassa looks for your other devices on this Wi-Fi so your brand kit, settings and videos stay the same on all of them. Nothing goes to a server.";
+"NSLocalNetworkUsageDescription" = "Qassa looks for your other devices on this Wi-Fi so your brand kit, settings and videos stay the same on all of them. Your devices talk directly, or through an encrypted relay when they cannot reach each other. Qassa has no server of its own.";
