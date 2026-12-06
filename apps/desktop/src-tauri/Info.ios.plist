@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- iPhone and iPad only: merged by `tauri ios build` over Info.plist (which
+     the Mac app uses too). The Arabic wording of every text here is in
+     gen/apple/qassa-desktop_iOS/ar.lproj/InfoPlist.strings. -->
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>Qassa</string>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>ar</string>
+	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Qassa uses the camera when you scan the code shown on your computer in Your devices, and when you record yourself in Read from a script. Nothing is sent anywhere.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Qassa uses the microphone only when you record your voice or record in Read from a script, so your words are saved with the video. Nothing is sent anywhere.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Qassa opens the videos and photos you choose so you can edit them. It never changes or uploads your library.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Qassa looks for your other devices on this Wi-Fi so your brand kit, settings and videos stay the same on all of them. Nothing goes to a server.</string>
+	<!-- Your devices: iroh finds devices on the same Wi-Fi with mDNS under this name. -->
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_irohv1._udp</string>
+	</array>
+	<!-- Your videos and exports, in Files: On My iPhone > Qassa. -->
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
+	<!-- Only standard encryption (HTTPS, and TLS inside iroh's QUIC): exempt. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>UIStatusBarStyle</key>
+	<string>UIStatusBarStyleLightContent</string>
+</dict>
+</plist>

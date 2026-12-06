@@ -8,6 +8,7 @@ import { api, type Cleanup, type ExportDone, type ExportPlan, type Span } from "
 import { ExportButton } from "./ExportChoices";
 import { nextStep, type Step, type StepKind } from "../nextStep";
 import { shortSeconds } from "../textMath";
+import { isIos } from "../platform";
 import { LangContext, undoText, useT } from "../i18n";
 import { splitTargets } from "../timelineMath";
 import type { Command, Id, Snapshot, Time } from "../types";
@@ -70,6 +71,7 @@ interface Props {
 export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
   const t = useT();
   const { lang } = useContext(LangContext);
+  const ios = isIos();
   const [playhead, setPlayhead] = useState<Time>(startAt ?? 0);
   const [playing, setPlaying] = useState(false);
   const [selected, setSelected] = useState<Id[]>([]);
@@ -202,11 +204,15 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
     [update, onError],
   );
 
-  async function chooseFiles() {
+  async function chooseFiles(fromFiles = false) {
     // End-to-end tests answer the file picker themselves.
     const hook = (window as { __qassaPickFiles?: () => string[] }).__qassaPickFiles;
     if (hook) return importPaths(hook());
-    const picked = await open({ multiple: true, filters: [{ name: "Video, audio, photos", extensions: MEDIA_EXTENSIONS }] });
+    // On an iPhone or iPad, "Add clips" opens the photo library (Photos),
+    // where people keep what they film; "From Files" opens the Files app for
+    // sound and everything else.
+    const picked =
+      ios && !fromFiles ? await open({ multiple: true, pickerMode: "media" }) : await open({ multiple: true, filters: [{ name: "Video, audio, photos", extensions: MEDIA_EXTENSIONS }] });
     if (picked) importPaths(Array.isArray(picked) ? picked : [picked]);
   }
 
@@ -663,7 +669,7 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
 
       <main className="stage">
         {empty ? (
-          <button className="empty" onClick={chooseFiles} disabled={busy}>
+          <button className="empty" onClick={() => chooseFiles()} disabled={busy}>
             <span className="empty-plus">
               <PlusIcon size={40} />
             </span>
@@ -804,10 +810,16 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
 
       <div className="controls">
         <div className="controls-side">
-          <button className="soft icon-text add-clips" onClick={chooseFiles} disabled={busy} title={t("addClips")}>
+          <button className="soft icon-text add-clips" onClick={() => chooseFiles()} disabled={busy} title={t("addClips")}>
             <PlusIcon />
             <span>{busy ? t("importing") : t("addClips")}</span>
           </button>
+          {ios && (
+            <button className="soft icon-text" onClick={() => chooseFiles(true)} disabled={busy} title={t("addFromFilesHint")} data-testid="add-from-files">
+              <FolderIcon />
+              <span>{t("addFromFiles")}</span>
+            </button>
+          )}
           <button
             className={captionsOpen ? "soft icon-text active" : "soft icon-text"}
             onClick={() => togglePanel("captions")}
@@ -1104,6 +1116,7 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
             <div className="toast-sub">
               {exportedFiles.length > 1 ? t("showFiles", { n: exportedFiles.length, path: fileName(exported) }) : t("showFile", { path: fileName(exported) })}
             </div>
+            {ios && <div className="toast-sub" data-testid="exported-where-ios">{t("exportedInFilesIos")}</div>}
           </div>
           <button className="soft icon-text desktop-only" onClick={() => revealItemInDir(exported).catch(onError)}>
             <FolderIcon />

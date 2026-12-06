@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { api, type SyncDevice, type SyncView } from "../api";
 import { ago, useLang, useT, type Key } from "../i18n";
 import { deviceState, percent, readCode } from "../syncMath";
-import { codeFromScan, isPhone } from "../platform";
+import { codeFromScan, isIos, isPhone } from "../platform";
 
 const STATE: Record<ReturnType<typeof deviceState>, { label: Key; cls: string }> = {
   me: { label: "syncThisDevice", cls: "lighter" },
@@ -46,6 +46,7 @@ export function YourDevices(p: { onClose: () => void; onError: (e: unknown) => v
   const [removing, setRemoving] = useState<string | null>(null);
   const { onError } = p;
   const phone = isPhone();
+  const ios = isIos();
 
   const invite = useCallback(() => {
     setBusy(true);
@@ -249,6 +250,12 @@ export function YourDevices(p: { onClose: () => void; onError: (e: unknown) => v
             {t("close")}
           </button>
         </div>
+        {/* iOS stops an app's networking soon after it leaves the screen. */}
+        {ios && (
+          <p className="panel-note sync-ios" data-testid="sync-ios-open">
+            {t("syncIosOpen")}
+          </p>
+        )}
         <p className="panel-note sync-privacy">{t("syncPrivacy")}</p>
       </div>
     </div>

@@ -4,13 +4,22 @@
 // editors' project files, keyboard shortcuts, Piper's read aloud).
 import { readCode } from "./syncMath";
 
+const UA = () => (typeof navigator === "undefined" ? "" : navigator.userAgent);
+const TOUCH = () => (typeof navigator === "undefined" ? 0 : navigator.maxTouchPoints || 0);
+
+/** True on an iPhone or iPad. An iPad's web view says "Macintosh" like a Mac
+ * does, but a Mac has no touch screen. */
+export function isIos(ua: string = UA(), touchPoints: number = TOUCH()): boolean {
+  return /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && touchPoints > 1);
+}
+
 /** True on a phone or tablet (Android, iOS). `?phone=1` or `?phone=0` in the
  * address forces it, to try the phone layout on a computer. */
-export function isPhone(ua: string = typeof navigator === "undefined" ? "" : navigator.userAgent, search: string = typeof location === "undefined" ? "" : location.search): boolean {
+export function isPhone(ua: string = UA(), search: string = typeof location === "undefined" ? "" : location.search, touchPoints: number = TOUCH()): boolean {
   const forced = new URLSearchParams(search).get("phone");
   if (forced === "1") return true;
   if (forced === "0") return false;
-  return /Android|iPhone|iPad|iPod/i.test(ua);
+  return /Android/i.test(ua) || isIos(ua, touchPoints);
 }
 
 /** Marks the page so the phone layout in phone.css applies. */

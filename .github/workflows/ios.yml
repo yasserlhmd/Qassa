@@ -1,0 +1,201 @@
+# Qassa for iPhone and iPad.
+#
+# Every push to the iOS branch and every tag: an unsigned build for the iOS
+# Simulator (Qassa.app, zipped) and an unsigned build for phones (an .ipa
+# that still has to be signed before it installs). Both are workflow
+# artifacts.
+#
+# On tags, or when run by hand, and only when the signing secrets exist: a
+# signed .ipa for the App Store, and when the App Store Connect key exists
+# too, an upload to TestFlight. Without them those steps say so and stop.
+#
+#   Signing (all four, or none):
+#     APPLE_CERTIFICATE_BASE64          the Apple Distribution certificate (.p12), base64
+#     APPLE_CERTIFICATE_PASSWORD        the .p12's password
+#     APPLE_PROVISIONING_PROFILE_BASE64 an App Store profile for org.qassa.editor, base64
+#     APPLE_TEAM_ID                     the ten-character team ID
+#   TestFlight (all three, or none):
+#     APP_STORE_CONNECT_API_KEY_ID, APP_STORE_CONNECT_API_ISSUER_ID,
+#     APP_STORE_CONNECT_API_KEY_BASE64 (the AuthKey_XXXX.p8 file, base64)
+#
+# macOS minutes cost ten times Linux minutes: one job, two Rust targets
+# (arm64 phones and the arm64 Simulator), FFmpeg and Rust cached, and a new
+# push cancels the run before it.
+name: iOS
+
+on:
+  push:
+    branches: [claude/ios]
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      testflight:
+        description: "Upload the signed build to TestFlight (needs the App Store Connect key secrets)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # The same as bundle > iOS > minimumSystemVersion in tauri.ios.conf.json.
+  IPHONEOS_DEPLOYMENT_TARGET: "14.0"
+
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: |
+          command -v xcodegen > /dev/null || brew install xcodegen
+          command -v pkg-config > /dev/null || brew install pkgconf
+          xcodebuild -version
+          df -h /
+
+      # FFmpeg and x264 for phones and for the Simulator, built once and kept
+      # until the script changes.
+      - name: FFmpeg for iOS (cache)
+        id: ffmpeg-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/ios-ffmpeg
+          key: ios-ffmpeg-${{ hashFiles('scripts/ios-ffmpeg.sh') }}
+      - name: Build FFmpeg for iOS
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        run: |
+          scripts/ios-ffmpeg.sh iphoneos ~/ios-ffmpeg/device
+          scripts/ios-ffmpeg.sh iphonesimulator ~/ios-ffmpeg/sim
+
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: "aarch64-apple-ios,aarch64-apple-ios-sim" }
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ios
+          # A failed build still keeps what it compiled for the next push.
+          cache-on-failure: true
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm, cache-dependency-path: apps/desktop/pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile
+        working-directory: apps/desktop
+
+      # gen/apple is in the repository. The Xcode project inside it is made
+      # again from project.yml every time, so the two never differ. Without
+      # it, `tauri ios init` makes what is missing and keeps what is there
+      # (project.yml, Qassa's icons, the Arabic and English texts).
+      - name: Xcode project
+        working-directory: apps/desktop
+        run: |
+          if [ -d src-tauri/gen/apple/qassa-desktop.xcodeproj ]; then
+            cd src-tauri/gen/apple
+            mkdir -p assets Externals
+            xcodegen generate --spec project.yml
+          else
+            pnpm tauri ios init --ci
+          fi
+      - name: Keep the Xcode project as an artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: qassa-ios-project
+          path: |
+            apps/desktop/src-tauri/gen/apple
+            !apps/desktop/src-tauri/gen/apple/build
+            !apps/desktop/src-tauri/gen/apple/Externals
+          retention-days: 7
+
+      # Rust is optimised (a debug build of the engine is too slow to edit
+      # video) but keeps its checks, as on Android.
+      - name: Simulator app
+        working-directory: apps/desktop
+        env:
+          CARGO_PROFILE_DEV_OPT_LEVEL: "2"
+          CARGO_PROFILE_DEV_DEBUG: "0"
+          CARGO_INCREMENTAL: "0"
+        run: |
+          export FFMPEG_DIR=$HOME/ios-ffmpeg/sim
+          export BINDGEN_EXTRA_CLANG_ARGS_aarch64_apple_ios_sim="-isysroot $(xcrun --sdk iphonesimulator --show-sdk-path)"
+          pnpm tauri ios build --debug --target aarch64-sim --no-sign --ci
+          app=$(find src-tauri/gen/apple/build -maxdepth 3 -name '*.app' -type d | head -n1)
+          echo "Built $app ($(du -sh "$app" | cut -f1))"
+          mkdir -p ../../out
+          ditto -c -k --keepParent "$app" "../../out/Qassa-ios-simulator-${GITHUB_SHA::7}.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qassa-ios-simulator
+          path: out/*-simulator-*.zip
+
+      - name: Unsigned phone build
+        working-directory: apps/desktop
+        env:
+          CARGO_PROFILE_DEV_OPT_LEVEL: "2"
+          CARGO_PROFILE_DEV_DEBUG: "0"
+          CARGO_INCREMENTAL: "0"
+        run: |
+          export FFMPEG_DIR=$HOME/ios-ffmpeg/device
+          export BINDGEN_EXTRA_CLANG_ARGS_aarch64_apple_ios="-isysroot $(xcrun --sdk iphoneos --show-sdk-path)"
+          pnpm tauri ios build --debug --target aarch64 --no-sign --ci
+          ipa=$(find src-tauri/gen/apple/build -maxdepth 3 -name '*.ipa' | head -n1)
+          echo "Built $ipa ($(du -h "$ipa" | cut -f1))"
+          cp "$ipa" "../../out/Qassa-ios-unsigned-${GITHUB_SHA::7}.ipa"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qassa-ios-unsigned-ipa
+          path: out/*-unsigned-*.ipa
+
+      # Signed for the App Store: only with all four secrets, never on a plain push.
+      - name: Signed build for the App Store
+        id: signed
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+        working-directory: apps/desktop
+        env:
+          CERT: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          PROFILE: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          # A release build with thin LTO: the full LTO of the desktop
+          # builds needs more memory than this runner has.
+          CARGO_PROFILE_RELEASE_LTO: thin
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "8"
+          CARGO_INCREMENTAL: "0"
+        run: |
+          if [ -z "$CERT" ] || [ -z "$CERT_PASSWORD" ] || [ -z "$PROFILE" ] || [ -z "$TEAM" ]; then
+            echo "::notice::No Apple signing secrets: no signed .ipa, only the unsigned builds."
+            exit 0
+          fi
+          export IOS_CERTIFICATE="$CERT" IOS_CERTIFICATE_PASSWORD="$CERT_PASSWORD" IOS_MOBILE_PROVISION="$PROFILE" APPLE_DEVELOPMENT_TEAM="$TEAM"
+          export FFMPEG_DIR=$HOME/ios-ffmpeg/device
+          export BINDGEN_EXTRA_CLANG_ARGS_aarch64_apple_ios="-isysroot $(xcrun --sdk iphoneos --show-sdk-path)"
+          rm -rf src-tauri/gen/apple/build
+          pnpm tauri ios build --target aarch64 --export-method app-store-connect --build-number "$GITHUB_RUN_NUMBER" --ci
+          ipa=$(find src-tauri/gen/apple/build -maxdepth 3 -name '*.ipa' | head -n1)
+          V=${GITHUB_REF_NAME#v}; V=${V//\//-}
+          cp "$ipa" "../../out/Qassa-$V-ios.ipa"
+          echo "ipa=out/Qassa-$V-ios.ipa" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.signed.outputs.ipa != ''
+        with:
+          name: qassa-ios-signed-ipa
+          path: ${{ steps.signed.outputs.ipa }}
+
+      - name: Upload to TestFlight
+        if: steps.signed.outputs.ipa != '' && (startsWith(github.ref, 'refs/tags/v') || inputs.testflight)
+        env:
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ISSUER: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+          IPA: ${{ steps.signed.outputs.ipa }}
+        run: |
+          if [ -z "$KEY_ID" ] || [ -z "$ISSUER" ] || [ -z "$KEY" ]; then
+            echo "::notice::No App Store Connect key secrets: the signed .ipa stays a workflow artifact."
+            exit 0
+          fi
+          mkdir -p ~/.appstoreconnect/private_keys
+          echo "$KEY" | base64 --decode > ~/.appstoreconnect/private_keys/AuthKey_$KEY_ID.p8
+          xcrun altool --upload-app --type ios --file "$IPA" --apiKey "$KEY_ID" --apiIssuer "$ISSUER"
+          rm -f ~/.appstoreconnect/private_keys/AuthKey_$KEY_ID.p8

@@ -119,8 +119,11 @@ function fakeTauri({ snapshot, lang }) {
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
 }
 
-async function open(mode, lang) {
-  const ctx = await browser.newContext({ ...playwright.devices["Pixel 7"] });
+async function open(mode, lang, device = "Pixel 7") {
+  // Playwright's Chromium cannot pretend to be Safari, but an iPhone's
+  // screen, touch and user agent are what the layout looks at.
+  const { defaultBrowserType: _, ...phone } = playwright.devices[device];
+  const ctx = await browser.newContext(phone);
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -189,4 +192,29 @@ for (const lang of ["en", "ar"]) {
     assert.deepEqual(errors, []);
     await ctx.close();
   });
+
+  test(`iPhone: Photos or Files, and sync only while open (${lang})`, { skip }, async () => {
+    const { ctx, page, errors } = await open("editor", lang, "iPhone 15");
+    await page.getByTestId("play").waitFor();
+    await fitsThePhone(page, `iphone-editor-${lang}`);
+    // "Add clips" opens Photos; "From Files" sits next to it for sound and the rest.
+    await page.getByTestId("add-from-files").waitFor();
+    await page.getByTestId("back").click();
+    await page.getByTestId("new-video").waitFor();
+    await page.getByTestId("home-settings").click();
+    await page.getByTestId("home-sync").click();
+    const note = page.getByTestId("sync-ios-open");
+    await note.waitFor();
+    assert.match(await note.innerText(), lang === "ar" ? /مفتوحة/ : /open on the screen/);
+    await fitsThePhone(page, `iphone-devices-${lang}`);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
 }
+
+test("Android shows neither the iPhone note nor From Files", { skip }, async () => {
+  const { ctx, page } = await open("editor", "en");
+  await page.getByTestId("play").waitFor();
+  assert.equal(await page.getByTestId("add-from-files").count(), 0);
+  await ctx.close();
+});

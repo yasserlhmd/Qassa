@@ -1,13 +1,16 @@
 //! Files picked on a phone. Android's file picker hands out `content://`
 //! addresses, which FFmpeg cannot open, so on import each one is copied into
 //! the Qassa folder first ("Media"), under a readable name with the right
-//! ending. On a computer, paths pass through unchanged.
+//! ending. iOS hands out `file://` addresses of copies in the app's temporary
+//! folder, which iOS empties when it likes: those are moved into "Media" too.
+//! On a computer, paths pass through unchanged.
 
 // The naming helpers are only called on a phone (and in the tests).
 #![cfg_attr(desktop, allow(dead_code))]
 
 #[cfg(mobile)]
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 #[cfg(mobile)]
 use tauri::AppHandle;
 
@@ -96,6 +99,10 @@ pub fn local_copies(app: &AppHandle, paths: &[String]) -> Result<Vec<String>, St
     use tauri_plugin_fs::{FsExt, OpenOptions};
     let mut out = Vec::with_capacity(paths.len());
     for p in paths {
+        if let Some(path) = file_url_path(p) {
+            out.push(keep_picked(app, &path)?);
+            continue;
+        }
         if !p.starts_with("content://") {
             out.push(p.clone());
             continue;
@@ -123,6 +130,46 @@ pub fn local_copies(app: &AppHandle, paths: &[String]) -> Result<Vec<String>, St
         out.push(target.display().to_string());
     }
     Ok(out)
+}
+
+/// The path in a `file://` address (what iOS's pickers hand out).
+pub fn file_url_path(p: &str) -> Option<PathBuf> {
+    if !p.starts_with("file://") {
+        return None;
+    }
+    url::Url::parse(p).ok()?.to_file_path().ok()
+}
+
+/// A picked file in the temporary folder is moved into "Media" (it would
+/// disappear otherwise); a file anywhere else is used where it is.
+#[cfg(mobile)]
+fn keep_picked(app: &AppHandle, path: &Path) -> Result<String, String> {
+    let tmp = std::env::temp_dir();
+    let inside_tmp = match (path.canonicalize(), tmp.canonicalize()) {
+        (Ok(p), Ok(t)) => p.starts_with(t),
+        _ => path.starts_with(&tmp),
+    };
+    if !inside_tmp {
+        return Ok(path.display().to_string());
+    }
+    let dir = crate::projects::projects_dir(app)?.join("Media");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let ext = match path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()) {
+        Some(e) if !e.is_empty() && e.len() <= 5 => e,
+        _ => {
+            let mut head = vec![0u8; 64];
+            let n = std::fs::File::open(path).and_then(|mut f| read_up_to(&mut f, &mut head)).map_err(|e| e.to_string())?;
+            sniff_ext(&head[..n]).to_owned()
+        }
+    };
+    let size = std::fs::metadata(path).map(|m| m.len()).ok();
+    let target = free_target(&dir, &name_from_uri(&name), &ext, size);
+    if !target.exists() && std::fs::rename(path, &target).is_err() {
+        std::fs::copy(path, &target).map_err(|e| format!("could not copy the picked file: {e}"))?;
+        let _ = std::fs::remove_file(path);
+    }
+    Ok(target.display().to_string())
 }
 
 #[cfg(mobile)]
@@ -179,6 +226,17 @@ mod tests {
         assert_eq!(sniff_ext(&[0xFF, 0xFB, 0x90]), "mp3");
         assert_eq!(sniff_ext(b"OggS"), "ogg");
         assert_eq!(sniff_ext(b""), "mp4", "unknown: FFmpeg looks inside anyway");
+    }
+
+    #[test]
+    fn paths_from_ios_file_addresses() {
+        assert_eq!(file_url_path("content://media/external/video/media/42"), None);
+        assert_eq!(file_url_path("/var/mobile/a.mov"), None);
+        #[cfg(unix)]
+        {
+            assert_eq!(file_url_path("file:///private/var/mobile/tmp/IMG_0001.MOV"), Some(PathBuf::from("/private/var/mobile/tmp/IMG_0001.MOV")));
+            assert_eq!(file_url_path("file:///tmp/My%20trip.mov"), Some(PathBuf::from("/tmp/My trip.mov")));
+        }
     }
 
     #[test]
