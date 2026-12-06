@@ -1,6 +1,6 @@
 {
   "about": "Live data for the Qassa roadmap dashboard (https://claude.ai/artifact/SQTxqHFbkBP9mu5evxyF8g). Update a milestone's status, percent and summary when it changes; the dashboard picks it up within a few hours. status is one of: done, testing, building, next, planned, later. percent is 0-100. weight is the rough size of the milestone (used for the overall percentage). platform is desktop, mobile, web or all.",
-  "updated": "2026-12-06T00:43:18Z",
+  "updated": "2026-12-06T01:39:05Z",
   "milestones": [
     {
       "order": 1,
@@ -130,7 +130,7 @@
       "status": "testing",
       "percent": 90,
       "summary": "Your voice with spoken consent code, word notes, fix one word, change voice with the other person's consent. Tested with stand-in models; real models need a home test.",
-      "waiting_on": "Home test with a real microphone and model downloads"
+      "waiting_on": "Review fixes (consent checks), then a home test with a real microphone"
     },
     {
       "order": 11,
@@ -140,10 +140,10 @@
       "phase": "Your clone",
       "platform": "desktop",
       "weight": 5,
-      "status": "building",
-      "percent": 70,
-      "summary": "Match lips to a new voice on your own footage, Presenter pack, photo mode plumbing; consent required.",
-      "waiting_on": ""
+      "status": "testing",
+      "percent": 85,
+      "summary": "Face consent on camera, Presenter pack install with device check, match lips to new words on your own footage. Tested with stand-ins; independent review found consent and download issues now being fixed.",
+      "waiting_on": "Review fixes, then a home test on an NVIDIA card"
     },
     {
       "order": 12,
