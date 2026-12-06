@@ -22,7 +22,7 @@ pub struct Directing(Arc<AtomicBool>);
 /// `QASSA_FAKE_THINK=1` answers with the simple rules instead of the model,
 /// as if the model were there. For tests and for trying the flow offline.
 pub(crate) fn fake() -> bool {
-    std::env::var_os("QASSA_FAKE_THINK").is_some_and(|v| v == "1")
+    crate::testing::on("QASSA_FAKE_THINK")
 }
 
 /// The helper program sits next to the app (`QASSA_THINK_HELPER` overrides).

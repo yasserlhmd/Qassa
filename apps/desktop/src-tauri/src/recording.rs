@@ -109,7 +109,7 @@ pub(crate) fn finish_rec(id: &str) -> Result<PathBuf, String> {
 }
 
 /// Drops a recording and its .part file.
-fn cancel_rec(id: &str) {
+pub(crate) fn cancel_rec(id: &str) {
     if let Some(rec) = with_active(|a| a.remove(id)) {
         drop(rec.file);
         let _ = std::fs::remove_file(rec.part);

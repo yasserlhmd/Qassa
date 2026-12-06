@@ -19,7 +19,7 @@ pub struct Captioning(Arc<AtomicBool>);
 /// `QASSA_FAKE_SPEECH=1` uses the stand-in transcriber: no model, numbered
 /// words. For tests and for trying the flow offline.
 pub(crate) fn fake() -> bool {
-    std::env::var_os("QASSA_FAKE_SPEECH").is_some_and(|v| v == "1")
+    crate::testing::on("QASSA_FAKE_SPEECH")
 }
 
 pub(crate) fn models_dir(app: &AppHandle) -> Option<PathBuf> {

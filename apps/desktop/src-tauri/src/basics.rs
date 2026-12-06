@@ -53,7 +53,13 @@ struct Recording {
 
 /// `QASSA_FAKE_MIC=1` (tests) records a soft hum instead of a microphone.
 fn fake_mic() -> bool {
-    std::env::var_os("QASSA_FAKE_MIC").is_some_and(|v| v == "1")
+    crate::testing::on("QASSA_FAKE_MIC")
+}
+
+/// The stand-in microphone's pitch: 220 Hz, or `QASSA_FAKE_MIC_HZ` (read
+/// when it starts), so a test can be "another person" reading.
+fn fake_mic_hz() -> f32 {
+    crate::testing::var("QASSA_FAKE_MIC_HZ").and_then(|v| v.parse().ok()).filter(|hz: &f32| (50.0..2000.0).contains(hz)).unwrap_or(220.0)
 }
 
 fn listen(stop: Arc<AtomicBool>, samples: Arc<Mutex<Vec<f32>>>, rate: Arc<AtomicU32>, peak: Arc<AtomicU32>) -> Result<(), String> {
@@ -68,9 +74,10 @@ fn listen(stop: Arc<AtomicBool>, samples: Arc<Mutex<Vec<f32>>>, rate: Arc<Atomic
     };
     if fake_mic() {
         rate.store(48_000, Ordering::Relaxed);
+        let hz = fake_mic_hz();
         let mut n = 0u64;
         while !stop.load(Ordering::Acquire) {
-            let block: Vec<f32> = (0..4800).map(|i| ((n + i) as f32 * 220.0 * std::f32::consts::TAU / 48_000.0).sin() * 0.3).collect();
+            let block: Vec<f32> = (0..4800).map(|i| ((n + i) as f32 * hz * std::f32::consts::TAU / 48_000.0).sin() * 0.3).collect();
             n += 4800;
             push(&block);
             std::thread::sleep(std::time::Duration::from_millis(100));

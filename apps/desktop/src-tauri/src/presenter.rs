@@ -3,8 +3,12 @@
 //! the sound already under the clip), one undo step, marked as AI.
 //!
 //! - Only for a person who said on camera, with a code shown at that
-//!   moment, that they agree (the same check as "Your voice"). Their face's
-//!   fingerprints are kept, and the face in the clip must be theirs.
+//!   moment, that they agree (the same check as "Your voice"), naming who
+//!   may use their face when that is someone else. The take must show a
+//!   live face speaking: the mouth opens and closes with the voice (a photo
+//!   or a face held still is refused). Their face's fingerprints are kept,
+//!   and the face in the clip must be theirs.
+//! - Not on phones (no PyTorch there): the commands say "notHere".
 //! - The models need PyTorch, so they come as the optional "Presenter pack"
 //!   (`qassa_presenter::install`), set up on request after the size and this
 //!   computer's verdict are shown, into the app's data folder.
@@ -13,12 +17,16 @@
 //!
 //! Errors the panels word themselves are codes, "presenter:<code>".
 //!
+//! Test switches (debug builds only, see `crate::testing`):
 //! `QASSA_FAKE_PRESENTER=1` uses stand-ins: the pack "installs" without
 //! downloads, the consent take is a coloured clip made here (red, or
-//! `QASSA_FAKE_FACE`), a face's fingerprint is its colour, and the result
-//! draws a mouth that opens with the new words.
+//! `QASSA_FAKE_FACE`) whose drawn mouth opens with its hum
+//! (`QASSA_FAKE_TAKE=still`: a mouth that never moves), a face's
+//! fingerprint is its colour, and the result draws a mouth that opens with
+//! the new words.
 
 use crate::basics::{finish, made_dir, stamp, Recorder};
+use crate::consenting::{now_secs, CONSENT_LASTS};
 use qassa_clone::profile::Consent;
 use qassa_clone::{audio, consent, notes};
 use qassa_engine::device::{Accel, Level, PresenterFit};
@@ -38,8 +46,6 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State};
 
-/// A consent counts for this long after its code was shown.
-const CONSENT_LASTS: Duration = Duration::from_secs(30 * 60);
 /// Pictures looked at to check whose face is in a clip.
 const CHECK_SAMPLES: usize = 8;
 
@@ -47,8 +53,17 @@ fn code(c: &str) -> String {
     format!("presenter:{c}")
 }
 
+/// The presenter can't run on a phone.
+fn here() -> Result<(), String> {
+    if cfg!(mobile) {
+        Err(code("notHere"))
+    } else {
+        Ok(())
+    }
+}
+
 pub(crate) fn fake() -> bool {
-    std::env::var_os("QASSA_FAKE_PRESENTER").is_some_and(|v| v == "1")
+    crate::testing::on("QASSA_FAKE_PRESENTER")
 }
 
 fn root(app: &AppHandle) -> Result<PathBuf, String> {
@@ -89,13 +104,11 @@ fn fit(app: &AppHandle) -> PresenterFit {
     qassa_engine::device::presenter_fit(&facts)
 }
 
-fn now_secs() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
-}
-
 /// A consent being given.
 struct Pending {
     speaker: String,
+    /// Who may use the face, when that is not the speaker.
+    owner: Option<String>,
     lang: String,
     code: String,
     sentence: String,
@@ -152,6 +165,7 @@ fn state_of(app: &AppHandle) -> Result<PresenterState, String> {
         Ok(p) => (Some(p), None),
         Err(PlanError::NotHere(r)) => (None, Some(r)),
         Err(PlanError::System) => (None, Some("system")),
+        Err(PlanError::NotReady) => (None, Some("notReady")),
     };
     let people = people(app)?.list().iter().map(|p| PersonView { id: p.id.clone(), name: p.name.clone(), created: p.created }).collect();
     Ok(PresenterState {
@@ -237,6 +251,7 @@ pub fn presenter_install(app: AppHandle, state: State<Presenting>) -> Result<(),
     let plan = install::plan(&fit, std::env::consts::OS, std::env::consts::ARCH, models).map_err(|e| match e {
         PlanError::NotHere(_) => code("notHere"),
         PlanError::System => code("system"),
+        PlanError::NotReady => code("notReady"),
     })?;
     if state.running.swap(true, Ordering::SeqCst) {
         return Err(code("busy"));
@@ -308,18 +323,18 @@ pub struct ConsentAsk {
 }
 
 /// Starts a consent: a new code and the sentence to read on camera.
+/// `owner` is set when someone else will use the face (the person on
+/// camera is `speaker`): the sentence names them.
 #[tauri::command]
-pub fn presenter_consent_start(state: State<Presenting>, speaker: String, lang: String) -> Result<ConsentAsk, String> {
-    let speaker: String = speaker.trim().chars().take(40).collect();
-    if speaker.is_empty() {
-        return Err(code("noName"));
-    }
+pub fn presenter_consent_start(state: State<Presenting>, speaker: String, owner: Option<String>, lang: String) -> Result<ConsentAsk, String> {
+    here()?;
+    let speaker = crate::consenting::name(&speaker).ok_or_else(|| code("noName"))?;
+    let owner = owner.as_deref().and_then(crate::consenting::name);
     let lang = if lang == "ar" { "ar" } else { "en" }.to_owned();
-    let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1);
-    let c = consent::new_code(seed);
-    let sentence = qassa_presenter::person::sentence(&lang, &speaker, &c);
+    let c = crate::consenting::new_code();
+    let sentence = qassa_presenter::person::sentence(&lang, &speaker, owner.as_deref(), &c);
     *state.pending.lock().unwrap_or_else(PoisonError::into_inner) =
-        Some(Pending { speaker, lang, code: c.clone(), sentence: sentence.clone(), asked: Instant::now() });
+        Some(Pending { speaker, owner, lang, code: c.clone(), sentence: sentence.clone(), asked: Instant::now() });
     Ok(ConsentAsk { spaced: consent::spaced(&c), code: c, sentence })
 }
 
@@ -335,36 +350,59 @@ pub struct ConsentResult {
     ok: bool,
     heard: String,
     code_heard: bool,
-    /// What was wrong with the picture: "noFace", "many", "unsteady".
+    /// Words that must be said and were not heard (names, "agree", ...).
+    missing: Vec<String>,
+    /// What was wrong with the picture: "noFace", "many", "unsteady",
+    /// "still" (the mouth hardly moved), "notInSync" (not with the voice).
     face: Option<&'static str>,
     person: Option<String>,
 }
 
+/// The stand-in face's box (the middle of the picture), as the stand-in finder gives it.
+const FAKE_FACE: [f32; 4] = [0.25, 0.2, 0.5, 0.5];
+
+/// How loud the stand-in speaker is at second `t`, 0..1: syllables about
+/// three times a second.
+fn fake_syllables(t: f32) -> f32 {
+    0.1 + 0.9 * (0.5 + 0.5 * (t * 3.0 * std::f32::consts::TAU).sin())
+}
+
 /// A stand-in consent take: three seconds of a coloured picture (the
-/// "face") and a hum.
-fn fake_take(path: &Path) -> Result<(), String> {
-    let rgb: [u8; 3] = match std::env::var("QASSA_FAKE_FACE").as_deref() {
-        Ok("blue") => [30, 30, 220],
-        Ok("green") => [30, 200, 60],
-        _ => [220, 30, 30],
-    };
+/// "face") with a drawn mouth, and a hum. The mouth opens as the hum gets
+/// louder, like a person speaking; `still` keeps it as it is (a photo).
+fn fake_take(path: &Path, rgb: [u8; 3], still: bool) -> Result<(), String> {
     let (w, h) = (240u32, 320u32);
     let quality = qassa_media::VideoQuality { hardware: false, ..qassa_media::VideoQuality::default() };
     let mut out = qassa_media::Mp4Writer::create(path, w, h, (30, 1), 48_000, quality).map_err(|e| e.to_string())?;
-    let data: Vec<u8> = (0..w * h).flat_map(|_| [rgb[0], rgb[1], rgb[2], 255]).collect();
+    let face: Vec<u8> = (0..w * h).flat_map(|_| [rgb[0], rgb[1], rgb[2], 255]).collect();
     // Sound goes in with each picture, a frame's worth at a time, so the
     // encoders never back up.
     for i in 0..90i64 {
-        out.write_video(&qassa_media::RgbaFrame { width: w, height: h, data: data.clone(), time: Time::ZERO }, i).map_err(|e| e.to_string())?;
+        let t = i as f32 / 30.0;
+        let mut frame = qassa_media::RgbaFrame { width: w, height: h, data: face.clone(), time: Time::ZERO };
+        qassa_presenter::backend::draw_mouth(&mut frame, FAKE_FACE, if still { 0.5 } else { fake_syllables(t) });
+        out.write_video(&frame, i).map_err(|e| e.to_string())?;
         let hum: Vec<f32> = (0..1600)
             .flat_map(|n| {
-                let s = 0.2 * ((i * 1600 + n) as f32 * 220.0 * std::f32::consts::TAU / 48_000.0).sin();
+                let k = (i * 1600 + n) as f32;
+                let s = 0.3 * fake_syllables(k / 48_000.0) * (k * 220.0 * std::f32::consts::TAU / 48_000.0).sin();
                 [s, s]
             })
             .collect();
         out.write_audio(&hum).map_err(|e| e.to_string())?;
     }
     out.finish().map_err(|e| e.to_string())
+}
+
+/// The stand-in take's face colour (`QASSA_FAKE_FACE`: red, blue or green)
+/// and whether its mouth stays still (`QASSA_FAKE_TAKE=still`).
+fn fake_take_switches() -> ([u8; 3], bool) {
+    let rgb = match crate::testing::var("QASSA_FAKE_FACE").as_deref() {
+        Some("blue") => [30, 30, 220],
+        Some("green") => [30, 200, 60],
+        _ => [220, 30, 30],
+    };
+    (rgb, crate::testing::var("QASSA_FAKE_TAKE").as_deref() == Some("still"))
 }
 
 /// Mono sound of a whole file at `rate`.
@@ -394,7 +432,7 @@ fn embedder(app: &AppHandle) -> Result<Box<dyn Embedder>, String> {
 /// middle of the picture.
 fn finder() -> Box<dyn FnMut(&qassa_media::RgbaFrame) -> Vec<[f32; 4]>> {
     if fake() {
-        return Box::new(|_| vec![[0.25, 0.2, 0.5, 0.5]]);
+        return Box::new(|_| vec![FAKE_FACE]);
     }
     let mut f = qassa_engine::faces::FaceFinder::new();
     Box::new(move |frame| f.face_boxes(frame))
@@ -405,18 +443,42 @@ fn take_problem(p: TakeProblem) -> &'static str {
         TakeProblem::NoFace => "noFace",
         TakeProblem::Many => "many",
         TakeProblem::Unsteady => "unsteady",
+        TakeProblem::Still => "still",
+        TakeProblem::NotInSync => "notInSync",
     }
 }
 
+/// What a consent take is checked against.
+struct Asked {
+    speaker: String,
+    owner: Option<String>,
+    lang: String,
+    code: String,
+    sentence: String,
+}
+
 /// Ends the camera take (`take` is the recording's id; none in the stand-in
-/// mode) and checks it: the code and most of the sentence heard, and one
-/// steady face. Then the person is kept, with their face's fingerprints.
+/// mode) and checks it: the code, the names and most of the sentence heard,
+/// one steady face, and that face speaking the words (its mouth moving with
+/// the voice). Then the person is kept, with their face's fingerprints.
 #[tauri::command(async)]
 pub fn presenter_consent_check(app: AppHandle, state: State<'_, Presenting>, take: Option<String>) -> Result<ConsentResult, String> {
-    let (speaker, lang, c, sentence) = {
+    let asked = {
         let p = state.pending.lock().unwrap_or_else(PoisonError::into_inner);
-        let p = p.as_ref().filter(|p| p.asked.elapsed() < CONSENT_LASTS).ok_or_else(|| code("noConsent"))?;
-        (p.speaker.clone(), p.lang.clone(), p.code.clone(), p.sentence.clone())
+        p.as_ref().filter(|p| p.asked.elapsed() < CONSENT_LASTS).map(|p| Asked {
+            speaker: p.speaker.clone(),
+            owner: p.owner.clone(),
+            lang: p.lang.clone(),
+            code: p.code.clone(),
+            sentence: p.sentence.clone(),
+        })
+    };
+    let Some(asked) = asked else {
+        // No consent (or it ran out): the take is not kept, not even in part.
+        if let Some(id) = &take {
+            crate::recording::cancel_rec(id);
+        }
+        return Err(code("noConsent"));
     };
     let file = match take {
         Some(id) => crate::recording::finish_rec(&id)?,
@@ -424,12 +486,13 @@ pub fn presenter_consent_check(app: AppHandle, state: State<'_, Presenting>, tak
             let dir = root(&app)?.join("takes");
             std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
             let f = dir.join(format!("take-{}.mp4", stamp()));
-            fake_take(&f)?;
+            let (rgb, still) = fake_take_switches();
+            fake_take(&f, rgb, still)?;
             f
         }
         None => return Err(code("noTake")),
     };
-    let r = check_take(&app, &file, &speaker, &lang, &c, &sentence);
+    let r = check_take(&app, &file, &asked);
     if !matches!(r, Ok(ConsentResult { ok: true, .. })) {
         let _ = std::fs::remove_file(&file);
     }
@@ -439,51 +502,56 @@ pub fn presenter_consent_check(app: AppHandle, state: State<'_, Presenting>, tak
     r
 }
 
-fn check_take(app: &AppHandle, file: &Path, speaker: &str, lang: &str, c: &str, sentence: &str) -> Result<ConsentResult, String> {
+fn check_take(app: &AppHandle, file: &Path, asked: &Asked) -> Result<ConsentResult, String> {
     let (pcm, seconds) = decode_all(file, qassa_speech::SAMPLE_RATE)?;
     if seconds < 2.0 || pcm.len() < qassa_speech::SAMPLE_RATE as usize * 2 {
         return Err(code("tooShort"));
     }
     let running = AtomicBool::new(true);
-    let heard = if crate::captions::fake() {
-        std::env::var("QASSA_FAKE_HEARD").unwrap_or_else(|_| sentence.to_owned())
-    } else {
-        crate::myvoice::listen(app, &pcm, lang, &running)?.iter().map(|w| w.text.trim()).collect::<Vec<_>>().join(" ")
-    };
-    let check = consent::check(&heard, sentence, c);
+    let heard = crate::consenting::hear(app, &pcm, &asked.sentence, &asked.lang, &running)?;
+    let must = consent::must_hear(&asked.lang, &asked.speaker, asked.owner.as_deref(), consent::Use::Lips);
+    let check = consent::check(&heard, &asked.sentence, &asked.code, &must);
     if !check.ok() {
-        return Ok(ConsentResult { ok: false, heard, code_heard: check.code, face: None, person: None });
+        return Ok(ConsentResult { ok: false, heard, code_heard: check.code, missing: check.missing, face: None, person: None });
     }
+    let refused =
+        |heard: String, p: TakeProblem| ConsentResult { ok: false, heard, code_heard: true, missing: vec![], face: Some(take_problem(p)), person: None };
     let mut emb = embedder(app)?;
     let mut find = finder();
-    let seen = faces::look(file, Time::ZERO, Time::from_seconds(seconds), CHECK_SAMPLES, &mut *find, &mut *emb, &mut |_| true).map_err(crate_err)?;
+    let span = Time::from_seconds(seconds);
+    let seen = faces::look(file, Time::ZERO, span, CHECK_SAMPLES, &mut *find, &mut *emb, &mut |_| true).map_err(crate_err)?;
     let prints = match faces::take_prints(&seen) {
         Ok(p) => p,
-        Err(p) => return Ok(ConsentResult { ok: false, heard, code_heard: true, face: Some(take_problem(p)), person: None }),
+        Err(p) => return Ok(refused(heard, p)),
     };
+    // A live face saying the words: its mouth opens and closes with the voice.
+    let mouth = faces::watch_mouth(file, Time::ZERO, span, &mut *find, &mut |_| true).map_err(crate_err)?;
+    if let Err(p) = faces::judge_live(faces::live(&mouth, &pcm, qassa_speech::SAMPLE_RATE)) {
+        return Ok(refused(heard, p));
+    }
     let ppl = people(app)?;
     std::fs::create_dir_all(&ppl.dir).map_err(|e| e.to_string())?;
     let id = ppl.new_id(stamp());
     let ext = file.extension().and_then(|e| e.to_str()).unwrap_or("webm");
     let person = Person {
         id: id.clone(),
-        name: speaker.to_owned(),
+        name: asked.speaker.clone(),
         created: now_secs(),
         consent: Consent {
-            speaker: speaker.to_owned(),
-            owner: None,
-            code: c.to_owned(),
-            sentence: sentence.to_owned(),
+            speaker: asked.speaker.clone(),
+            owner: asked.owner.clone(),
+            code: asked.code.clone(),
+            sentence: asked.sentence.clone(),
             heard: heard.clone(),
             at: now_secs(),
-            language: lang.to_owned(),
+            language: asked.lang.clone(),
         },
         embedder: emb.name().to_owned(),
         faces: prints,
         take: format!("consent.{ext}"),
     };
     ppl.save(&person, file).map_err(|e| e.to_string())?;
-    Ok(ConsentResult { ok: true, heard, code_heard: true, face: None, person: Some(id) })
+    Ok(ConsentResult { ok: true, heard, code_heard: true, missing: vec![], face: None, person: Some(id) })
 }
 
 // ---- Matching lips to new words ----
@@ -521,6 +589,7 @@ pub fn presenter_lip_sync(
     source: Source,
     tag: Option<String>,
 ) -> Result<(), String> {
+    here()?;
     let words = match source {
         Source::Voice { profile, text } if !text.trim().is_empty() => Words::Voice { profile, text },
         Source::Voice { .. } => return Err(code("noText")),
@@ -683,21 +752,25 @@ fn lip_sync(app: &AppHandle, running: &AtomicBool, clip_id: &Id, person_id: &str
     emit(app, "faces", 1.0);
 
     // 2. The new words, as a 16 kHz WAV for the helper (as long as the
-    //    clip), and the file that goes under the picture.
+    //    clip), and the file that goes under the picture. Files made for a
+    //    job that does not end on the timeline are removed.
     let rate = qassa_speech::SAMPLE_RATE;
     let work = root(app)?.join("work");
     std::fs::create_dir_all(&work).map_err(|e| e.to_string())?;
     let n = stamp();
+    let mut made = Tidy::default();
     let (pcm, new_words): (Vec<f32>, Option<NewWords>) = match words {
         Words::Under => (sound_under(app, &clip, rate)?, None),
         Words::Recorded(samples, r) => {
             let file = made_dir(app, "voice-overs")?.join(format!("presenter-{n}.wav"));
+            made.0.push(file.clone());
             audio::write_wav(&file, &samples, r).map_err(|e| e.to_string())?;
             let a = qassa_media::asset_from_file("x", &file).map_err(|e| e.to_string())?;
             (audio::resample(&samples, r, rate), Some(NewWords { asset: a, mark: None }))
         }
         Words::Voice { profile, text } => {
             let file = made_dir(app, "voice-overs")?.join(format!("presenter-{n}.wav"));
+            made.0.push(file.clone());
             let said = notes::apply(&text, &crate::myvoice::word_notes(app));
             let mark = crate::myvoice::speak_with_profile(app, running, &profile, &said, &file, &|_: &'static str, p: f32| emit(app, "voice", p))?;
             let (samples, r) = audio::read_wav(&file).map_err(|e| e.to_string())?;
@@ -715,10 +788,12 @@ fn lip_sync(app: &AppHandle, running: &AtomicBool, clip_id: &Id, person_id: &str
     let length =
         if photo { pcm.len().min((clip.duration.as_seconds() * rate as f64) as usize) } else { (clip.duration.as_seconds() * rate as f64).round() as usize };
     let wav = work.join(format!("words-{n}.wav"));
+    made.0.push(wav.clone());
     audio::write_wav(&wav, &fit_to(pcm, length), rate).map_err(|e| e.to_string())?;
 
     // 3. The picture.
     let out = made_dir(app, "presenter-videos")?.join(format!("{}-{n}.mp4", if photo { "photo" } else { "lips" }));
+    made.0.push(out.clone());
     let mut presenter: Box<dyn PresenterBox> = if fake() {
         Box::new(Stand(FakePresenter))
     } else {
@@ -763,7 +838,11 @@ fn lip_sync(app: &AppHandle, running: &AtomicBool, clip_id: &Id, person_id: &str
         )
     };
     let _ = std::fs::remove_file(&wav);
-    presenter.keep(app);
+    // Only a helper that finished its job well is kept for the next one: one
+    // that failed, hung or was stopped starts afresh.
+    if r.is_ok() {
+        presenter.keep(app);
+    }
     r.map_err(crate_err)?;
 
     // 4. On the timeline, one undo step.
@@ -782,7 +861,21 @@ fn lip_sync(app: &AppHandle, running: &AtomicBool, clip_id: &Id, person_id: &str
     });
     let kind = if photo { AiKind::TalkingPhoto } else { AiKind::LipSync };
     let ops = placement::place_ops(&mut engine, &clip, video, kind, &person.name, words, tag.as_deref());
-    engine.apply_ops(if photo { placement::PHOTO_LABEL } else { placement::LABEL }, ops).map_err(|e| e.to_string())
+    engine.apply_ops(if photo { placement::PHOTO_LABEL } else { placement::LABEL }, ops).map_err(|e| e.to_string())?;
+    made.0.clear();
+    Ok(())
+}
+
+/// Files a job made, removed when it stops before they are on the timeline.
+#[derive(Default)]
+struct Tidy(Vec<PathBuf>);
+
+impl Drop for Tidy {
+    fn drop(&mut self) {
+        for f in &self.0 {
+            let _ = std::fs::remove_file(f);
+        }
+    }
 }
 
 /// The stand-in or the helper, so the helper can be put back for next time.
@@ -806,7 +899,10 @@ impl PresenterBox for Real {
         &mut self.0
     }
     fn keep(self: Box<Self>, app: &AppHandle) {
-        *app.state::<Presenting>().helper.lock().unwrap_or_else(PoisonError::into_inner) = Some(self.0);
+        let mut h = self.0;
+        if h.alive() {
+            *app.state::<Presenting>().helper.lock().unwrap_or_else(PoisonError::into_inner) = Some(h);
+        }
     }
 }
 
@@ -827,6 +923,8 @@ mod tests {
         assert_eq!(face_answer(FaceMatch::Unsure), Err("presenter:unsure".into()));
         assert_eq!(face_answer(FaceMatch::NoFace), Err("presenter:noFace".into()));
         assert_eq!(take_problem(TakeProblem::Many), "many");
+        assert_eq!(take_problem(TakeProblem::Still), "still");
+        assert_eq!(take_problem(TakeProblem::NotInSync), "notInSync");
     }
 
     #[test]
@@ -844,12 +942,28 @@ mod tests {
     #[test]
     fn the_stand_in_take_is_a_coloured_clip_with_sound() {
         let p = std::env::temp_dir().join(format!("qassa-fake-take-{}.mp4", std::process::id()));
-        fake_take(&p).unwrap();
+        fake_take(&p, [220, 30, 30], false).unwrap();
         let (pcm, seconds) = decode_all(&p, 16_000).unwrap();
         assert!((seconds - 3.0).abs() < 0.2, "{seconds}");
         assert!(pcm.len() > 16_000 * 2);
         let frame = qassa_media::VideoDecoder::open(&p).unwrap().frame_at(Time::from_seconds(1.0), 64, 64).unwrap();
         assert!(frame.data[0] > 150 && frame.data[2] < 90, "red");
         let _ = std::fs::remove_file(p);
+    }
+
+    /// The liveness check on a stand-in take, as the consent check runs it.
+    fn judge(still: bool) -> Result<(), TakeProblem> {
+        let p = std::env::temp_dir().join(format!("qassa-fake-live-{still}-{}.mp4", std::process::id()));
+        fake_take(&p, [220, 30, 30], still).unwrap();
+        let (pcm, seconds) = decode_all(&p, 16_000).unwrap();
+        let mouth = faces::watch_mouth(&p, Time::ZERO, Time::from_seconds(seconds), &mut |_| vec![FAKE_FACE], &mut |_| true).unwrap();
+        let _ = std::fs::remove_file(p);
+        faces::judge_live(faces::live(&mouth, &pcm, 16_000))
+    }
+
+    #[test]
+    fn a_take_whose_mouth_moves_with_the_voice_passes_and_a_still_one_does_not() {
+        assert_eq!(judge(false), Ok(()));
+        assert_eq!(judge(true), Err(TakeProblem::Still));
     }
 }

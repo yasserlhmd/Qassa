@@ -24,7 +24,7 @@ pub async fn chat_diagnose(app: AppHandle, symptom: String) -> Result<Topics, St
 
 fn diagnose(app: &AppHandle, symptom: &str) -> Topics {
     let rules = rules_topics(symptom);
-    if !rules.topics.is_empty() || std::env::var_os("QASSA_FAKE_THINK").is_some() {
+    if !rules.topics.is_empty() || crate::shorts::fake() {
         return if rules.topics.is_empty() { all_topics() } else { rules };
     }
     match thinker(app).map(|t| t.diagnose(symptom, &mut |_| true)) {
@@ -45,7 +45,7 @@ fn thinker(app: &AppHandle) -> Option<Thinker> {
 
 fn plan(app: &AppHandle, request: &str) -> Plan {
     let rules = rules_plan(request);
-    if rules.unknown.is_empty() || std::env::var_os("QASSA_FAKE_THINK").is_some() {
+    if rules.unknown.is_empty() || crate::shorts::fake() {
         return rules;
     }
     let Some(thinker) = thinker(app) else { return rules };

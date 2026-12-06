@@ -8,42 +8,56 @@
 //! project, and are only shared with the person's other devices when they
 //! turn that on. There is no command that makes a voice from a file: the
 //! sound only ever comes from the microphone, after the consent code was
-//! heard in the same session.
+//! heard in the same session, and the reading must be the same voice as the
+//! consent (their tones are compared before a voice is made).
+//!
+//! Phones can't make or use copied voices (their model runs in the AI
+//! helper program, which phones don't have): the commands say "notHere".
 //!
 //! Errors the panels word themselves are codes, "voice:<code>".
 //!
+//! Test switches (debug builds only, see `crate::testing`):
 //! `QASSA_FAKE_CLONE=1` uses the stand-in voice maker and changer (no
 //! downloads). With `QASSA_FAKE_SPEECH=1` the consent is "heard" as read,
 //! or as `QASSA_FAKE_HEARD` when that is set (to test a wrong code).
 
 use crate::basics::{finish, made_dir, stamp, start_mic, Recorder};
+use crate::consenting::{now_secs, CONSENT_LASTS};
 use crate::{snapshot, Shared, Snapshot};
-use qassa_clone::backend::{Cloner, Converter, FakeCloner, FakeConverter, Reference};
+use qassa_clone::backend::{same_voice, Cloner, Converter, FakeCloner, FakeConverter, Reference};
 use qassa_clone::notes::WordNote;
 use qassa_clone::profile::{Consent, Profile, Store, CONSENT_AUDIO, READING_AUDIO, REFERENCE_AUDIO};
 use qassa_clone::{audar, audio, consent, models, notes, openvoice, CloneError};
 use qassa_engine::Engine;
-use qassa_timeline::{AiKind, AiMade, AudioSetup, Clip, Id, Op, Time, Track, TrackKind, Transcript, Word};
+use qassa_presenter::placement::free_audio_track;
+use qassa_timeline::{AiKind, AiMade, AudioSetup, Clip, Id, Op, Time, Transcript, Word};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 pub const FIX_LABEL: &str = "Fix a word";
 pub const CHANGE_LABEL: &str = "Change voice";
 /// A voice id that means a copied voice: "profile:<id>".
 pub const PROFILE_PREFIX: &str = "profile:";
-/// A consent counts for the reading that follows it for this long.
-const CONSENT_LASTS: Duration = Duration::from_secs(30 * 60);
 
 fn code(c: &str) -> String {
     format!("voice:{c}")
 }
 
+/// Copied voices can't be made or used on a phone.
+fn here() -> Result<(), String> {
+    if cfg!(mobile) {
+        Err(code("notHere"))
+    } else {
+        Ok(())
+    }
+}
+
 pub(crate) fn fake() -> bool {
-    std::env::var_os("QASSA_FAKE_CLONE").is_some_and(|v| v == "1")
+    crate::testing::on("QASSA_FAKE_CLONE")
 }
 
 /// The profile id in a voice id like "profile:v1a2", if it is one.
@@ -96,6 +110,9 @@ pub fn sync_on(app: &AppHandle) -> bool {
 }
 
 /// A consent being given: what was asked, and (once heard) what was heard.
+/// It stays until the voice is saved, so a reading that failed can be tried
+/// again without a new consent (while it lasts).
+#[derive(Clone)]
 struct Pending {
     speaker: String,
     owner: Option<String>,
@@ -208,10 +225,6 @@ pub fn voice_sync_save(app: AppHandle, on: bool) -> Result<VoiceState, String> {
     Ok(state_of(&app))
 }
 
-fn now_secs() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
-}
-
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConsentAsk {
@@ -232,20 +245,31 @@ pub fn voice_consent_start(
     owner: Option<String>,
     lang: String,
 ) -> Result<ConsentAsk, String> {
-    let speaker: String = speaker.trim().chars().take(40).collect();
-    if speaker.is_empty() {
-        return Err(code("noName"));
+    here()?;
+    let speaker = crate::consenting::name(&speaker).ok_or_else(|| code("noName"))?;
+    let owner = owner.as_deref().and_then(crate::consenting::name);
+    // A voice being made still needs its consent.
+    if state.running.load(Ordering::SeqCst) {
+        return Err(code("busy"));
     }
-    let owner = owner.map(|o| o.trim().chars().take(40).collect::<String>()).filter(|o| !o.is_empty());
     let lang = if lang == "ar" { "ar" } else { "en" }.to_owned();
-    let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1);
-    let c = consent::new_code(seed);
+    let c = crate::consenting::new_code();
     let sentence = consent::sentence(&lang, &speaker, owner.as_deref(), &c);
     finish(&recorder);
     start_mic(&recorder)?;
-    *state.pending.lock().unwrap_or_else(PoisonError::into_inner) =
-        Some(Pending { speaker, owner, lang, code: c.clone(), sentence: sentence.clone(), asked: Instant::now(), heard: None, audio: None });
+    let new = Pending { speaker, owner, lang, code: c.clone(), sentence: sentence.clone(), asked: Instant::now(), heard: None, audio: None };
+    // The consent it replaces is not needed any more: nor is its recording.
+    if let Some(old) = state.pending.lock().unwrap_or_else(PoisonError::into_inner).replace(new) {
+        forget(old);
+    }
     Ok(ConsentAsk { spaced: consent::spaced(&c), code: c, sentence })
+}
+
+/// Throws away a consent's recording.
+fn forget(p: Pending) {
+    if let Some(a) = p.audio {
+        let _ = std::fs::remove_file(a);
+    }
 }
 
 #[derive(Serialize)]
@@ -255,6 +279,8 @@ pub struct ConsentResult {
     heard: String,
     /// The code was heard (if not, the sentence may still have been).
     code_heard: bool,
+    /// Words that must be said and were not heard (names, "agree", ...).
+    missing: Vec<String>,
 }
 
 /// Mono sound at 16 kHz from the microphone's take.
@@ -288,15 +314,6 @@ fn whisper(_: &AppHandle, _: &AtomicBool) -> Result<Box<dyn qassa_speech::Transc
     Err("This build of Qassa has no speech recognition.".into())
 }
 
-/// The consent as heard: in tests (`QASSA_FAKE_SPEECH`) the sentence as
-/// asked, or `QASSA_FAKE_HEARD`; otherwise Whisper's words.
-fn hear_consent(app: &AppHandle, pcm: &[f32], sentence: &str, lang: &str, running: &AtomicBool) -> Result<String, String> {
-    if crate::captions::fake() {
-        return Ok(std::env::var("QASSA_FAKE_HEARD").unwrap_or_else(|_| sentence.to_owned()));
-    }
-    Ok(listen(app, pcm, lang, running)?.iter().map(|w| w.text.trim()).collect::<Vec<_>>().join(" "))
-}
-
 /// Stops the microphone and checks the consent was read with its code.
 #[tauri::command(async)]
 pub fn voice_consent_check(app: AppHandle, state: State<'_, YourVoice>, recorder: State<'_, Recorder>) -> Result<ConsentResult, String> {
@@ -304,27 +321,29 @@ pub fn voice_consent_check(app: AppHandle, state: State<'_, YourVoice>, recorder
     if let Some(e) = error {
         return Err(e);
     }
-    let (sentence, c, lang) = {
-        let p = state.pending.lock().unwrap_or_else(PoisonError::into_inner);
-        let p = p.as_ref().ok_or_else(|| code("noConsent"))?;
-        (p.sentence.clone(), p.code.clone(), p.lang.clone())
-    };
+    let p = state.pending.lock().unwrap_or_else(PoisonError::into_inner).clone().ok_or_else(|| code("noConsent"))?;
     if rate == 0 || samples.len() < rate as usize * 2 {
         return Err(code("tooShort"));
     }
     let pcm = to_16k(&samples, rate);
     let running = AtomicBool::new(true);
-    let heard = hear_consent(&app, &pcm, &sentence, &lang, &running)?;
-    let check = consent::check(&heard, &sentence, &c);
+    let heard = crate::consenting::hear(&app, &pcm, &p.sentence, &p.lang, &running)?;
+    // Another person's consent must name them, who may use the voice, and
+    // what they agree to, whatever else was missed.
+    let must = consent::must_hear(&p.lang, &p.speaker, p.owner.as_deref(), consent::Use::Voice);
+    let check = consent::check(&heard, &p.sentence, &p.code, &must);
     let ok = check.ok();
     if ok {
         let staged = root(&app)?.join(format!("consent-{}.wav", stamp()));
         audio::write_wav(&staged, &samples, rate).map_err(|e| e.to_string())?;
-        let mut p = state.pending.lock().unwrap_or_else(PoisonError::into_inner);
-        match p.as_mut() {
-            Some(p) if p.code == c => {
-                p.heard = Some(heard.clone());
-                p.audio = Some(staged);
+        let mut pending = state.pending.lock().unwrap_or_else(PoisonError::into_inner);
+        match pending.as_mut() {
+            Some(now) if now.code == p.code => {
+                now.heard = Some(heard.clone());
+                // Read again: the earlier recording is not needed.
+                if let Some(old) = now.audio.replace(staged) {
+                    let _ = std::fs::remove_file(old);
+                }
             }
             _ => {
                 let _ = std::fs::remove_file(&staged);
@@ -332,7 +351,7 @@ pub fn voice_consent_check(app: AppHandle, state: State<'_, YourVoice>, recorder
             }
         }
     }
-    Ok(ConsentResult { ok, heard, code_heard: check.code })
+    Ok(ConsentResult { ok, heard, code_heard: check.code, missing: check.missing })
 }
 
 /// Starts recording the reading, once the consent was heard.
@@ -355,9 +374,7 @@ pub fn voice_maker_cancel(state: State<YourVoice>, recorder: State<Recorder>) {
     state.running.store(false, Ordering::SeqCst);
     finish(&recorder);
     if let Some(p) = state.pending.lock().unwrap_or_else(PoisonError::into_inner).take() {
-        if let Some(a) = p.audio {
-            let _ = std::fs::remove_file(a);
-        }
+        forget(p);
     }
 }
 
@@ -421,7 +438,8 @@ pub fn voice_make(app: AppHandle, state: State<YourVoice>, recorder: State<Recor
     if rate == 0 || (samples.len() as f32 / rate as f32) < min_reading() {
         return Err(code("readingShort"));
     }
-    let pending = state.pending.lock().unwrap_or_else(PoisonError::into_inner).take().ok_or_else(|| code("noConsent"))?;
+    // Kept until the voice is saved: if making it fails, the person can read again.
+    let pending = state.pending.lock().unwrap_or_else(PoisonError::into_inner).clone().ok_or_else(|| code("noConsent"))?;
     if pending.heard.is_none() || pending.asked.elapsed() >= CONSENT_LASTS {
         return Err(code("noConsent"));
     }
@@ -430,7 +448,16 @@ pub fn voice_make(app: AppHandle, state: State<YourVoice>, recorder: State<Recor
     }
     let flag = state.running.clone();
     std::thread::spawn(move || {
-        let r = make(&app, &flag, pending, &samples, rate, &script).map(Some);
+        let made = make(&app, &flag, &pending, &samples, rate, &script);
+        if made.is_ok() {
+            // The consent recording now lives with the voice.
+            let yours = app.state::<YourVoice>();
+            let mut p = yours.pending.lock().unwrap_or_else(PoisonError::into_inner);
+            if p.as_ref().is_some_and(|p| p.code == pending.code) {
+                p.take();
+            }
+        }
+        let r = made.map(Some);
         let done = done_from(r, &flag);
         flag.store(false, Ordering::SeqCst);
         let _ = app.emit("voice-made", done);
@@ -438,7 +465,7 @@ pub fn voice_make(app: AppHandle, state: State<YourVoice>, recorder: State<Recor
     Ok(())
 }
 
-fn make(app: &AppHandle, running: &AtomicBool, pending: Pending, samples: &[f32], rate: u32, script: &str) -> Result<String, String> {
+fn make(app: &AppHandle, running: &AtomicBool, pending: &Pending, samples: &[f32], rate: u32, script: &str) -> Result<String, String> {
     let emit = |stage, progress: f32| {
         let _ = app.emit("voice-progress", Progress { stage, progress });
     };
@@ -465,14 +492,25 @@ fn make(app: &AppHandle, running: &AtomicBool, pending: Pending, samples: &[f32]
 
     let (mut cloner, mut converter) = makers(app, running, &emit)?;
     emit("make", 0.0);
+    // The voice's tone from up to a minute of the reading (for changing
+    // readings into it), and the consent's: the same person must have said
+    // both, or someone else's voice could be copied after one consent.
+    let tone = converter.tone(&samples[..samples.len().min(rate as usize * 60)], rate).map_err(|e| e.to_string())?;
+    let consent_file = pending.audio.clone().ok_or_else(|| code("noConsent"))?;
+    let (consent_pcm, consent_rate) = audio::read_wav(&consent_file).map_err(|e| e.to_string())?;
+    let consent_tone = converter.tone(&consent_pcm, consent_rate).map_err(|e| e.to_string())?;
+    if !same_voice(&consent_tone, &tone) {
+        return Err(code("notSameVoice"));
+    }
+    if !go() {
+        return Err(CloneError::Cancelled.to_string());
+    }
     let codes = cloner
         .build(&reference, &mut |p| {
-            emit("make", p * 0.7);
+            emit("make", p * 0.9);
             go()
         })
         .map_err(|e| e.to_string())?;
-    // The voice's tone from up to a minute of the reading, for changing readings into it.
-    let tone = converter.tone(&samples[..samples.len().min(rate as usize * 60)], rate).map_err(|e| e.to_string())?;
     emit("make", 1.0);
 
     let st = store(app)?;
@@ -480,9 +518,13 @@ fn make(app: &AppHandle, running: &AtomicBool, pending: Pending, samples: &[f32]
     let id = st.new_id(stamp());
     let staged = root(app)?;
     let reading = staged.join(format!("reading-{id}.wav"));
-    audio::write_wav(&reading, samples, rate).map_err(|e| e.to_string())?;
     let reference_file = staged.join(format!("reference-{id}.wav"));
-    audio::write_wav(&reference_file, &reference.pcm16k, qassa_speech::SAMPLE_RATE).map_err(|e| e.to_string())?;
+    let tidy = || {
+        let _ = std::fs::remove_file(&reading);
+        let _ = std::fs::remove_file(&reference_file);
+    };
+    audio::write_wav(&reading, samples, rate).map_err(|e| e.to_string()).inspect_err(|_| tidy())?;
+    audio::write_wav(&reference_file, &reference.pcm16k, qassa_speech::SAMPLE_RATE).map_err(|e| e.to_string()).inspect_err(|_| tidy())?;
     let own = pending.owner.is_none();
     let profile = Profile {
         id: id.clone(),
@@ -505,8 +547,10 @@ fn make(app: &AppHandle, running: &AtomicBool, pending: Pending, samples: &[f32]
         codes,
         tone,
     };
-    let consent_file = pending.audio.clone().ok_or_else(|| code("noConsent"))?;
-    st.save(&profile, &[(CONSENT_AUDIO, &consent_file), (READING_AUDIO, &reading), (REFERENCE_AUDIO, &reference_file)]).map_err(|e| e.to_string())?;
+    let saved = st.save(&profile, &[(CONSENT_AUDIO, &consent_file), (READING_AUDIO, &reading), (REFERENCE_AUDIO, &reference_file)]);
+    tidy();
+    saved.map_err(|e| e.to_string())?;
+    let _ = std::fs::remove_file(&consent_file);
     Ok(id)
 }
 
@@ -517,9 +561,11 @@ fn makers(app: &AppHandle, running: &AtomicBool, emit: &dyn Fn(&'static str, f32
         return Ok((Box::new(FakeCloner), Box::new(FakeConverter)));
     }
     let dir = model_dir(app).ok_or("no folder for the voice models")?;
+    // The helper program first: no point downloading models it can't run.
+    let think = ThinkGen::new(&dir)?;
     let files = [&audar::FILES[..], &openvoice::FILES[..]].concat();
     download(&files, &dir, running, emit)?;
-    Ok((Box::new(audar::Audar::new(&dir, ThinkGen::new(&dir)?)), Box::new(openvoice::OpenVoice::new(&dir))))
+    Ok((Box::new(audar::Audar::new(&dir, think)), Box::new(openvoice::OpenVoice::new(&dir))))
 }
 
 fn download(files: &[models::ModelFile], dir: &Path, running: &AtomicBool, emit: &dyn Fn(&'static str, f32)) -> Result<(), String> {
@@ -543,7 +589,9 @@ struct ThinkGen {
 }
 
 impl ThinkGen {
+    /// Fails (before any download) where the helper program is missing.
     fn new(dir: &Path) -> Result<ThinkGen, String> {
+        here()?;
         let helper = crate::shorts::helper().ok_or("the AI helper program is missing")?;
         Ok(ThinkGen { thinker: qassa_director::Thinker::new(helper, audar::LM.path_in(dir)).with_gpu(crate::shorts::gpu_helper()) })
     }
@@ -572,8 +620,9 @@ pub fn speak_with_profile(app: &AppHandle, running: &AtomicBool, id: &str, text:
         Box::new(FakeCloner)
     } else {
         let dir = model_dir(app).ok_or("no folder for the voice models")?;
+        let think = ThinkGen::new(&dir)?;
         download(&audar::FILES, &dir, running, emit)?;
-        Box::new(audar::Audar::new(&dir, ThinkGen::new(&dir)?))
+        Box::new(audar::Audar::new(&dir, think))
     };
     emit("speak", 0.0);
     let (pcm, rate) = cloner
@@ -598,25 +647,6 @@ pub(crate) fn decode_range(path: &str, setup: AudioSetup, from: Time, to: Time, 
     Ok(buf.chunks(2).map(|p| (p[0] + p[1]) * 0.5).collect())
 }
 
-/// An audio track called `name` that is free from `from` to `to`, or the
-/// op that adds one (and its id).
-fn free_track(engine: &mut Engine, name: &str, from: Time, to: Time) -> (Id, Option<Op>) {
-    let tl = engine.timeline();
-    if let Some(t) = tl
-        .tracks
-        .iter()
-        .find(|t| t.kind == TrackKind::Audio && t.name.starts_with(name) && !t.locked && t.clips.iter().all(|c| c.end() <= from || c.start >= to))
-    {
-        return (t.id.clone(), None);
-    }
-    let count = tl.tracks.iter().filter(|t| t.name.starts_with(name)).count();
-    let index = tl.tracks.len();
-    let id = engine.new_id("track");
-    let mut t = Track::new(id.clone(), TrackKind::Audio);
-    t.name = if count == 0 { name.to_owned() } else { format!("{name} {}", count + 1) };
-    (id, Some(Op::AddTrack { index, track: t }))
-}
-
 // ---- Changing a reading into another consented voice ----
 
 /// Changes the voice of a clip's sound into a consented voice: the new
@@ -625,6 +655,7 @@ fn free_track(engine: &mut Engine, name: &str, from: Time, to: Time) -> (Id, Opt
 /// background: "voice-progress" then "voice-changed".
 #[tauri::command]
 pub fn voice_change_clip(app: AppHandle, state: State<YourVoice>, clip: Id, profile: String) -> Result<(), String> {
+    here()?;
     if state.running.swap(true, Ordering::SeqCst) {
         return Err(code("busy"));
     }
@@ -678,28 +709,39 @@ fn change(app: &AppHandle, running: &AtomicBool, clip_id: &Id, profile_id: &str)
         return Err(CloneError::Cancelled.to_string());
     }
     let file = made_dir(app, "voice-overs")?.join(format!("converted-{}.wav", stamp()));
-    audio::write_wav(&file, &out, out_rate).map_err(|e| e.to_string())?;
-    let mut asset = qassa_media::asset_from_file("x", &file).map_err(|e| e.to_string())?;
-    let engine = app.state::<Mutex<Engine>>();
-    let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
-    if engine.timeline().find_clip(clip_id).is_none() {
-        return Err(code("noClip"));
+    let placed = (|| {
+        audio::write_wav(&file, &out, out_rate).map_err(|e| e.to_string())?;
+        let mut asset = qassa_media::asset_from_file("x", &file).map_err(|e| e.to_string())?;
+        let engine = app.state::<Mutex<Engine>>();
+        let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
+        // Moved, cut or changed meanwhile: the new sound would no longer fit it.
+        match engine.timeline().clip(clip_id) {
+            None => return Err(code("noClip")),
+            Some(now) if *now != clip => return Err(code("changed")),
+            Some(_) => {}
+        }
+        asset.id = engine.new_id("asset");
+        let mark = AiMade { kind: AiKind::ConvertedVoice, voice: target.name.clone() };
+        let ops = change_ops(&mut engine, &clip, asset, mark);
+        engine.apply_ops(CHANGE_LABEL, ops).map_err(|e| e.to_string())
+    })();
+    if placed.is_err() {
+        let _ = std::fs::remove_file(&file);
     }
-    asset.id = engine.new_id("asset");
-    let mark = AiMade { kind: AiKind::ConvertedVoice, voice: target.name.clone() };
-    let ops = change_ops(&mut engine, &clip, asset, mark);
-    engine.apply_ops(CHANGE_LABEL, ops).map_err(|e| e.to_string())
+    placed
 }
 
 /// The ops that put a changed voice under `clip`: the new file on a free
-/// voice-over track at the clip's place (no longer than the clip), the
-/// clip's own sound off, and the AI mark.
+/// voice-over track at the clip's place (no longer than the clip), with the
+/// clip's own sound settings (volume, clean voice, voice preset), the clip's
+/// own sound off, and the AI mark.
 pub fn change_ops(engine: &mut Engine, clip: &Clip, asset: qassa_timeline::Asset, mark: AiMade) -> Vec<Op> {
     let length = asset.duration.min(clip.duration);
-    let (track, add) = free_track(engine, "Voice-over", clip.start, clip.start + length);
+    let (track, add) = free_audio_track(engine, "Voice-over", clip.start, clip.start + length, 0);
     let mut ops = vec![Op::AddAsset { asset: asset.clone() }];
     ops.extend(add);
-    ops.push(Op::InsertClip { track, clip: Clip::new(engine.new_id("clip"), asset.id.clone(), clip.start, Time::ZERO, length) });
+    let new = Clip::new(engine.new_id("clip"), asset.id.clone(), clip.start, Time::ZERO, length).with_sound_of(clip);
+    ops.push(Op::InsertClip { track, clip: new });
     ops.push(Op::SetClipVolume { clip: clip.id.clone(), volume: 0.0 });
     ops.push(Op::SetAiMade { asset: asset.id, mark: Some(mark) });
     ops
@@ -766,7 +808,8 @@ pub fn fix_span(place: &FixPlace, word_len: Time) -> (Time, Time, Time) {
 /// the clip split around the patched stretch,
 /// that stretch's own sound off, the patch on a "Word fixes" track over it,
 /// the caption word changed to `text` (when given), and the AI mark when
-/// the word was made by a copied voice.
+/// the word was made by a copied voice. The patch keeps the clip's sound
+/// settings (volume, clean voice, voice preset), so it sounds like the rest.
 pub fn fix_ops(
     engine: &mut Engine,
     place: &FixPlace,
@@ -799,11 +842,11 @@ pub fn fix_ops(
         pieces.push(c);
     }
     let length = patch.duration.min(pb - pa);
-    let (fix_track, add) = free_track(engine, "Word fixes", at(pa), at(pa) + length);
+    let (fix_track, add) = free_audio_track(engine, "Word fixes", at(pa), at(pa) + length, 0);
     let mut ops = vec![Op::AddAsset { asset: patch.clone() }, Op::RemoveClip { clip: clip.id.clone() }];
     ops.extend(pieces.into_iter().map(|c| Op::InsertClip { track: track.clone(), clip: c }));
     ops.extend(add);
-    ops.push(Op::InsertClip { track: fix_track, clip: Clip::new(engine.new_id("clip"), patch.id.clone(), at(pa), Time::ZERO, length) });
+    ops.push(Op::InsertClip { track: fix_track, clip: Clip::new(engine.new_id("clip"), patch.id.clone(), at(pa), Time::ZERO, length).with_sound_of(clip) });
     if let Some(t) = engine.timeline().transcripts.get(&clip.asset) {
         let text = text.trim();
         if !text.is_empty() && index < t.words.len() {
@@ -850,17 +893,23 @@ fn fix_word(app: &AppHandle, asset: &Id, (index, count): (usize, usize), text: &
     let patched = audio::patch(&original, &fitted, m, (FIX_FADE * FIX_RATE as f64) as usize);
     let name = if mark.is_some() { "fix-ai" } else { "fix" };
     let file = made_dir(app, "voice-overs")?.join(format!("{name}-{}.wav", stamp()));
-    audio::write_wav(&file, &patched, FIX_RATE).map_err(|e| e.to_string())?;
-    let mut patch = qassa_media::asset_from_file("x", &file).map_err(|e| e.to_string())?;
-    let engine = app.state::<Mutex<Engine>>();
-    let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
-    // Changed meanwhile? Then the place found earlier no longer holds.
-    if fix_place(&engine, asset, index, count).ok().as_ref() != Some(&place) {
-        return Err(code("changed"));
+    let placed = (|| {
+        audio::write_wav(&file, &patched, FIX_RATE).map_err(|e| e.to_string())?;
+        let mut patch = qassa_media::asset_from_file("x", &file).map_err(|e| e.to_string())?;
+        let engine = app.state::<Mutex<Engine>>();
+        let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
+        // Changed meanwhile? Then the place found earlier no longer holds.
+        if fix_place(&engine, asset, index, count).ok().as_ref() != Some(&place) {
+            return Err(code("changed"));
+        }
+        patch.id = engine.new_id("asset");
+        let ops = fix_ops(&mut engine, &place, (pa, pb), patch, (index, count), text, mark);
+        engine.apply_ops(FIX_LABEL, ops).map_err(|e| e.to_string())
+    })();
+    if placed.is_err() {
+        let _ = std::fs::remove_file(&file);
     }
-    patch.id = engine.new_id("asset");
-    let ops = fix_ops(&mut engine, &place, (pa, pb), patch, (index, count), text, mark);
-    engine.apply_ops(FIX_LABEL, ops).map_err(|e| e.to_string())
+    placed
 }
 
 /// "Say it again": stops the microphone (started with `voice_start`) and
@@ -891,6 +940,7 @@ pub fn fix_word_record(
 /// it in the word's place, in the background; ends with "voice-fixed".
 #[tauri::command]
 pub fn fix_word_voice(app: AppHandle, state: State<YourVoice>, asset: Id, index: usize, count: usize, text: String, profile: String) -> Result<(), String> {
+    here()?;
     if text.trim().is_empty() {
         return Err(code("noText"));
     }
@@ -905,9 +955,11 @@ pub fn fix_word_voice(app: AppHandle, state: State<YourVoice>, asset: Id, index:
                 let _ = app.emit("voice-progress", Progress { stage, progress });
             };
             let said = notes::apply(&text, &word_notes(&app));
-            let mark = speak_with_profile(&app, &flag, &profile, &said, &file, &emit)?;
-            let (pcm, rate) = audio::read_wav(&file).map_err(|e| e.to_string())?;
+            let spoken =
+                speak_with_profile(&app, &flag, &profile, &said, &file, &emit).and_then(|mark| Ok((mark, audio::read_wav(&file).map_err(|e| e.to_string())?)));
+            // Only needed until it is read back, whatever happened.
             let _ = std::fs::remove_file(&file);
+            let (mark, (pcm, rate)) = spoken?;
             fix_word(&app, &asset, (index, count), &text, (&pcm, rate), Some(mark)).map(|_| None)
         })();
         let done = done_from(r, &flag);
@@ -920,7 +972,7 @@ pub fn fix_word_voice(app: AppHandle, state: State<YourVoice>, asset: Id, index:
 #[cfg(test)]
 mod tests {
     use super::*;
-    use qassa_timeline::{Asset, AssetKind};
+    use qassa_timeline::{Asset, AssetKind, Track, TrackKind};
 
     fn s(x: f64) -> Time {
         Time::from_seconds(x)
@@ -1028,6 +1080,34 @@ mod tests {
         let words: Vec<&str> = e.timeline().transcripts[&Id::new("talk")].words.iter().map(|w| w.text.as_str()).collect();
         assert_eq!(words, vec!["one", "twothree", "four", "five", "six"]);
         assert_eq!(e.timeline().ai_made.get(&Id::new("asset9")), Some(&mark));
+    }
+
+    /// The talk's clip turned down to 0.8 with its voice cleaned up.
+    fn set_sound(e: &mut Engine) {
+        e.apply_ops("sound", vec![Op::SetClipVolume { clip: Id::new("c1"), volume: 0.8 }]).unwrap();
+        let mut tl = e.timeline().clone();
+        tl.tracks[0].clips[0].clean_voice = true;
+        *e = Engine::new(tl);
+    }
+
+    #[test]
+    fn a_fixed_word_and_a_changed_voice_keep_the_clips_sound_settings() {
+        let mut e = engine();
+        set_sound(&mut e);
+        let place = fix_place(&e, &Id::new("talk"), 2, 1).unwrap();
+        let (a, b, _) = fix_span(&place, s(0.3));
+        let ops = fix_ops(&mut e, &place, (a, b), wav("asset9", 0.62), (2, 1), "three", None);
+        e.apply_ops(FIX_LABEL, ops).unwrap();
+        let fixes = e.timeline().tracks.iter().find(|t| t.name == "Word fixes").unwrap();
+        assert_eq!((fixes.clips[0].volume, fixes.clips[0].clean_voice), (0.8, true));
+
+        let mut e = engine();
+        set_sound(&mut e);
+        let clip = e.timeline().tracks[0].clips[0].clone();
+        let ops = change_ops(&mut e, &clip, wav("asset7", 6.0), AiMade { kind: AiKind::ConvertedVoice, voice: "Mona".into() });
+        e.apply_ops(CHANGE_LABEL, ops).unwrap();
+        let vo = e.timeline().tracks.iter().find(|t| t.name == "Voice-over").unwrap();
+        assert_eq!((vo.clips[0].volume, vo.clips[0].clean_voice), (0.8, true));
     }
 
     #[test]
