@@ -107,13 +107,6 @@ jobs:
           else
             pnpm tauri ios init --ci
           fi
-      # The same, readable from the log alone (for whoever has no access to
-      # artifacts): base64 of a .tar.gz, icons left out.
-      - name: Xcode project in the log
-        run: |
-          echo "----- gen/apple begin -----"
-          tar czf - --exclude=Assets.xcassets --exclude=build --exclude=Externals -C apps/desktop/src-tauri/gen apple | base64 -b 76
-          echo "----- gen/apple end -----"
       - name: Keep the Xcode project as an artifact
         uses: actions/upload-artifact@v4
         with:
@@ -133,6 +126,14 @@ jobs:
           pnpm tauri ios build --debug --target aarch64-sim --no-sign --ci
           app=$(find src-tauri/gen/apple/build -maxdepth 3 -name '*.app' -type d | head -n1)
           echo "Built $app ($(du -sh "$app" | cut -f1))"
+          # What went in: the merged Info.plist, the languages, and the
+          # engine's parts in the Rust library (captions, video, sync).
+          plutil -p "$app/Info.plist"
+          ls -d "$app"/*.lproj
+          lib=src-tauri/gen/apple/Externals/arm64/debug/libapp.a
+          for sym in whisper_full avcodec_send_frame x264_encoder_encode ff_videotoolbox_common_init; do
+            printf '%s: ' "$sym"; nm -gU "$lib" 2>/dev/null | grep -c "_$sym\$" || true
+          done
           mkdir -p ../../out
           ditto -c -k --keepParent "$app" "../../out/Qassa-ios-simulator-${GITHUB_SHA::7}.zip"
       - uses: actions/upload-artifact@v4
