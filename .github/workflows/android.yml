@@ -1,10 +1,15 @@
-# Qassa for Android: a test APK on every push to the Android branch, and on
-# tags the same APK (plus a signed release APK and an App Bundle for Google
-# Play when the signing secrets exist) on the draft GitHub Release.
+# Qassa for Android: a test APK on every push to the Android branch (a
+# workflow artifact only), and on tags a signed release APK and an App
+# Bundle for Google Play, with the signed APK on the draft GitHub Release.
 #
 # Signing secrets (all four, or none): ANDROID_KEYSTORE_BASE64 (the .jks file,
 # base64), ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD.
-# Without them the release build is skipped and only the test APK is made.
+# A tag build needs all four and fails without them; one to three of them
+# fail any build. The test APK is signed with a debug key made fresh on each
+# runner, so it never goes on a release (a later APK would not install over it).
+#
+# Only the release job may write to the repository; third-party actions are
+# pinned to a commit.
 name: Android
 
 on:
@@ -17,6 +22,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
   NDK_VERSION: 27.2.12479018
@@ -27,10 +35,33 @@ jobs:
   apk:
     runs-on: ubuntu-24.04
     timeout-minutes: 150
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v4
+
+      # The signing secrets: all four or none (one to three fail every build),
+      # and a tag build needs all four.
+      - name: Check the signing secrets
+        id: secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          TAG: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        run: |
+          n=0
+          for v in "$KEYSTORE_BASE64" "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD"; do
+            [ -n "$v" ] && n=$((n + 1))
+          done
+          if [ "$n" -ne 0 ] && [ "$n" -ne 4 ]; then
+            echo "::error::Only $n of the 4 Android signing secrets are set. Set all four (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD) or none."
+            exit 1
+          fi
+          if [ "$TAG" = true ] && [ "$n" -ne 4 ]; then
+            echo "::error::A release tag needs the 4 Android signing secrets: no release is made from the debug-signed test APK."
+            exit 1
+          fi
+          echo "all=$([ "$n" -eq 4 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
       - name: Free disk space (the NDK, Gradle and two Rust targets need it)
         run: |
@@ -39,7 +70,7 @@ jobs:
 
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "21" }
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         # The old "tools" package it asks for by default no longer exists.
         with: { packages: platform-tools }
       - name: Android NDK
@@ -85,11 +116,12 @@ jobs:
           cp -r "$RUNNER_TEMP/ff-x64/lib" ~/android-ffmpeg/lib/x64
       - run: echo "FFMPEG_DIR=$HOME/android-ffmpeg" >> "$GITHUB_ENV"
 
-      - uses: dtolnay/rust-toolchain@stable
-        with: { targets: "aarch64-linux-android,x86_64-linux-android" }
-      - uses: Swatinem/rust-cache@v2
+      # Pinned to a commit, so the toolchain is named here.
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
+        with: { toolchain: stable, targets: "aarch64-linux-android,x86_64-linux-android" }
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with: { key: android }
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with: { version: 10 }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm, cache-dependency-path: apps/desktop/pnpm-lock.yaml }
@@ -126,10 +158,10 @@ jobs:
           name: qassa-android-test-apk
           path: out/*.apk
 
-      # Release: only with all four signing secrets. Never for a plain push.
+      # Release: only on tags, with all four signing secrets. Never for a plain push.
       - name: Signed release APK and App Bundle
         id: release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') && steps.secrets.outputs.all == 'true'
         working-directory: apps/desktop
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -137,25 +169,25 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ]; then
-            echo "::warning::No Android signing secrets: no release APK or App Bundle, only the test APK."
-            exit 0
-          fi
           G=src-tauri/gen/android
+          # The key files go even when the build fails (and again in the cleanup step below).
+          trap 'rm -f "$G/keystore.properties" "$RUNNER_TEMP/qassa.jks"' EXIT
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/qassa.jks"
           {
             echo "storeFile=$RUNNER_TEMP/qassa.jks"
             echo "password=$KEYSTORE_PASSWORD"
             echo "keyAlias=$KEY_ALIAS"
-            echo "keyPassword=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+            echo "keyPassword=$KEY_PASSWORD"
           } > "$G/keystore.properties"
           pnpm tauri android build --apk --aab --ci --target aarch64
-          rm -f "$G/keystore.properties" "$RUNNER_TEMP/qassa.jks"
           V=${GITHUB_REF_NAME#v}
           mkdir -p ../../out
           cp "$(find $G/app/build/outputs/apk -name '*release*.apk' | head -n1)" "../../out/Qassa-$V-android-arm64.apk"
           cp "$(find $G/app/build/outputs/bundle -name '*.aab' | head -n1)" "../../out/Qassa-$V-android.aab"
           echo "signed=true" >> "$GITHUB_OUTPUT"
+      - name: Remove the key files
+        if: always()
+        run: rm -f apps/desktop/src-tauri/gen/android/keystore.properties "$RUNNER_TEMP/qassa.jks"
       - uses: actions/upload-artifact@v4
         if: steps.release.outputs.signed == 'true'
         with:
@@ -164,15 +196,28 @@ jobs:
             out/*-android-arm64.apk
             out/*.aab
 
+  # The only job that may write to the repository: it puts the signed APK
+  # (never the test APK) on the draft release.
+  release:
+    needs: apk
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: qassa-android-release
+          path: out
       # Same rule as release.yml: only ever a draft, never a published release.
-      - name: Put the APK on the draft GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Put the signed APK on the draft GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
-          # The signed APK when there is one, else the test APK.
-          files=$(ls out/*-android-arm64.apk 2>/dev/null || ls out/*.apk)
+          files=$(ls out/*-android-arm64.apk)
           state=$(gh release view "$TAG" --json isDraft -q .isDraft 2>/dev/null || echo none)
           if [ "$state" = none ]; then
             gh release create "$TAG" $files --draft --title "Qassa ${TAG#v}" --notes "Android files for $TAG." --target "$GITHUB_SHA" \

@@ -20,9 +20,18 @@ SDK=${1:?sdk: iphoneos or iphonesimulator}
 PREFIX=$(python3 -c 'import os,sys; print(os.path.abspath(sys.argv[1]))' "${2:?prefix}")
 # The same as bundle > iOS > minimumSystemVersion in tauri.ios.conf.json.
 MIN_IOS=14.0
+# Both sources are pinned to a commit and checked, so a changed download
+# fails the build instead of going into a signed release (and the same
+# script always builds the same thing, as F-Droid needs). Updating: change
+# a version and its commit together, from `git ls-remote <url> <ref>`.
 FFMPEG_VERSION=7.1.1
-# x264 has no releases: its stable branch, whose commit is printed below.
+# The n7.1.1 release tag (FFmpeg's own mirror on GitHub).
+FFMPEG_COMMIT=db69d06eeeab4f46da15030a80d539efb4503ca8
+FFMPEG_GIT=https://github.com/FFmpeg/FFmpeg.git
+# x264 has no releases: a commit on its stable branch.
 X264_BRANCH=stable
+X264_COMMIT=31e19f92f00c7003fa115047ce50978bc98c3a0d
+X264_GIT=https://code.videolan.org/videolan/x264.git
 
 case "$SDK" in
   iphoneos) TARGET=arm64-apple-ios$MIN_IOS ;;
@@ -43,9 +52,24 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$PREFIX"
 
-echo "== x264 ($X264_BRANCH) for $SDK"
-git clone --quiet --depth 1 --branch "$X264_BRANCH" https://code.videolan.org/videolan/x264.git "$WORK/x264"
-echo "x264 commit: $(git -C "$WORK/x264" rev-parse HEAD)"
+# fetch <url> <commit> <dir> <ref>: that exact commit, or the build stops.
+fetch() {
+  git init --quiet "$3"
+  if git -C "$3" fetch --quiet --depth 1 "$1" "$2"; then
+    git -C "$3" checkout --quiet FETCH_HEAD
+  else
+    # A server that will not hand out a single commit: its branch or tag, then the commit.
+    git -C "$3" fetch --quiet "$1" "$4"
+    git -C "$3" checkout --quiet "$2"
+  fi
+  local got
+  got=$(git -C "$3" rev-parse HEAD)
+  [ "$got" = "$2" ] || { echo "$1: got commit $got, expected $2" >&2; exit 1; }
+  echo "$1 at $got"
+}
+
+echo "== x264 ($X264_BRANCH, $X264_COMMIT) for $SDK"
+fetch "$X264_GIT" "$X264_COMMIT" "$WORK/x264" "$X264_BRANCH"
 (
   cd "$WORK/x264"
   CC="$CC" AS="$CC" AR="$AR" RANLIB="$RANLIB" STRIP="$STRIP" ./configure \
@@ -57,9 +81,8 @@ echo "x264 commit: $(git -C "$WORK/x264" rev-parse HEAD)"
   make install
 )
 
-echo "== FFmpeg $FFMPEG_VERSION for $SDK"
-curl -fsSL "https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VERSION.tar.xz" -o "$WORK/ffmpeg.tar.xz"
-tar -xJf "$WORK/ffmpeg.tar.xz" -C "$WORK"
+echo "== FFmpeg $FFMPEG_VERSION ($FFMPEG_COMMIT) for $SDK"
+fetch "$FFMPEG_GIT" "$FFMPEG_COMMIT" "$WORK/ffmpeg-$FFMPEG_VERSION" "refs/tags/n$FFMPEG_VERSION"
 (
   cd "$WORK/ffmpeg-$FFMPEG_VERSION"
   PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig" PKG_CONFIG_LIBDIR="$PREFIX/lib/pkgconfig" ./configure \
