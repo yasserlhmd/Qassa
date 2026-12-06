@@ -106,6 +106,32 @@ cd apps/desktop && pnpm tauri android build --debug --apk --target aarch64
 android.yml also sets the CMake toolchain whisper.cpp needs and copies the NDK's
 `libc++_shared.so` into the app; see the workflow for the exact steps.
 
+Both FFmpeg scripts (Android and iOS) fetch FFmpeg and x264 at pinned commits and stop
+when a download is not that commit; to update, change the version and its commit
+together (`git ls-remote <url> <tag or branch>`). The CI cache key is the script, so a
+new pin rebuilds. The phone workflows read the repository by default; only Android's
+release job may write (it puts the signed APK on the draft release). Signing secrets are
+all or none: some but not all fail the build, and a tag build without them fails rather
+than shipping the debug-signed test APK.
+
+What only Android's own side can do is in a small plugin,
+`gen/android/app/src/main/java/org/qassa/editor/PhonePlugin.kt`, used from `src/phone.rs`:
+asking for the microphone before recording, and copying each finished video into
+Movies › Qassa through MediaStore (Android 10 and later), where the gallery and the Files
+app show it and where it stays after Qassa is uninstalled. Projects stay in the app's own
+folder, which uninstalling deletes; Home says so on Android. Every file picker on a phone
+copies the picked file into Qassa's folder before using it (`src/pick.ts` and
+`phone_files::local_files`; "Add clips" does the same inside its import). The AI service
+key is kept in the `no_backup` folder, and `res/xml/{data_extraction_rules,backup_rules}.xml`
+keep it and the sync identity out of backups.
+
+The pairing scanner (`tauri-plugin-barcode-scanner`) uses Google's ML Kit, which needs
+Google Play services and is not free software, so an F-Droid build cannot include it as
+it is: it would need a flavour with a ZXing-based scanner. When the scanner fails or the
+camera is refused, Your devices falls back to typing the nine digits, which always works.
+A scanned or typed code never joins at once: Qassa first shows "Join <name>?" and what
+will be copied there, and nothing syncs before the person taps Join.
+
 The phone layout (bottom toolbar, panels as bottom sheets, bigger touch targets) is in
 `src/phone.css` and applies when `src/platform.ts` sees a phone. To try it on a
 computer, add `?phone=1` to the address in `pnpm dev`, or run the smoke test:
@@ -124,7 +150,17 @@ bundled library resources) and asks for iOS 14 or newer.
 What differs from Android: exports use the phone's own H.264 encoder (VideoToolbox) and
 hardware decoding when they work, x264 and software decoding when not; "Add clips" opens
 Photos and "From Files" opens the Files app; projects and exports live in the app's
-Documents folder, which the Files app shows as "On My iPhone › Qassa". Sync runs only
+Documents folder, which the Files app shows as "On My iPhone › Qassa". Exports go to
+Files only for now: no official Tauri plugin saves to Photos or opens the share sheet,
+so that needs a small Swift plugin (PHPhotoLibrary add-only, with
+NSPhotoLibraryAddUsageDescription in English and Arabic), built and tried on a Mac. The
+AI service key is kept in the iOS keychain, not in a file that backups copy.
+
+Open decision before TestFlight: `scripts/ios-ffmpeg.sh` builds FFmpeg with
+`--enable-gpl --enable-libx264`, so the iPhone app contains GPL code held by others,
+and the App Store's terms are widely seen as conflicting with the GPL. The choice (a
+VideoToolbox-only, LGPL FFmpeg build for iOS, or legal advice) is the owner's; note it
+here once made. Sync runs only
 while Qassa is on the screen (iOS stops an app's networking soon after it leaves), and
 Your devices says so.
 

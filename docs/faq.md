@@ -42,6 +42,8 @@ That's optional and off unless you set it up. If you add one (like OpenAI or Ope
 ### Where are my projects stored?
 In your **Videos** folder → **Qassa** (on Linux `~/Videos/Qassa/`), one `.qassa` file per video. Exports go in `Videos/Qassa/Exports/`. See [where Qassa keeps things](INSTALL.md#after-installing).
 
+On an Android phone, each finished video is also put in **Movies → Qassa**, where your gallery and the Files app show it and where it stays if you uninstall Qassa. Videos you are still editing are kept inside Qassa, so uninstalling Qassa deletes them. On an iPhone or iPad, everything is in the Files app under **On My iPhone → Qassa**.
+
 ---
 
 ## AI
