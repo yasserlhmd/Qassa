@@ -1,6 +1,6 @@
 {
   "about": "Live data for the Qassa roadmap dashboard (https://claude.ai/artifact/SQTxqHFbkBP9mu5evxyF8g). Update a milestone's status, percent and summary when it changes; the dashboard picks it up within a few hours. status is one of: done, testing, building, next, planned, later. percent is 0-100. weight is the rough size of the milestone (used for the overall percentage). platform is desktop, mobile, web or all.",
-  "updated": "2026-12-06T05:05:00Z",
+  "updated": "2026-12-06T14:30:00Z",
   "milestones": [
     {
       "order": 1,
@@ -154,8 +154,8 @@
       "platform": "mobile",
       "weight": 6,
       "status": "testing",
-      "percent": 70,
-      "summary": "Test APK builds on GitHub; phone layout, QR pairing with the computer. Not yet run on a phone.",
+      "percent": 80,
+      "summary": "Test APK builds on GitHub; phone layout, QR pairing that asks before joining, exports in the gallery (Movies/Qassa). Independent review done, all findings fixed. Not yet run on a phone.",
       "waiting_on": "Yaser: install the test APK; keystore secrets for signed releases"
     },
     {
@@ -167,9 +167,9 @@
       "platform": "mobile",
       "weight": 5,
       "status": "testing",
-      "percent": 70,
-      "summary": "Unsigned iPhone/iPad app and simulator build made on GitHub Mac machines; phone layout shared with Android. Not yet run on a device.",
-      "waiting_on": "Apple developer account (USD 99/year, Yaser's call) for device installs"
+      "percent": 80,
+      "summary": "Unsigned iPhone/iPad app and simulator build on GitHub Mac machines. App Store-ready: no third-party GPL code (Apple video encoder), App Store permission in the licence. Not yet run on a device.",
+      "waiting_on": "Apple developer account (USD 99/year, Yaser's call) for TestFlight"
     },
     {
       "order": 14,
