@@ -315,7 +315,7 @@ export interface ExportDone { path: string; files?: string[]; error: string | nu
 export interface ExportPlan {
   video: boolean; size: number | null; shapes: string[]; audio: boolean; gif: boolean; cover: boolean; captions: boolean; targetMb: number | null; at: Time;
   // Try two hooks: two or more make one video per hook, "(Hook A)", "(Hook B)"…
-  hooks?: { text: string; opening: string | null }[];
+  hooks?: { text: string; opening: string | null; letter?: string }[];
 }
 
 export interface AiModelRow { id: string; job: string; bytes: number; size: string; suggested: boolean; ready: boolean; partial: number; chosen: boolean }
@@ -373,7 +373,7 @@ export const checksApi = {
   /** The part of a tall frame no app button covers (left, top, width, height as parts), or null. */
   safeArea: (whereTo: string, width: number, height: number) => invoke<[number, number, number, number] | null>("safe_area", { whereTo, width, height }),
   /** Several commands as one undo step. */
-  executeAll: (label: string, commands: Command[]) => invoke<Snapshot>("execute_all", { label, commands }),
+  executeAll: (label: string, commands: Command[], revision?: number) => invoke<Snapshot>("execute_all", { label, commands, revision: revision ?? null }),
 };
 
 // Script-true captions
@@ -408,13 +408,19 @@ export const packApi = {
 
 // Make a video from an idea
 import type { IdeaBrief, IdeaCard, IdeaPlan } from "./ideaMath";
+/** A card read aloud: its file and, for a copied voice, its AI mark (passed back as it came). */
+export interface IdeaReadCard { path: string; mark: { kind: "clonedVoice" | "convertedVoice"; voice: string } | null }
+export interface IdeaTextVideo { cards: IdeaCard[]; voice: string | null; speed: number; background: number; lang: AdLang }
+
 export const ideaApi = {
   questions: (brief: IdeaBrief, lang: AdLang) => invoke<AdQuestion[]>("idea_questions_for", { brief, lang }),
   answer: (brief: IdeaBrief, id: string, value: string) => invoke<IdeaBrief>("idea_answer_for", { brief, id, value }),
   plan: (brief: IdeaBrief, lang: AdLang) => invoke<IdeaPlan>("idea_plan_for", { brief, lang }),
   check: (brief: IdeaBrief, script: AdScript) => invoke<AdIssue[]>("idea_check_for", { brief, script }),
   /** A text-and-voice draft on the open project, one undo step ("idea-voice-read" while reading). */
-  textVideo: (video: { cards: IdeaCard[]; voice: string | null; speed: number; background: number; lang: AdLang }) => invoke<Snapshot>("idea_text_video", { video }),
+  /** Reads the cards aloud before a project is made (Stop: ttsCancel). */
+  readCards: (video: IdeaTextVideo) => invoke<(IdeaReadCard | null)[]>("idea_read_cards", { video }),
+  textVideo: (video: IdeaTextVideo, voices: (IdeaReadCard | null)[]) => invoke<Snapshot>("idea_text_video", { video, voices }),
 };
 
 // Coming up

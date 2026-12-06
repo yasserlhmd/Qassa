@@ -177,7 +177,7 @@ pub fn brand_profile_save(app: AppHandle, engine: Shared, id: String, name: Stri
     };
     let id = if id.is_empty() || !p.list.iter().any(|x| x.id == id) {
         if p.list.len() >= MOST_PROFILES {
-            return Err(format!("Qassa keeps up to {MOST_PROFILES} brands. Delete one first."));
+            return Err(format!("brand:tooMany|{MOST_PROFILES}"));
         }
         let id = p.new_id();
         p.list.push(Profile { id: id.clone(), name, brand: Brand { show: true, ..brand.clone() } });
@@ -203,7 +203,7 @@ pub fn brand_profile_save(app: AppHandle, engine: Shared, id: String, name: Stri
 pub fn brand_profile_use(app: AppHandle, engine: Shared, id: String, apply: bool) -> Result<(Profiles, Snapshot), String> {
     let dir = kit_dir(&app)?;
     let mut p = Profiles::load(&dir, saved(&app));
-    let brand = p.list.iter().find(|x| x.id == id).map(|x| x.brand.clone()).ok_or("That brand is gone.")?;
+    let brand = p.list.iter().find(|x| x.id == id).map(|x| x.brand.clone()).ok_or("brand:gone")?;
     p.active = Some(id);
     write_profiles(&dir, &p)?;
     write_kit(&dir, &brand)?;
@@ -225,7 +225,7 @@ pub fn brand_profile_delete(app: AppHandle, id: String) -> Result<Profiles, Stri
     let dir = kit_dir(&app)?;
     let mut p = Profiles::load(&dir, saved(&app));
     if p.list.len() <= 1 {
-        return Err("Keep at least one brand.".into());
+        return Err("brand:keepOne".into());
     }
     p.list.retain(|x| x.id != id);
     if p.active.as_deref() == Some(id.as_str()) {
@@ -246,7 +246,7 @@ pub fn brand_palettes(path: String) -> Result<Vec<qassa_engine::palette::Palette
     let frame = decoder.frame_at(qassa_timeline::Time::ZERO, 256, 256).map_err(|_| "Qassa could not read that picture. Try a PNG or JPG.".to_string())?;
     let found = qassa_engine::palette::palettes(&frame.data);
     if found.is_empty() {
-        return Err("That picture has no colours to take (it is all see-through).".into());
+        return Err("brand:noColours".into());
     }
     Ok(found)
 }

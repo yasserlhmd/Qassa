@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { Editor } from "./components/Editor";
 import { Home } from "./components/Home";
-import { LangContext, initialLang, type Lang } from "./i18n";
+import { LangContext, errorWords, initialLang, type Lang } from "./i18n";
 import type { Snapshot } from "./types";
 import { Mark } from "./components/Logo";
 import { JoinRequest } from "./components/YourDevices";
@@ -41,8 +41,11 @@ export default function App() {
   }, [openPath]);
   useEffect(() => startPrefSync((l) => (l === "en" || l === "ar") && setLangState(l)), []);
 
+  // Read through a ref: a new language must not make a new `fail` (that would load the project again).
+  const langNow = useRef(lang);
+  langNow.current = lang;
   const fail = useCallback((e: unknown) => {
-    setMessage(String(e));
+    setMessage(errorWords(langNow.current, e));
     window.setTimeout(() => setMessage(null), 5000);
   }, []);
 

@@ -210,10 +210,48 @@ pub fn apply_style(engine: &mut Engine, recipe: &StyleRecipe, opts: &Options) ->
     qassa_style::apply(engine, recipe, opts.strength, &parts, &files).map_err(|e| e.to_string())
 }
 
+/// Refuses to write the video over one of the files it is made from.
+pub fn refuse_inputs(tl: &Timeline, out: &Path) -> Result<(), String> {
+    // A file that is not there yet cannot be one of the inputs.
+    let Ok(out_real) = std::fs::canonicalize(out) else { return Ok(()) };
+    for a in tl.assets.values() {
+        if std::fs::canonicalize(&a.path).is_ok_and(|p| p == out_real) {
+            return Err(format!("will not save over {}: it is one of the videos used; pick another name with -o", out.display()));
+        }
+    }
+    Ok(())
+}
+
+/// Where `batch` saves each video: "name.mp4" in `out`, numbered
+/// ("name 2.mp4") when two videos share a name (a.mp4 and a.mov) or the
+/// name is one of the videos themselves (saving into the same folder).
+pub fn batch_outputs(videos: &[PathBuf], out: &Path) -> Vec<PathBuf> {
+    let real = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let inputs: Vec<PathBuf> = videos.iter().map(|v| real(v)).collect();
+    let mut taken: Vec<PathBuf> = Vec::new();
+    videos
+        .iter()
+        .map(|v| {
+            let name = v.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "video".into());
+            let free = |p: &PathBuf| {
+                let r = real(p);
+                !taken.contains(&r) && !inputs.contains(&r)
+            };
+            let path = std::iter::once(out.join(format!("{name}.mp4")))
+                .chain((2..).map(|n| out.join(format!("{name} {n}.mp4"))))
+                .find(free)
+                .expect("some name is free");
+            taken.push(real(&path));
+            path
+        })
+        .collect()
+}
+
 fn render(tl: &Timeline, out: &Path, opts: &Options) -> Result<(), String> {
     if tl.duration().as_seconds() <= 0.0 {
         return Err("there is nothing on the timeline to render".into());
     }
+    refuse_inputs(tl, out)?;
     if let Some(dir) = out.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir).map_err(|e| format!("could not make {}: {e}", dir.display()))?;
     }
@@ -286,9 +324,8 @@ pub fn run(cmd: Cmd) -> Result<(), String> {
                 return Err(format!("no videos in {}", folder.display()));
             }
             let mut failed = 0;
-            for v in &videos {
-                let name = v.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "video".into());
-                if let Err(e) = make(std::slice::from_ref(v), &out.join(format!("{name}.mp4")), &opts) {
+            for (v, to) in videos.iter().zip(batch_outputs(&videos, &out)) {
+                if let Err(e) = make(std::slice::from_ref(v), &to, &opts) {
                     eprintln!("qassa: {}: {e}", v.display());
                     failed += 1;
                 }
@@ -375,6 +412,50 @@ mod tests {
         }
         let names: Vec<String> = videos_in(&dir).unwrap().iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
         assert_eq!(names, ["a.mov", "b.MP4"]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn batch_never_saves_over_a_video_or_another_result() {
+        let dir = std::env::temp_dir().join(format!("qassa-cli-batch-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for f in ["a.mp4", "a.mov", "b.mkv"] {
+            std::fs::write(dir.join(f), b"x").unwrap();
+        }
+        let videos = videos_in(&dir).unwrap();
+        let name = |p: &PathBuf| p.file_name().unwrap().to_string_lossy().into_owned();
+        // Into the same folder: a.mp4 is a video, so neither result takes it.
+        let same: Vec<String> = batch_outputs(&videos, &dir).iter().map(name).collect();
+        assert_eq!(same, ["a 2.mp4", "a 3.mp4", "b.mp4"]);
+        // Into another folder: only the clash between a.mov and a.mp4 is numbered.
+        let other: Vec<String> = batch_outputs(&videos, &dir.join("done")).iter().map(name).collect();
+        assert_eq!(other, ["a.mp4", "a 2.mp4", "b.mp4"]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn make_refuses_to_save_over_its_own_video() {
+        let dir = std::env::temp_dir().join(format!("qassa-cli-same-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = dir.join("a.mp4");
+        std::fs::write(&a, b"source").unwrap();
+        let mut tl = Timeline::default();
+        let asset = qassa_timeline::Asset {
+            id: "a1".into(),
+            kind: AssetKind::Video,
+            path: a.display().to_string(),
+            duration: qassa_timeline::Time::from_seconds(1.0),
+            width: 16,
+            height: 16,
+            has_audio: false,
+            audio: Default::default(),
+        };
+        tl.assets.insert(asset.id.clone(), asset);
+        // The same file, even written another way.
+        let other_way = dir.join(".").join("a.mp4");
+        assert!(refuse_inputs(&tl, &other_way).unwrap_err().contains("will not save over"));
+        assert!(refuse_inputs(&tl, &dir.join("b.mp4")).is_ok());
+        assert_eq!(std::fs::read(&a).unwrap(), b"source");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

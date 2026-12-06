@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ago, translate, undoText } from "../i18n";
+import { ago, errorWords, translate, undoText } from "../i18n";
 import { formatClock, ticks } from "../types";
 
 describe("interface text", () => {
@@ -15,6 +15,17 @@ describe("interface text", () => {
 
   it("fills in values", () => {
     expect(translate("en", "missingMany", { n: 3 })).toBe("Can't find 3 media files. Were they moved or deleted?");
+  });
+
+  it("words the errors commands send as codes, in both languages", () => {
+    expect(errorWords("en", "brand:keepOne")).toBe("Keep at least one brand.");
+    expect(errorWords("ar", "brand:keepOne")).toBe("أبقِ علامة تجارية واحدة على الأقل.");
+    expect(errorWords("en", "series:tooMany|20")).toBe("Qassa keeps up to 20 series. Delete one first.");
+    expect(errorWords("en", "series:missing|/v/intro.mp4")).toContain("/v/intro.mp4");
+    expect(errorWords("ar", "look:plain")).not.toContain("look:");
+    // Anything else comes through as it was.
+    expect(errorWords("en", "brand:noSuchCode")).toBe("brand:noSuchCode");
+    expect(errorWords("en", new Error("disk full"))).toBe("Error: disk full");
   });
 
   it("says how long ago a video was edited", () => {

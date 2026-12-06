@@ -17,24 +17,38 @@ export function clipsOf(tl: Timeline, asset: Id): Id[] {
   return tl.tracks.flatMap((tr) => tr.clips.filter((c) => c.asset === asset).map((c) => c.id));
 }
 
-/** The command a clip fix runs, for fixes that are a plain edit (Brighten
- * and Vertical need the engine to look first and are run by the caller). */
-export function clipFixCommand(fix: ClipFix, clips: Id[], tl: Timeline): Command | null {
-  if (clips.length === 0) return null;
+/** The commands a clip fix runs (one undo step together), for fixes that
+ * are a plain edit (Brighten and Vertical need the engine to look first and
+ * are run by the caller). Turning is worked out clip by clip, so each keeps
+ * its own crop, mirror and earlier turn. */
+export function clipFixCommands(fix: ClipFix, clips: Id[], tl: Timeline): Command[] {
+  if (clips.length === 0) return [];
   switch (fix.kind) {
     case "steady":
-      return { command: "setSteady", clips, steady: true };
+      return [{ command: "setSteady", clips, steady: true }];
     case "turn": {
-      const now = tl.tracks.flatMap((tr) => tr.clips).find((c) => c.id === clips[0])?.picture;
-      const base = now ?? { rotate: 0, flipX: false, flipY: false, crop: [0, 0, 0, 0] as [number, number, number, number] };
-      return { command: "setPicture", clips, picture: { ...base, rotate: (base.rotate + fix.rotate) % 360 } };
+      const all = tl.tracks.flatMap((tr) => tr.clips);
+      return clips.map((id) => {
+        const base = all.find((c) => c.id === id)?.picture ?? { rotate: 0, flipX: false, flipY: false, crop: [0, 0, 0, 0] as [number, number, number, number] };
+        return { command: "setPicture", clips: [id], picture: { ...base, rotate: (base.rotate + fix.rotate) % 360 } };
+      });
     }
     case "louder":
-      return { command: "setVolume", clips, volume: fix.volume };
+      return [{ command: "setVolume", clips, volume: fix.volume }];
     default:
-      return null;
+      return [];
   }
 }
+
+/** A ready-to-post report's fixes may run only while the video is still at
+ * the version the check was asked for (`checkedAt`); after an edit they wait
+ * for the check to run again. */
+export function fixesCurrent(checkedAt: number, revision: number): boolean {
+  return checkedAt === revision;
+}
+
+/** The undo step's name for a clip fix run as several commands. */
+export const CLIP_FIX_TURN_LABEL = "Crop and turn";
 
 /** Library items in the video whose licence asks for a credit. */
 export function creditsNeeded(tl: Timeline, items: LibraryItem[]): LibraryItem[] {

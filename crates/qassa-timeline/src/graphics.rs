@@ -449,8 +449,12 @@ impl Look {
 
     /// The letterbox bar height in pixels for a `w` by `h` picture: what
     /// leaves a 2.39:1 band in the middle, or 0 when the picture is already
-    /// that wide or wider.
+    /// that wide or wider. Bars are for wide pictures only: on a tall or
+    /// square one they would black out most of it.
     pub fn letterbox_bar(w: u32, h: u32) -> u32 {
+        if h >= w {
+            return 0;
+        }
         let band = (w as f32 / LETTERBOX_ASPECT).round() as u32;
         if band >= h {
             0

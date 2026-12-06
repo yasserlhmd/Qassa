@@ -58,6 +58,12 @@ export const hasFinish = (look: Look | null | undefined) => {
 
 /** The look with some touches changed. The colours (and the ready-made
  * look's name) stay; nothing left at all is no look. */
+/** Cinema bars suit wide videos only: on a tall or square one they would
+ * black out most of the picture, so the engine draws none there. */
+export function barsFit(width: number, height: number): boolean {
+  return width > height;
+}
+
 export function withFinish(look: Look | null | undefined, patch: Partial<Finish>): Look | null {
   const next: Look = { ...PLAIN, ...(look ?? {}), ...patch };
   for (const k of ["grain", "vignette"] as const) {

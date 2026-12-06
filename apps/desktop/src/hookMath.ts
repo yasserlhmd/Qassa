@@ -3,7 +3,7 @@
 import type { Title } from "./types";
 import { TICKS_PER_SECOND } from "./types";
 
-export interface HookTry { text: string; opening: string | null }
+export interface HookTry { text: string; opening: string | null; /** The letter shown on screen, sent so the file is named the same. */ letter?: string }
 export const MAX_TRIES = 4;
 
 /** "A", "B", "C"… */
@@ -20,10 +20,14 @@ export function currentHook(titles: Title[] | undefined): string {
 
 /** The hooks to send: the first always (it is the video as it is, or with
  * its words), the others only when they change something. Fewer than two
- * means there is nothing to try. */
+ * means there is nothing to try. Each keeps the letter it had on screen,
+ * so an empty try in the middle does not shift the file names. */
 export function triesToMake(tries: HookTry[]): HookTry[] {
-  const kept = tries.slice(0, MAX_TRIES).filter((h, i) => i === 0 || h.text.trim() !== "" || Boolean(h.opening));
-  return kept.length >= 2 ? kept.map((h) => ({ text: h.text.trim(), opening: h.opening })) : [];
+  const kept = tries
+    .slice(0, MAX_TRIES)
+    .map((h, i) => ({ text: h.text.trim(), opening: h.opening, letter: hookLetter(i) }))
+    .filter((h, i) => i === 0 || h.text !== "" || Boolean(h.opening));
+  return kept.length >= 2 ? kept : [];
 }
 
 const KEY = "qassa.hookTries";

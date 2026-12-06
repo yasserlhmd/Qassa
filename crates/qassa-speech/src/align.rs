@@ -128,19 +128,31 @@ pub fn closeness(a: &str, b: &str) -> u8 {
     }
     let a: Vec<char> = a.chars().collect();
     let b: Vec<char> = b.chars().collect();
+    closeness_chars(&a, &b, &mut Vec::new(), &mut Vec::new())
+}
+
+/// [`closeness`] on words already split into letters, with the two rows
+/// of work kept by the caller, so lining up long takes allocates nothing
+/// per pair of words.
+fn closeness_chars(a: &[char], b: &[char], prev: &mut Vec<usize>, row: &mut Vec<usize>) -> u8 {
+    if a == b {
+        return 100;
+    }
     let longest = a.len().max(b.len());
     if longest == 0 {
         return 100;
     }
-    let mut prev: Vec<usize> = (0..=b.len()).collect();
-    let mut row = vec![0; b.len() + 1];
+    prev.clear();
+    prev.extend(0..=b.len());
+    row.clear();
+    row.resize(b.len() + 1, 0);
     for i in 1..=a.len() {
         row[0] = i;
         for j in 1..=b.len() {
             let swap = prev[j - 1] + usize::from(a[i - 1] != b[j - 1]);
             row[j] = swap.min(prev[j] + 1).min(row[j - 1] + 1);
         }
-        std::mem::swap(&mut prev, &mut row);
+        std::mem::swap(prev, row);
     }
     let d = prev[b.len()];
     (100 - (d * 100 / longest).min(100)) as u8
@@ -159,7 +171,11 @@ fn pair_score(close: u8) -> i32 {
 
 /// Lines up the script words with the heard words, in order.
 pub fn align(script: &[ScriptWord], heard: &[Word]) -> Vec<Pair> {
-    let heard_norm: Vec<String> = heard.iter().map(|w| normalize(&w.text)).collect();
+    // Each word is folded and split into letters once, not once per pair.
+    let heard_norm: Vec<Vec<char>> = heard.iter().map(|w| normalize(&w.text).chars().collect()).collect();
+    let script_norm: Vec<Vec<char>> = script.iter().map(|w| w.norm.chars().collect()).collect();
+    let (mut r1, mut r2) = (Vec::new(), Vec::new());
+    let mut closeness = |i: usize, j: usize| closeness_chars(&script_norm[i], &heard_norm[j], &mut r1, &mut r2);
     let (n, m) = (script.len(), heard.len());
     let width = m + 1;
     // Scores row by row; the way back as 0 diagonal, 1 up (script missed), 2 left (extra).
@@ -170,7 +186,7 @@ pub fn align(script: &[ScriptWord], heard: &[Word]) -> Vec<Pair> {
         row[0] = i as i32 * GAP;
         back[i * width] = 1;
         for j in 1..=m {
-            let close = closeness(&script[i - 1].norm, &heard_norm[j - 1]);
+            let close = closeness(i - 1, j - 1);
             let diag = prev[j - 1] + pair_score(close);
             let up = prev[j] + GAP;
             let left = row[j - 1] + GAP;
@@ -194,7 +210,7 @@ pub fn align(script: &[ScriptWord], heard: &[Word]) -> Vec<Pair> {
     while i > 0 || j > 0 {
         match back[i * width + j] {
             0 if i > 0 && j > 0 => {
-                let close = closeness(&script[i - 1].norm, &heard_norm[j - 1]);
+                let close = closeness(i - 1, j - 1);
                 // A pairing this poor is better read as a missed word and an extra one.
                 if close < KEEP_HEARD_BELOW && pair_score(close) < 2 * GAP {
                     out.push(Pair::Extra { h: j - 1 });
@@ -380,6 +396,12 @@ mod tests {
         assert_eq!(closeness("hello", "hallo"), 80);
         assert!(closeness("cat", "dog") < KEEP_HEARD_BELOW);
         assert_eq!(closeness("", ""), 100);
+        // The letters-and-rows form gives the same answer, rows reused or not.
+        let (mut p, mut r) = (Vec::new(), Vec::new());
+        for (a, b) in [("hello", "hallo"), ("cat", "dog"), ("", "abc"), ("مرحبا", "مرحبه"), ("same", "same"), ("kitten", "sitting")] {
+            let (ca, cb): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+            assert_eq!(closeness_chars(&ca, &cb, &mut p, &mut r), closeness(a, b), "{a} / {b}");
+        }
     }
 
     #[test]

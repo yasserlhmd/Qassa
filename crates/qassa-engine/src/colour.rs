@@ -410,7 +410,12 @@ mod tests {
     fn letterbox_bars_leave_a_cinema_band() {
         assert_eq!(Look::letterbox_bar(1920, 1080), 138);
         assert_eq!(Look::letterbox_bar(2390, 1000), 0, "already that wide");
-        assert_eq!(Look::letterbox_bar(1080, 1920), (1920 - 452) / 2);
+        // Tall and square pictures get no bars: they would hide most of it.
+        assert_eq!(Look::letterbox_bar(1080, 1920), 0);
+        assert_eq!(Look::letterbox_bar(1080, 1080), 0);
+        let mut tall = sized(90, 160, [90, 90, 90]);
+        letterbox(&mut tall);
+        assert!(tall.data.as_chunks::<4>().0.iter().all(|p| p[0] == 90), "nothing blacked out");
         let mut f = sized(239, 135, [90, 90, 90]);
         letterbox(&mut f);
         let bar = Look::letterbox_bar(239, 135) as usize;

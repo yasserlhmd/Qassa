@@ -210,4 +210,5 @@ export interface PostItem {
   value: number | null; sample: string | null; at: Time | null; fix: PostFix | null;
 }
 /** `safe` is left, top, width, height as parts of the frame (null for wide videos). */
-export interface PostReport { items: PostItem[]; safe: [number, number, number, number] | null }
+/** `revision`: the project's revision the check (and its fixes) was made from. */
+export interface PostReport { items: PostItem[]; safe: [number, number, number, number] | null; revision: number }

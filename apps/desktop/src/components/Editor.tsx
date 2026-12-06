@@ -900,6 +900,7 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
             <VerticalButton disabled={empty} onSnap={update} onError={onError} />
             <LookButton
               clips={backdropClips}
+              size={[tl.settings.width, tl.settings.height]}
               scope={pickedVideo.length ? "selected" : "all"}
               time={playhead}
               disabled={empty || backdropClips.length === 0}
@@ -1096,7 +1097,7 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
           </button>
         </div>
       )}
-      {packing && <PostPack files={packing} onClose={() => setPacking(null)} onError={onError} />}
+      {packing && <PostPack files={packing} whereTo={whereTo} onClose={() => setPacking(null)} onError={onError} />}
       {exported && !receipt && (
         <div className="toast toast-ok" data-testid="exported">
           <div>

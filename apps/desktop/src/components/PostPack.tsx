@@ -4,7 +4,8 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { packApi, type PackCaption, type PackPlatform } from "../api";
 import { useLang, useT, type Key } from "../i18n";
 import { fileName } from "../types";
-import { defaultPostTime, fromLocalInput, parseTags, toLocalInput, zoneAt } from "../packMath";
+import { defaultPostTime, fromLocalInput, mainPlatform, parseTags, toLocalInput, zoneAt } from "../packMath";
+import { MoreOptions } from "./MoreOptions";
 
 const NAMES: Record<PackPlatform, Key> = { tikTok: "packTikTok", reels: "packReels", shorts: "packShorts", youTube: "packYouTube" };
 const BEFORE: { minutes: number; label: Key }[] = [
@@ -21,8 +22,10 @@ function openFolder(file: string) {
 }
 
 /** "Make a post pack": a folder with the exported files, a caption per
- * platform, the hashtags and a reminder to post, opened when it is ready. */
-export function PostPack(p: { files: string[]; onClose: () => void; onError: (e: unknown) => void }) {
+ * platform, the hashtags and a reminder to post, opened when it is ready.
+ * Shown first: the caption for the app the video was exported for and the
+ * reminder; the other apps, title, hashtags and files wait in More options. */
+export function PostPack(p: { files: string[]; whereTo: string; onClose: () => void; onError: (e: unknown) => void }) {
   const t = useT();
   const { lang } = useLang();
   const { onError: showError } = p;
@@ -46,6 +49,8 @@ export function PostPack(p: { files: string[]; onClose: () => void; onError: (e:
   }, [showError]);
 
   const at = fromLocalInput(when);
+  const main = mainPlatform(p.whereTo);
+  const editCaption = (platform: PackPlatform, text: string) => setCaptions((all) => all && all.map((x) => (x.platform === platform ? { ...x, text } : x)));
 
   async function make() {
     if (!captions) return;
@@ -74,56 +79,61 @@ export function PostPack(p: { files: string[]; onClose: () => void; onError: (e:
       <div className="modal postkit-modal post-pack" role="dialog" aria-label={t("packTitle")} onClick={(e) => e.stopPropagation()} data-testid="post-pack">
         <div className="modal-title">{t("packTitle")}</div>
         <p className="panel-note">{t("packIntro")}</p>
-        <div className="field-label">{t("packFiles")}</div>
-        <ul className="pack-files">
-          {p.files.map((f) => (
-            <li key={f}>
-              <bdi dir="ltr">{fileName(f)}</bdi>
-            </li>
-          ))}
-        </ul>
         {captions === null && <p className="panel-note">…</p>}
-        {captions?.map((c) => {
-          const on = !skip.includes(c.platform);
-          return (
+        {captions
+          ?.filter((c) => c.platform === main)
+          .map((c) => (
             <div key={c.platform} className="pack-caption" data-testid="pack-caption" data-platform={c.platform}>
-              <label className="switch">
-                <input type="checkbox" checked={on} onChange={() => setSkip((s) => (on ? [...s, c.platform] : s.filter((x) => x !== c.platform)))} />
-                <span className="field-label strong">{t(NAMES[c.platform])}</span>
-              </label>
-              {on && (
-                <textarea
-                  dir="auto"
-                  rows={3}
-                  value={c.text}
-                  onChange={(e) => setCaptions((all) => all && all.map((x) => (x.platform === c.platform ? { ...x, text: e.target.value } : x)))}
-                  aria-label={t(NAMES[c.platform])}
-                />
-              )}
+              <div className="field-label strong">{t("packCaptionFor", { app: t(NAMES[c.platform]) })}</div>
+              <textarea dir="auto" rows={3} value={c.text} onChange={(e) => editCaption(c.platform, e.target.value)} aria-label={t(NAMES[c.platform])} />
             </div>
-          );
-        })}
-        <div className="field-label">{t("packYouTubeTitle")}</div>
-        <input dir="auto" value={title} maxLength={100} onChange={(e) => setTitle(e.target.value)} data-testid="pack-title" />
-        <div className="field-label">{t("packHashtags")}</div>
-        <input dir="auto" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="#" data-testid="pack-tags" />
+          ))}
         <label className="switch">
           <input type="checkbox" checked={remind} onChange={(e) => setRemind(e.target.checked)} data-testid="pack-remind" />
           <span>{t("packRemind")}</span>
         </label>
-        {remind && (
-          <>
-            <input type="datetime-local" dir="ltr" value={when} onChange={(e) => setWhen(e.target.value)} aria-label={t("packWhen")} data-testid="pack-when" />
-            <div className="chips">
-              {BEFORE.map((b) => (
-                <button key={b.minutes} className={`chip${before === b.minutes ? " on" : ""}`} aria-pressed={before === b.minutes} onClick={() => setBefore(b.minutes)}>
-                  {t(b.label)}
-                </button>
-              ))}
-            </div>
-            <p className="panel-note">{t("packRemindNote")}</p>
-          </>
-        )}
+        {remind && <input type="datetime-local" dir="ltr" value={when} onChange={(e) => setWhen(e.target.value)} aria-label={t("packWhen")} data-testid="pack-when" />}
+        <MoreOptions id="postPack" hint="packMoreHint">
+          {captions
+            ?.filter((c) => c.platform !== main)
+            .map((c) => {
+              const on = !skip.includes(c.platform);
+              return (
+                <div key={c.platform} className="pack-caption" data-testid="pack-caption" data-platform={c.platform}>
+                  <label className="switch">
+                    <input type="checkbox" checked={on} onChange={() => setSkip((s) => (on ? [...s, c.platform] : s.filter((x) => x !== c.platform)))} />
+                    <span className="field-label strong">{t(NAMES[c.platform])}</span>
+                  </label>
+                  {on && <textarea dir="auto" rows={3} value={c.text} onChange={(e) => editCaption(c.platform, e.target.value)} aria-label={t(NAMES[c.platform])} />}
+                </div>
+              );
+            })}
+          <div className="field-label">{t("packYouTubeTitle")}</div>
+          <input dir="auto" value={title} maxLength={100} onChange={(e) => setTitle(e.target.value)} data-testid="pack-title" />
+          <div className="field-label">{t("packHashtags")}</div>
+          <input dir="auto" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="#" data-testid="pack-tags" />
+          {remind && (
+            <>
+              <div className="field-label">{t("packRemindBefore")}</div>
+              <div className="chips">
+                {BEFORE.map((b) => (
+                  <button key={b.minutes} className={`chip${before === b.minutes ? " on" : ""}`} aria-pressed={before === b.minutes} onClick={() => setBefore(b.minutes)}>
+                    {t(b.label)}
+                  </button>
+                ))}
+              </div>
+              <p className="panel-note">{t("packRemindNote")}</p>
+            </>
+          )}
+          <div className="field-label">{t("packFiles")}</div>
+          <ul className="pack-files">
+            {p.files.map((f) => (
+              <li key={f}>
+                <bdi dir="ltr">{fileName(f)}</bdi>
+              </li>
+            ))}
+          </ul>
+        </MoreOptions>
         {done && (
           <p className="panel-note ok" data-testid="pack-done">
             {t("packDone", { name: fileName(done.folder) })}{" "}

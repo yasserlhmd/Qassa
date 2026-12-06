@@ -110,10 +110,17 @@ fn export_writes_the_edited_timeline() {
     let p = pixel(&dec.frame_at(Time::from_seconds(2.0), 270, 480).unwrap(), 135, 240);
     assert!(p[2] > 200 && p[0] < 60, "then blue, got {p:?}");
 
-    // Cancelling removes the partial file.
+    // Cancelling removes the partial file and leaves the earlier video whole.
+    let before = std::fs::read(&path).unwrap();
     let err = qassa_engine::export(ed.timeline(), &path, Default::default(), |p| p < 0.5).unwrap_err();
     assert!(matches!(err, qassa_engine::ExportError::Cancelled));
-    assert!(!path.exists());
+    assert_eq!(std::fs::read(&path).unwrap(), before, "a cancelled export must not touch the file already there");
+    assert!(!qassa_engine::part_path(&path).exists());
+    // A cancel with nothing there before leaves nothing.
+    let fresh = path.with_file_name("export-cancelled.mp4");
+    let _ = std::fs::remove_file(&fresh);
+    assert!(qassa_engine::export(ed.timeline(), &fresh, Default::default(), |p| p < 0.5).is_err());
+    assert!(!fresh.exists() && !qassa_engine::part_path(&fresh).exists());
 }
 
 #[test]

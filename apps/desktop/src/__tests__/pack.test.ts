@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultPostTime, fromLocalInput, parseTags, toLocalInput, zoneAt } from "../packMath";
+import { defaultPostTime, fromLocalInput, mainPlatform, parseTags, toLocalInput, zoneAt } from "../packMath";
 
 describe("post pack", () => {
   it("suggests the next 6 pm at least an hour away", () => {
@@ -24,5 +24,13 @@ describe("post pack", () => {
   it("reads hashtags typed in one line, each once", () => {
     expect(parseTags("#Tips, video  #tips #تصوير، #")).toEqual(["Tips", "video", "تصوير"]);
     expect(parseTags("   ")).toEqual([]);
+  });
+
+  it("shows first the caption for the app the video was exported for", () => {
+    expect(mainPlatform("reels")).toBe("reels");
+    expect(mainPlatform("shorts")).toBe("shorts");
+    expect(mainPlatform("youtube")).toBe("youTube");
+    expect(mainPlatform("tiktok")).toBe("tikTok");
+    expect(mainPlatform("any")).toBe("tikTok");
   });
 });

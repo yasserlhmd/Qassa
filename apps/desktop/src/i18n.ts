@@ -474,9 +474,10 @@ const en = {
   lookGrain: "Film grain",
   lookVignette: "Dark edges",
   lookLetterbox: "Cinema bars (wide-screen film)",
+  lookLetterboxWideOnly: "Cinema bars are for wide videos. On a tall or square video they would hide most of the picture.",
   lookOtherApps: "Use these colours in other apps",
   lookSaveCube: "Save colours as a .cube file",
-  lookSaveCubeHint: "A colour file other editing apps can load (a 3D LUT)",
+  lookSaveCubeHint: "A colour file other editing apps can load",
   lookCubeSaved: "Saved {name} in the Exports folder.",
   lookCubeNote: "Only the colours go in: grain, dark edges and cinema bars stay in Qassa.",
   newEpisode: "New episode",
@@ -1213,9 +1214,9 @@ const en = {
   ready_faces_clear: "Text keeps clear of faces.",
   ready_faces_noFaces: "No faces under the text.",
   ready_faces_covered: "Text covers a face.",
-  ready_loudness_levelled: "Sound will be levelled to {v} LUFS, right for social apps.",
+  ready_loudness_levelled: "Sound will be levelled to the loudness social apps expect.",
   ready_loudness_silent: "This video has no sound.",
-  ready_loudness_quiet: "Very quiet: even after levelling it ends at {v} LUFS (apps play at -14).",
+  ready_loudness_quiet: "Very quiet: even after levelling it stays quieter than other videos in the apps. Record closer to the microphone next time.",
   ready_length_fine: "Titles and captions are short enough to read.",
   ready_length_titleLong: "A title is long for this app (keep it under {v} letters): “{sample}”",
   ready_length_titleFast: "A title goes by too fast to read: “{sample}”",
@@ -1258,6 +1259,7 @@ const en = {
   scriptRefilmTitle: "Film {n} lines again",
   scriptErrNoScript: "Paste the script first.",
   scriptErrNoWords: "Make captions for this video first, then match them to your script.",
+  scriptErrChanged: "The captions kept changing while they were matched. Try again.",
   scriptErrPlace: "These lines are no longer in the video, so the new take has nowhere to go.",
   scriptErrTake: "The new take could not be opened.",
   scriptErrNoLines: "Pick at least one line.",
@@ -1285,6 +1287,9 @@ const en = {
   packYouTubeTitle: "YouTube title",
   packHashtags: "Hashtags",
   packRemind: "Remind me to post",
+  packCaptionFor: "Caption for {app}",
+  packMoreHint: "Other apps, YouTube title, hashtags",
+  packRemindBefore: "When to remind you",
   packWhen: "When to post",
   packAtTime: "At that time",
   pack15: "15 min before",
@@ -1329,6 +1334,24 @@ const en = {
   ideaReading: "Reading aloud… {p}%",
   ideaDraftName: "Idea video",
   ideaErrNoCards: "The script is empty. Write at least one part.",
+  seriesDeleteAsk: "Delete the series “{name}”? Videos you already made from it stay as they are.",
+  seriesDeleteKeep: "Keep it",
+  seriesDeleteYes: "Delete the series",
+  err_brand_tooMany: "Qassa keeps up to {v} brands. Delete one first.",
+  err_brand_gone: "That brand is gone.",
+  err_brand_keepOne: "Keep at least one brand.",
+  err_brand_noColours: "That picture is see-through, so there are no colours to take from it.",
+  err_series_noName: "Give the series a name.",
+  err_series_tooMany: "Qassa keeps up to {v} series. Delete one first.",
+  err_series_cardGone: "That card is not in the library any more.",
+  err_series_cardDamaged: "That card is damaged.",
+  err_series_missing: "Qassa could not find {v}. Choose the file again in the series.",
+  err_series_noLibrary: "The library is missing.",
+  err_series_gone: "That series is gone.",
+  err_look_plain: "This look does not change the colours, so there is nothing to save.",
+  ideaErrVoice: "That voice is not available. Pick another voice.",
+  ideaErrBusy: "Qassa is already reading something aloud. Wait for it to finish, or stop it.",
+  ideaStop: "Stop",
   "op:Idea draft": "Idea draft",
   // Coming up
   comingTitle: "Coming up",
@@ -1965,6 +1988,7 @@ const ar: Record<Key, string> = {
   lookGrain: "حبيبات الفيلم",
   lookVignette: "أطراف داكنة",
   lookLetterbox: "أشرطة سينمائية (شاشة عريضة)",
+  lookLetterboxWideOnly: "الأشرطة السينمائية للفيديو العريض. في الفيديو الطولي أو المربع تخفي معظم الصورة.",
   lookOtherApps: "استخدم هذه الألوان في تطبيقات أخرى",
   lookSaveCube: "احفظ الألوان كملف ‎.cube",
   lookSaveCubeHint: "ملف ألوان تفتحه تطبيقات المونتاج الأخرى",
@@ -2704,9 +2728,9 @@ const ar: Record<Key, string> = {
   ready_faces_clear: "النص بعيد عن الوجوه.",
   ready_faces_noFaces: "لا وجوه تحت النص.",
   ready_faces_covered: "النص يغطي وجهًا.",
-  ready_loudness_levelled: "سيُضبط الصوت على {v} LUFS، المناسب لتطبيقات التواصل.",
+  ready_loudness_levelled: "سيُضبط الصوت على المستوى الذي تتوقعه تطبيقات التواصل.",
   ready_loudness_silent: "لا صوت في هذا الفيديو.",
-  ready_loudness_quiet: "منخفض جدًا: حتى بعد الضبط يبقى عند {v} LUFS (التطبيقات تشغّل عند −١٤).",
+  ready_loudness_quiet: "منخفض جدًا: حتى بعد الضبط يبقى أخفض من بقية الفيديوهات في التطبيقات. سجّل أقرب إلى الميكروفون في المرة القادمة.",
   ready_length_fine: "العناوين والترجمات قصيرة وسهلة القراءة.",
   ready_length_titleLong: "عنوان طويل لهذا التطبيق (الأفضل أقل من {v} حرفًا): «{sample}»",
   ready_length_titleFast: "عنوان يمر بسرعة لا تكفي لقراءته: «{sample}»",
@@ -2749,6 +2773,7 @@ const ar: Record<Key, string> = {
   scriptRefilmTitle: "صوّر {n} أسطر من جديد",
   scriptErrNoScript: "الصق النص أولًا.",
   scriptErrNoWords: "اصنع ترجمة لهذا الفيديو أولًا، ثم طابقها مع نصّك.",
+  scriptErrChanged: "تغيّرت الترجمة أكثر من مرة أثناء المطابقة. حاول مجددًا.",
   scriptErrPlace: "هذه الأسطر لم تعد في الفيديو، فلا مكان للقطة الجديدة.",
   scriptErrTake: "تعذّر فتح اللقطة الجديدة.",
   scriptErrNoLines: "اختر سطرًا واحدًا على الأقل.",
@@ -2776,6 +2801,9 @@ const ar: Record<Key, string> = {
   packYouTubeTitle: "عنوان يوتيوب",
   packHashtags: "الوسوم",
   packRemind: "ذكّرني بالنشر",
+  packCaptionFor: "التعليق على {app}",
+  packMoreHint: "تطبيقات أخرى، عنوان يوتيوب، الوسوم",
+  packRemindBefore: "متى أذكّرك",
   packWhen: "متى تنشر",
   packAtTime: "في الوقت نفسه",
   pack15: "قبلها بـ ١٥ دقيقة",
@@ -2820,6 +2848,24 @@ const ar: Record<Key, string> = {
   ideaReading: "جارٍ القراءة… ٪{p}",
   ideaDraftName: "فيديو فكرة",
   ideaErrNoCards: "النص فارغ. اكتب جزءًا واحدًا على الأقل.",
+  seriesDeleteAsk: "حذف السلسلة «{name}»؟ الفيديوهات التي صنعتها منها تبقى كما هي.",
+  seriesDeleteKeep: "أبقِها",
+  seriesDeleteYes: "احذف السلسلة",
+  err_brand_tooMany: "تحفظ قصّة حتى {v} علامات تجارية. احذف واحدة أولًا.",
+  err_brand_gone: "هذه العلامة التجارية لم تعد موجودة.",
+  err_brand_keepOne: "أبقِ علامة تجارية واحدة على الأقل.",
+  err_brand_noColours: "هذه الصورة شفافة، فلا ألوان تؤخذ منها.",
+  err_series_noName: "أعطِ السلسلة اسمًا.",
+  err_series_tooMany: "تحفظ قصّة حتى {v} سلسلة. احذف واحدة أولًا.",
+  err_series_cardGone: "هذه البطاقة لم تعد في المكتبة.",
+  err_series_cardDamaged: "هذه البطاقة تالفة.",
+  err_series_missing: "لم تجد قصّة الملف ‎{v}‎. اختر الملف من جديد في السلسلة.",
+  err_series_noLibrary: "المكتبة غير موجودة.",
+  err_series_gone: "هذه السلسلة لم تعد موجودة.",
+  err_look_plain: "هذا المظهر لا يغيّر الألوان، فلا شيء يُحفظ.",
+  ideaErrVoice: "هذا الصوت غير متاح. اختر صوتًا آخر.",
+  ideaErrBusy: "قصّة تقرأ شيئًا آخر بصوت عالٍ الآن. انتظر حتى تنتهي أو أوقفها.",
+  ideaStop: "إيقاف",
   "op:Idea draft": "مسودة الفكرة",
   // Coming up
   comingTitle: "مناسبات قادمة",
@@ -2987,6 +3033,17 @@ const ar: Record<Key, string> = {
 };
 
 const dictionaries: Record<Lang, Record<Key, string>> = { en, ar };
+
+/** Errors the app's commands send as codes ("brand:gone", "series:missing|/a/b.mp4"),
+ * in words; anything else as it came. The part after "|" fills in {v}. */
+export function errorWords(lang: Lang, e: unknown): string {
+  const text = String(e);
+  const m = /^(brand|series|look):(\w+)(?:\|(.*))?$/s.exec(text);
+  if (!m) return text;
+  const key = `err_${m[1]}_${m[2]}`;
+  if (!(key in en)) return text;
+  return translate(lang, key as Key, { v: m[3] ?? "" });
+}
 
 export function translate(lang: Lang, key: Key, vars: Record<string, string | number> = {}): string {
   let text = dictionaries[lang][key] ?? en[key] ?? key;

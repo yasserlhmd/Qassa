@@ -260,4 +260,7 @@ image is pushed, open github.com/yasserlhmd?tab=packages → qassa → Package
 settings → Change visibility → Public.
 
 Try it locally: `docker build -f packaging/docker/Dockerfile -t qassa .` then
-`docker run --rm -v "$PWD:/work" qassa make clip.mp4 -o out.mp4 --style fast-hype`.
+`docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" qassa make clip.mp4 -o out.mp4 --style fast-hype`.
+The image runs as uid 1000; `--user "$(id -u):$(id -g)"` lets it write into
+your folder when your own user id is different (otherwise saving fails with
+"permission denied", or the files belong to another user).

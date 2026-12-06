@@ -546,11 +546,18 @@ fn length_item(tl: &Timeline, input: &PostInput) -> PostItem {
     }
 }
 
-/// Files Qassa read aloud with a computer voice ("Read aloud").
+/// How the files Qassa reads aloud with a computer voice are named in the
+/// "voice-overs" folder: "Read aloud" ("spoken-…") and the idea maker's
+/// text-and-voice cards ("idea-…"). Anything that makes a computer voice
+/// names its files with one of these, so the AI label is never missed.
+pub const COMPUTER_VOICE_PREFIXES: [&str; 2] = ["spoken-", "idea-"];
+
+/// Files Qassa read aloud with a computer voice ("Read aloud", the idea
+/// maker's text-and-voice video).
 pub fn is_computer_voice(path: &str) -> bool {
     let p = std::path::Path::new(path);
     let in_voice_overs = p.parent().and_then(|d| d.file_name()).and_then(|n| n.to_str()).is_some_and(|n| n.trim_start_matches('.') == "voice-overs");
-    in_voice_overs && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("spoken-"))
+    in_voice_overs && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| COMPUTER_VOICE_PREFIXES.iter().any(|pre| n.starts_with(pre)))
 }
 
 fn ai_label_item(tl: &Timeline) -> PostItem {
@@ -791,6 +798,9 @@ mod tests {
         assert!(is_computer_voice("/lib/.voice-overs/spoken-1.wav"));
         assert!(!is_computer_voice("/lib/.voice-overs/voice-over-1.wav"), "your own recorded voice");
         assert!(!is_computer_voice("/videos/spoken-word.mp4"));
+        // The idea maker's read cards are a computer voice too.
+        assert!(is_computer_voice("/home/u/.local/share/qassa/voice-overs/idea-1712-3.wav"));
+        assert!(!is_computer_voice("/videos/idea-board.mp4"));
         let mut tl = with_clip(1.0);
         assert!(item(&post_check(&tl, &PostInput::default()), "aiLabel").ok);
         tl.assets.get_mut(&Id::from("a1")).unwrap().path = "/d/voice-overs/spoken-9.wav".into();

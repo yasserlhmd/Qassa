@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { clipFixCommand, clipsOf, creditText, creditsNeeded, licenceItem, readyCheckOff, setReadyCheckOff, sortItems, uncheckedVideos } from "../checkMath";
+import { clipFixCommands, clipsOf, fixesCurrent, creditText, creditsNeeded, licenceItem, readyCheckOff, setReadyCheckOff, sortItems, uncheckedVideos } from "../checkMath";
 import { translate, undoText } from "../i18n";
 import type { LibraryItem, PostItem, Timeline } from "../types";
 import { TICKS_PER_SECOND } from "../types";
@@ -44,14 +44,19 @@ describe("clip check helpers", () => {
 
   it("turns a fix into the edit it runs", () => {
     const tl = timeline();
-    expect(clipFixCommand({ kind: "steady" }, ["c1"], tl)).toEqual({ command: "setSteady", clips: ["c1"], steady: true });
-    expect(clipFixCommand({ kind: "louder", volume: 1.6 }, ["c1"], tl)).toEqual({ command: "setVolume", clips: ["c1"], volume: 1.6 });
+    expect(clipFixCommands({ kind: "steady" }, ["c1"], tl)).toEqual([{ command: "setSteady", clips: ["c1"], steady: true }]);
+    expect(clipFixCommands({ kind: "louder", volume: 1.6 }, ["c1"], tl)).toEqual([{ command: "setVolume", clips: ["c1"], volume: 1.6 }]);
     // Turning adds to a turn the clip already has.
-    expect(clipFixCommand({ kind: "turn", rotate: 270 }, ["c2"], tl)).toMatchObject({ command: "setPicture", picture: { rotate: 0 } });
-    expect(clipFixCommand({ kind: "turn", rotate: 90 }, ["c1"], tl)).toMatchObject({ picture: { rotate: 90, crop: [0, 0, 0, 0] } });
+    expect(clipFixCommands({ kind: "turn", rotate: 270 }, ["c2"], tl)[0]).toMatchObject({ command: "setPicture", picture: { rotate: 0 } });
+    expect(clipFixCommands({ kind: "turn", rotate: 90 }, ["c1"], tl)[0]).toMatchObject({ picture: { rotate: 90, crop: [0, 0, 0, 0] } });
+    // Two clips of one file: each keeps its own crop and turn (no copying the first's picture).
+    const both = clipFixCommands({ kind: "turn", rotate: 90 }, ["c1", "c2"], tl);
+    expect(both).toHaveLength(2);
+    expect(both[0]).toMatchObject({ clips: ["c1"], picture: { rotate: 90 } });
+    expect(both[1]).toMatchObject({ clips: ["c2"], picture: { rotate: 180 } });
     // Brighten and Vertical ask the engine first: the caller runs them.
-    expect(clipFixCommand({ kind: "brighten" }, ["c1"], tl)).toBeNull();
-    expect(clipFixCommand({ kind: "steady" }, [], tl)).toBeNull();
+    expect(clipFixCommands({ kind: "brighten" }, ["c1"], tl)).toEqual([]);
+    expect(clipFixCommands({ kind: "steady" }, [], tl)).toEqual([]);
   });
 });
 
@@ -92,6 +97,12 @@ describe("ready-to-post helpers", () => {
     expect(readyCheckOff("/v/a.qassa")).toBe(false);
   });
 
+  it("offers fixes only while the project is at the checked version", () => {
+    expect(fixesCurrent(7, 7)).toBe(true);
+    expect(fixesCurrent(7, 8)).toBe(false);
+    expect(fixesCurrent(-1, 0)).toBe(false);
+  });
+
   it("lists warnings first", () => {
     const mk = (code: PostItem["code"], ok: boolean): PostItem => ({ code, ok, reason: "", count: 0, value: null, sample: null, at: null, fix: null });
     expect(sortItems([mk("safeArea", true), mk("punctuation", false), mk("loudness", true), mk("faces", false)]).map((i) => i.code)).toEqual([
@@ -111,7 +122,9 @@ describe("ready-to-post helpers", () => {
     for (const l of lines) {
       for (const lang of ["en", "ar"] as const) expect(translate(lang, `ready_${l}` as never)).not.toBe(`ready_${l}`);
     }
-    // Arabic strings write their own numbers in Arabic-Indic digits.
-    expect(translate("ar", "ready_loudness_quiet")).toContain("١٤");
+    // Plain words: no sound-meter units or colour-file jargon on screen.
+    for (const lang of ["en", "ar"] as const) {
+      for (const k of ["ready_loudness_levelled", "ready_loudness_quiet", "lookSaveCubeHint"] as const) expect(translate(lang, k)).not.toMatch(/LUFS|LUT|-14|−١٤/);
+    }
   });
 });

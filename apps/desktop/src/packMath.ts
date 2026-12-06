@@ -46,3 +46,18 @@ export function parseTags(text: string): string[] {
   }
   return out;
 }
+
+/** The app the export was for ("Where is it going?"), as a post pack
+ * platform: its caption is the one shown first. "any" shows TikTok's. */
+export function mainPlatform(whereTo: string): "tikTok" | "reels" | "shorts" | "youTube" {
+  switch (whereTo) {
+    case "reels":
+      return "reels";
+    case "shorts":
+      return "shorts";
+    case "youtube":
+      return "youTube";
+    default:
+      return "tikTok";
+  }
+}

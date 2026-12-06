@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FINISH_DEFAULT, PLAIN, PRESETS, colourIsPlain, finishOf, hasFinish, isPlain, keepFinish, presetOf, sliderValue, withFinish, withSlider } from "../lookMath";
+import { FINISH_DEFAULT, PLAIN, PRESETS, barsFit, colourIsPlain, finishOf, hasFinish, isPlain, keepFinish, presetOf, sliderValue, withFinish, withSlider } from "../lookMath";
 
 describe("looks", () => {
   it("ready-made looks are mild and valid", () => {
@@ -69,6 +69,12 @@ describe("finishing touches", () => {
     expect(finishOf(null)).toEqual({ grain: 0, vignette: 0, letterbox: false });
     // A slider back to zero keeps the touches.
     expect(withSlider(bars, "light", 0)?.letterbox).toBe(true);
+  });
+
+  it("offers cinema bars on wide videos only", () => {
+    expect(barsFit(1920, 1080)).toBe(true);
+    expect(barsFit(1080, 1920)).toBe(false);
+    expect(barsFit(1080, 1080)).toBe(false);
   });
 
   it("picking another look keeps the touches", () => {

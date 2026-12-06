@@ -237,7 +237,7 @@ fn save_captions(app: AppHandle, engine: Shared, format: String) -> Result<Strin
 fn save_look_cube(app: AppHandle, engine: Shared, look: qassa_timeline::Look) -> Result<String, String> {
     look.validate()?;
     if look.colour_is_plain() {
-        return Err("This look does not change the colours, so there is nothing to save.".into());
+        return Err("look:plain".into());
     }
     let dir = projects::projects_dir(&app)?.join("Exports");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -257,7 +257,7 @@ fn save_look_cube(app: AppHandle, engine: Shared, look: qassa_timeline::Look) ->
 /// "Trip look.cube", or "Trip look 2.cube" when that is taken; never
 /// characters a file name cannot have.
 fn cube_path(dir: &std::path::Path, name: &str) -> PathBuf {
-    let clean: String = name.chars().map(|c| if "/\\:*?\"<>|".contains(c) || c.is_control() { ' ' } else { c }).collect::<String>().trim().to_owned();
+    let clean = projects::safe_file_stem(name, "");
     let base = if clean.is_empty() { "My video look".to_owned() } else { format!("{clean} look") };
     std::iter::once(dir.join(format!("{base}.cube")))
         .chain((2..).map(|n| dir.join(format!("{base} {n}.cube"))))
@@ -783,6 +783,7 @@ pub fn run() {
             idea::idea_answer_for,
             idea::idea_plan_for,
             idea::idea_check_for,
+            idea::idea_read_cards,
             idea::idea_text_video,
             open_project,
             save_project,
