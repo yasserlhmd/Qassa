@@ -178,9 +178,63 @@ pub fn trim_silence(samples: &[f32], rate: u32) -> Vec<f32> {
 /// Fastest a new word is sped up to fit its place before it is cut short.
 pub const MAX_SQUEEZE: f32 = 1.15;
 
+/// `samples` played `factor` times faster without changing the pitch (the
+/// voice stays the same voice): overlapping 30 ms pieces, each taken from
+/// where it lines up best with the piece before (WSOLA), laid down closer
+/// together. The result is about `len / factor` long.
+pub fn stretch(samples: &[f32], factor: f32, rate: u32) -> Vec<f32> {
+    let n = samples.len();
+    if n == 0 || !factor.is_finite() || factor <= 0.0 || (factor - 1.0).abs() < 1e-3 {
+        return samples.to_vec();
+    }
+    let frame = (((rate as f32 * 0.03) as usize).max(16)) & !1;
+    let hop = frame / 2;
+    let tol = (frame / 4) as isize;
+    let out_len = (n as f32 / factor).round() as usize;
+    let win: Vec<f32> = (0..frame).map(|i| 0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / frame as f32).cos()).collect();
+    let mut out = vec![0.0f32; out_len + frame];
+    let mut norm = vec![0.0f32; out_len + frame];
+    let get = |i: isize| if i >= 0 && (i as usize) < n { samples[i as usize] } else { 0.0 };
+    let mut prev: isize = 0;
+    let mut k = 0usize;
+    while k * hop < out_len {
+        let o = k * hop;
+        let nominal = (o as f64 * factor as f64) as isize;
+        let pos = if k == 0 {
+            0
+        } else {
+            // Where the last piece would naturally go on: the new piece's
+            // start must sound like that, so the overlap adds up smoothly.
+            let natural = prev + hop as isize;
+            let mut best = (f32::MIN, nominal);
+            for d in -tol..=tol {
+                let c = nominal + d;
+                let score: f32 = (0..hop as isize).map(|j| get(c + j) * get(natural + j)).sum();
+                if score > best.0 {
+                    best = (score, c);
+                }
+            }
+            best.1
+        };
+        for j in 0..frame {
+            out[o + j] += get(pos + j as isize) * win[j];
+            norm[o + j] += win[j];
+        }
+        prev = pos;
+        k += 1;
+    }
+    out.truncate(out_len);
+    for (s, w) in out.iter_mut().zip(&norm) {
+        if *w > 1e-3 {
+            *s /= w;
+        }
+    }
+    out
+}
+
 /// `word` fitted to exactly `target` samples: a shorter word is padded with
-/// quiet at the end; a longer one is sped up (at most [`MAX_SQUEEZE`]) and
-/// then cut, with a short fade at the cut.
+/// quiet at the end; a longer one is sped up (at most [`MAX_SQUEEZE`], its
+/// pitch kept) and then cut, with a short fade at the cut.
 pub fn fit_length(word: &[f32], target: usize, rate: u32) -> Vec<f32> {
     if word.len() <= target {
         let mut out = word.to_vec();
@@ -188,7 +242,7 @@ pub fn fit_length(word: &[f32], target: usize, rate: u32) -> Vec<f32> {
         return out;
     }
     let squeeze = (word.len() as f32 / target as f32).min(MAX_SQUEEZE);
-    let faster = resample(word, (rate as f32 * squeeze) as u32, rate);
+    let faster = stretch(word, squeeze, rate);
     let mut out: Vec<f32> = faster.into_iter().take(target).collect();
     out.resize(target, 0.0);
     let fade = ((rate / 100) as usize).min(target);
@@ -458,6 +512,27 @@ mod tests {
         let squeezed = fit_length(&w, 450, 1000);
         assert_eq!(squeezed.len(), 450);
         assert!(squeezed[449].abs() < 1e-6, "the cut fades out");
+    }
+
+    #[test]
+    fn a_word_sped_up_keeps_its_pitch() {
+        let crossings = |s: &[f32]| s.windows(2).filter(|w| (w[0] < 0.0) != (w[1] < 0.0)).count() as f32 / (s.len() as f32 / 48_000.0);
+        let w = tone(200.0, 1.0, 48_000, 0.5);
+        let fast = stretch(&w, 1.15, 48_000);
+        assert!((fast.len() as f32 - 48_000.0 / 1.15).abs() < 2.0, "{}", fast.len());
+        let hz = crossings(&fast[2000..fast.len() - 2000]) / 2.0;
+        assert!((hz - 200.0).abs() < 6.0, "still 200 Hz, not 230: {hz}");
+        // Steady level: no holes or bumps where the pieces join.
+        let mid = &fast[2000..fast.len() - 2000];
+        let rms = |s: &[f32]| (s.iter().map(|x| x * x).sum::<f32>() / s.len() as f32).sqrt();
+        for piece in mid.chunks(1440) {
+            assert!((rms(piece) - 0.354).abs() < 0.05, "{}", rms(piece));
+        }
+        // Fitting uses it: the squeezed word is still 200 Hz.
+        let fitted = fit_length(&w, 44_000, 48_000);
+        assert!((crossings(&fitted[2000..40_000]) / 2.0 - 200.0).abs() < 6.0);
+        assert_eq!(stretch(&w, 1.0, 48_000), w);
+        assert!(stretch(&[], 1.1, 48_000).is_empty());
     }
 
     #[test]

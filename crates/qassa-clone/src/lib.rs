@@ -35,6 +35,9 @@ pub enum CloneError {
     Network(String),
     #[error("the download was damaged; please try again")]
     Damaged,
+    /// A model file whose digest this build does not know yet: never downloaded.
+    #[error("this version of Qassa can't check {0} yet; please update Qassa")]
+    Unpinned(String),
     #[error("the voice model failed: {0}")]
     Model(String),
     #[error("{0}")]

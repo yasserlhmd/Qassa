@@ -48,7 +48,11 @@ pub fn parse_photo(reply: &str) -> PhotoFacts {
 }
 
 /// `QASSA_FAKE_SEE=1` (tests): a fixed description instead of the model.
+/// Debug builds only: the app people install always reads the photo.
 pub fn fake_see() -> Option<PhotoFacts> {
+    if !cfg!(debug_assertions) {
+        return None;
+    }
     std::env::var_os("QASSA_FAKE_SEE").filter(|v| v == "1").map(|_| PhotoFacts { what: "a stainless steel water bottle".into(), words: "KEEP COLD 24H".into() })
 }
 

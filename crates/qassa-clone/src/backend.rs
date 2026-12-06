@@ -77,30 +77,61 @@ impl Cloner for FakeCloner {
     }
 }
 
-/// A stand-in voice changer: the tone is a few simple measures of the
-/// sound; changing keeps the length and the rhythm and multiplies by a hum
-/// set by the target tone. For tests, with no model.
+/// How alike two tones are: 1 the same, 0 unrelated.
+pub fn cosine(a: &[f32], b: &[f32]) -> f32 {
+    if a.len() != b.len() || a.is_empty() {
+        return 0.0;
+    }
+    let dot: f32 = a.iter().zip(b).map(|(x, y)| x * y).sum();
+    let na = a.iter().map(|x| x * x).sum::<f32>().sqrt();
+    let nb = b.iter().map(|x| x * x).sum::<f32>().sqrt();
+    if na == 0.0 || nb == 0.0 {
+        0.0
+    } else {
+        dot / (na * nb)
+    }
+}
+
+/// Tones of the consent and of the reading at least this alike (cosine of
+/// the voice changer's speaker tones) are taken as the same person. The
+/// tone model (OpenVoice's reference encoder) gives one speaker's
+/// recordings a high likeness; this is set high on purpose, so a reading by
+/// someone else than the person who agreed is refused. A refusal only means
+/// "read again", never a voice made from the wrong person.
+pub const SAME_VOICE: f32 = 0.75;
+
+/// Whether the reading's tone is the voice that gave the consent.
+pub fn same_voice(consent: &[f32], reading: &[f32]) -> bool {
+    cosine(consent, reading) >= SAME_VOICE
+}
+
+/// A stand-in voice changer: the tone is where the sound's pitch is (a bump
+/// at its zero-crossing rate, so two hums of different pitch are different
+/// voices and the same hum is the same voice); changing keeps the length
+/// and the rhythm and multiplies by a hum set by the target tone. For tests,
+/// with no model.
 #[derive(Default)]
 pub struct FakeConverter;
+
+/// Hertz per bin of the stand-in tone.
+const FAKE_BIN_HZ: f32 = 10.0;
 
 impl Converter for FakeConverter {
     fn tone(&mut self, pcm: &[f32], rate: u32) -> CloneResult<Vec<f32>> {
         if pcm.is_empty() {
             return Err(CloneError::Model("nothing to listen to".into()));
         }
-        let level = (pcm.iter().map(|s| s * s).sum::<f32>() / pcm.len() as f32).sqrt();
         let crossings = pcm.windows(2).filter(|w| (w[0] < 0.0) != (w[1] < 0.0)).count() as f32 * rate as f32 / pcm.len() as f32;
-        let mut t = vec![0.0f32; 256];
-        t[0] = level;
-        t[1] = crossings / 1000.0;
-        Ok(t)
+        let centre = crossings / 2.0 / FAKE_BIN_HZ;
+        Ok((0..256).map(|i| (-((i as f32 - centre) / 2.0).powi(2)).exp()).collect())
     }
 
     fn convert(&mut self, pcm: &[f32], rate: u32, _from: &[f32], to: &[f32], progress: &mut dyn FnMut(f32) -> bool) -> CloneResult<(Vec<f32>, u32)> {
         if !progress(0.5) {
             return Err(CloneError::Cancelled);
         }
-        let hz = 80.0 + to.get(1).copied().unwrap_or(0.1).abs() * 400.0;
+        let peak = to.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).map_or(10, |(i, _)| i);
+        let hz = 80.0 + peak as f32 * FAKE_BIN_HZ * 0.5;
         Ok((pcm.iter().enumerate().map(|(i, s)| s * (0.6 + 0.4 * (i as f32 * hz * std::f32::consts::TAU / rate as f32).sin())).collect(), rate))
     }
 }
@@ -135,5 +166,19 @@ mod tests {
         assert_eq!((out.len(), rate), (src.len(), 16_000));
         assert_ne!(out, src);
         assert!(v.tone(&[], 16_000).is_err());
+    }
+
+    #[test]
+    fn the_stand_in_tone_tells_two_voices_apart() {
+        let hum = |hz: f32, amp: f32| -> Vec<f32> { (0..48_000).map(|i| amp * (i as f32 * hz * std::f32::consts::TAU / 48_000.0).sin()).collect() };
+        let mut v = FakeConverter;
+        let consent = v.tone(&hum(220.0, 0.3), 48_000).unwrap();
+        // The same voice, louder or softer: the same.
+        assert!(same_voice(&consent, &v.tone(&hum(220.0, 0.1), 48_000).unwrap()));
+        // Another voice (another pitch): refused.
+        assert!(!same_voice(&consent, &v.tone(&hum(440.0, 0.3), 48_000).unwrap()));
+        assert!(!same_voice(&consent, &v.tone(&hum(260.0, 0.3), 48_000).unwrap()));
+        assert_eq!(cosine(&[1.0], &[1.0, 0.0]), 0.0, "different lengths never match");
+        assert!(!same_voice(&[], &[]));
     }
 }
