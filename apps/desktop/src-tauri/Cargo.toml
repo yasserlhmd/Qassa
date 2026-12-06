@@ -52,7 +52,7 @@ encoding_rs = "0.8"
 # for iOS; there the system is asked directly.
 [target.'cfg(not(target_os = "ios"))'.dependencies]
 sysinfo = { version = "0.35", default-features = false, features = ["system", "disk"] }
-[target.'cfg(target_os = "ios")'.dependencies]
+[target.'cfg(any(target_os = "ios", target_os = "android"))'.dependencies]
 libc = "0.2"
 
 # Computers update Qassa themselves; phones get it from a store or an APK.

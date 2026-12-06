@@ -63,9 +63,14 @@ fn save_settings(dir: &Path, s: &Settings) -> Result<(), String> {
     std::fs::write(dir.join("settings.json"), serde_json::to_vec_pretty(s).unwrap_or_default()).map_err(|e| e.to_string())
 }
 
-/// This computer's name as people know it, e.g. "kubuntu-desk".
+/// This computer's name as people know it, e.g. "kubuntu-desk". Never
+/// "localhost", which names no device in particular.
 fn host_name() -> String {
-    crate::sysfacts::host_name().filter(|h| !h.trim().is_empty()).unwrap_or_else(|| "My computer".into())
+    device_name(crate::sysfacts::host_name())
+}
+
+fn device_name(said: Option<String>) -> String {
+    said.filter(|h| !h.trim().is_empty() && !h.trim().eq_ignore_ascii_case("localhost")).unwrap_or_else(|| "My computer".into())
 }
 
 fn network(s: &Settings) -> Network {
@@ -256,4 +261,17 @@ pub fn sync_set_pref(state: State<SyncState>, key: String, value: serde_json::Va
 #[tauri::command]
 pub fn sync_prefs(state: State<SyncState>) -> HashMap<String, serde_json::Value> {
     node(&state).map(|n| n.prefs()).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_device_is_never_called_localhost() {
+        assert_eq!(device_name(Some("kubuntu-desk".into())), "kubuntu-desk");
+        assert_eq!(device_name(Some("localhost".into())), "My computer");
+        assert_eq!(device_name(Some("  ".into())), "My computer");
+        assert_eq!(device_name(None), "My computer");
+    }
 }

@@ -34,9 +34,45 @@ pub fn free_disk_gb(path: &Path) -> Option<f32> {
 }
 
 /// The name people gave this device, if the system says.
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
 pub fn host_name() -> Option<String> {
     sysinfo::System::host_name()
+}
+
+/// Android's host name is "localhost" on every phone: the maker and model
+/// instead (what Build.MANUFACTURER and Build.MODEL read), e.g. "Google Pixel 8"
+/// or "Samsung SM-S918B".
+#[cfg(target_os = "android")]
+pub fn host_name() -> Option<String> {
+    fn prop(name: &std::ffi::CStr) -> String {
+        let mut buf = [0u8; libc::PROP_VALUE_MAX as usize];
+        // SAFETY: the value is NUL-ended and at most PROP_VALUE_MAX bytes long, which `buf` holds.
+        let n = unsafe { libc::__system_property_get(name.as_ptr(), buf.as_mut_ptr().cast()) };
+        let n = usize::try_from(n).unwrap_or(0).min(buf.len());
+        String::from_utf8_lossy(&buf[..n]).trim_end_matches('\0').to_owned()
+    }
+    Some(android_name(&prop(c"ro.product.manufacturer"), &prop(c"ro.product.model")))
+}
+
+/// "Google Pixel 8" from "Google" and "Pixel 8"; "Samsung SM-S918B" from "samsung"
+/// and "SM-S918B"; "Android phone" when the system says nothing.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub fn android_name(maker: &str, model: &str) -> String {
+    let (maker, model) = (maker.trim(), model.trim());
+    let mut maker_title: String = maker.chars().take(1).flat_map(char::to_uppercase).collect();
+    maker_title.push_str(&maker.chars().skip(1).collect::<String>());
+    let name = if model.is_empty() {
+        maker_title
+    } else if maker.is_empty() || model.to_lowercase().starts_with(&maker.to_lowercase()) {
+        model.to_owned()
+    } else {
+        format!("{maker_title} {model}")
+    };
+    if name.is_empty() || name.eq_ignore_ascii_case("localhost") {
+        "Android phone".into()
+    } else {
+        name.chars().take(60).collect()
+    }
 }
 
 #[cfg(target_os = "ios")]
@@ -80,4 +116,20 @@ pub fn host_name() -> Option<String> {
     let ok = unsafe { libc::sysctlbyname(c"hw.machine".as_ptr(), buf.as_mut_ptr().cast(), &mut len, std::ptr::null_mut(), 0) } == 0;
     let machine = if ok { String::from_utf8_lossy(&buf[..len.saturating_sub(1)]).into_owned() } else { String::new() };
     Some(if machine.starts_with("iPad") { "iPad".into() } else { "iPhone".into() })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn android_phones_are_named_by_maker_and_model() {
+        assert_eq!(android_name("Google", "Pixel 8"), "Google Pixel 8");
+        assert_eq!(android_name("samsung", "SM-S918B"), "Samsung SM-S918B");
+        assert_eq!(android_name("OnePlus", "OnePlus 12"), "OnePlus 12", "no maker twice");
+        assert_eq!(android_name("Xiaomi", ""), "Xiaomi");
+        assert_eq!(android_name("", "Pixel 8"), "Pixel 8");
+        assert_eq!(android_name("", ""), "Android phone");
+        assert_eq!(android_name("", "localhost"), "Android phone");
+    }
 }
