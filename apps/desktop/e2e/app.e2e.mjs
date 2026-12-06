@@ -2608,8 +2608,9 @@ test("a project from a newer Qassa opens read-only and is never saved over", asy
   assert.equal(snap.readOnly, true);
   // Autosave and closing leave the file as it was; saving says why it can't.
   assert.ok(!(await invoke("autosave", {})).error);
-  const saved = await invoke("save_project", { path: file });
-  assert.match(saved.error ?? "", /newer version of Qassa/);
+  // A refusal comes back as an object with an error, which WebDriver raises.
+  const refused = await invoke("save_project", { path: file }).then((r) => r?.error ?? "", (e) => String(e));
+  assert.match(refused, /newer version of Qassa/);
   assert.ok(!(await invoke("close_project", {})).error);
   assert.equal(readFileSync(file, "utf8"), newer, "the file was not written over");
   rmSync(file);
