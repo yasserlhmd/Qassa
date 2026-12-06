@@ -98,7 +98,7 @@ jobs:
           xcodebuild -version
           df -h /
 
-      # FFmpeg and x264 for phones and for the Simulator, built once and kept
+      # FFmpeg (LGPL parts only) for phones and for the Simulator, built once and kept
       # until the script changes.
       # Saved right after it is built, so a later failing step does not
       # throw it away.
@@ -173,9 +173,13 @@ jobs:
           plutil -p "$app/Info.plist"
           ls -d "$app"/*.lproj
           lib=src-tauri/gen/apple/Externals/arm64/debug/libapp.a
-          for sym in whisper_full avcodec_send_frame x264_encoder_encode ff_videotoolbox_common_init; do
+          for sym in whisper_full avcodec_send_frame ff_videotoolbox_common_init; do
             printf '%s: ' "$sym"; nm -gU "$lib" 2>/dev/null | grep -c "_$sym\$" || true
           done
+          # App Store build: x264 (GPL) must not be in the app.
+          if nm -gU "$lib" 2>/dev/null | grep -q "_x264_encoder_encode\$"; then
+            echo "::error::x264 is in the iPhone app; it must not be (LICENSE-APPSTORE.md)"; exit 1
+          fi
           mkdir -p ../../out
           ditto -c -k --keepParent "$app" "../../out/Qassa-ios-simulator-${GITHUB_SHA::7}.zip"
       - uses: actions/upload-artifact@v4

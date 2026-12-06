@@ -94,7 +94,7 @@ Qassa is a Rust engine with a React + TypeScript interface in a Tauri 2 desktop 
 
 ## Licence
 
-Qassa is free software under the **GNU General Public License v3.0 or later**. See [LICENSE](LICENSE).
+Qassa is free software under the **GNU General Public License v3.0 or later**. See [LICENSE](LICENSE). An additional permission lets it go on app stores such as the App Store; see [LICENSE-APPSTORE.md](LICENSE-APPSTORE.md).
 
 Bundled third-party pieces:
 - Cairo font (captions), SIL Open Font License 1.1

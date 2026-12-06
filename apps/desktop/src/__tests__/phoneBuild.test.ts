@@ -84,14 +84,24 @@ describe("phone CI", () => {
   });
 
   for (const script of ["scripts/android-ffmpeg.sh", "scripts/ios-ffmpeg.sh"]) {
-    it(`${script}: FFmpeg and x264 come from pinned, checked commits`, () => {
+    it(`${script}: FFmpeg (and x264 on Android) come from pinned, checked commits`, () => {
       const text = read(script);
       expect(text).toMatch(/^FFMPEG_COMMIT=[0-9a-f]{40}$/m);
-      expect(text).toMatch(/^X264_COMMIT=[0-9a-f]{40}$/m);
-      expect(text).toMatch(/fetch "\$X264_GIT" "\$X264_COMMIT"/);
+      if (script.includes("android")) {
+        expect(text).toMatch(/^X264_COMMIT=[0-9a-f]{40}$/m);
+        expect(text).toMatch(/fetch "\$X264_GIT" "\$X264_COMMIT"/);
+      }
       expect(text).toMatch(/fetch "\$FFMPEG_GIT" "\$FFMPEG_COMMIT"/);
       expect(text).toMatch(/\[ "\$got" = "\$2" \] \|\| \{/);
       expect(text).not.toMatch(/curl -fsSL "https:\/\/ffmpeg\.org/);
     });
   }
+
+  it("the iPhone build holds no GPL code by others, so it can go on the App Store", () => {
+    const text = read("scripts/ios-ffmpeg.sh");
+    expect(text).not.toMatch(/--enable-gpl|libx264|X264/);
+    expect(text).toMatch(/CONFIG_GPL 0/);
+    expect(read(".github/workflows/ios.yml")).toMatch(/x264_encoder_encode.*must not/s);
+    expect(read("LICENSE-APPSTORE.md")).toMatch(/section 7/);
+  });
 });

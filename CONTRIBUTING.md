@@ -51,6 +51,6 @@ More in [docs/how-it-works.md](docs/how-it-works.md).
 
 ## Licence
 
-Qassa is licensed under GPL-3.0-or-later. By contributing, you agree that your contribution is licensed the same way.
+Qassa is licensed under GPL-3.0-or-later. By contributing, you agree that your contribution is licensed the same way, together with the app-store permission in [LICENSE-APPSTORE.md](LICENSE-APPSTORE.md).
 
 <!-- TODO: add a code of conduct (e.g. Contributor Covenant) and issue/PR templates when the repository is public. -->

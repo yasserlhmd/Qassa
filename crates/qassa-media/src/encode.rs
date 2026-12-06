@@ -222,10 +222,13 @@ impl VideoOut {
     /// Opens encoder `kind` for `width` x `height` pictures.
     fn open(kind: VideoEncoder, width: u32, height: u32, fps: (i32, i32), quality: VideoQuality, global_header: bool) -> MediaResult<VideoOut> {
         // Without libx264 in this FFmpeg build, whatever H.264 encoder there is, else MPEG-4.
+        // iPhones have no x264 (App Store build) and their only H.264 encoder is
+        // VideoToolbox, which already failed when x264 is asked for: MPEG-4.
         let (vcodec, is_x264) = match (encoder::find_by_name(kind.ffmpeg_name()), kind) {
             (Some(c), _) => (c, kind == VideoEncoder::X264),
             (None, VideoEncoder::X264) => {
-                (encoder::find(codec::Id::H264).or_else(|| encoder::find(codec::Id::MPEG4)).ok_or(ff::Error::EncoderNotFound)?, false)
+                let h264 = if cfg!(target_os = "ios") { None } else { encoder::find(codec::Id::H264) };
+                (h264.or_else(|| encoder::find(codec::Id::MPEG4)).ok_or(ff::Error::EncoderNotFound)?, false)
             }
             (None, _) => return Err(ff::Error::EncoderNotFound.into()),
         };

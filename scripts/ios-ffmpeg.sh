@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds FFmpeg 7.1 and x264 as static libraries for iPhone and iPad (or the
+# Builds FFmpeg 7.1 (its LGPL parts only, no x264) as static libraries for iPhone and iPad (or the
 # iOS Simulator on an Apple Silicon Mac), for qassa-media (ffmpeg-sys-next
 # reads them through FFMPEG_DIR).
 #
@@ -7,13 +7,14 @@
 #
 # <sdk> is iphoneos (phones and tablets) or iphonesimulator (the Simulator,
 # arm64). Runs on a Mac with Xcode. The result is <prefix>/include and
-# <prefix>/lib with libav*.a, libsw*.a and libx264.a.
+# <prefix>/lib with libav*.a and libsw*.a.
 #
 # The same choice as scripts/android-ffmpeg.sh: every decoder and demuxer,
 # but only the encoders and writers Qassa uses. On top of that, Apple's
 # VideoToolbox: H.264 export on the phone's own encoder and hardware
-# decoding (qassa-media tries them first and falls back to x264 and software
-# decoding when they fail).
+# decoding. There is no x264 here, so the iPhone app holds no GPL code by
+# others and can go on the App Store (LICENSE-APPSTORE.md); if VideoToolbox
+# ever fails, qassa-media falls back to FFmpeg's own MPEG-4 encoder.
 set -euo pipefail
 
 SDK=${1:?sdk: iphoneos or iphonesimulator}
@@ -28,10 +29,6 @@ FFMPEG_VERSION=7.1.1
 # The n7.1.1 release tag (FFmpeg's own mirror on GitHub).
 FFMPEG_COMMIT=db69d06eeeab4f46da15030a80d539efb4503ca8
 FFMPEG_GIT=https://github.com/FFmpeg/FFmpeg.git
-# x264 has no releases: a commit on its stable branch.
-X264_BRANCH=stable
-X264_COMMIT=31e19f92f00c7003fa115047ce50978bc98c3a0d
-X264_GIT=https://code.videolan.org/videolan/x264.git
 
 case "$SDK" in
   iphoneos) TARGET=arm64-apple-ios$MIN_IOS ;;
@@ -68,19 +65,6 @@ fetch() {
   echo "$1 at $got"
 }
 
-echo "== x264 ($X264_BRANCH, $X264_COMMIT) for $SDK"
-fetch "$X264_GIT" "$X264_COMMIT" "$WORK/x264" "$X264_BRANCH"
-(
-  cd "$WORK/x264"
-  CC="$CC" AS="$CC" AR="$AR" RANLIB="$RANLIB" STRIP="$STRIP" ./configure \
-    --prefix="$PREFIX" --host=aarch64-apple-darwin --sysroot="$SYSROOT" \
-    --extra-cflags="$FLAGS" --extra-asflags="$FLAGS" --extra-ldflags="$FLAGS" \
-    --enable-static --enable-pic --disable-cli --disable-opencl \
-    --disable-lavf --disable-swscale --disable-ffms --disable-gpac --disable-lsmash
-  make -j"$JOBS"
-  make install
-)
-
 echo "== FFmpeg $FFMPEG_VERSION ($FFMPEG_COMMIT) for $SDK"
 fetch "$FFMPEG_GIT" "$FFMPEG_COMMIT" "$WORK/ffmpeg-$FFMPEG_VERSION" "refs/tags/n$FFMPEG_VERSION"
 (
@@ -92,15 +76,16 @@ fetch "$FFMPEG_GIT" "$FFMPEG_COMMIT" "$WORK/ffmpeg-$FFMPEG_VERSION" "refs/tags/n
     --sysroot="$SYSROOT" --pkg-config=pkg-config --pkg-config-flags=--static \
     --extra-cflags="$FLAGS -I$PREFIX/include -O2" --extra-ldflags="$FLAGS -L$PREFIX/lib" \
     --enable-static --disable-shared --enable-pic \
-    --enable-gpl --enable-libx264 \
     --disable-programs --disable-doc --disable-debug --disable-network \
     --disable-autodetect --enable-zlib --enable-videotoolbox --enable-audiotoolbox \
     --disable-indevs --disable-outdevs --disable-postproc \
-    --disable-encoders --enable-encoder=libx264,h264_videotoolbox,aac,png,mjpeg,mpeg4,pcm_s16le,mov_text \
+    --disable-encoders --enable-encoder=h264_videotoolbox,aac,png,mjpeg,mpeg4,pcm_s16le,mov_text \
     --disable-muxers --enable-muxer=mp4,ipod,mov,wav,adts,image2 \
     --disable-filters --enable-filter=null,anull,format,aformat,scale,aresample \
     --disable-protocols --enable-protocol=file,pipe \
     --disable-bsfs --enable-bsf=h264_mp4toannexb,hevc_mp4toannexb,aac_adtstoasc,extract_extradata
+  # App Store build: FFmpeg's LGPL parts only, no GPL code (see LICENSE-APPSTORE.md).
+  grep -q '^#define CONFIG_GPL 0$' config.h || { echo "FFmpeg for iOS must be built without GPL parts" >&2; exit 1; }
   make -j"$JOBS"
   make install
 )

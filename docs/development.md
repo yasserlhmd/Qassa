@@ -148,7 +148,7 @@ name iroh uses on the Wi-Fi (`_irohv1._udp`), and Files app access to Qassa's fo
 bundled library resources) and asks for iOS 14 or newer.
 
 What differs from Android: exports use the phone's own H.264 encoder (VideoToolbox) and
-hardware decoding when they work, x264 and software decoding when not; "Add clips" opens
+hardware decoding when they work, FFmpeg's MPEG-4 encoder and software decoding when not (no x264 on iOS); "Add clips" opens
 Photos and "From Files" opens the Files app; projects and exports live in the app's
 Documents folder, which the Files app shows as "On My iPhone › Qassa". Exports go to
 Files only for now: no official Tauri plugin saves to Photos or opens the share sheet,
@@ -156,11 +156,11 @@ so that needs a small Swift plugin (PHPhotoLibrary add-only, with
 NSPhotoLibraryAddUsageDescription in English and Arabic), built and tried on a Mac. The
 AI service key is kept in the iOS keychain, not in a file that backups copy.
 
-Open decision before TestFlight: `scripts/ios-ffmpeg.sh` builds FFmpeg with
-`--enable-gpl --enable-libx264`, so the iPhone app contains GPL code held by others,
-and the App Store's terms are widely seen as conflicting with the GPL. The choice (a
-VideoToolbox-only, LGPL FFmpeg build for iOS, or legal advice) is the owner's; note it
-here once made. Sync runs only
+App Store: the iPhone build contains no third-party GPL code. `scripts/ios-ffmpeg.sh`
+builds FFmpeg from its LGPL parts only (no `--enable-gpl`, no x264) and stops if
+`CONFIG_GPL` is on; exports use VideoToolbox, falling back to FFmpeg's own MPEG-4 encoder,
+and ios.yml fails if x264 ends up in the app. Qassa's own code carries the App Store
+permission in `LICENSE-APPSTORE.md` (owner's decision, 2026-12-06). Sync runs only
 while Qassa is on the screen (iOS stops an app's networking soon after it leaves), and
 Your devices says so.
 
@@ -171,7 +171,7 @@ the workflow's header lists the secrets. To build on a Mac yourself (Xcode, `bre
 xcodegen`, the Rust targets `aarch64-apple-ios` and `aarch64-apple-ios-sim`):
 
 ```sh
-scripts/ios-ffmpeg.sh iphonesimulator ~/ios-ffmpeg/sim     # FFmpeg 7.1 + x264, static
+scripts/ios-ffmpeg.sh iphonesimulator ~/ios-ffmpeg/sim     # FFmpeg 7.1 (LGPL parts), static
 scripts/ios-cargo-env.sh sim ~/ios-ffmpeg/sim   # Xcode hides shell variables from Cargo: writes ~/.cargo/config.toml
 cd apps/desktop && pnpm tauri ios build --debug --target aarch64-sim --no-sign
 # or, with the Simulator open: pnpm tauri ios dev
