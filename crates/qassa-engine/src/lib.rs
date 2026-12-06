@@ -52,6 +52,10 @@ pub enum EngineError {
     Invalid(String),
     #[error("stopped")]
     Cancelled,
+    /// The project was written by a newer Qassa; saving it here could lose
+    /// what this version doesn't know (such as an AI mark).
+    #[error("This project was made with a newer version of Qassa. Update Qassa to change it.")]
+    NewerFormat,
 }
 
 pub type EngineResult<T> = Result<T, EngineError>;
@@ -95,6 +99,7 @@ impl Engine {
     /// Writes to a temporary file first, so a crash never leaves half a project.
     pub fn save_as(&mut self, path: impl AsRef<Path>) -> EngineResult<()> {
         let path = path.as_ref();
+        self.can_save()?;
         write_atomically(path, &self.timeline().to_json())?;
         self.path = Some(path.to_owned());
         self.saved_revision = self.editor.revision();
@@ -103,7 +108,20 @@ impl Engine {
 
     /// Writes a copy elsewhere (an autosave) without changing the project file.
     pub fn save_copy(&self, path: impl AsRef<Path>) -> EngineResult<()> {
+        self.can_save()?;
         write_atomically(path.as_ref(), &self.timeline().to_json())
+    }
+
+    /// A project from a newer Qassa is read-only here.
+    pub fn read_only(&self) -> bool {
+        self.timeline().newer_format()
+    }
+
+    fn can_save(&self) -> EngineResult<()> {
+        if self.read_only() {
+            return Err(EngineError::NewerFormat);
+        }
+        Ok(())
     }
 
     pub fn path(&self) -> Option<&Path> {

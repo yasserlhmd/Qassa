@@ -330,9 +330,9 @@ pub fn verdicts(p: &Profile) -> Vec<Verdict> {
 
 /// The rows on a phone. Editing, captions (with a smaller model), voice
 /// clean-up and export run on the phone. The language model, Piper's read
-/// aloud and the presenter need programs or memory a phone does not have:
-/// there the way out is your own AI key, or doing that step on a paired
-/// computer.
+/// aloud, copied voices (their model runs in the AI helper program) and the
+/// presenter need programs or memory a phone does not have: there the way
+/// out is your own AI key, or doing that step on a paired computer.
 fn phone_verdicts(p: &Profile) -> Vec<Verdict> {
     let tier = p.tier();
     let light = tier >= Tier::Light;
@@ -352,7 +352,7 @@ fn phone_verdicts(p: &Profile) -> Vec<Verdict> {
         verdict("steady", Level::Slower, None, Some(3.0)),
         thinking("translate"),
         verdict("readAloud", Level::NotHere, None, None),
-        verdict("yourVoice", if light { Level::Slower } else { Level::NotHere }, None, None),
+        verdict("yourVoice", Level::NotHere, None, None),
         verdict("presenter", Level::NotHere, None, None),
     ]
 }

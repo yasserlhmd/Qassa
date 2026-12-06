@@ -547,10 +547,13 @@ fn length_item(tl: &Timeline, input: &PostInput) -> PostItem {
 }
 
 /// How the files Qassa reads aloud with a computer voice are named in the
-/// "voice-overs" folder: "Read aloud" ("spoken-…") and the idea maker's
-/// text-and-voice cards ("idea-…"). Anything that makes a computer voice
-/// names its files with one of these, so the AI label is never missed.
-pub const COMPUTER_VOICE_PREFIXES: [&str; 2] = ["spoken-", "idea-"];
+/// "voice-overs" folder: "Read aloud" ("spoken-…"), the idea maker's
+/// text-and-voice cards ("idea-…"), and what copied voices made ("cloned-…",
+/// a changed voice "converted-…", a word said by a copied voice "fix-ai-…";
+/// those are marked in the project too). Anything that makes a computer
+/// voice names its files with one of these, so the AI label is never missed,
+/// even when a mark is lost.
+pub const COMPUTER_VOICE_PREFIXES: [&str; 5] = ["spoken-", "idea-", "cloned-", "converted-", "fix-ai-"];
 
 /// Files Qassa read aloud with a computer voice ("Read aloud", the idea
 /// maker's text-and-voice video).
@@ -804,6 +807,9 @@ mod tests {
         // The idea maker's read cards are a computer voice too.
         assert!(is_computer_voice("/home/u/.local/share/qassa/voice-overs/idea-1712-3.wav"));
         assert!(!is_computer_voice("/videos/idea-board.mp4"));
+        assert!(is_computer_voice("/lib/.voice-overs/cloned-1.wav"), "a copied voice, even without its mark");
+        assert!(is_computer_voice("/lib/.voice-overs/converted-1.wav") && is_computer_voice("/lib/.voice-overs/fix-ai-1.wav"));
+        assert!(!is_computer_voice("/lib/.voice-overs/fix-1.wav"), "a word said again by the person");
         let mut tl = with_clip(1.0);
         assert!(item(&post_check(&tl, &PostInput::default()), "aiLabel").ok);
         tl.assets.get_mut(&Id::from("a1")).unwrap().path = "/d/voice-overs/spoken-9.wav".into();

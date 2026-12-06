@@ -147,6 +147,21 @@ fn save_and_open_round_trip() {
     assert!(matches!(Engine::open(&path), Err(qassa_engine::EngineError::BadProject(..))));
 }
 
+#[test]
+fn a_project_from_a_newer_qassa_opens_but_is_never_saved() {
+    let dir = std::env::temp_dir().join("qassa-engine-tests");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("newer.qassa");
+    std::fs::write(&path, r#"{"formatVersion":99}"#).unwrap();
+    let mut engine = Engine::open(&path).unwrap();
+    assert!(engine.read_only());
+    assert!(matches!(engine.save_as(&path), Err(qassa_engine::EngineError::NewerFormat)));
+    assert!(matches!(engine.save_copy(dir.join("newer-copy.qassa")), Err(qassa_engine::EngineError::NewerFormat)));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), r#"{"formatVersion":99}"#, "the file is left as it was");
+    assert!(!dir.join("newer-copy.qassa").exists());
+    assert!(!Engine::default().read_only());
+}
+
 /// Writes a frame as PNG (through ffmpeg) when QASSA_SHOTS names a folder.
 fn save_shot(f: &qassa_media::RgbaFrame, name: &str) {
     let Ok(dir) = std::env::var("QASSA_SHOTS") else { return };

@@ -159,7 +159,7 @@ fn asset_in_use_cannot_be_removed() {
 fn json_round_trip_and_shape() {
     let ed = project();
     let json = ed.timeline().to_json();
-    assert!(json.contains("\"formatVersion\": 1"));
+    assert!(json.contains(&format!("\"formatVersion\": {FORMAT_VERSION}")), "{json}");
     assert!(json.contains("\"sourceIn\""));
     let back = Timeline::from_json(&json).unwrap();
     assert_eq!(&back, ed.timeline());

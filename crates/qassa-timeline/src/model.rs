@@ -10,7 +10,11 @@ use std::fmt;
 
 /// Current version of the serialized format. Bump when the JSON shape changes
 /// and add a migration in [`crate::Timeline::from_json`].
-pub const FORMAT_VERSION: u32 = 1;
+///
+/// 2: AI marks may hold kinds this version doesn't know ([`AiKind::Unknown`]).
+/// A project from a newer format opens read-only and is never saved, so an
+/// older Qassa can't drop what it doesn't understand (such as an AI mark).
+pub const FORMAT_VERSION: u32 = 2;
 
 /// A stable identifier chosen by whoever creates the object (UI, AI agent,
 /// importer). Ids are part of operations, so replaying the same operations
@@ -197,6 +201,16 @@ fn one() -> f32 {
 }
 
 impl Clip {
+    /// This clip with the sound settings of `other` (its volume, voice
+    /// clean-up and how the cleaned voice sounds), for new sound that takes
+    /// the place of `other`'s, so it sounds the way the person set it.
+    pub fn with_sound_of(mut self, other: &Clip) -> Clip {
+        self.volume = other.volume;
+        self.clean_voice = other.clean_voice;
+        self.voice = other.voice;
+        self
+    }
+
     pub fn new(id: impl Into<Id>, asset: impl Into<Id>, start: Time, source_in: Time, duration: Time) -> Clip {
         Clip {
             id: id.into(),
@@ -320,12 +334,18 @@ pub enum AiKind {
     LipSync,
     /// A still photo of a (consenting) person made to talk.
     TalkingPhoto,
+    /// Made with AI in a way this version doesn't know (written by a newer
+    /// Qassa). Still counted as AI, so the label is never dropped.
+    #[serde(other)]
+    Unknown,
 }
 
 impl AiKind {
-    /// The picture was changed (a face), not only the sound.
+    /// The picture was changed (a face), not only the sound. A kind this
+    /// version doesn't know counts as a changed face: asking for the stricter
+    /// label is the safe side.
     pub fn is_picture(self) -> bool {
-        matches!(self, AiKind::LipSync | AiKind::TalkingPhoto)
+        matches!(self, AiKind::LipSync | AiKind::TalkingPhoto | AiKind::Unknown)
     }
 }
 
@@ -398,10 +418,21 @@ impl Timeline {
     }
 
     pub fn from_json(s: &str) -> Result<Timeline, serde_json::Error> {
-        // Version 1 is the first format; future migrations go here.
         let mut tl: Timeline = serde_json::from_str(s)?;
+        // 1 -> 2 changes nothing in the shape: older files are simply raised.
+        // A newer number is kept, so `newer_format` can tell the app not to
+        // save over what this version can't fully read.
+        if tl.format_version < FORMAT_VERSION {
+            tl.format_version = FORMAT_VERSION;
+        }
         tl.sanitize();
         Ok(tl)
+    }
+
+    /// The file was written by a newer Qassa: it can be watched and exported
+    /// but must not be saved, or what this version doesn't know is lost.
+    pub fn newer_format(&self) -> bool {
+        self.format_version > FORMAT_VERSION
     }
 
     /// Repairs what a damaged or hand-edited project file could hold, so it
