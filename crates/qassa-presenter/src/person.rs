@@ -28,14 +28,16 @@ pub struct Person {
 
 pub const PERSON_FILE: &str = "person.json";
 
-/// Consent for a presenter: what will be done with the face, and the code.
-pub fn sentence(lang: &str, speaker: &str, code: &str) -> String {
+/// Consent for a presenter: what will be done with the face, who may do it
+/// (`owner`, when that is someone else than the speaker), and the code.
+pub fn sentence(lang: &str, speaker: &str, owner: Option<&str>, code: &str) -> String {
     let speaker = speaker.trim();
     let code = qassa_clone::consent::spaced(code);
-    if lang == "ar" {
-        format!("أنا {speaker}، وأوافق أن يحرّك قصّة شفايفي في فيديوهاتي لتطابق كلامًا جديدًا. رمزي هو {code}.")
-    } else {
-        format!("I am {speaker}, and I agree that Qassa may move my lips in my videos to match new words. My code is {code}.")
+    match (lang, owner.map(str::trim).filter(|o| !o.is_empty())) {
+        ("ar", None) => format!("أنا {speaker}، وأوافق أن يحرّك قصّة شفايفي في فيديوهاتي لتطابق كلامًا جديدًا. رمزي هو {code}."),
+        ("ar", Some(o)) => format!("أنا {speaker}، وأوافق أن يحرّك {o} شفايفي بقصّة في فيديوهاتي لتطابق كلامًا جديدًا. رمزي هو {code}."),
+        (_, None) => format!("I am {speaker}, and I agree that Qassa may move my lips in my videos to match new words. My code is {code}."),
+        (_, Some(o)) => format!("I am {speaker}, and I agree that {o} may use Qassa to move my lips in videos to match new words. My code is {code}."),
     }
 }
 
@@ -126,7 +128,7 @@ mod tests {
                 speaker: "Sara".into(),
                 owner: None,
                 code: "4719".into(),
-                sentence: sentence("en", "Sara", "4719"),
+                sentence: sentence("en", "Sara", None, "4719"),
                 heard: "I am Sara".into(),
                 at: created,
                 language: "en".into(),
@@ -139,13 +141,22 @@ mod tests {
 
     #[test]
     fn the_sentence_says_what_happens_to_the_face() {
-        let en = sentence("en", " Sara ", "4719");
+        use qassa_clone::consent::{check, must_hear, Use};
+        let en = sentence("en", " Sara ", None, "4719");
         assert!(en.starts_with("I am Sara,") && en.contains("move my lips") && en.ends_with("4 7 1 9."));
-        let ar = sentence("ar", "سارة", "3802");
+        let ar = sentence("ar", "سارة", None, "3802");
         assert!(ar.contains("سارة") && ar.contains("شفايفي") && ar.contains("3 8 0 2"));
-        // The voice check's code reading works on it unchanged.
-        let heard = qassa_clone::consent::check(&en, &en, "4719");
-        assert!(heard.ok());
+        // The voice check's code reading works on it unchanged, words that must be heard too.
+        assert!(check(&en, &en, "4719", &must_hear("en", "Sara", None, Use::Lips)).ok());
+        assert!(check(&ar, &ar, "3802", &must_hear("ar", "سارة", None, Use::Lips)).ok());
+        // Someone else's face: the sentence names who may move the lips, and it must be heard.
+        let other = sentence("en", "Sara", Some("Yaser"), "4719");
+        assert!(other.contains("Yaser may use Qassa to move my lips"), "{other}");
+        let must = must_hear("en", "Sara", Some("Yaser"), Use::Lips);
+        assert!(check(&other, &other, "4719", &must).ok());
+        assert!(!check(&other.replace("Yaser ", ""), &other, "4719", &must).ok());
+        let ar_other = sentence("ar", "سارة", Some("ياسر"), "3802");
+        assert!(ar_other.contains("ياسر") && check(&ar_other, &ar_other, "3802", &must_hear("ar", "سارة", Some("ياسر"), Use::Lips)).ok());
     }
 
     #[test]

@@ -1,0 +1,10 @@
+# PyTorch for AMD cards on Linux (ROCm 6.2 wheels from
+# https://download.pytorch.org/whl/rocm6.2), to be pinned by hash.
+#
+# TODO(owner): not made yet: download.pytorch.org could not be reached when
+# this was written. Make it on a computer that can reach it (see
+# requirements.in), keeping torch, torchvision and pytorch-triton-rocm:
+#   uv pip compile torch.in --python-platform x86_64-unknown-linux-gnu \
+#     --python-version 3.10 --exclude-newer 2026-11-15 --generate-hashes \
+#     --index-url https://download.pytorch.org/whl/rocm6.2
+# Until it has its pins, the Presenter pack is not offered for this card.

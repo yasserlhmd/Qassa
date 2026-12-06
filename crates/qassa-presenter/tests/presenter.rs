@@ -125,7 +125,7 @@ fn the_helper_speaks_the_protocol() {
     let out = dir.join("lips.mp4");
     let mut seen = Vec::new();
     let mut j = job(&video, &wav, &out);
-    j.id = h.new_id();
+    j.id = "j1".into();
     h.lip_sync(&j, &mut |stage, p| {
         seen.push((stage.to_owned(), p));
         true
@@ -136,17 +136,17 @@ fn the_helper_speaks_the_protocol() {
     assert!((a.duration.as_seconds() - 2.0).abs() < 0.15, "{:?}", a.duration);
     // Cancelled at the first step: the helper says so and stays ready.
     let mut j2 = job(&video, &wav, &dir.join("cancelled.mp4"));
-    j2.id = h.new_id();
+    j2.id = "j2".into();
     assert!(matches!(h.lip_sync(&j2, &mut |_, _| false), Err(PresenterError::Cancelled)));
     // A broken job is an error with the helper's code, and the helper goes on.
     let mut j3 = job(Path::new("/nowhere.mp4"), &wav, &dir.join("x.mp4"));
-    j3.id = h.new_id();
+    j3.id = "j3".into();
     let e = h.lip_sync(&j3, &mut |_, _| true).unwrap_err();
     assert_eq!(e.code(), "failed", "{e}");
     let png = dir.join("me.png");
     ffmpeg(&["-f", "lavfi", "-i", "color=c=gray:size=320x240", "-frames:v", "1", png.to_str().unwrap()]);
     let photo = PhotoJob {
-        id: h.new_id(),
+        id: "j4".into(),
         image: png.display().to_string(),
         audio: wav.display().to_string(),
         out: dir.join("photo.mp4").display().to_string(),
@@ -177,7 +177,47 @@ fn a_missing_or_broken_helper_is_an_error() {
         std::fs::write(&old, "print('{\"v\":9,\"type\":\"ready\"}', flush=True)\nimport time\ntime.sleep(5)\n").unwrap();
         let e = Helper::start(Path::new("python3"), &old, &[], &log, Duration::from_secs(10)).err().unwrap();
         assert_eq!(e.code(), "version");
+        // Python's own path settings never reach the helper (isolated mode).
+        let env = dir.join("env.py");
+        std::fs::write(&env, "import os, sys, json\nprint(json.dumps({'v':1,'type':'ready','version':'x','device':str('/nowhere/qassa' in sys.path),'modes':[]}), flush=True)\nsys.stdin.read()\n").unwrap();
+        std::env::set_var("PYTHONPATH", "/nowhere/qassa");
+        let h = Helper::start(Path::new("python3"), &env, &[], &log, Duration::from_secs(10)).unwrap();
+        std::env::remove_var("PYTHONPATH");
+        assert_eq!(h.device, "False");
+        drop(h);
     }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A helper that hangs is stopped: a cancel it ignores, or a job it never
+/// answers, ends with the helper stopped instead of a wait for ever.
+#[test]
+fn a_hung_helper_is_stopped() {
+    if !have("python3") {
+        eprintln!("no python3: skipped");
+        return;
+    }
+    let dir = work("hung");
+    let log = dir.join("log");
+    let (video, wav) = inputs(&dir);
+    let script = dir.join("hang.py");
+    std::fs::write(&script, "import json, sys, time\nprint(json.dumps({'v':1,'type':'ready','version':'x','device':'cuda','modes':['lipSync']}), flush=True)\nwhile True:\n    time.sleep(1)\n").unwrap();
+    // Cancelled: given a short grace, then stopped.
+    let mut h = Helper::start(Path::new("python3"), &script, &[], &log, Duration::from_secs(10)).unwrap();
+    h.grace = Duration::from_millis(500);
+    let started = std::time::Instant::now();
+    let r = h.lip_sync(&job(&video, &wav, &dir.join("a.mp4")), &mut |_, _| false);
+    assert!(matches!(r, Err(PresenterError::Cancelled)), "{r:?}");
+    assert!(started.elapsed() < Duration::from_secs(5));
+    assert!(!h.alive(), "a helper that ignored the cancel is never used again");
+    assert!(h.lip_sync(&job(&video, &wav, &dir.join("b.mp4")), &mut |_, _| true).is_err());
+    drop(h);
+    // Silent: stopped after the stall time.
+    let mut h = Helper::start(Path::new("python3"), &script, &[], &log, Duration::from_secs(10)).unwrap();
+    h.stall = Duration::from_millis(600);
+    let e = h.lip_sync(&job(&video, &wav, &dir.join("c.mp4")), &mut |_, _| true).unwrap_err();
+    assert_eq!(e.code(), "stalled");
+    assert!(!h.alive());
     let _ = std::fs::remove_dir_all(dir);
 }
 

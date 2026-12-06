@@ -9,8 +9,13 @@
 #     --python-version 3.10 --exclude-newer 2026-11-15 --generate-hashes \
 #     --no-emit-package torch --no-emit-package torchvision \
 #     --no-emit-package triton -o requirements-<linux|windows|macos>.lock
-# then each nvidia-* entry (CUDA's own wheels, which torch brings from its
-# index) is taken out. A test in install.rs checks the locks stay that way.
+# then each nvidia-* entry (CUDA's own wheels, which come with PyTorch) is
+# taken out. A test in install.rs checks the locks stay that way.
+#
+# PyTorch itself has a lock of its own for each kind of card, also with every
+# file's hash, made from torch.in (see the top of each torch-*.lock):
+# torch-linux-cuda.lock, torch-windows-cuda.lock, torch-linux-rocm.lock and
+# torch-macos.lock. It is installed with --require-hashes --no-deps too.
 torch==2.5.1
 torchvision==0.20.1
 diffusers==0.30.2

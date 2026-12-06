@@ -1,0 +1,10 @@
+# PyTorch for NVIDIA cards on Windows (CUDA 12.4 wheels from
+# https://download.pytorch.org/whl/cu124), to be pinned by hash.
+#
+# TODO(owner): not made yet: download.pytorch.org could not be reached when
+# this was written. Make it on a computer that can reach it (see
+# requirements.in), keeping only torch and torchvision:
+#   uv pip compile torch.in --python-platform x86_64-pc-windows-msvc \
+#     --python-version 3.10 --exclude-newer 2026-11-15 --generate-hashes \
+#     --index-url https://download.pytorch.org/whl/cu124
+# Until it has its pins, the Presenter pack is not offered for this card.
