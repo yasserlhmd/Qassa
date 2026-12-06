@@ -1,6 +1,5 @@
-import { isPhone } from "../platform";
+import { revealOnComputer } from "../platform";
 import { useMemo, useState } from "react";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { comingApi } from "../api";
 import { useLang, useT, type Key } from "../i18n";
 import { zoneAt } from "../packMath";
@@ -39,13 +38,6 @@ function loadPrefs(lang: string): ComingPrefs {
     /* storage unavailable */
   }
   return readPrefs(saved, firstRegion(lang));
-}
-
-/** Opens the folder (end-to-end tests turn this off). */
-function reveal(file: string) {
-  // A phone has no folders to show: the file stays in the Qassa folder.
-  if ((window as { __qassaNoOpen?: boolean }).__qassaNoOpen || isPhone()) return Promise.resolve();
-  return revealItemInDir(file);
 }
 
 const nameKey = (m: Moment) => `moment_${m.id}` as Key;
@@ -96,7 +88,7 @@ export function ComingUp(p: { onMake: (topic: string) => void; onError: (e: unkn
         offsetMinutes: zone.tzid ? zone.offsetMinutes : null,
       });
       setReminded(m.id);
-      await reveal(path);
+      await revealOnComputer(path);
     } catch (e) {
       p.onError(e);
     }

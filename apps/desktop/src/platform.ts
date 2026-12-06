@@ -2,6 +2,7 @@
 // phone: the phone layout (bottom toolbar, panels as bottom sheets, bigger
 // touch targets) and features a phone cannot have (show in folder, other
 // editors' project files, keyboard shortcuts, Piper's read aloud).
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { readCode } from "./syncMath";
 
 const UA = () => (typeof navigator === "undefined" ? "" : navigator.userAgent);
@@ -32,6 +33,14 @@ export const COMPUTERS_ONLY: readonly string[] = ["shortcuts", "speak", "changeV
 /** Whether this device offers `id` (see COMPUTERS_ONLY). */
 export function offered(id: string, phone: boolean = isPhone()): boolean {
   return !(phone && COMPUTERS_ONLY.includes(id));
+}
+
+/** Shows a file in its folder on a computer. A phone has no folders to
+ * show (the file stays in the Qassa folder), and end-to-end tests turn it
+ * off with `window.__qassaNoOpen`. */
+export function revealOnComputer(file: string, phone: boolean = isPhone(), reveal: (file: string) => Promise<void> = revealItemInDir): Promise<void> {
+  if ((globalThis as { __qassaNoOpen?: boolean }).__qassaNoOpen || phone) return Promise.resolve();
+  return reveal(file);
 }
 
 /** Marks the page so the phone layout in phone.css applies. */

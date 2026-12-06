@@ -1,6 +1,5 @@
-import { isPhone } from "../platform";
+import { revealOnComputer } from "../platform";
 import { useCallback, useEffect, useState } from "react";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { packApi, type PackCaption, type PackPlatform } from "../api";
 import { useLang, useT, type Key } from "../i18n";
 import { fileName } from "../types";
@@ -13,13 +12,6 @@ const BEFORE: { minutes: number; label: Key }[] = [
   { minutes: 15, label: "pack15" },
   { minutes: 60, label: "pack60" },
 ];
-
-/** Opens the folder (end-to-end tests turn this off). */
-function openFolder(file: string) {
-  // A phone has no folders to show: the file stays in the Qassa folder.
-  if ((window as { __qassaNoOpen?: boolean }).__qassaNoOpen || isPhone()) return Promise.resolve();
-  return revealItemInDir(file);
-}
 
 /** "Make a post pack": a folder with the exported files, a caption per
  * platform, the hashtags and a reminder to post, opened when it is ready.
@@ -66,7 +58,7 @@ export function PostPack(p: { files: string[]; whereTo: string; onClose: () => v
         lang,
       });
       setDone(made);
-      if (made.files[0]) await openFolder(made.files[0]).catch(onError);
+      if (made.files[0]) await revealOnComputer(made.files[0]).catch(onError);
     } catch (e) {
       onError(e);
     } finally {
@@ -137,7 +129,7 @@ export function PostPack(p: { files: string[]; whereTo: string; onClose: () => v
         {done && (
           <p className="panel-note ok" data-testid="pack-done">
             {t("packDone", { name: fileName(done.folder) })}{" "}
-            <button className="link desktop-only" onClick={() => done.files[0] && openFolder(done.files[0]).catch(onError)}>
+            <button className="link desktop-only" onClick={() => done.files[0] && revealOnComputer(done.files[0]).catch(onError)}>
               {t("showInFolder")}
             </button>
           </p>
