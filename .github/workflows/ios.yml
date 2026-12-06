@@ -99,6 +99,13 @@ jobs:
           else
             pnpm tauri ios init --ci
           fi
+      # The same, readable from the log alone (for whoever has no access to
+      # artifacts): base64 of a .tar.gz, icons left out.
+      - name: Xcode project in the log
+        run: |
+          echo "----- gen/apple begin -----"
+          tar czf - --exclude=Assets.xcassets --exclude=build --exclude=Externals -C apps/desktop/src-tauri/gen apple | base64 -b 76
+          echo "----- gen/apple end -----"
       - name: Keep the Xcode project as an artifact
         uses: actions/upload-artifact@v4
         with:
@@ -109,17 +116,12 @@ jobs:
             !apps/desktop/src-tauri/gen/apple/Externals
           retention-days: 7
 
-      # Rust is optimised (a debug build of the engine is too slow to edit
-      # video) but keeps its checks, as on Android.
+      # Xcode starts Cargo with few environment variables: where FFmpeg is
+      # (and how to build) goes in Cargo's config file instead.
       - name: Simulator app
         working-directory: apps/desktop
-        env:
-          CARGO_PROFILE_DEV_OPT_LEVEL: "2"
-          CARGO_PROFILE_DEV_DEBUG: "0"
-          CARGO_INCREMENTAL: "0"
         run: |
-          export FFMPEG_DIR=$HOME/ios-ffmpeg/sim
-          export BINDGEN_EXTRA_CLANG_ARGS_aarch64_apple_ios_sim="-isysroot $(xcrun --sdk iphonesimulator --show-sdk-path)"
+          ../../scripts/ios-cargo-env.sh sim ~/ios-ffmpeg/sim debug
           pnpm tauri ios build --debug --target aarch64-sim --no-sign --ci
           app=$(find src-tauri/gen/apple/build -maxdepth 3 -name '*.app' -type d | head -n1)
           echo "Built $app ($(du -sh "$app" | cut -f1))"
@@ -132,13 +134,8 @@ jobs:
 
       - name: Unsigned phone build
         working-directory: apps/desktop
-        env:
-          CARGO_PROFILE_DEV_OPT_LEVEL: "2"
-          CARGO_PROFILE_DEV_DEBUG: "0"
-          CARGO_INCREMENTAL: "0"
         run: |
-          export FFMPEG_DIR=$HOME/ios-ffmpeg/device
-          export BINDGEN_EXTRA_CLANG_ARGS_aarch64_apple_ios="-isysroot $(xcrun --sdk iphoneos --show-sdk-path)"
+          ../../scripts/ios-cargo-env.sh device ~/ios-ffmpeg/device debug
           pnpm tauri ios build --debug --target aarch64 --no-sign --ci
           ipa=$(find src-tauri/gen/apple/build -maxdepth 3 -name '*.ipa' | head -n1)
           echo "Built $ipa ($(du -h "$ipa" | cut -f1))"
@@ -158,19 +155,14 @@ jobs:
           CERT_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           PROFILE: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
           TEAM: ${{ secrets.APPLE_TEAM_ID }}
-          # A release build with thin LTO: the full LTO of the desktop
-          # builds needs more memory than this runner has.
-          CARGO_PROFILE_RELEASE_LTO: thin
-          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "8"
-          CARGO_INCREMENTAL: "0"
         run: |
           if [ -z "$CERT" ] || [ -z "$CERT_PASSWORD" ] || [ -z "$PROFILE" ] || [ -z "$TEAM" ]; then
             echo "::notice::No Apple signing secrets: no signed .ipa, only the unsigned builds."
             exit 0
           fi
           export IOS_CERTIFICATE="$CERT" IOS_CERTIFICATE_PASSWORD="$CERT_PASSWORD" IOS_MOBILE_PROVISION="$PROFILE" APPLE_DEVELOPMENT_TEAM="$TEAM"
-          export FFMPEG_DIR=$HOME/ios-ffmpeg/device
-          export BINDGEN_EXTRA_CLANG_ARGS_aarch64_apple_ios="-isysroot $(xcrun --sdk iphoneos --show-sdk-path)"
+          # A release build, with thin LTO (see the script).
+          ../../scripts/ios-cargo-env.sh device ~/ios-ffmpeg/device release
           rm -rf src-tauri/gen/apple/build
           pnpm tauri ios build --target aarch64 --export-method app-store-connect --build-number "$GITHUB_RUN_NUMBER" --ci
           ipa=$(find src-tauri/gen/apple/build -maxdepth 3 -name '*.ipa' | head -n1)

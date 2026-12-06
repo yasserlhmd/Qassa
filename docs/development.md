@@ -132,8 +132,7 @@ xcodegen`, the Rust targets `aarch64-apple-ios` and `aarch64-apple-ios-sim`):
 
 ```sh
 scripts/ios-ffmpeg.sh iphonesimulator ~/ios-ffmpeg/sim     # FFmpeg 7.1 + x264, static
-export FFMPEG_DIR=~/ios-ffmpeg/sim
-export BINDGEN_EXTRA_CLANG_ARGS_aarch64_apple_ios_sim="-isysroot $(xcrun --sdk iphonesimulator --show-sdk-path)"
+scripts/ios-cargo-env.sh sim ~/ios-ffmpeg/sim   # Xcode hides shell variables from Cargo: writes ~/.cargo/config.toml
 cd apps/desktop && pnpm tauri ios build --debug --target aarch64-sim --no-sign
 # or, with the Simulator open: pnpm tauri ios dev
 ```
