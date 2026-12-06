@@ -145,7 +145,10 @@ jobs:
         working-directory: apps/desktop
         run: |
           ../../scripts/ios-cargo-env.sh device ~/ios-ffmpeg/device debug
-          pnpm tauri ios build --debug --target aarch64 --no-sign --ci
+          # Tauri's iOS bindings fetch swift-rs from GitHub inside Xcode; a
+          # failed clone there is a network hiccup, so try once more.
+          pnpm tauri ios build --debug --target aarch64 --no-sign --ci \
+            || { echo "::warning::Phone build failed once; trying again."; sleep 30; pnpm tauri ios build --debug --target aarch64 --no-sign --ci; }
           ipa=$(find src-tauri/gen/apple/build -maxdepth 3 -name '*.ipa' | head -n1)
           echo "Built $ipa ($(du -h "$ipa" | cut -f1))"
           cp "$ipa" "../../out/Qassa-ios-unsigned-${GITHUB_SHA::7}.ipa"
@@ -173,7 +176,8 @@ jobs:
           # A release build, with thin LTO (see the script).
           ../../scripts/ios-cargo-env.sh device ~/ios-ffmpeg/device release
           rm -rf src-tauri/gen/apple/build
-          pnpm tauri ios build --target aarch64 --export-method app-store-connect --build-number "$GITHUB_RUN_NUMBER" --ci
+          build() { pnpm tauri ios build --target aarch64 --export-method app-store-connect --build-number "$GITHUB_RUN_NUMBER" --ci; }
+          build || { echo "::warning::Signed build failed once; trying again."; sleep 30; build; }
           ipa=$(find src-tauri/gen/apple/build -maxdepth 3 -name '*.ipa' | head -n1)
           V=${GITHUB_REF_NAME#v}; V=${V//\//-}
           cp "$ipa" "../../out/Qassa-$V-ios.ipa"
