@@ -14,6 +14,22 @@ export function isIos(ua: string = UA(), touchPoints: number = TOUCH()): boolean
   return /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && touchPoints > 1);
 }
 
+/** True on an Android phone or tablet. */
+export function isAndroid(ua: string = UA()): boolean {
+  return /Android/i.test(ua);
+}
+
+/** The line under "Your video is ready" that says where to find it on a
+ * phone: on Android the gallery copy in Movies › Qassa (or, on Android 9 and
+ * older or when that copy failed, the app's folder, which uninstalling
+ * deletes); on iOS the Files app. Nothing on a computer ("Show in folder"). */
+export function exportNote(device: "android" | "ios" | "computer", place?: string | null): { key: "exportedInGalleryAndroid" | "exportedInAppAndroid" | "exportedInFilesIos"; place: string } | null {
+  if (device === "ios") return { key: "exportedInFilesIos", place: "" };
+  if (device !== "android") return null;
+  if (place) return { key: "exportedInGalleryAndroid", place: place.split("/").filter(Boolean).join(" › ") };
+  return { key: "exportedInAppAndroid", place: "" };
+}
+
 /** True on a phone or tablet (Android, iOS). `?phone=1` or `?phone=0` in the
  * address forces it, to try the phone layout on a computer. */
 export function isPhone(ua: string = UA(), search: string = typeof location === "undefined" ? "" : location.search, touchPoints: number = TOUCH()): boolean {

@@ -37,6 +37,9 @@ const en = {
   addFromFiles: "From Files",
   addFromFilesHint: "Add clips or sound from the Files app",
   exportedInFilesIos: "Find it in the Files app: On My iPhone › Qassa › Exports",
+  exportedInGalleryAndroid: "Find it in your gallery or the Files app: {place}",
+  exportedInAppAndroid: "Find it in the Files app: Android › data › org.qassa.editor › files › Movies › Qassa › Exports. Uninstalling Qassa deletes it.",
+  androidKeepNote: "Videos you are still editing are kept inside Qassa, and uninstalling Qassa deletes them. Finished videos stay in Movies › Qassa.",
   cut: "Cut",
   cutHint: "Cut the clip at the white line (S)",
   delete: "Delete",
@@ -1354,6 +1357,7 @@ const en = {
   err_series_noLibrary: "The library is missing.",
   err_series_gone: "That series is gone.",
   err_look_plain: "This look does not change the colours, so there is nothing to save.",
+  err_phone_micRefused: "Qassa is not allowed to use the microphone. To record, allow it in your phone's Settings › Apps › Qassa › Permissions, then try again.",
   ideaErrVoice: "That voice is not available. Pick another voice.",
   ideaErrBusy: "Qassa is already reading something aloud. Wait for it to finish, or stop it.",
   ideaStop: "Stop",
@@ -1678,6 +1682,9 @@ const ar: Record<Key, string> = {
   addFromFiles: "من الملفات",
   addFromFilesHint: "أضف مقاطع أو أصواتًا من تطبيق «الملفات»",
   exportedInFilesIos: "تجده في تطبيق «الملفات»: «على iPhone»، ثم «قصّة»، ثم Exports",
+  exportedInGalleryAndroid: "تجده في المعرض أو في تطبيق «الملفات»: {place}",
+  exportedInAppAndroid: "تجده في تطبيق «الملفات»: Android › data › org.qassa.editor › files › Movies › Qassa › Exports. حذف قصّة من الهاتف يحذفه.",
+  androidKeepNote: "الفيديوهات التي ما زلت تحرّرها محفوظة داخل قصّة، وحذف التطبيق يحذفها. أما الفيديوهات المنتهية فتبقى في Movies › Qassa.",
   cut: "قص",
   cutHint: "قص المقطع عند الخط الأبيض (S)",
   delete: "حذف",
@@ -2994,6 +3001,7 @@ const ar: Record<Key, string> = {
   err_series_noLibrary: "المكتبة غير موجودة.",
   err_series_gone: "هذه السلسلة لم تعد موجودة.",
   err_look_plain: "هذا المظهر لا يغيّر الألوان، فلا شيء يُحفظ.",
+  err_phone_micRefused: "لا يُسمح لقصّة باستخدام الميكروفون. للتسجيل، اسمح لها من «الإعدادات» في هاتفك، ثم «التطبيقات»، ثم «قصّة»، ثم «الأذونات»، وحاول مرة أخرى.",
   ideaErrVoice: "هذا الصوت غير متاح. اختر صوتًا آخر.",
   ideaErrBusy: "قصّة تقرأ شيئًا آخر بصوت عالٍ الآن. انتظر حتى تنتهي أو أوقفها.",
   ideaStop: "إيقاف",
@@ -3290,7 +3298,7 @@ const dictionaries: Record<Lang, Record<Key, string>> = { en, ar };
  * in words; anything else as it came. The part after "|" fills in {v}. */
 export function errorWords(lang: Lang, e: unknown): string {
   const text = String(e);
-  const m = /^(brand|series|look):(\w+)(?:\|(.*))?$/s.exec(text);
+  const m = /^(brand|series|look|phone):(\w+)(?:\|(.*))?$/s.exec(text);
   if (!m) return text;
   const key = `err_${m[1]}_${m[2]}`;
   if (!(key in en)) return text;

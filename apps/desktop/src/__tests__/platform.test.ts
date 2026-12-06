@@ -1,11 +1,50 @@
 import { describe, expect, it } from "vitest";
-import { codeFromScan, isIos, isPhone, markPhone, offered } from "../platform";
+import { codeFromScan, exportNote, isAndroid, isIos, isPhone, markPhone, offered, revealOnComputer } from "../platform";
 
 const ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36";
 const LINUX = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15";
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
 // An iPad's web view and a Mac's say the same; only the iPad has a touch screen.
 const MAC_OR_IPAD = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)";
+
+describe("show in folder", () => {
+  it("opens the folder on a computer only", async () => {
+    const shown: string[] = [];
+    const reveal = async (f: string) => void shown.push(f);
+    await revealOnComputer("/v/Qassa/Exports/Trip.mp4", false, reveal);
+    await revealOnComputer("/phone/Qassa/Exports/Trip.mp4", true, reveal);
+    expect(shown).toEqual(["/v/Qassa/Exports/Trip.mp4"]);
+  });
+  it("stays shut while end-to-end tests run", async () => {
+    const shown: string[] = [];
+    (globalThis as { __qassaNoOpen?: boolean }).__qassaNoOpen = true;
+    try {
+      await revealOnComputer("/v/a.mp4", false, async (f) => void shown.push(f));
+    } finally {
+      delete (globalThis as { __qassaNoOpen?: boolean }).__qassaNoOpen;
+    }
+    expect(shown).toEqual([]);
+  });
+});
+
+describe("where an export is found", () => {
+  it("names the gallery folder Android put it in", () => {
+    expect(exportNote("android", "Movies/Qassa/Trip (1).mp4")).toEqual({ key: "exportedInGalleryAndroid", place: "Movies › Qassa › Trip (1).mp4" });
+  });
+  it("names the app's folder when the gallery copy was not made, and warns it goes with the app", () => {
+    expect(exportNote("android", null)?.key).toBe("exportedInAppAndroid");
+    expect(exportNote("android")?.key).toBe("exportedInAppAndroid");
+  });
+  it("points to Files on iOS and says nothing extra on a computer", () => {
+    expect(exportNote("ios", null)?.key).toBe("exportedInFilesIos");
+    expect(exportNote("computer", "Movies/Qassa/a.mp4")).toBeNull();
+  });
+  it("knows Android by its system", () => {
+    expect(isAndroid(ANDROID)).toBe(true);
+    expect(isAndroid(IPHONE)).toBe(false);
+    expect(isAndroid(LINUX)).toBe(false);
+  });
+});
 
 describe("phone or computer", () => {
   it("knows a phone by its system", () => {

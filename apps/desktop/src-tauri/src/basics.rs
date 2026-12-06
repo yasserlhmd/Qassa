@@ -127,8 +127,13 @@ fn listen(stop: Arc<AtomicBool>, samples: Arc<Mutex<Vec<f32>>>, rate: Arc<Atomic
     Ok(())
 }
 
-#[tauri::command]
-pub fn voice_start(recorder: tauri::State<Recorder>) -> Result<(), String> {
+/// Async: on Android it may first wait for the person to answer "Allow
+/// Qassa to record audio?", which must not hold up the app's main thread.
+#[tauri::command(async)]
+pub fn voice_start(app: tauri::AppHandle, recorder: tauri::State<Recorder>) -> Result<(), String> {
+    if !crate::phone::microphone_allowed(&app) {
+        return Err("phone:micRefused".into());
+    }
     start_mic(&recorder)
 }
 

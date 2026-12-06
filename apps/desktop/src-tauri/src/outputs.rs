@@ -96,6 +96,8 @@ struct Done {
     files: Vec<String>,
     error: Option<String>,
     cancelled: bool,
+    /// Where the phone's gallery shows the video ("Movies/Qassa/Trip.mp4" on Android).
+    place: Option<String>,
 }
 
 /// Width and height for a shape ("9:16") with `short` pixels on its short side.
@@ -199,9 +201,12 @@ pub fn export_many(app: AppHandle, engine: Shared, exporting: State<Exporting>, 
         running.store(false, Ordering::SeqCst);
         let main = files.first().cloned().unwrap_or(path);
         let done = match result {
-            Ok(()) => Done { path: main, files, error: None, cancelled: false },
-            Err(e) if e == "cancelled" => Done { path: main, files, error: None, cancelled: true },
-            Err(e) => Done { path: main, files, error: Some(e), cancelled: false },
+            Ok(()) => {
+                let place = crate::phone::keep_export(&app, &files).place;
+                Done { path: main, files, error: None, cancelled: false, place }
+            }
+            Err(e) if e == "cancelled" => Done { path: main, files, error: None, cancelled: true, place: None },
+            Err(e) => Done { path: main, files, error: Some(e), cancelled: false, place: None },
         };
         let _ = app.emit("export-done", done);
     });

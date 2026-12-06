@@ -23,6 +23,9 @@ describe("interface text", () => {
     expect(errorWords("en", "series:tooMany|20")).toBe("Qassa keeps up to 20 series. Delete one first.");
     expect(errorWords("en", "series:missing|/v/intro.mp4")).toContain("/v/intro.mp4");
     expect(errorWords("ar", "look:plain")).not.toContain("look:");
+    // Android said no to the microphone: a clear way out, in both languages.
+    expect(errorWords("en", "phone:micRefused")).toContain("microphone");
+    expect(errorWords("ar", "phone:micRefused")).toContain("الميكروفون");
     // Anything else comes through as it was.
     expect(errorWords("en", "brand:noSuchCode")).toBe("brand:noSuchCode");
     expect(errorWords("en", new Error("disk full"))).toBe("Error: disk full");

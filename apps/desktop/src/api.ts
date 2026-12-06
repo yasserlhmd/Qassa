@@ -314,7 +314,7 @@ export const api = {
   },
 };
 
-export interface ExportDone { path: string; files?: string[]; error: string | null; cancelled: boolean }
+export interface ExportDone { path: string; files?: string[]; error: string | null; cancelled: boolean; /** Where the phone's gallery shows it ("Movies/Qassa/Trip.mp4" on Android). */ place?: string | null }
 export interface ExportPlan {
   video: boolean; size: number | null; shapes: string[]; audio: boolean; gif: boolean; cover: boolean; captions: boolean; targetMb: number | null; at: Time;
   // Try two hooks: two or more make one video per hook, "(Hook A)", "(Hook B)"…

@@ -28,6 +28,7 @@ mod myvoice;
 mod outputs;
 // Post pack folder
 mod pack;
+mod phone;
 // Files picked on a phone (content:// addresses)
 mod phone_files;
 mod player;
@@ -459,6 +460,8 @@ struct ExportDone {
     path: String,
     error: Option<String>,
     cancelled: bool,
+    /// Where the phone's gallery shows it ("Movies/Qassa/Trip.mp4" on Android).
+    place: Option<String>,
 }
 
 /// Why an export has to wait: work for the picture that is not done yet.
@@ -500,10 +503,13 @@ fn export_video(app: AppHandle, engine: Shared, exporting: State<Exporting>, pat
         });
         running.store(false, Ordering::SeqCst);
         let done = match result {
-            Ok(Ok(())) => ExportDone { path, error: None, cancelled: false },
-            Ok(Err(qassa_engine::ExportError::Cancelled)) => ExportDone { path, error: None, cancelled: true },
-            Ok(Err(e)) => ExportDone { path, error: Some(e.to_string()), cancelled: false },
-            Err(broke) => ExportDone { path, error: Some(broke), cancelled: false },
+            Ok(Ok(())) => {
+                let place = phone::keep_export(&app, std::slice::from_ref(&path)).place;
+                ExportDone { path, error: None, cancelled: false, place }
+            }
+            Ok(Err(qassa_engine::ExportError::Cancelled)) => ExportDone { path, error: None, cancelled: true, place: None },
+            Ok(Err(e)) => ExportDone { path, error: Some(e.to_string()), cancelled: false, place: None },
+            Err(broke) => ExportDone { path, error: Some(broke), cancelled: false, place: None },
         };
         let _ = app.emit("export-done", done);
     });
@@ -569,6 +575,9 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().pubkey(updater::PUBKEY.unwrap_or_default()).build());
     #[cfg(mobile)]
     let builder = builder.plugin(tauri_plugin_barcode_scanner::init()).plugin(tauri_plugin_fs::init());
+    // The microphone question and the gallery copy of exports (src/phone.rs).
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(phone::init());
     builder
         .setup(move |app| {
             if let Ok(dir) = app.path().app_log_dir() {

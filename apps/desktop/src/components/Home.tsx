@@ -10,7 +10,7 @@ import { BrandForm } from "./BrandForm";
 import { BrandProfiles } from "./BrandProfiles";
 import { AiModels } from "./AiModels";
 import { YourVoice } from "./YourVoice";
-import { offered } from "../platform";
+import { isAndroid, offered } from "../platform";
 import { YourPresenter } from "./Presenter";
 import { DeviceScreen } from "./DeviceScreen";
 import { UpdateBanner } from "./UpdateBanner";
@@ -280,6 +280,12 @@ export function Home({ onOpen, onError }: Props) {
         ))}
       </div>
       {projects?.length === 0 && <p className="home-empty">{t("noVideosYet")}</p>}
+      {/* Android deletes an app's own folder with the app: say so (exports are safe in Movies). */}
+      {isAndroid() && !!projects?.length && (
+        <p className="panel-note" data-testid="home-android-keep">
+          {t("androidKeepNote")}
+        </p>
+      )}
 
       {voice && <YourVoice onClose={() => setVoice(false)} onError={onError} />}
       {presenter && <YourPresenter onClose={() => setPresenter(false)} onError={onError} />}

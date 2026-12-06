@@ -8,7 +8,7 @@ import { api, type Cleanup, type ExportDone, type ExportPlan, type Span } from "
 import { ExportButton } from "./ExportChoices";
 import { nextStep, type Step, type StepKind } from "../nextStep";
 import { shortSeconds } from "../textMath";
-import { isIos } from "../platform";
+import { exportNote, isAndroid, isIos } from "../platform";
 import { LangContext, undoText, useT } from "../i18n";
 import { splitTargets } from "../timelineMath";
 import type { Command, Id, Snapshot, Time } from "../types";
@@ -103,6 +103,8 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
   const [exported, setExported] = useState<string | null>(null);
   const [exportedOnce, setExportedOnce] = useState(false);
   const [exportedFiles, setExportedFiles] = useState<string[]>([]);
+  // Where a phone's gallery shows the export (Android's Movies › Qassa).
+  const [exportedPlace, setExportedPlace] = useState<string | null>(null);
   // Post pack folder
   const [packing, setPacking] = useState<string[] | null>(null);
   const [clickTest, setClickTest] = useState(false);
@@ -251,6 +253,7 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
       else if (!d.cancelled) {
         setExported(d.path);
         setExportedFiles(d.files ?? [d.path]);
+        setExportedPlace(d.place ?? null);
         setExportedOnce(true);
       }
     });
@@ -1133,7 +1136,10 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
             <div className="toast-sub">
               {exportedFiles.length > 1 ? t("showFiles", { n: exportedFiles.length, path: fileName(exported) }) : t("showFile", { path: fileName(exported) })}
             </div>
-            {ios && <div className="toast-sub" data-testid="exported-where-ios">{t("exportedInFilesIos")}</div>}
+            {(() => {
+              const note = exportNote(ios ? "ios" : isAndroid() ? "android" : "computer", exportedPlace);
+              return note && <div className="toast-sub" data-testid="exported-where">{t(note.key, { place: note.place })}</div>;
+            })()}
           </div>
           <button className="soft icon-text desktop-only" onClick={() => revealItemInDir(exported).catch(onError)}>
             <FolderIcon />
