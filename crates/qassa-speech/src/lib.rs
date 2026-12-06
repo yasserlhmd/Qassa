@@ -7,6 +7,8 @@
 
 pub mod align;
 mod download;
+mod voice;
+pub use voice::fit_to_voice;
 #[cfg(feature = "whisper")]
 mod whisper;
 
@@ -92,6 +94,11 @@ pub trait Transcriber: Send {
     /// Words to spell this way (names, the person's word notes), given to
     /// the model as part of its prompt. Empty clears it.
     fn set_hint(&mut self, _hint: &str) {}
+    /// Whether its word times should be moved onto the voice afterwards
+    /// ([`fit_to_voice`]): true for Whisper, whose times drift.
+    fn fits_voice(&self) -> bool {
+        false
+    }
 }
 
 /// The sound of a media file as Whisper wants it.
@@ -140,7 +147,11 @@ pub fn transcribe_file_with(
         return Err(SpeechError::Cancelled);
     }
     let (language, words) = transcriber.transcribe(&pcm, language, progress)?;
-    Ok(Transcript { language, words: tidy(words) })
+    let words = tidy(words);
+    // Whisper's word times drift off the voice, closing the pauses between
+    // words; put them back on it so "Remove pauses" finds them all.
+    let words = if transcriber.fits_voice() { fit_to_voice(words, &pcm) } else { words };
+    Ok(Transcript { language, words })
 }
 
 /// Hundredths of a second, as whisper.cpp counts, to timeline time.

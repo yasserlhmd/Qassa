@@ -62,6 +62,10 @@ impl Transcriber for WhisperTranscriber {
     fn set_hint(&mut self, hint: &str) {
         self.hint = hint.to_owned();
     }
+
+    fn fits_voice(&self) -> bool {
+        true
+    }
 }
 
 impl WhisperTranscriber {
