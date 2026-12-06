@@ -5,11 +5,14 @@ import { useLang, useT, type Key } from "../i18n";
 import { niceSize } from "../shortsMath";
 import type { Snapshot } from "../types";
 import { MoreOptions } from "./MoreOptions";
+import { offered } from "../platform";
 import {
   READING_SCRIPT,
   cleanNotes,
   myVoice,
+  notHeardKey,
   readingStage,
+  stepAfterFailedMake,
   voiceErrorKey,
   type VoiceProfile,
   type VoiceState,
@@ -197,6 +200,7 @@ export function YourVoice(p: { onClose: () => void; onError: (e: unknown) => voi
               />
               <span>{t("myVoiceSync")}</span>
             </label>
+            <p className="panel-note">{t("myVoiceSyncNote")}</p>
           </MoreOptions>
         )}
         <div className="modal-row">
@@ -278,7 +282,7 @@ export function VoiceMaker(p: { own: boolean; downloadBytes: number; onError: (e
   const [owner, setOwner] = useState("");
   const [voiceLang, setVoiceLang] = useState<"ar" | "en">(lang === "ar" ? "ar" : "en");
   const [ask, setAsk] = useState<{ spaced: string; sentence: string } | null>(null);
-  const [heard, setHeard] = useState<{ heard: string; codeHeard: boolean } | null>(null);
+  const [heard, setHeard] = useState<{ heard: string; codeHeard: boolean; missing: string[] } | null>(null);
   const [recording, setRecording] = useState(false);
   const [checking, setChecking] = useState(false);
   const [made, setMade] = useState<VoiceDone | null>(null);
@@ -296,8 +300,9 @@ export function VoiceMaker(p: { own: boolean; downloadBytes: number; onError: (e
   useEffect(() => {
     const un = listen<VoiceDone>("voice-made", (e) => {
       if (e.payload.error) {
+        // The consent still holds: read again (or start over when it ran out).
         onError(e.payload.error);
-        setStep("reading");
+        setStep(stepAfterFailedMake(e.payload.error));
       } else if (e.payload.cancelled) {
         setStep("name");
       } else {
@@ -342,6 +347,7 @@ export function VoiceMaker(p: { own: boolean; downloadBytes: number; onError: (e
       setRecording(true);
     } catch (e) {
       onError(e);
+      setStep(stepAfterFailedMake(e));
     }
   }
 
@@ -426,7 +432,8 @@ export function VoiceMaker(p: { own: boolean; downloadBytes: number; onError: (e
             {recording && <Meter level={mic.level} />}
             {heard && (
               <p className="panel-note warn" role="status" data-testid="consent-not-heard">
-                {t(heard.codeHeard ? "myVoiceNotHeardWords" : "myVoiceNotHeardCode")}
+                {t(notHeardKey(heard))}
+                {heard.missing.length > 0 && ` ${t("consentMissing", { words: heard.missing.join(t("listComma")) })}`}
                 {heard.heard && ` ${t("myVoiceHeard", { text: heard.heard })}`}
               </p>
             )}
@@ -621,6 +628,8 @@ export function FixWord(p: {
   const mic = useMic(recording, onError);
   const job = useVoiceProgress(running);
   useEffect(() => {
+    // A copied voice can't read on a phone.
+    if (!offered("fix-word-mine")) return;
     voiceApi.state().then((s) => setMine(myVoice(s.profiles)), () => setMine(null));
   }, []);
   useEffect(() => {

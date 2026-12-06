@@ -663,6 +663,11 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
         />
       </header>
 
+      {snap.readOnly && (
+        <div className="banner banner-warn" data-testid="newer-project">
+          {t("newerProject")}
+        </div>
+      )}
       {snap.missingMedia.length > 0 && (
         <div className="banner banner-warn" title={snap.missingMedia.join("\n")}>
           {snap.missingMedia.length === 1

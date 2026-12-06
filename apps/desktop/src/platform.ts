@@ -13,6 +13,18 @@ export function isPhone(ua: string = typeof navigator === "undefined" ? "" : nav
   return /Android|iPhone|iPad|iPod/i.test(ua);
 }
 
+/** What a phone does not offer: keyboard shortcuts; read aloud (Piper is a
+ * program a phone cannot run); and copied voices and moved lips ("Your
+ * voice", "Change voice", "Use my voice", "Your presenter", "Match lips"),
+ * whose models run in programs (the AI helper, PyTorch) a phone does not
+ * have. Ids are the More menu's items and Home's settings. */
+export const COMPUTERS_ONLY: readonly string[] = ["shortcuts", "speak", "changeVoice", "lipSync", "home-voice", "home-presenter", "fix-word-mine"];
+
+/** Whether this device offers `id` (see COMPUTERS_ONLY). */
+export function offered(id: string, phone: boolean = isPhone()): boolean {
+  return !(phone && COMPUTERS_ONLY.includes(id));
+}
+
 /** Marks the page so the phone layout in phone.css applies. */
 export function markPhone(root: HTMLElement = document.documentElement): boolean {
   const phone = isPhone();

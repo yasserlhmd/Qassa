@@ -442,7 +442,8 @@ export const voiceApi = {
   /** Starts the microphone and gives the sentence to read, with its code. */
   consentStart: (speaker: string, owner: string | null, lang: string) =>
     invoke<{ code: string; spaced: string; sentence: string }>("voice_consent_start", { speaker, owner, lang }),
-  consentCheck: () => invoke<{ ok: boolean; heard: string; codeHeard: boolean }>("voice_consent_check"),
+  /** `missing`: words that must be said (names, "agree"...) and were not heard. */
+  consentCheck: () => invoke<{ ok: boolean; heard: string; codeHeard: boolean; missing: string[] }>("voice_consent_check"),
   readingStart: () => invoke<void>("voice_reading_start"),
   /** Makes the voice in the background; see "voice-progress" / "voice-made". */
   make: (script: string) => invoke<void>("voice_make", { script }),
@@ -471,11 +472,13 @@ export const presenterApi = {
   remove: () => invoke<PresenterState>("presenter_remove"),
   savePhoto: (on: boolean) => invoke<PresenterState>("presenter_photo_save", { on }),
   removePerson: (id: string) => invoke<PresenterState>("presenter_delete", { id }),
-  consentStart: (speaker: string, lang: string) => invoke<{ code: string; spaced: string; sentence: string }>("presenter_consent_start", { speaker, lang }),
+  /** `owner`: who will use the face, when that is not the person on camera. */
+  consentStart: (speaker: string, owner: string | null, lang: string) =>
+    invoke<{ code: string; spaced: string; sentence: string }>("presenter_consent_start", { speaker, owner, lang }),
   /** Starts saving the camera take; pieces go with api.recordingAppend. */
   takeStart: (ext: string) => invoke<string>("presenter_take_start", { ext }),
   consentCheck: (take: string | null) =>
-    invoke<{ ok: boolean; heard: string; codeHeard: boolean; face: string | null; person: string | null }>("presenter_consent_check", { take }),
+    invoke<{ ok: boolean; heard: string; codeHeard: boolean; missing: string[]; face: string | null; person: string | null }>("presenter_consent_check", { take }),
   /** In the background; see "presenter-progress" / "presenter-done". */
   lipSync: (clip: string, person: string, source: WordsSource, tag: string | null) => invoke<void>("presenter_lip_sync", { clip, person, source, tag }),
 };

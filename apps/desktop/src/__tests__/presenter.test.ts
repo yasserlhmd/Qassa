@@ -32,6 +32,7 @@ describe("your presenter", () => {
       ["cardMemory", "presenterWhyCardMemory"],
       ["driver", "presenterWhyDriver"],
       ["system", "presenterWhySystem"],
+      ["notReady", "presenterWhyNotReady"],
       [null, "presenterWhyCard"],
       ["odd", "presenterWhyCard"],
     ] as const) {

@@ -68,6 +68,7 @@ export function packVerdict(pack: PackView): { key: Key; canInstall: boolean } {
       cardMemory: "presenterWhyCardMemory",
       driver: "presenterWhyDriver",
       system: "presenterWhySystem",
+      notReady: "presenterWhyNotReady",
     };
     return { key: why[pack.problem ?? "card"] ?? "presenterWhyCard", canInstall: false };
   }
@@ -114,6 +115,7 @@ const ERRORS: Record<string, Key> = {
   packOld: "presenterErrPackOld",
   notHere: "presenterWhyCard",
   system: "presenterWhySystem",
+  notReady: "presenterWhyNotReady",
   busy: "presenterErrBusy",
   noClip: "presenterErrNoClip",
   notPicture: "presenterErrNotPicture",
