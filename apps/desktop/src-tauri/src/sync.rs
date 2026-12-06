@@ -166,10 +166,19 @@ pub fn sync_answer(state: State<SyncState>, allow: bool) {
     }
 }
 
-/// Joins the devices of the computer or phone showing `code`; returns its name.
+/// Reaches the computer or phone showing `code` and returns its name, but
+/// joins nothing yet: the person first sees "Join <name>?" and answers with
+/// [`sync_join_finish`]. Until then nothing is copied anywhere.
 #[tauri::command]
 pub async fn sync_join(state: State<'_, SyncState>, code: String) -> Result<String, String> {
-    node(&state)?.join(&code).await
+    Ok(node(&state)?.ask_join(&code).await?.name)
+}
+
+/// The answer to "Join <name>?": true joins and starts syncing, false
+/// forgets the code. Returns the other device's name.
+#[tauri::command]
+pub fn sync_join_finish(state: State<SyncState>, join: bool) -> Result<String, String> {
+    node(&state)?.finish_join(join)
 }
 
 #[tauri::command]

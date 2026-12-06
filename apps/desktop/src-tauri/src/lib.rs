@@ -830,6 +830,7 @@ pub fn run() {
             sync::sync_cancel_invite,
             sync::sync_answer,
             sync::sync_join,
+            sync::sync_join_finish,
             sync::sync_now,
             sync::sync_remove,
             sync::sync_rename,

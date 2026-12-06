@@ -78,12 +78,43 @@ function startPeer(args) {
   peer.stdout.on("data", (d) => (peerOut += d.toString()));
 }
 
-test("a second device joins with the code after the person allows it", async () => {
+test("a code from someone else's device asks first, and Cancel joins nothing", async () => {
   // The clip opens as a saved project; go back to Home.
   await waitFor(async () => existsSync(join(library, "red.qassa")), "the project was never saved");
   await $id("back").click();
   await $id("home-settings").click();
   await $id("home-sync").click();
+  await (await $id("your-devices")).waitForExist({ timeout: 10000 });
+  // A device that is not the person's shows a code (it says yes to anyone).
+  const strangerDir = join(work, "stranger");
+  let strangerOut = "";
+  const stranger = spawn(peerBin, [strangerDir, "Stranger", "invite", "--seconds", "120"], {
+    env: { ...process.env, QASSA_SYNC_TEST_BOOK: book, RUST_LOG: "warn" },
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  stranger.stdout.on("data", (d) => (strangerOut += d.toString()));
+  try {
+    await waitFor(async () => /CODE [\d ]{11}/.test(strangerOut), `the stranger never showed a code: ${strangerOut}`);
+    const strangerCode = /CODE ([\d ]{11})/.exec(strangerOut)[1];
+    await $id("sync-have-code").click();
+    await $id("sync-code-input").setValue(strangerCode);
+    await $id("sync-join").click();
+    // Before anything is copied: "Join Stranger?" and what would be copied.
+    const confirm = await $id("sync-confirm");
+    await confirm.waitForExist({ timeout: 60000 });
+    assert.match(await text('[data-testid="sync-confirm"]'), /Join Stranger\?/);
+    assert.match(await text('[data-testid="sync-confirm"]'), /videos will be copied to Stranger/);
+    await $id("sync-confirm-no").click();
+    await (await $id("sync-add")).waitForExist({ timeout: 10000 });
+    assert.equal(await $id("sync-devices").isExisting(), false, "not paired with anyone");
+    await browser.pause(3000);
+    assert.ok(!existsSync(join(strangerDir, "projects", "red.qassa")), "nothing reached the stranger");
+  } finally {
+    stranger.kill();
+  }
+});
+
+test("a second device joins with the code after the person allows it", async () => {
   await (await $id("your-devices")).waitForExist({ timeout: 10000 });
   await $id("sync-add").click();
   const code = await $id("sync-code");

@@ -109,6 +109,14 @@ struct Invite {
     endpoint: Endpoint,
 }
 
+/// What a code led to, held until the person says "Join" (see
+/// [`Node::finish_join`]): nothing of it is used, and nothing syncs, before.
+struct Pending {
+    circle: String,
+    host: DeviceInfo,
+    devices: Vec<Item>,
+}
+
 type Listener = Arc<dyn Fn(Event) + Send + Sync>;
 
 struct Inner {
@@ -124,6 +132,7 @@ struct Inner {
     syncing: AtomicBool,
     invite: Mutex<Option<Invite>>,
     answer: Mutex<Option<oneshot::Sender<bool>>>,
+    pending: Mutex<Option<Pending>>,
     hints: Mutex<HashMap<String, EndpointAddr>>,
     stopped: AtomicBool,
     tasks: Mutex<Vec<tokio::task::JoinHandle<()>>>,
@@ -246,6 +255,7 @@ impl Node {
             syncing: AtomicBool::new(false),
             invite: Mutex::new(None),
             answer: Mutex::new(None),
+            pending: Mutex::new(None),
             hints: Mutex::new(HashMap::new()),
             stopped: AtomicBool::new(false),
             tasks: Mutex::new(vec![]),
@@ -511,6 +521,10 @@ impl Node {
 
     /// Syncs with one device now.
     pub async fn sync_with(&self, id: &str) -> Result<(), String> {
+        // Only with devices of this group: a code waiting for "Join" sends nothing.
+        if !self.is_member(id) {
+            return Err("not paired with that device".into());
+        }
         let endpoint_id = EndpointId::from_str(id).map_err(|e| e.to_string())?;
         let hint = lock(&self.inner.hints).get(id).cloned();
         let addr = hint.or_else(|| book_read(self.inner.cfg.network, &endpoint_id)).unwrap_or_else(|| EndpointAddr::from(endpoint_id));
@@ -669,12 +683,63 @@ impl Node {
         }
     }
 
-    /// Joins the devices of whoever shows `code`. Returns that device's name.
+    /// Joins the devices of whoever shows `code` at once. Returns that
+    /// device's name. The app asks first instead ([`Node::ask_join`]).
     pub async fn join(&self, code: &str) -> Result<String, String> {
         self.join_at(code, None).await
     }
 
     pub async fn join_at(&self, code: &str, hint: Option<EndpointAddr>) -> Result<String, String> {
+        self.ask_join_at(code, hint).await?;
+        self.finish_join(true)
+    }
+
+    /// Reaches whoever shows `code` and learns its name, but joins nothing
+    /// yet: the person first sees "Join <name>?" and what will be copied
+    /// there, then answers with [`Node::finish_join`]. A code printed or
+    /// shown by someone else therefore copies nothing on its own.
+    pub async fn ask_join(&self, code: &str) -> Result<DeviceInfo, String> {
+        self.ask_join_at(code, None).await
+    }
+
+    /// The answer to "Join <name>?": yes joins that device's group (any old
+    /// group here is left first, its files stay) and starts syncing; no
+    /// forgets what the code led to. Returns the other device's name.
+    pub fn finish_join(&self, join: bool) -> Result<String, String> {
+        let Some(Pending { circle, host, devices }) = lock(&self.inner.pending).take() else {
+            return Err("there is no device waiting: scan or type the code again".into());
+        };
+        if !join {
+            return Ok(host.name);
+        }
+        // Typing a code means "join that device's group": any old
+        // group here is left first (its files stay).
+        if lock(&self.inner.store).circle().is_some_and(|c| c != circle) {
+            self.leave();
+        }
+        {
+            let mut s = lock(&self.inner.store);
+            s.forget_prefix("devices/");
+            s.forget_prefix("removed/");
+            s.set_circle(&circle);
+            s.yield_to_group();
+            s.apply(devices);
+            let _ = s.save();
+        }
+        self.inner.enabled.store(true, Ordering::Relaxed);
+        self.refresh_me();
+        self.sync_now();
+        self.emit(Event::Status);
+        Ok(host.name)
+    }
+
+    /// Whether "Join <name>?" is waiting for the person's answer.
+    pub fn join_pending(&self) -> bool {
+        lock(&self.inner.pending).is_some()
+    }
+
+    pub async fn ask_join_at(&self, code: &str, hint: Option<EndpointAddr>) -> Result<DeviceInfo, String> {
+        lock(&self.inner.pending).take();
         let code = pair::normalize(code).ok_or("a code has nine digits")?;
         let keys = tokio::task::spawn_blocking(move || pair::keys_for(&code)).await.map_err(|e| e.to_string())?;
         let target = keys.endpoint.public();
@@ -690,25 +755,8 @@ impl Node {
         conn.close(0u32.into(), b"done");
         match reply {
             PairMsg::Welcome { circle, host, devices } => {
-                // Typing a code means "join that device's group": any old
-                // group here is left first (its files stay).
-                if lock(&self.inner.store).circle().is_some_and(|c| c != circle) {
-                    self.leave();
-                }
-                {
-                    let mut s = lock(&self.inner.store);
-                    s.forget_prefix("devices/");
-                    s.forget_prefix("removed/");
-                    s.set_circle(&circle);
-                    s.yield_to_group();
-                    s.apply(devices);
-                    let _ = s.save();
-                }
-                self.inner.enabled.store(true, Ordering::Relaxed);
-                self.refresh_me();
-                self.sync_now();
-                self.emit(Event::Status);
-                Ok(host.name)
+                *lock(&self.inner.pending) = Some(Pending { circle, host: host.clone(), devices });
+                Ok(host)
             }
             PairMsg::Refused { reason } if reason == "wrong code" => Err("that code is not right".into()),
             PairMsg::Refused { .. } => Err("the other device said no".into()),

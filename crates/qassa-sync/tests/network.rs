@@ -129,6 +129,63 @@ async fn pair_with_a_code_then_sync() {
     }
 }
 
+/// The desk says yes to whoever asks next.
+fn allow_next(a: &Node) -> tokio::task::JoinHandle<()> {
+    let a = a.clone();
+    tokio::spawn(async move {
+        for _ in 0..400 {
+            if a.answer_pending() {
+                a.answer(true);
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_scanned_code_joins_only_after_the_person_says_join() {
+    let (ra, rb) = (temp("ask-a"), temp("ask-b"));
+    let a = node(&ra, "Someone's desk", None).await;
+    let b = node(&rb, "My phone", None).await;
+    a.add_hint(b.addr());
+    b.add_hint(a.addr());
+    std::fs::write(rb.join("brand/brand.json"), r#"{"handle":"@me"}"#).unwrap();
+
+    // "No": the phone learns the other device's name, and nothing changes.
+    let invite = a.invite().await.unwrap();
+    let yes = allow_next(&a);
+    let host = b.ask_join_at(&invite.code, a.invite_addr()).await.unwrap();
+    yes.await.unwrap();
+    assert_eq!(host.name, "Someone's desk");
+    assert!(b.join_pending(), "waiting for the person's answer");
+    assert!(!b.status().enabled, "not in any group before the answer");
+    assert!(!b.status().devices.iter().any(|d| d.name == "Someone's desk"), "the other device is not listed");
+    assert!(b.sync_with(&a.id()).await.is_err(), "nothing syncs before the answer");
+    assert_eq!(b.finish_join(false).unwrap(), "Someone's desk");
+    assert!(!b.join_pending());
+    assert!(!b.status().enabled);
+    assert!(b.finish_join(true).is_err(), "a no is final: the code has to be scanned again");
+    assert!(!ra.join("brand/brand.json").exists(), "nothing was copied to the other device");
+
+    // "Join": now the phone is in the group and syncs.
+    let invite = a.invite().await.unwrap();
+    let yes = allow_next(&a);
+    b.ask_join_at(&invite.code, a.invite_addr()).await.unwrap();
+    yes.await.unwrap();
+    assert_eq!(b.finish_join(true).unwrap(), "Someone's desk");
+    assert!(b.status().enabled);
+    assert_eq!(b.status().devices.len(), 2);
+    b.sync_with(&a.id()).await.unwrap();
+    assert!(wait_for(&ra.join("brand/brand.json"), r#"{"handle":"@me"}"#).await);
+    for n in [a, b] {
+        n.shutdown().await;
+    }
+    for r in [ra, rb] {
+        let _ = std::fs::remove_dir_all(r);
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stopped_node_no_longer_scans_or_writes() {
     let r = temp("stop");

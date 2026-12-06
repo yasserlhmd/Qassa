@@ -34,7 +34,8 @@ export function useSyncStatus(): SyncView | null {
 
 /** "Your devices": pair a computer or phone with a nine-digit code, then
  * the brand kit, settings and videos stay the same on all of them. Devices
- * talk to each other directly; nothing is kept on a server. */
+ * talk to each other directly or through an encrypted relay; nothing is
+ * kept on a server. */
 export function YourDevices(p: { onClose: () => void; onError: (e: unknown) => void }) {
   const t = useT();
   const { lang } = useLang();
@@ -43,6 +44,8 @@ export function YourDevices(p: { onClose: () => void; onError: (e: unknown) => v
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [joined, setJoined] = useState<string | null>(null);
+  // The device a scanned or typed code reached, waiting for "Join".
+  const [asking, setAsking] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const { onError } = p;
   const phone = isPhone();
@@ -61,13 +64,24 @@ export function YourDevices(p: { onClose: () => void; onError: (e: unknown) => v
     if (!c) return;
     setBusy(true);
     try {
-      setJoined(await api.syncJoin(c));
+      setAsking(await api.syncJoin(c));
       setTyping(false);
       setCode("");
     } catch (e) {
       onError(e);
     } finally {
       setBusy(false);
+    }
+  }
+
+  /** "Join <name>?" answered: nothing is copied before a yes. */
+  async function finish(yes: boolean) {
+    setAsking(null);
+    try {
+      const name = await api.syncJoinFinish(yes);
+      if (yes) setJoined(name);
+    } catch (e) {
+      onError(e);
     }
   }
 
@@ -87,16 +101,21 @@ export function YourDevices(p: { onClose: () => void; onError: (e: unknown) => v
       const c = codeFromScan(found.content);
       if (!c) {
         onError(t("syncScanBad"));
+        setTyping(true);
         return;
       }
       await join(c);
-    } catch (e) {
-      onError(e);
+    } catch {
+      // No camera scanner on this phone (no Google Play services, or it
+      // failed): typing the nine digits always works.
+      onError(t("syncScanFailed"));
+      setTyping(true);
     }
   }
 
   function close() {
     if (view?.invite) api.syncCancelInvite().catch(() => {});
+    if (asking) api.syncJoinFinish(false).catch(() => {});
     p.onClose();
   }
 
@@ -143,7 +162,25 @@ export function YourDevices(p: { onClose: () => void; onError: (e: unknown) => v
         <div className="modal-title">{t("syncTitle")}</div>
         {!view && <p className="panel-note">{t("syncStarting")}</p>}
 
-        {view && !paired && !view.invite && !typing && (
+        {asking && (
+          <div className="sync-confirm" role="alertdialog" aria-label={t("syncConfirmTitle", { name: asking })} data-testid="sync-confirm">
+            <p className="sync-lead">
+              <strong>{t("syncConfirmTitle", { name: asking })}</strong>
+            </p>
+            <p>{t("syncConfirmWhat", { name: asking })}</p>
+            <p className="panel-note">{t("syncConfirmOwn")}</p>
+            <div className="modal-row">
+              <button className="ghost" onClick={() => finish(false)} data-testid="sync-confirm-no">
+                {t("cancel")}
+              </button>
+              <button className="primary" onClick={() => finish(true)} data-testid="sync-confirm-yes">
+                {t("syncJoin")}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {view && !paired && !view.invite && !typing && !asking && (
           <>
             <p className="sync-lead">{t("syncLead")}</p>
             <div className="sync-choices">
@@ -184,7 +221,7 @@ export function YourDevices(p: { onClose: () => void; onError: (e: unknown) => v
           </div>
         )}
 
-        {typing && !view?.invite && (
+        {typing && !view?.invite && !asking && (
           <div className="sync-type">
             <p>{t("syncTypeCode")}</p>
             <input

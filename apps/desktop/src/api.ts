@@ -124,7 +124,9 @@ export const api = {
   syncCancelInvite: () => invoke<void>("sync_cancel_invite"),
   syncAnswer: (allow: boolean) => invoke<void>("sync_answer", { allow }),
   /** Joins the devices of whoever shows this code; returns that device's name. */
+  /** Reaches the device showing `code`; returns its name. Joins nothing until syncJoinFinish(true). */
   syncJoin: (code: string) => invoke<string>("sync_join", { code }),
+  syncJoinFinish: (join: boolean) => invoke<string>("sync_join_finish", { join }),
   syncNow: () => invoke<void>("sync_now"),
   syncRemove: (id: string) => invoke<void>("sync_remove", { id }),
   syncRename: (name: string) => invoke<void>("sync_rename", { name }),
