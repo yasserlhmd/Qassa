@@ -724,13 +724,14 @@ mod tests {
 
     #[test]
     fn every_torch_lock_pins_with_hashes_or_the_card_is_not_offered() {
-        for (os, accel) in [("linux", Accel::Cuda), ("macos", Accel::Mps)] {
+        for (os, accel) in [("linux", Accel::Cuda), ("macos", Accel::Mps), ("windows", Accel::Cuda), ("linux", Accel::Rocm)] {
             let lock = torch_lock_for(os, accel).unwrap();
             assert!(fully_hashed(lock), "{os} {accel:?}");
             let pins = lock_pins(lock);
             assert!(pins.iter().any(|p| p.starts_with(TORCH[0])) && pins.iter().any(|p| p.starts_with(TORCH[1])), "{pins:?}");
         }
         assert!(lock_pins(torch_lock_for("linux", Accel::Cuda).unwrap()).iter().any(|p| p.starts_with("nvidia-cudnn-cu12==")));
+        assert!(lock_pins(torch_lock_for("linux", Accel::Rocm).unwrap()).iter().any(|p| p.starts_with("pytorch-triton-rocm==")));
         // A card whose lock has no hashes yet: no plan, so nothing is downloaded.
         for (os, arch, accel) in [("windows", "x86_64", Accel::Cuda), ("linux", "x86_64", Accel::Rocm)] {
             let lock = torch_lock_for(os, accel).unwrap();

@@ -1,10 +1,25 @@
 # PyTorch for AMD cards on Linux (ROCm 6.2 wheels from
-# https://download.pytorch.org/whl/rocm6.2), to be pinned by hash.
-#
-# TODO(owner): not made yet: download.pytorch.org could not be reached when
-# this was written. Make it on a computer that can reach it (see
-# requirements.in), keeping torch, torchvision and pytorch-triton-rocm:
+# https://download.pytorch.org/whl/rocm6.2), every file pinned by hash.
+# Installed after requirements-linux.lock with --no-deps.
+# Made by .github/workflows/torch-locks.yml (2026-12-06) with:
 #   uv pip compile torch.in --python-platform x86_64-unknown-linux-gnu \
-#     --python-version 3.10 --exclude-newer 2026-11-15 --generate-hashes \
+#     --python-version 3.10 --generate-hashes \
 #     --index-url https://download.pytorch.org/whl/rocm6.2
-# Until it has its pins, the Presenter pack is not offered for this card.
+# keeping torch, torchvision and pytorch-triton-rocm (the rest is in the
+# packages lock).
+pytorch-triton-rocm==3.1.0 \
+    --hash=sha256:328592189d7f7bbebdfdcb806c02970977f124d756e7915ff8ff8493f2d12802 \
+    --hash=sha256:3b56b87886d03dcf3aeb8f78f372f5da60b29ffdffcba5cd767b4bfdec47175b \
+    --hash=sha256:40c1fcc9b541deb93869c317ffaa6cc2ee5ce6aa92ea4148d153df324e132c39 \
+    --hash=sha256:4b0a563986aa591ecbbfd69d53f171447f64ba453cecaafd80d853b3f1047eca \
+    --hash=sha256:8e628b3e97b2a89619018fbc5adc6f8bd012673b754a26edcf23ed5e8ff056e6
+torch==2.5.1+rocm6.2 \
+    --hash=sha256:80c7af931acb3941530a717aaa1d142985ae7f29b7660a72e47f1a890fc191fb \
+    --hash=sha256:9c4c4d985923d0e31aab4108c56a1586ca599ab26abc919833b890f7f40dcc01 \
+    --hash=sha256:adc7d1e143d7b866c92fcf9d7a4c6f0a77b53be6674ab43966ce2e46b40c906c \
+    --hash=sha256:c76e18da9e49b5d6f3cc607bc9d41a905425ab0bb2a75c9d2ba06989ccd9a300
+torchvision==0.20.1+rocm6.2 \
+    --hash=sha256:6026bae7d0ab1fd4767a25119c80bbe8870c45b5c7d167917b595e8972d46fce \
+    --hash=sha256:b1bc166019fffb1e9ad9b165390094f4bbfebccde73caa89f1e5673338784442 \
+    --hash=sha256:d02cec7e55ead819d7824f71d2a858e49accefcae3e880461bb885a51717644b \
+    --hash=sha256:f0e776a800cde777f865f7a71dfc9c8eaa6cc00157cc11f875d4be33ba7a7200
