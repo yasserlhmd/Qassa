@@ -63,7 +63,7 @@ fn part_of(path: &Path) -> PathBuf {
 }
 
 /// Starts a recording in `dir`: makes its empty .part file and gives its id.
-fn start_in(dir: &Path, ext: &str) -> Result<String, String> {
+pub(crate) fn start_in(dir: &Path, ext: &str) -> Result<String, String> {
     let ext = clean_ext(ext);
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let (file, part) = loop {
@@ -91,7 +91,7 @@ fn append_to(id: &str, bytes: &[u8]) -> Result<(), String> {
 }
 
 /// Ends a recording: gives the .part file its real name, and gives that path.
-fn finish_rec(id: &str) -> Result<PathBuf, String> {
+pub(crate) fn finish_rec(id: &str) -> Result<PathBuf, String> {
     let rec = with_active(|a| a.remove(id)).ok_or("This recording is not being saved any more.")?;
     let Active { file, part, dir, ext, written } = rec;
     let synced = file.sync_all();

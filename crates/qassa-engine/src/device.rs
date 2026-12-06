@@ -211,6 +211,73 @@ pub struct Verdict {
     pub minutes_per_10: Option<f32>,
 }
 
+/// What runs the presenter's models (PyTorch) on this device.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Accel {
+    /// An NVIDIA card with NVIDIA's own driver.
+    Cuda,
+    /// An AMD card on Linux (ROCm): best effort.
+    Rocm,
+    /// Apple silicon: best effort, slow.
+    Mps,
+    /// Nothing that can run it in a sensible time (the processor alone
+    /// would take hours for a minute of video, so it is not offered).
+    None,
+}
+
+/// How "Your presenter" (lips moved to new words, a talking photo) runs here.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PresenterFit {
+    pub accel: Accel,
+    pub level: Level,
+    /// About how many seconds of work one second of video takes (0 when it
+    /// can't run here).
+    pub seconds_per_second: f32,
+    /// A talking photo can run (it needs a strong card, 12 GB or more).
+    pub photo: bool,
+    /// Why not, when it can't: "memory", "card", "cardMemory", "driver".
+    pub reason: Option<&'static str>,
+}
+
+/// Lip sync (MuseTalk) needs about 6 GB on the card; a talking photo
+/// (EchoMimicV3) about 12 GB; and the computer itself 12 GB or more.
+pub fn presenter_fit(f: &Facts) -> PresenterFit {
+    let no = |reason| PresenterFit { accel: Accel::None, level: Level::NotHere, seconds_per_second: 0.0, photo: false, reason: Some(reason) };
+    if f.memory_gb < 11.5 {
+        return no("memory");
+    }
+    let best = |vendor: &str| f.gpus.iter().filter(|g| g.vendor == vendor && g.discrete).filter_map(|g| g.memory_gb).fold(0.0f32, f32::max);
+    let nvidia = best("nvidia");
+    let amd = best("amd");
+    let has_nvidia = f.gpus.iter().any(|g| g.vendor == "nvidia");
+    if nvidia >= 5.5 && f.nouveau {
+        return no("driver");
+    }
+    if nvidia >= 5.5 {
+        let sps = if nvidia >= 11.5 {
+            1.0
+        } else if nvidia >= 7.5 {
+            2.0
+        } else {
+            4.0
+        };
+        let level = if nvidia >= 7.5 { Level::Fast } else { Level::Slower };
+        return PresenterFit { accel: Accel::Cuda, level, seconds_per_second: sps, photo: nvidia >= 11.5 && f.memory_gb >= 15.5, reason: None };
+    }
+    if amd >= 7.5 && f.os == "linux" {
+        return PresenterFit { accel: Accel::Rocm, level: Level::Slower, seconds_per_second: 4.0, photo: false, reason: None };
+    }
+    if f.os == "macos" && f.arm && f.memory_gb >= 15.5 {
+        return PresenterFit { accel: Accel::Mps, level: Level::Slower, seconds_per_second: 8.0, photo: false, reason: None };
+    }
+    if has_nvidia || amd > 0.0 {
+        return no("cardMemory");
+    }
+    no("card")
+}
+
 fn verdict(feature: &str, level: Level, model: Option<&str>, minutes: Option<f32>) -> Verdict {
     Verdict { feature: feature.into(), level, model: model.map(Into::into), minutes_per_10: minutes.map(|m| (m * 2.0).round().max(1.0) / 2.0) }
 }
@@ -254,7 +321,10 @@ pub fn verdicts(p: &Profile) -> Vec<Verdict> {
         verdict("translate", lighter(llm, "4b"), Some(llm), Some(1.0)),
         verdict("readAloud", Level::Fast, None, Some(1.0)),
         verdict("yourVoice", level_by(Tier::Strong, Tier::Standard), None, None),
-        verdict("presenter", level_by(Tier::Workstation, Tier::Strong), None, None),
+        {
+            let fit = presenter_fit(&p.facts);
+            verdict("presenter", fit.level, None, (fit.seconds_per_second > 0.0).then_some(fit.seconds_per_second * 10.0))
+        },
     ]
 }
 

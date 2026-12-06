@@ -10,6 +10,7 @@ import { BrandForm } from "./BrandForm";
 import { BrandProfiles } from "./BrandProfiles";
 import { AiModels } from "./AiModels";
 import { YourVoice } from "./YourVoice";
+import { YourPresenter } from "./Presenter";
 import { DeviceScreen } from "./DeviceScreen";
 import { UpdateBanner } from "./UpdateBanner";
 import { Prompter, openRecording } from "./Prompter";
@@ -45,6 +46,7 @@ export function Home({ onOpen, onError }: Props) {
   const [branding, setBranding] = useState<Brand | null>(null);
   const [models, setModels] = useState(false);
   const [voice, setVoice] = useState(false);
+  const [presenter, setPresenter] = useState(false);
   const [device, setDevice] = useState(false);
   const [prompter, setPrompter] = useState(false);
   const [adMaker, setAdMaker] = useState(false);
@@ -159,6 +161,7 @@ export function Home({ onOpen, onError }: Props) {
               { id: "home-brand", label: t("yourBrand"), go: openBrand },
               { id: "home-series", label: t("yourSeries"), go: () => setSeries(true) },
               { id: "home-voice", label: t("yourVoice"), go: () => setVoice(true) },
+              { id: "home-presenter", label: t("yourPresenter"), go: () => setPresenter(true) },
               { id: "home-ai", label: t("aiModels"), go: () => setModels(true) },
               { id: "home-sync", label: t("syncTitle"), go: () => setDevices(true), badge: syncedWith > 0 ? syncedWith + 1 : 0 },
               { id: "home-device", label: t("devButton"), go: () => setDevice(true) },
@@ -278,6 +281,7 @@ export function Home({ onOpen, onError }: Props) {
       {projects?.length === 0 && <p className="home-empty">{t("noVideosYet")}</p>}
 
       {voice && <YourVoice onClose={() => setVoice(false)} onError={onError} />}
+      {presenter && <YourPresenter onClose={() => setPresenter(false)} onError={onError} />}
       {models && (
         <AiModels
           onClose={() => setModels(false)}

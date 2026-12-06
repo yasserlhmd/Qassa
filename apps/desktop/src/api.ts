@@ -6,6 +6,7 @@ import type { Outline } from "./outlineMath";
 import type { ChatPlan } from "./chatRun";
 import type { Strength, StyleApplied, StyleCard, StyleLine, StyleRecipe } from "./styleMath";
 import type { Series } from "./seriesMath";
+import type { PresenterState, WordsSource } from "./presenterMath";
 import type { VoiceState, WordNote } from "./voiceMath";
 
 /** Engine frames: width and height as u32 little-endian, then RGBA. */
@@ -460,3 +461,21 @@ export interface VoiceDone {
   cancelled: boolean;
   profile: string | null;
 }
+
+// v1.10 "Your presenter": lips moved to new words, for a person who agreed on camera.
+export const presenterApi = {
+  state: () => invoke<PresenterState>("presenter_state"),
+  /** In the background; see "presenter-progress" / "presenter-installed". */
+  install: () => invoke<void>("presenter_install"),
+  cancel: () => invoke<void>("presenter_cancel"),
+  remove: () => invoke<PresenterState>("presenter_remove"),
+  savePhoto: (on: boolean) => invoke<PresenterState>("presenter_photo_save", { on }),
+  removePerson: (id: string) => invoke<PresenterState>("presenter_delete", { id }),
+  consentStart: (speaker: string, lang: string) => invoke<{ code: string; spaced: string; sentence: string }>("presenter_consent_start", { speaker, lang }),
+  /** Starts saving the camera take; pieces go with api.recordingAppend. */
+  takeStart: (ext: string) => invoke<string>("presenter_take_start", { ext }),
+  consentCheck: (take: string | null) =>
+    invoke<{ ok: boolean; heard: string; codeHeard: boolean; face: string | null; person: string | null }>("presenter_consent_check", { take }),
+  /** In the background; see "presenter-progress" / "presenter-done". */
+  lipSync: (clip: string, person: string, source: WordsSource, tag: string | null) => invoke<void>("presenter_lip_sync", { clip, person, source, tag }),
+};

@@ -31,6 +31,8 @@ mod pack;
 mod phone_files;
 mod player;
 mod postkit;
+// v1.10 Your presenter
+mod presenter;
 mod projects;
 mod proxies;
 mod recording;
@@ -612,6 +614,7 @@ pub fn run() {
         .manage(steady::Steadying::default())
         .manage(basics::Recorder::default())
         .manage(myvoice::YourVoice::default())
+        .manage(presenter::Presenting::default())
         .manage(sync::SyncState::default())
         .invoke_handler(tauri::generate_handler![
             get_project,
@@ -732,6 +735,16 @@ pub fn run() {
             myvoice::voice_change_clip,
             myvoice::fix_word_record,
             myvoice::fix_word_voice,
+            presenter::presenter_state,
+            presenter::presenter_install,
+            presenter::presenter_cancel,
+            presenter::presenter_remove,
+            presenter::presenter_photo_save,
+            presenter::presenter_delete,
+            presenter::presenter_consent_start,
+            presenter::presenter_take_start,
+            presenter::presenter_consent_check,
+            presenter::presenter_lip_sync,
             projects::save_click_test,
             projects::search_library,
             brand::get_brand,

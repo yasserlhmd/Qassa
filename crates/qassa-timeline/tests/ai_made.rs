@@ -33,3 +33,13 @@ fn a_cloned_voice_is_marked_and_the_mark_undoes_with_its_file() {
     let old: Timeline = serde_json::from_str(r#"{"formatVersion":1}"#).unwrap();
     assert!(old.ai_made.is_empty());
 }
+
+#[test]
+fn moved_lips_and_talking_photos_are_picture_marks_saved_by_name() {
+    for (kind, name) in [(AiKind::LipSync, "lipSync"), (AiKind::TalkingPhoto, "talkingPhoto")] {
+        let json = serde_json::to_string(&AiMade { kind, voice: "Sara".into() }).unwrap();
+        assert!(json.contains(name), "{json}");
+        assert!(kind.is_picture());
+    }
+    assert!(!AiKind::ClonedVoice.is_picture() && !AiKind::ConvertedVoice.is_picture());
+}
