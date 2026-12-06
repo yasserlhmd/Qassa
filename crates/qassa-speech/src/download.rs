@@ -89,11 +89,7 @@ fn sha1_of(path: &Path) -> std::io::Result<String> {
 /// downloads work behind company networks and antivirus that check HTTPS.
 /// Shared with the other model downloads (the voice and presenter models).
 pub fn tls_config() -> ureq::tls::TlsConfig {
-    use ureq::tls::{RootCerts, TlsConfig};
-    // Android's own certificate check needs its Java side set up first:
-    // there the built-in list is used.
-    let roots = if cfg!(target_os = "android") { RootCerts::WebPki } else { RootCerts::PlatformVerifier };
-    TlsConfig::builder().root_certs(roots).build()
+    qassa_net::tls_config()
 }
 
 fn agent() -> ureq::Agent {

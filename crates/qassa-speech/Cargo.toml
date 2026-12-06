@@ -28,6 +28,7 @@ qassa-media = { path = "../qassa-media" }
 thiserror.workspace = true
 whisper-rs = { version = "0.16", optional = true }
 ureq = { version = "3", features = ["platform-verifier"] }
+qassa-net = { path = "../qassa-net" }
 sha1 = "0.10"
 
 [lints]

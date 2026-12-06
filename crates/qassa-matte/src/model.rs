@@ -175,9 +175,5 @@ fn inner(h: usize, w: usize) -> (usize, usize) {
 /// An HTTP client that also trusts the computer's own certificates, so
 /// downloads work behind company networks and antivirus that check HTTPS.
 fn agent() -> ureq::Agent {
-    use ureq::tls::{RootCerts, TlsConfig};
-    // Android's own certificate check needs its Java side set up first:
-    // there the built-in list is used.
-    let roots = if cfg!(target_os = "android") { RootCerts::WebPki } else { RootCerts::PlatformVerifier };
-    ureq::Agent::config_builder().tls_config(TlsConfig::builder().root_certs(roots).build()).build().new_agent()
+    qassa_net::agent()
 }

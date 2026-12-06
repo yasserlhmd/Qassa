@@ -40,6 +40,7 @@ qassa-clone = { path = "../../../crates/qassa-clone" }
 qassa-presenter = { path = "../../../crates/qassa-presenter" }
 # Font downloads (the same client the model downloads use).
 ureq = { version = "3", features = ["platform-verifier"] }
+qassa-net = { path = "../../../crates/qassa-net" }
 qassa-sync = { path = "../../../crates/qassa-sync" }
 # v1.7: clip check and ready-to-post check.
 qassa-checks = { path = "../../../crates/qassa-checks" }

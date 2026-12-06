@@ -5529,6 +5529,7 @@ dependencies = [
  "qassa-matte",
  "qassa-media",
  "qassa-music",
+ "qassa-net",
  "qassa-presenter",
  "qassa-speech",
  "qassa-style",
@@ -5555,6 +5556,7 @@ dependencies = [
 name = "qassa-director"
 version = "0.1.0-dev"
 dependencies = [
+ "qassa-net",
  "qassa-timeline",
  "serde",
  "serde_json",
@@ -5599,6 +5601,7 @@ version = "0.1.0-dev"
 dependencies = [
  "miniz_oxide 0.8.9",
  "qassa-media",
+ "qassa-net",
  "qassa-timeline",
  "sha2 0.10.9",
  "thiserror 2.0.21",
@@ -5623,6 +5626,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "qassa-net"
+version = "0.1.0-dev"
+dependencies = [
+ "ureq",
+]
+
+[[package]]
 name = "qassa-presenter"
 version = "0.1.0-dev"
 dependencies = [
@@ -5642,6 +5652,7 @@ name = "qassa-speech"
 version = "0.1.0-dev"
 dependencies = [
  "qassa-media",
+ "qassa-net",
  "qassa-timeline",
  "sha1",
  "thiserror 2.0.21",
@@ -5703,6 +5714,7 @@ dependencies = [
 name = "qassa-voice"
 version = "0.1.0-dev"
 dependencies = [
+ "qassa-net",
  "serde",
  "sha2 0.10.9",
  "thiserror 2.0.21",

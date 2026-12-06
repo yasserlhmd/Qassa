@@ -11,6 +11,7 @@ rust-version.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 ureq = { version = "3", features = ["platform-verifier"] }
+qassa-net = { path = "../qassa-net" }
 sha2 = "0.10"
 
 [lints]

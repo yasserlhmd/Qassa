@@ -202,9 +202,9 @@ fn download(source: &str, dir: &Path, id: &str, progress: &dyn Fn(f32)) -> Resul
 /// picked again to retry.
 fn agent() -> ureq::Agent {
     use std::time::Duration;
-    use ureq::tls::{RootCerts, TlsConfig};
     ureq::Agent::config_builder()
-        .tls_config(TlsConfig::builder().root_certs(RootCerts::PlatformVerifier).build())
+        // The same certificates as every other download (the built-in list on Android).
+        .tls_config(qassa_net::tls_config())
         // Reaching the server.
         .timeout_connect(Some(Duration::from_secs(20)))
         // No bytes for this long: the connection has stalled.

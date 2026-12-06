@@ -1,0 +1,14 @@
+[package]
+name = "qassa-net"
+description = "Qassa's download settings shared by every crate that fetches files: which certificates to trust"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+ureq = { version = "3", features = ["platform-verifier"] }
+
+[lints]
+workspace = true
