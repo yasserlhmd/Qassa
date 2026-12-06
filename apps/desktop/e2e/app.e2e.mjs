@@ -2504,6 +2504,9 @@ test("talking photo: off until turned on, then a photo of a face that agreed tal
   await openRed();
   const imported = await invoke("import_media", { paths: [photo] });
   assert.ok(!imported.error, imported.error);
+  // Imported behind the editor's back: open the project again to see it.
+  await browser.$('[data-testid="back"]').click();
+  await openRed();
   const tl = (await project()).timeline;
   const still = tl.tracks.flatMap((t) => t.clips).find((c) => tl.assets[c.asset]?.kind === "image");
   assert.ok(still, "the photo is on the timeline");
@@ -2511,6 +2514,7 @@ test("talking photo: off until turned on, then a photo of a face that agreed tal
   // Off by default: the window says so and offers nothing.
   await lipSyncOn(still.id);
   assert.ok((await text('[data-testid="lip-sync"]')).includes("Talking photos are off"));
+  await browser.$('[data-testid="lip-sync-source-record"]').click();
   assert.equal(await browser.$('[data-testid="lip-sync-record"]').isEnabled(), false);
   await browser.$('[data-testid="lip-sync"] .modal-row .ghost').click();
 
