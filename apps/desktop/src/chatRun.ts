@@ -1,6 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { api } from "./api";
-import { beatError, MUSIC_LOW } from "./chatMath";
+import { beatError, captionsNeed, MUSIC_LOW } from "./chatMath";
 import { PRESETS as LOOKS } from "./lookMath";
 import { preset } from "./motionMath";
 import { newTitle } from "./titlesMath";
@@ -118,9 +118,20 @@ export async function runStep(step: ChatStep, ctx: RunContext): Promise<StepResu
         return done();
       }
       case "captions": {
+        const want = v === "ar" || v === "en" ? v : null;
         if (hasWords(s) && s.timeline.captions) {
-          if (s.timeline.captions.enabled) return done(false, "alreadyThere");
-          await exec(ctx, { command: "setCaptionStyle", style: { ...s.timeline.captions, enabled: true } } as Command);
+          const need = captionsNeed(s.timeline, want);
+          if (need === "ok") return done(false, "alreadyThere");
+          if (need === "translate") {
+            // Words in another language (English speech, Arabic captions asked for): translate them.
+            const r = await waitFor("translate-done", () => api.translateCaptions(want ?? "en"));
+            if (r.error) return { ok: false, error: r.error };
+            if (r.cancelled) return { ok: false, error: "stopped" };
+            ctx.update(await api.getProject());
+          }
+          const now = ctx.snap().timeline.captions ?? s.timeline.captions;
+          const translated = need === "original" ? false : need === "enable" ? now.translated : true;
+          await exec(ctx, { command: "setCaptionStyle", style: { ...now, enabled: true, translated } } as Command);
           return done();
         }
         return (await writeWords(ctx, v === "ar" || v === "en" ? v : null)) ?? done();

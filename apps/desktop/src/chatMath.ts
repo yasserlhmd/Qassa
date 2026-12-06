@@ -1,6 +1,7 @@
 import { languageName } from "./langNames";
 import type { ChatStep, StepResult } from "./chatRun";
 import type { Key, Lang } from "./i18n";
+import type { Timeline } from "./types";
 
 type T = (key: Key, vars?: Record<string, string | number>) => string;
 
@@ -78,3 +79,22 @@ export function resultText(t: T, r: StepResult): string {
 
 /** Music at or under this volume sits well below a voice. */
 export const MUSIC_LOW = 0.25;
+
+/**
+ * What "add <want> captions" still needs when words are already written:
+ * nothing, turning them on, showing what was said instead of a translation
+ * ("original"), showing an existing translation ("shown"), or a new
+ * translation (e.g. Arabic captions over English speech).
+ */
+export function captionsNeed(tl: Timeline, want: "ar" | "en" | null): "ok" | "enable" | "original" | "shown" | "translate" {
+  const said = Object.values(tl.transcripts ?? {});
+  const tr = Object.values(tl.translations ?? {});
+  const is = (lang: string) => want !== null && lang.toLowerCase().startsWith(want);
+  const translated = !!tl.captions?.translated && tr.length > 0;
+  const enabled = !!tl.captions?.enabled;
+  const showing = translated ? tr : said;
+  if (want === null || showing.every((t) => is(t.language))) return enabled ? "ok" : "enable";
+  if (said.length > 0 && said.every((t) => is(t.language))) return "original";
+  if (tr.length > 0 && tr.every((t) => is(t.language))) return "shown";
+  return "translate";
+}
