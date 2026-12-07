@@ -20,6 +20,8 @@ mod fonts;
 mod idea;
 mod legacy;
 mod library;
+// v1.11 No filming: the optional AI pack (pictures, clips, music from words; depth motion).
+mod make;
 mod matte;
 mod models;
 mod music;
@@ -510,6 +512,8 @@ fn export_video(app: AppHandle, engine: Shared, exporting: State<Exporting>, pat
         running.store(false, Ordering::SeqCst);
         let done = match result {
             Ok(Ok(())) => {
+                // What AI made in it is said in a note beside the video.
+                make::write_note(&timeline, &path);
                 let place = phone::keep_export(&app, std::slice::from_ref(&path)).place;
                 ExportDone { path, error: None, cancelled: false, place }
             }
@@ -640,6 +644,7 @@ pub fn run() {
         .manage(basics::Recorder::default())
         .manage(myvoice::YourVoice::default())
         .manage(presenter::Presenting::default())
+        .manage(make::Making::default())
         .manage(sync::SyncState::default())
         .invoke_handler(tauri::generate_handler![
             get_project,
@@ -762,6 +767,14 @@ pub fn run() {
             myvoice::voice_change_clip,
             myvoice::fix_word_record,
             myvoice::fix_word_voice,
+            make::make_state,
+            make::make_install,
+            make::make_cancel,
+            make::make_remove,
+            make::make_picture,
+            make::make_clip,
+            make::make_depth,
+            make::make_music,
             presenter::presenter_state,
             presenter::presenter_install,
             presenter::presenter_cancel,

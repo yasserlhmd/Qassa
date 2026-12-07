@@ -1,0 +1,28 @@
+[package]
+name = "qassa-make"
+description = "Qassa's optional AI pack: pictures, short clips and music made from words, and depth motion for a still photo, on the person's own computer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+qassa-timeline = { path = "../qassa-timeline" }
+qassa-media = { path = "../qassa-media" }
+qassa-engine = { path = "../qassa-engine" }
+qassa-clone = { path = "../qassa-clone" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tract-onnx = "0.23"
+sha2 = "0.10"
+# The stable-diffusion.cpp builds come as zip files (stored or deflated).
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+
+[dev-dependencies]
+# Writes the tiny stand-in depth model the tests run through tract.
+prost = "0.14"
+
+[lints]
+workspace = true
