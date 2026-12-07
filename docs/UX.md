@@ -65,8 +65,8 @@ editors (CapCut, InShot) became the default for beginners. Sources are at the en
     what is inside, and its defaults are good enough that most people never open it.
     Open or closed is remembered per panel. In the editor, the main row shows Add clips,
     Captions, Text, Titles and Music, plus Volume, Speed, Cut and Delete; Library, Copy a
-    style, Shorts, Vertical, Look, Background, Motion, Crop and Layout wait behind
-    **More tools**. (Training wheels and progressive disclosure, see the Nielsen Norman
+    style, Shorts, Vertical, Look, Background, Scenes (no filming), Motion, Crop and Layout
+    wait behind **More tools**. (Training wheels and progressive disclosure, see the Nielsen Norman
     Group sources below: beginners are faster and learn more, and later become faster
     experts than people who saw everything from day one.)
 13. **Set up once, out of the way.** Things set once (brand kit, AI models, your devices,

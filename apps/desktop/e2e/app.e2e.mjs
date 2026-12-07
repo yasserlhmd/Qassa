@@ -2928,6 +2928,130 @@ test("seven pro tools by hand and by asking: speed curve, 3D, colour steps, part
   await browser.keys("Escape");
 });
 
+// ---- No filming ----
+
+const nfStep = () => browser.$('[data-testid="no-filming"]').getAttribute("data-step");
+async function nfMake() {
+  await browser.waitUntil(async () => browser.$('[data-testid="nf-make"]').isEnabled(), { timeout: 20000, timeoutMsg: "Make it stays off" });
+  // A toast left from an earlier test is not this one's failure.
+  const toasts = () => browser.execute(() => [...document.querySelectorAll(".toast-error")].map((t) => t.textContent).join("|"));
+  const before = await toasts();
+  const fresh = async () => {
+    const now = await toasts();
+    return now && now !== before ? now : "";
+  };
+  await browser.$('[data-testid="nf-make"]').click();
+  await browser
+    .waitUntil(async () => !(await browser.$('[data-testid="no-filming"]').isExisting()) || Boolean(await fresh()), { timeout: 90000, timeoutMsg: "the scenes were not made" })
+    .catch(async (e) => {
+      await shot("nf-fail");
+      console.log("# NF", await text('[data-testid="no-filming"]'), await browser.$('[data-testid="nf-make"]').isEnabled());
+      throw e;
+    });
+  const failed = await fresh();
+  assert.ok(!failed, failed);
+}
+
+test("no filming: a photo story from two photos, faces kept in view, music on the beat", async () => {
+  const photo = (name, src) => {
+    const path = join(work, `${name}.jpg`);
+    execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "lavfi", "-i", src, "-frames:v", "1", path]);
+    return path;
+  };
+  const a = photo("trip-1", "testsrc2=size=800x600");
+  const b = photo("trip-2", "color=c=0x3366aa:size=600x800");
+  await toHome();
+  await browser.$('[data-testid="make-no-filming"]').click();
+  await browser.$('[data-testid="no-filming"]').waitForExist();
+  assert.equal(await nfStep(), "have");
+  // Only choices that work today: no dead buttons.
+  assert.deepEqual(await browser.execute(() => [...document.querySelectorAll('[data-testid^="nf-have-"]')].map((b) => b.dataset.testid)), ["nf-have-idea", "nf-have-photos", "nf-have-audio", "nf-have-product"]);
+  await browser.pause(300);
+  await shot("no-filming-have");
+  await browser.$('[data-testid="nf-have-photos"]').click();
+  await browser.waitUntil(async () => (await nfStep()) === "make");
+  await browser.execute((p) => { window.__qassaPickFiles = () => p; }, [a, b]);
+  await browser.$('[data-testid="nf-add-photos"]').click();
+  await browser.waitUntil(async () => (await browser.$$('[data-testid="nf-photo"]')).length === 2, { timeoutMsg: "the photos were not added" });
+  await browser.execute(() => { delete window.__qassaPickFiles; });
+  assert.equal((await browser.$$('[data-testid="nf-look"]')).length, 3, "three looks to pick from");
+  await browser.pause(600);
+  await shot("no-filming-photos");
+  await nfMake();
+  const tl = (await project()).timeline;
+  const main = tl.tracks.find((t) => t.kind === "video" && t.clips.length > 0);
+  assert.ok(main, JSON.stringify(tl.tracks.map((t) => t.name)));
+  assert.equal(main.clips.length, 2, "a scene per photo");
+  assert.deepEqual(main.clips.map((c) => tl.assets[c.asset].path), [a, b]);
+  assert.ok(main.clips.every((c) => c.framing && c.motion?.keys.length === 2), "photos fill the frame and move");
+  assert.ok(tl.tracks.some((t) => t.kind === "audio" && t.clips.length > 0), "music under it");
+});
+
+test("no filming: words that move, read by a computer voice, in Arabic", async () => {
+  await toHome();
+  await browser.$("button=العربية").click();
+  await browser.$('[data-testid="make-no-filming"]').click();
+  await browser.$('[data-testid="nf-have-idea"]').click();
+  await browser.waitUntil(async () => (await nfStep()) === "make");
+  await browser.$('[data-testid="nf-kind-kinetic"]').click();
+  await setInput('[data-testid="nf-text"]', "صوِّر قرب النافذة.\nأمسِك الهاتف بيدين.");
+  await browser.waitUntil(async () => (await browser.$$('[data-testid="nf-tts-voice"]')).length > 0, { timeoutMsg: "no computer voice offered" });
+  assert.equal(await browser.$('[data-testid="nf-tts-voice"]').getAttribute("aria-checked"), "true", "a computer voice is picked first");
+  await browser.pause(400);
+  await shot("no-filming-words-ar");
+  await nfMake();
+  const tl = (await project()).timeline;
+  const voices = tl.tracks.find((t) => t.name === "Voice-over");
+  const pictures = tl.tracks.find((t) => t.kind === "video" && t.clips.length > 0);
+  assert.ok(voices && pictures, JSON.stringify(tl.tracks.map((t) => t.name)));
+  assert.equal(voices.clips.length, 2, "each line read aloud");
+  assert.equal(pictures.clips.length, 2, "a scene per line");
+  // The lines are the captions, word for word with their marks, timed to the voice.
+  const words = Object.values(tl.transcripts ?? {}).flatMap((t) => t.words.map((w) => w.text));
+  assert.ok(words.includes("صوِّر") && words.includes("أمسِك"), words.join(" "));
+  assert.equal(tl.captions.place, "middle");
+  assert.ok(voices.clips.every((c) => tl.assets[c.asset].path.includes("voice")), "named as a computer voice for the AI label");
+  await browser.$('[data-testid="back"]').click();
+  await browser.$("button=English").click();
+});
+
+test("no filming: scenes added to a filmed video at the playhead, on top, one undo step", async () => {
+  await toHome();
+  await browser.$('[data-testid="new-video"]').click();
+  await browser.$('[data-format="vertical"]').click();
+  await browser.$(".empty").waitForExist();
+  const imported = await invoke("import_media", { paths: [join(work, "red.mp4")] });
+  assert.ok(!imported.error, imported.error);
+  const filmed = imported.timeline.tracks.flatMap((t) => t.clips).length;
+  await browser.$('[data-testid="back"]').click();
+  await browser.$(`.project-card[title="${imported.projectPath}"]`).click();
+  await browser.waitUntil(async () => (await clips()).length === 1, { timeout: 15000, timeoutMsg: "the filmed video never opened" });
+  const tools = await browser.$('[data-testid="more-tools"]');
+  await tools.waitForExist();
+  if ((await tools.getAttribute("aria-expanded")) !== "true") await tools.click();
+  await browser.$('[data-testid="add-scenes"]').click();
+  await browser.$('[data-testid="no-filming"][data-broll="yes"]').waitForExist({ timeoutMsg: "no B-roll window" });
+  await browser.$('[data-testid="nf-have-idea"]').click();
+  await browser.$('[data-testid="nf-kind-list"]').click();
+  await setInput('[data-testid="nf-text"]', "Two tips\nFace the window\nHold it steady");
+  await browser.$('[data-testid="nf-no-voice"]').click();
+  assert.equal(await browser.$('[data-testid="nf-over-top"]').getAttribute("aria-checked"), "true", "on top by default");
+  await browser.pause(400);
+  await shot("no-filming-broll");
+  await nfMake();
+  const snap = await project();
+  const tl = snap.timeline;
+  const top = tl.tracks.find((t) => t.name === "On top");
+  assert.ok(top, JSON.stringify(tl.tracks.map((t) => t.name)));
+  assert.equal(top.clips.length, 3, "a heading and two numbered cards");
+  assert.equal(top.clips[0].start, 0, "at the playhead");
+  assert.deepEqual(tl.titles.map((t) => t.text), ["Two tips", "1. Face the window", "2. Hold it steady"]);
+  assert.equal(tl.settings.height, 1920);
+  assert.equal(snap.undoLabel, "Add scenes");
+  const undone = await invoke("undo", {});
+  assert.equal(undone.timeline.tracks.flatMap((t) => t.clips).length, filmed, "the filmed video is as it was");
+});
+
 test("a project from a newer Qassa opens read-only and is never saved over", async () => {
   await toHome();
   const file = join(library, "From a newer Qassa.qassa");
