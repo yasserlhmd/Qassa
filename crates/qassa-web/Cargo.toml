@@ -11,7 +11,8 @@ publish = false
 [lib]
 crate-type = ["cdylib", "rlib"]
 
-[dependencies]
+# The crate is empty off the web, so every dependency is web-only.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
 serde.workspace = true
 serde_json.workspace = true
 qassa-timeline = { path = "../qassa-timeline" }
@@ -19,8 +20,6 @@ qassa-media = { path = "../qassa-media" }
 qassa-engine = { path = "../qassa-engine" }
 qassa-matte = { path = "../qassa-matte" }
 qassa-checks = { path = "../qassa-checks" }
-
-[target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "0.2"
 # Random numbers come from the browser (crypto.getRandomValues).
 getrandom02 = { package = "getrandom", version = "0.2", features = ["js"] }

@@ -223,7 +223,7 @@ impl VideoDecoder {
             None => {
                 STORE.with(|s| s.borrow_mut().wanted.push((self.path.clone(), t)));
                 let mut data = vec![0u8; (w * h * 4) as usize];
-                for px in data.chunks_exact_mut(4) {
+                for px in data.as_chunks_mut::<4>().0 {
                     px[3] = 255;
                 }
                 Ok(RgbaFrame { width: w, height: h, data, time: t })
@@ -322,7 +322,7 @@ impl AudioDecoder {
         };
         let frames = samples.len() / 2;
         let ratio = *src_rate as f64 / self.rate.max(1) as f64;
-        for (i, o) in out.chunks_exact_mut(2).enumerate() {
+        for (i, o) in out.as_chunks_mut::<2>().0.iter_mut().enumerate() {
             let pos = (start + i as i64) as f64 * ratio;
             if pos < 0.0 {
                 continue;
