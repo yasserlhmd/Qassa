@@ -486,3 +486,17 @@ export const presenterApi = {
   /** In the background; see "presenter-progress" / "presenter-done". */
   lipSync: (clip: string, person: string, source: WordsSource, tag: string | null) => invoke<void>("presenter_lip_sync", { clip, person, source, tag }),
 };
+
+// No filming: scenes made from words, photos, audio or a product.
+import type { Background, ScenePlan } from "./sceneMath";
+export interface PhotoFace { width: number; height: number; face: [number, number] | null }
+export const sceneApi = {
+  /** Each photo's shape and biggest face (null for a file that isn't a picture). */
+  faces: (paths: string[]) => invoke<(PhotoFace | null)[]>("scene_faces", { paths }),
+  /** A small picture of a scene's background. */
+  async preview(background: Background, focus: [number, number] | null, width: number, height: number): Promise<ImageData> {
+    return toImage(await invoke<ArrayBuffer>("scene_preview", { background, focus, width, height }));
+  },
+  /** Puts the plan on the open project's timeline, one undo step ("Add scenes"). */
+  place: (plan: ScenePlan) => invoke<Snapshot>("scene_place", { plan }),
+};

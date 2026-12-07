@@ -1,0 +1,1014 @@
+//! No filming: scenes made from what someone has (words, photos, audio, a
+//! product) put on the timeline as ordinary items, so every tool still
+//! works on them. The plan comes from the interface (sceneMath.ts); this
+//! side only draws the still backgrounds (a colour fade, a blurred photo, a
+//! whole photo on a colour, a moving waveform strip), finds faces in
+//! photos, times the words against the voice (the script-true captions'
+//! matching, spread evenly when nothing can listen) and applies everything
+//! as one undo step.
+//!
+//! A plan goes at the end of the main track (a new video), on a track on
+//! top from a moment (B-roll that keeps the sound), or instead of a stretch
+//! of the main track.
+
+use crate::{snapshot, Shared, Snapshot};
+use qassa_engine::Engine;
+use qassa_media::{RgbaFrame, VideoDecoder};
+use qassa_speech::align::split_take;
+use qassa_timeline::{
+    AiMade, Asset, AssetKind, CaptionStyle, Clip, FocusKey, Framing, Id, Layout, Motion, MotionKey, Op, Time, Title, TitleLook, TitleMotion, Track, TrackKind,
+    Transcript, Transition, TransitionKind, Word,
+};
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::sync::PoisonError;
+use tauri::ipc::Response;
+use tauri::AppHandle;
+
+pub const SCENES_LABEL: &str = "Add scenes";
+/// Seconds of sound a waveform strip shows across its box.
+const WAVE_WINDOW: f64 = 6.0;
+/// One still per this many seconds of waveform, so no picture is too wide.
+const WAVE_CHUNK: f64 = 60.0;
+const FADE_SECONDS: f64 = 0.4;
+/// Loudness peaks read per second for a waveform.
+const WAVE_PER_SECOND: u32 = 50;
+
+fn code(c: &str) -> String {
+    format!("scenes:{c}")
+}
+
+/// What is behind a scene's words.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Background {
+    /// A top-to-bottom fade between two colours ("#rrggbb").
+    Gradient { top: String, bottom: String },
+    /// The photo filling the frame, looking at the scene's focus.
+    Photo { path: String },
+    /// The photo filling the frame, blurred and dimmed for words on top.
+    Blur { path: String },
+    /// The whole photo (never cropped) on a colour fade: a product shot.
+    /// `size` is its largest side as a part of the frame, `y` its middle.
+    Framed { path: String, top: String, bottom: String, size: f32, y: f32 },
+    /// The whole photo on a blurred copy of itself: cover art.
+    Art { path: String, size: f32, y: f32 },
+}
+
+/// A motion key, `at` seconds into the scene.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Key {
+    pub at: f64,
+    pub scale: f32,
+    pub x: f32,
+    pub y: f32,
+    #[serde(default = "one")]
+    pub opacity: f32,
+}
+
+fn one() -> f32 {
+    1.0
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Scene {
+    pub seconds: f64,
+    pub background: Background,
+    /// Where a photo background looks (a face), as parts of the photo.
+    #[serde(default)]
+    pub focus: Option<[f32; 2]>,
+    #[serde(default)]
+    pub motion: Vec<Key>,
+    /// Fades in from the scene before it.
+    #[serde(default)]
+    pub fade: bool,
+    /// A framed photo's own background taken out (the existing background
+    /// removal): the photo goes on top in its box, with the colour behind.
+    #[serde(default)]
+    pub cutout: bool,
+}
+
+/// Words on screen, `start` seconds after the plan's start.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TitleSpec {
+    pub text: String,
+    pub start: f64,
+    pub seconds: f64,
+    #[serde(default)]
+    pub look: TitleLook,
+    #[serde(default)]
+    pub motion: TitleMotion,
+}
+
+/// A sound file `start` seconds after the plan's start.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudioSpec {
+    pub path: String,
+    pub start: f64,
+    /// The words it says (a script, lyrics), line by line: they become its
+    /// captions, timed to the sound.
+    #[serde(default)]
+    pub lines: Vec<String>,
+    /// Listen to it (when speech recognition is ready) for word timing, or
+    /// for its captions when there are no lines.
+    #[serde(default)]
+    pub hear: bool,
+    #[serde(default)]
+    pub language: String,
+    /// Each line stays up until the next begins (lyrics, recitation).
+    #[serde(default)]
+    pub hold_lines: bool,
+    /// The AI mark of a copied voice, as it came from reading.
+    #[serde(default)]
+    pub mark: Option<AiMade>,
+    /// The audio track's name: "Voice-over" or "Audio".
+    #[serde(default = "voice_track")]
+    pub track: String,
+}
+
+fn voice_track() -> String {
+    "Voice-over".into()
+}
+
+/// A box in parts of the frame.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BoxSpec {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+/// A moving waveform of a sound file, in a box on a track on top.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WaveSpec {
+    pub audio: String,
+    pub start: f64,
+    pub seconds: f64,
+    #[serde(rename = "box")]
+    pub area: BoxSpec,
+    pub colour: String,
+    pub back: String,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Mode {
+    /// After everything on the main track (a new video).
+    #[default]
+    End,
+    /// On a track on top, from `at`: the sound below keeps playing.
+    Overlay,
+    /// Instead of `at`..`until` on the main track.
+    Replace,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Place {
+    #[serde(default)]
+    pub mode: Mode,
+    #[serde(default)]
+    pub at: f64,
+    #[serde(default)]
+    pub until: f64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Plan {
+    #[serde(default)]
+    pub place: Place,
+    pub scenes: Vec<Scene>,
+    #[serde(default)]
+    pub titles: Vec<TitleSpec>,
+    #[serde(default)]
+    pub audio: Vec<AudioSpec>,
+    #[serde(default)]
+    pub waves: Vec<WaveSpec>,
+    /// A caption style for the words (a new video only).
+    #[serde(default)]
+    pub captions: Option<CaptionStyle>,
+}
+
+// ---- Pictures ----
+
+pub fn hex(s: &str) -> [u8; 3] {
+    let s = s.trim().trim_start_matches('#');
+    let byte = |i: usize| s.get(i..i + 2).and_then(|h| u8::from_str_radix(h, 16).ok()).unwrap_or(0);
+    if s.len() == 6 {
+        [byte(0), byte(2), byte(4)]
+    } else {
+        [0, 0, 0]
+    }
+}
+
+fn blank(w: u32, h: u32) -> RgbaFrame {
+    RgbaFrame { width: w, height: h, data: vec![255; (w * h * 4) as usize], time: Time::ZERO }
+}
+
+/// A top-to-bottom fade from `top` to `bottom`, `w` by `h`.
+pub fn fade(w: u32, h: u32, top: [u8; 3], bottom: [u8; 3]) -> RgbaFrame {
+    let mut f = blank(w, h);
+    for y in 0..h {
+        let k = y as f32 / h.max(2).saturating_sub(1) as f32;
+        let px = [0, 1, 2].map(|i| (top[i] as f32 + (bottom[i] as f32 - top[i] as f32) * k).round() as u8);
+        for x in 0..w {
+            let i = ((y * w + x) * 4) as usize;
+            f.data[i..i + 3].copy_from_slice(&px);
+        }
+    }
+    f
+}
+
+/// Bilinear resize to exactly `w` by `h`.
+pub fn resize(src: &RgbaFrame, w: u32, h: u32) -> RgbaFrame {
+    let mut out = blank(w, h);
+    if src.width == 0 || src.height == 0 {
+        return out;
+    }
+    let (sx, sy) = (src.width as f32 / w as f32, src.height as f32 / h as f32);
+    for y in 0..h {
+        let fy = ((y as f32 + 0.5) * sy - 0.5).clamp(0.0, (src.height - 1) as f32);
+        let (y0, ty) = (fy.floor() as u32, fy.fract());
+        let y1 = (y0 + 1).min(src.height - 1);
+        for x in 0..w {
+            let fx = ((x as f32 + 0.5) * sx - 0.5).clamp(0.0, (src.width - 1) as f32);
+            let (x0, tx) = (fx.floor() as u32, fx.fract());
+            let x1 = (x0 + 1).min(src.width - 1);
+            let at = |xx: u32, yy: u32, c: usize| src.data[((yy * src.width + xx) * 4) as usize + c] as f32;
+            let o = ((y * w + x) * 4) as usize;
+            for c in 0..4 {
+                let top = at(x0, y0, c) * (1.0 - tx) + at(x1, y0, c) * tx;
+                let bottom = at(x0, y1, c) * (1.0 - tx) + at(x1, y1, c) * tx;
+                out.data[o + c] = (top * (1.0 - ty) + bottom * ty).round() as u8;
+            }
+        }
+    }
+    out
+}
+
+/// A box blur of radius `r`, across then down, three times (close to a Gaussian).
+pub fn blur(f: &mut RgbaFrame, r: u32) {
+    let (w, h) = (f.width as i64, f.height as i64);
+    let r = r as i64;
+    for _ in 0..3 {
+        for pass in 0..2 {
+            let src = f.data.clone();
+            let (outer, inner) = if pass == 0 { (h, w) } else { (w, h) };
+            for o in 0..outer {
+                for i in 0..inner {
+                    let mut sum = [0u32; 3];
+                    let mut n = 0;
+                    for d in -r..=r {
+                        let j = (i + d).clamp(0, inner - 1);
+                        let (x, y) = if pass == 0 { (j, o) } else { (o, j) };
+                        let p = ((y * w + x) * 4) as usize;
+                        for c in 0..3 {
+                            sum[c] += src[p + c] as u32;
+                        }
+                        n += 1;
+                    }
+                    let (x, y) = if pass == 0 { (i, o) } else { (o, i) };
+                    let p = ((y * w + x) * 4) as usize;
+                    for c in 0..3 {
+                        f.data[p + c] = (sum[c] / n) as u8;
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn dim(f: &mut RgbaFrame, by: f32) {
+    for px in f.data.as_chunks_mut::<4>().0.iter_mut() {
+        for c in px.iter_mut().take(3) {
+            *c = (*c as f32 * by).round() as u8;
+        }
+    }
+}
+
+/// Lays `src` over `dst` with its top-left corner at (`x`, `y`).
+fn paste(dst: &mut RgbaFrame, src: &RgbaFrame, x: i64, y: i64) {
+    for sy in 0..src.height as i64 {
+        let dy = y + sy;
+        if dy < 0 || dy >= dst.height as i64 {
+            continue;
+        }
+        for sx in 0..src.width as i64 {
+            let dx = x + sx;
+            if dx < 0 || dx >= dst.width as i64 {
+                continue;
+            }
+            let s = ((sy * src.width as i64 + sx) * 4) as usize;
+            let d = ((dy * dst.width as i64 + dx) * 4) as usize;
+            let a = src.data[s + 3] as f32 / 255.0;
+            for c in 0..3 {
+                dst.data[d + c] = (dst.data[d + c] as f32 * (1.0 - a) + src.data[s + c] as f32 * a).round() as u8;
+            }
+        }
+    }
+}
+
+/// The size a `pw` by `ph` picture takes when its larger side is `size` of
+/// the frame's shorter side, kept inside the frame.
+pub fn framed_size(pw: u32, ph: u32, w: u32, h: u32, size: f32) -> (u32, u32) {
+    let most = (w.min(h) as f32 * size.clamp(0.1, 1.0)).max(2.0);
+    let scale = (most / pw.max(ph).max(1) as f32).min(w as f32 / pw.max(1) as f32).min(h as f32 / ph.max(1) as f32);
+    (((pw as f32 * scale).round() as u32).max(2), ((ph as f32 * scale).round() as u32).max(2))
+}
+
+fn open(path: &str) -> Result<VideoDecoder, String> {
+    VideoDecoder::open(path).map_err(|_| code("photo"))
+}
+
+/// The photo at `path` filling `w` by `h`, looking at `focus`.
+fn covered(path: &str, w: u32, h: u32, focus: (f32, f32)) -> Result<RgbaFrame, String> {
+    let frame = open(path)?.frame_covering(Time::ZERO, w, h).map_err(|e| e.to_string())?;
+    let (_, _, x, y) = qassa_timeline::cover_crop(frame.width, frame.height, w, h, focus);
+    let mut out = blank(w, h);
+    paste(&mut out, &frame, -(x as i64), -(y as i64));
+    Ok(out)
+}
+
+/// The photo blurred over the whole frame (worked on small, then enlarged).
+fn blurred(path: &str, w: u32, h: u32) -> Result<RgbaFrame, String> {
+    let (sw, sh) = ((w / 12).max(8), (h / 12).max(8));
+    let mut small = covered(path, sw, sh, (0.5, 0.5))?;
+    blur(&mut small, 2);
+    let mut out = resize(&small, w, h);
+    dim(&mut out, 0.62);
+    Ok(out)
+}
+
+/// The whole photo, `size` of the frame, its middle at `y`, over `back`.
+fn whole_on(path: &str, mut back: RgbaFrame, size: f32, y: f32) -> Result<RgbaFrame, String> {
+    let info = qassa_media::probe(path).map_err(|_| code("photo"))?;
+    let (pw, ph) = (info.width.max(1), info.height.max(1));
+    let (w, h) = (back.width, back.height);
+    let (fw, fh) = framed_size(pw, ph, w, h, size);
+    let photo = open(path)?.frame_covering(Time::ZERO, fw, fh).map_err(|e| e.to_string())?;
+    let photo = if (photo.width, photo.height) == (fw, fh) { photo } else { resize(&photo, fw, fh) };
+    let top = ((y.clamp(0.0, 1.0) * h as f32) - fh as f32 / 2.0).round().clamp(0.0, (h - fh.min(h)) as f32) as i64;
+    paste(&mut back, &photo, (w as i64 - fw as i64) / 2, top);
+    Ok(back)
+}
+
+/// A scene's background as a picture `w` by `h`.
+pub fn draw(bg: &Background, focus: Option<[f32; 2]>, w: u32, h: u32) -> Result<RgbaFrame, String> {
+    let (w, h) = (w.max(2), h.max(2));
+    match bg {
+        Background::Gradient { top, bottom } => Ok(fade(w, h, hex(top), hex(bottom))),
+        Background::Photo { path } => covered(path, w, h, focus.map_or((0.5, 0.5), |f| (f[0], f[1]))),
+        Background::Blur { path } => blurred(path, w, h),
+        Background::Framed { path, top, bottom, size, y } => whole_on(path, fade(w, h, hex(top), hex(bottom)), *size, *y),
+        Background::Art { path, size, y } => whole_on(path, blurred(path, w, h)?, *size, *y),
+    }
+}
+
+/// The peaks (0 to 255, `per_second` a second) from `from` to `to` seconds
+/// drawn as bars, `h` high, starting `pad` pixels in; `rate` pixels per second.
+pub fn wave_strip(peaks: &[u8], per_second: u32, (from, to): (f64, f64), h: u32, pad: u32, rate: f64, (colour, back): ([u8; 3], [u8; 3])) -> RgbaFrame {
+    let w = (pad as f64 * 2.0 + rate * (to - from)).ceil().max(2.0) as u32;
+    let mut f = fade(w, h, back, back);
+    let bar = 3u32;
+    let gap = 2u32;
+    let mut x = pad;
+    while x + bar <= w.saturating_sub(pad) {
+        let t0 = from + (x - pad) as f64 / rate;
+        let t1 = from + (x - pad + bar + gap) as f64 / rate;
+        let (i0, i1) = ((t0 * per_second as f64) as usize, ((t1 * per_second as f64).ceil() as usize).max((t0 * per_second as f64) as usize + 1));
+        let peak = peaks.get(i0..i1.min(peaks.len())).and_then(|p| p.iter().max().copied()).unwrap_or(0) as f32 / 255.0;
+        let tall = ((peak.sqrt() * 0.86 + 0.06) * h as f32).round() as u32;
+        let top = (h - tall.min(h)) / 2;
+        for yy in top..top + tall.min(h) {
+            for xx in x..x + bar {
+                let i = ((yy * w + xx) * 4) as usize;
+                f.data[i..i + 3].copy_from_slice(&colour);
+            }
+        }
+        x += bar + gap;
+    }
+    f
+}
+
+/// Focus keys that slide a strip `strip_w` wide through a box `view` wide
+/// over `seconds`, at `rate` pixels a second: the moment heard stays in the
+/// middle of the box.
+pub fn wave_focus(strip_w: u32, view: u32, rate: f64, seconds: f64) -> Framing {
+    let s = strip_w.max(1) as f32;
+    let a = view as f32 / 2.0 / s;
+    let b = (view as f64 / 2.0 + rate * seconds) as f32 / s;
+    Framing {
+        keys: vec![FocusKey { at: Time::ZERO, x: a.clamp(0.0, 1.0), y: 0.5 }, FocusKey { at: Time::from_seconds(seconds), x: b.clamp(0.0, 1.0), y: 0.5 }],
+    }
+}
+
+// ---- Words ----
+
+/// The last word of each line lasts until the next line's first word
+/// starts (and a moment longer), so captions show one whole line at a time.
+/// `lines` must give exactly `words`' words, else nothing changes.
+pub fn hold_lines(words: &mut [Word], lines: &[String]) {
+    let counts: Vec<usize> = lines.iter().map(|l| l.split_whitespace().count()).filter(|n| *n > 0).collect();
+    if counts.iter().sum::<usize>() != words.len() {
+        return;
+    }
+    let mut at = 0;
+    for n in counts.iter().take(counts.len().saturating_sub(1)) {
+        at += n;
+        let next = words[at].start;
+        let last = &mut words[at - 1];
+        last.end = last.end.max(next + Time(1));
+    }
+}
+
+/// The words of a sound file: its lines timed to what is heard (spread over
+/// the sound by length when nothing could be heard line by line), or what
+/// was heard when there are no lines.
+pub fn words_for(lines: &[String], heard: &[Word], length: Time, hold: bool) -> Vec<Word> {
+    let lines: Vec<String> = lines.iter().map(|l| l.trim().to_owned()).filter(|l| !l.is_empty()).collect();
+    if lines.is_empty() {
+        return heard.to_vec();
+    }
+    let parts = split_take(&lines, heard, length);
+    let mut words = crate::script::take_words(&lines, heard, &parts);
+    if hold {
+        hold_lines(&mut words, &lines);
+    }
+    words
+}
+
+// ---- Placing ----
+
+/// The main track: the first video track that is not on top.
+fn main_track(tl: &qassa_timeline::Timeline) -> Option<&Track> {
+    tl.tracks.iter().find(|t| t.kind == TrackKind::Video && !t.name.starts_with("On top"))
+}
+
+/// A track of `kind` named `name…` free from `a` to `b`, or a new one (its
+/// op pushed): on top of everything for video, below for audio.
+fn free_track(
+    engine: &mut Engine,
+    tl: &qassa_timeline::Timeline,
+    ops: &mut Vec<Op>,
+    made: &mut Vec<Track>,
+    (kind, name): (TrackKind, &str),
+    (a, b): (Time, Time),
+) -> Id {
+    let free = |t: &Track| t.kind == kind && t.name.starts_with(name) && !t.locked && t.clips.iter().all(|c| c.end() <= a || c.start >= b);
+    if let Some(t) = made.iter().find(|t| free(t)).or_else(|| tl.tracks.iter().find(|t| free(t))) {
+        return t.id.clone();
+    }
+    let count = tl.tracks.iter().chain(made.iter()).filter(|t| t.name.starts_with(name)).count();
+    let mut t = Track::new(engine.new_id("track"), kind);
+    t.name = if count == 0 { name.into() } else { format!("{name} {}", count + 1) };
+    let index = if kind == TrackKind::Video { 0 } else { tl.tracks.len() + made.len() };
+    ops.push(Op::AddTrack { index, track: t.clone() });
+    made.push(t.clone());
+    t.id
+}
+
+/// Takes `a`..`b` out of a track's clips: ones inside go, ones across are
+/// cut short or split. Later clips stay where they are.
+pub fn clear_ops(engine: &mut Engine, track: &Track, a: Time, b: Time) -> Vec<Op> {
+    let mut ops = Vec::new();
+    for c in &track.clips {
+        let (s, e) = (c.start, c.end());
+        if e <= a || s >= b {
+            continue;
+        }
+        let keep_left = s < a;
+        let keep_right = e > b;
+        match (keep_left, keep_right) {
+            (false, false) => ops.push(Op::RemoveClip { clip: c.id.clone() }),
+            (true, false) => ops.push(Op::SetClipRange { clip: c.id.clone(), start: s, source_in: c.source_in, duration: a - s }),
+            (false, true) => ops.push(Op::SetClipRange { clip: c.id.clone(), start: b, source_in: c.source_at(b), duration: e - b }),
+            (true, true) => {
+                ops.push(Op::SetClipRange { clip: c.id.clone(), start: s, source_in: c.source_in, duration: a - s });
+                let mut right = c.clone();
+                right.id = engine.new_id("clip");
+                right.start = b;
+                right.source_in = c.source_at(b);
+                right.duration = e - b;
+                right.transition = None;
+                ops.push(Op::InsertClip { track: track.id.clone(), clip: right });
+            }
+        }
+    }
+    ops
+}
+
+fn motion_of(keys: &[Key]) -> Option<Motion> {
+    if keys.is_empty() {
+        return None;
+    }
+    let keys = keys
+        .iter()
+        .map(|k| MotionKey {
+            scale: k.scale.clamp(0.1, 8.0),
+            x: k.x,
+            y: k.y,
+            opacity: k.opacity.clamp(0.0, 1.0),
+            ..MotionKey::at(Time::from_seconds(k.at.max(0.0)))
+        })
+        .collect();
+    Some(Motion { keys })
+}
+
+/// Everything a plan needs from files, already read: one picture per scene,
+/// one sound (with its words) per audio, and the waveform stills (with
+/// their start and length in seconds, and their scrolling) per wave.
+pub struct Ready {
+    pub pictures: Vec<Asset>,
+    /// Per scene, a photo to cut out, its box and the colour behind it.
+    pub cutouts: Vec<Option<(Asset, Layout, String)>>,
+    pub audio: Vec<(Asset, Option<Transcript>)>,
+    pub waves: Vec<Vec<(Asset, f64, f64, Framing)>>,
+}
+
+/// The edits that put `plan` on the timeline. Asset ids must be set.
+pub fn plan_ops(engine: &mut Engine, plan: &Plan, ready: &Ready) -> Result<Vec<Op>, String> {
+    if plan.scenes.is_empty() || ready.pictures.len() != plan.scenes.len() {
+        return Err(code("empty"));
+    }
+    let tl = engine.timeline().clone();
+    let mut ops: Vec<Op> = Vec::new();
+    let mut made: Vec<Track> = Vec::new();
+    let total: f64 = plan.scenes.iter().map(|s| s.seconds.max(0.1)).sum();
+    let place = plan.place;
+    let (origin, track) = match place.mode {
+        Mode::End => {
+            let track = match main_track(&tl) {
+                Some(t) => t.id.clone(),
+                None => {
+                    let mut t = Track::new(engine.new_id("track"), TrackKind::Video);
+                    t.name = "Video 1".into();
+                    // Below any track on top, above every sound.
+                    let index = tl.tracks.iter().take_while(|t| t.kind == TrackKind::Video).count();
+                    ops.push(Op::AddTrack { index, track: t.clone() });
+                    made.push(t.clone());
+                    t.id
+                }
+            };
+            (main_track(&tl).map_or(Time::ZERO, Track::end), track)
+        }
+        Mode::Overlay => {
+            let at = Time::from_seconds(place.at.max(0.0));
+            (at, free_track(engine, &tl, &mut ops, &mut made, (TrackKind::Video, "On top"), (at, at + Time::from_seconds(total))))
+        }
+        Mode::Replace => {
+            let main = main_track(&tl).ok_or_else(|| code("noMain"))?.clone();
+            let (a, b) = (Time::from_seconds(place.at.max(0.0)), Time::from_seconds(place.until.max(place.at)));
+            if b <= a {
+                return Err(code("noStretch"));
+            }
+            ops.extend(clear_ops(engine, &main, a, b));
+            (a, main.id.clone())
+        }
+    };
+    let off = |s: f64| origin + Time::from_seconds(s.max(0.0));
+    // Pictures, one after another; the last fills a replaced stretch exactly.
+    let mut added: Vec<Id> = Vec::new();
+    let mut at = origin;
+    let end = if place.mode == Mode::Replace { Some(Time::from_seconds(place.until)) } else { None };
+    for (i, (scene, picture)) in plan.scenes.iter().zip(&ready.pictures).enumerate() {
+        if !added.contains(&picture.id) {
+            ops.push(Op::AddAsset { asset: picture.clone() });
+            added.push(picture.id.clone());
+        }
+        let mut length = Time::from_seconds(scene.seconds.max(0.1));
+        if let (Some(e), true) = (end, i + 1 == plan.scenes.len()) {
+            length = (e - at).max(Time(1));
+        }
+        let mut clip = Clip::new(engine.new_id("clip"), picture.id.clone(), at, Time::ZERO, length);
+        clip.framing = Some(match (&scene.background, scene.focus) {
+            (Background::Photo { .. }, Some(f)) => Framing { keys: vec![FocusKey { at: Time::ZERO, x: f[0].clamp(0.0, 1.0), y: f[1].clamp(0.0, 1.0) }] },
+            _ => Framing::centre(),
+        });
+        clip.motion = motion_of(&scene.motion);
+        if scene.fade && i > 0 {
+            clip.transition = Some(Transition { kind: TransitionKind::Fade, duration: Time::from_seconds(FADE_SECONDS.min(scene.seconds / 3.0)) });
+        }
+        ops.push(Op::InsertClip { track: track.clone(), clip });
+        at = at + length;
+    }
+    // Photos cut out, in their box over their scene.
+    let mut at = origin;
+    for (scene, cut) in plan.scenes.iter().zip(&ready.cutouts) {
+        let length = Time::from_seconds(scene.seconds.max(0.1));
+        if let Some((asset, layout, colour)) = cut {
+            let on = free_track(engine, &tl, &mut ops, &mut made, (TrackKind::Video, "Product"), (at, at + length));
+            ops.push(Op::AddAsset { asset: asset.clone() });
+            let mut clip = Clip::new(engine.new_id("clip"), asset.id.clone(), at, Time::ZERO, length);
+            clip.layout = Some(*layout);
+            clip.backdrop = Some(qassa_timeline::Backdrop::Color { color: colour.clone() });
+            ops.push(Op::InsertClip { track: on, clip });
+        }
+        at = at + length;
+    }
+    // Waveforms, in their box on a track on top of the pictures.
+    for (wave, strips) in plan.waves.iter().zip(&ready.waves) {
+        let area = wave.area;
+        for (asset, start, seconds, framing) in strips {
+            let (a, b) = (off(*start), off(*start) + Time::from_seconds(*seconds));
+            let on = free_track(engine, &tl, &mut ops, &mut made, (TrackKind::Video, "Waveform"), (a, b));
+            ops.push(Op::AddAsset { asset: asset.clone() });
+            let mut clip = Clip::new(engine.new_id("clip"), asset.id.clone(), a, Time::ZERO, b - a);
+            clip.framing = Some(framing.clone());
+            clip.layout = Some(Layout { x: area.x, y: area.y, w: area.w, h: area.h, round: 0.25, border: false });
+            ops.push(Op::InsertClip { track: on, clip });
+        }
+    }
+    // Sounds, each on a free track of its kind, with their words and marks.
+    for (spec, (asset, words)) in plan.audio.iter().zip(&ready.audio) {
+        let a = off(spec.start);
+        let name = if spec.track == "Audio" { "Audio" } else { "Voice-over" };
+        let on = free_track(engine, &tl, &mut ops, &mut made, (TrackKind::Audio, name), (a, a + asset.duration));
+        ops.push(Op::AddAsset { asset: asset.clone() });
+        ops.push(Op::InsertClip { track: on, clip: Clip::new(engine.new_id("clip"), asset.id.clone(), a, Time::ZERO, asset.duration) });
+        if let Some(t) = words.as_ref().filter(|t| !t.words.is_empty()) {
+            ops.push(Op::SetTranscript { asset: asset.id.clone(), transcript: Some(t.clone()) });
+        }
+        if let Some(mark) = &spec.mark {
+            ops.push(Op::SetAiMade { asset: asset.id.clone(), mark: Some(mark.clone()) });
+        }
+    }
+    if !plan.titles.is_empty() {
+        let mut titles = tl.titles.clone();
+        for t in &plan.titles {
+            let text: String = t.text.trim().chars().take(200).collect();
+            if text.is_empty() {
+                continue;
+            }
+            titles.push(Title {
+                id: engine.new_id("title"),
+                text,
+                start: off(t.start),
+                duration: Time::from_seconds(t.seconds.max(0.3)),
+                look: t.look,
+                motion: t.motion,
+            });
+        }
+        titles.sort_by_key(|t| t.start);
+        ops.push(Op::SetTitles { titles });
+    }
+    if let Some(style) = &plan.captions {
+        ops.push(Op::SetCaptionStyle { style: style.clone() });
+    }
+    Ok(ops)
+}
+
+// ---- Commands ----
+
+/// A photo's shape and where its biggest face is, if any.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoFace {
+    pub width: u32,
+    pub height: u32,
+    pub face: Option<[f32; 2]>,
+}
+
+/// Each photo's shape and biggest face, found on this computer (the face
+/// model is built in; nothing is downloaded).
+#[tauri::command(async)]
+pub fn scene_faces(paths: Vec<String>) -> Vec<Option<PhotoFace>> {
+    let mut finder = qassa_engine::faces::FaceFinder::new();
+    paths
+        .iter()
+        .map(|p| {
+            let frame = VideoDecoder::open(p).ok()?.frame_at(Time::ZERO, 480, 480).ok()?;
+            let face = finder.biggest_face(&frame).map(|(x, y)| [x, y]);
+            Some(PhotoFace { width: frame.width, height: frame.height, face })
+        })
+        .collect()
+}
+
+/// A small picture of a scene's background (width, height as u32 LE, then
+/// RGBA), for the looks offered before anything is made.
+#[tauri::command(async)]
+pub fn scene_preview(background: Background, focus: Option<[f32; 2]>, width: u32, height: u32) -> Result<Response, String> {
+    let f = draw(&background, focus, width.clamp(2, 640), height.clamp(2, 640))?;
+    let mut out = Vec::with_capacity(8 + f.data.len());
+    out.extend_from_slice(&f.width.to_le_bytes());
+    out.extend_from_slice(&f.height.to_le_bytes());
+    out.extend_from_slice(&f.data);
+    Ok(Response::new(out))
+}
+
+fn still(dir: &Path, stamp: &str, n: usize, frame: &RgbaFrame) -> Result<PathBuf, String> {
+    let path = dir.join(format!("scene-{stamp}-{n}.png"));
+    std::fs::write(&path, qassa_engine::export_png(frame).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    Ok(path)
+}
+
+fn asset(path: &Path) -> Result<Asset, String> {
+    qassa_media::asset_from_file("scene", path).map_err(|e| e.to_string())
+}
+
+/// Puts a plan on the open project's timeline, one undo step.
+#[tauri::command(async)]
+pub fn scene_place(app: AppHandle, engine: Shared, plan: Plan) -> Result<Snapshot, String> {
+    if plan.scenes.is_empty() {
+        return Err(code("empty"));
+    }
+    let (w, h) = {
+        let engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
+        let s = &engine.timeline().settings;
+        (s.width, s.height)
+    };
+    let dir = crate::basics::made_dir(&app, "stills")?;
+    let stamp = crate::basics::stamp().to_string();
+    let mut n = 0;
+    // The slow part (drawing, listening) before the project is locked.
+    let mut pictures: Vec<Asset> = Vec::new();
+    let mut drawn: Vec<(Background, Option<[f32; 2]>, usize)> = Vec::new();
+    let mut cutouts = Vec::new();
+    for s in &plan.scenes {
+        let cut = match (&s.background, s.cutout) {
+            (Background::Framed { path, top, bottom, size, y }, true) => {
+                let info = qassa_media::probe(path).map_err(|_| code("photo"))?;
+                let (fw, fh) = framed_size(info.width.max(1), info.height.max(1), w, h, *size);
+                let (bw, bh) = (fw as f32 / w as f32, fh as f32 / h as f32);
+                let layout = Layout { x: (1.0 - bw) / 2.0, y: (y - bh / 2.0).clamp(0.0, 1.0 - bh), w: bw, h: bh, round: 0.0, border: false };
+                cutouts.push(Some((asset(Path::new(path)).map_err(|_| code("photo"))?, layout, bottom.clone())));
+                Some(Background::Gradient { top: top.clone(), bottom: bottom.clone() })
+            }
+            _ => {
+                cutouts.push(None);
+                None
+            }
+        };
+        let a = match cut.as_ref().unwrap_or(&s.background) {
+            Background::Photo { path } => asset(Path::new(path)).map_err(|_| code("photo"))?,
+            bg => match drawn.iter().find(|(b, f, _)| b == bg && *f == s.focus) {
+                Some((_, _, i)) => pictures[*i].clone(),
+                None => {
+                    n += 1;
+                    let a = asset(&still(&dir, &stamp, n, &draw(bg, s.focus, w, h)?)?)?;
+                    drawn.push((bg.clone(), s.focus, pictures.len()));
+                    a
+                }
+            },
+        };
+        if a.kind == AssetKind::Audio {
+            return Err(code("photo"));
+        }
+        pictures.push(a);
+    }
+    let mut audio = Vec::new();
+    for spec in &plan.audio {
+        let a = asset(Path::new(&spec.path)).map_err(|_| code("audio"))?;
+        if !a.has_audio {
+            return Err(code("audio"));
+        }
+        let heard = if spec.hear { crate::script::hear(&app, &spec.path, (!spec.language.is_empty()).then_some(spec.language.as_str())) } else { Vec::new() };
+        let words = words_for(&spec.lines, &heard, a.duration, spec.hold_lines);
+        let language = if spec.language.is_empty() { "en".to_owned() } else { spec.language.clone() };
+        audio.push((a, (!words.is_empty()).then_some(Transcript { language, words })));
+    }
+    let mut waves = Vec::new();
+    for wave in &plan.waves {
+        let peaks = qassa_media::waveform_with(&wave.audio, Default::default(), WAVE_PER_SECOND).map_err(|_| code("audio"))?;
+        let (bw, bh) = (((wave.area.w * w as f32).round() as u32).max(8), ((wave.area.h * h as f32).round() as u32).max(8));
+        let rate = bw as f64 / WAVE_WINDOW;
+        let mut strips = Vec::new();
+        let mut from = 0.0;
+        while from < wave.seconds - 0.05 {
+            let to = (from + WAVE_CHUNK).min(wave.seconds);
+            let strip = wave_strip(&peaks, WAVE_PER_SECOND, (from, to), bh, bw / 2, rate, (hex(&wave.colour), hex(&wave.back)));
+            let framing = wave_focus(strip.width, bw, rate, to - from);
+            n += 1;
+            strips.push((asset(&still(&dir, &stamp, n, &strip)?)?, wave.start + from, to - from, framing));
+            from = to;
+        }
+        waves.push(strips);
+    }
+    let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut ids: Vec<(String, Id)> = Vec::new();
+    for p in pictures.iter_mut() {
+        // A still used by several scenes is one asset.
+        p.id = match ids.iter().find(|(path, _)| *path == p.path) {
+            Some((_, id)) => id.clone(),
+            None => {
+                let id = engine.new_id("asset");
+                ids.push((p.path.clone(), id.clone()));
+                id
+            }
+        };
+    }
+    for (a, ..) in cutouts.iter_mut().flatten() {
+        a.id = engine.new_id("asset");
+    }
+    for (a, _) in audio.iter_mut() {
+        a.id = engine.new_id("asset");
+    }
+    for (a, ..) in waves.iter_mut().flatten() {
+        a.id = engine.new_id("asset");
+    }
+    let ready = Ready { pictures, cutouts, audio, waves };
+    let ops = plan_ops(&mut engine, &plan, &ready)?;
+    engine.apply_ops(SCENES_LABEL, ops).map_err(|e| e.to_string())?;
+    Ok(snapshot(&engine))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn image(id: &str) -> Asset {
+        Asset {
+            id: Id::new(id),
+            kind: AssetKind::Image,
+            path: format!("/s/{id}.png"),
+            duration: Time::ZERO,
+            width: 1080,
+            height: 1920,
+            has_audio: false,
+            audio: Default::default(),
+        }
+    }
+
+    fn sound(id: &str, seconds: f64) -> Asset {
+        Asset {
+            id: Id::new(id),
+            kind: AssetKind::Audio,
+            path: format!("/v/{id}.wav"),
+            duration: Time::from_seconds(seconds),
+            width: 0,
+            height: 0,
+            has_audio: true,
+            audio: Default::default(),
+        }
+    }
+
+    fn scene(seconds: f64) -> Scene {
+        Scene {
+            seconds,
+            background: Background::Gradient { top: "#000000".into(), bottom: "#ffffff".into() },
+            focus: None,
+            motion: vec![],
+            fade: true,
+            cutout: false,
+        }
+    }
+
+    fn secs(t: Time) -> f64 {
+        (t.as_seconds() * 1000.0).round() / 1000.0
+    }
+
+    #[test]
+    fn colours_read_from_hex() {
+        assert_eq!(hex("#ff7a45"), [255, 122, 69]);
+        assert_eq!(hex("nonsense"), [0, 0, 0]);
+        let f = fade(2, 5, [0, 0, 0], [200, 100, 0]);
+        assert_eq!(&f.data[..4], &[0, 0, 0, 255]);
+        assert_eq!(&f.data[f.data.len() - 4..], &[200, 100, 0, 255]);
+    }
+
+    #[test]
+    fn a_framed_photo_keeps_its_shape_inside_the_frame() {
+        assert_eq!(framed_size(1000, 1000, 1080, 1920, 0.8), (864, 864));
+        // A wide photo in a tall frame never spills out sideways.
+        let (w, h) = framed_size(4000, 1000, 1080, 1920, 1.0);
+        assert!(w <= 1080 && (w as f32 / h as f32 - 4.0).abs() < 0.05);
+    }
+
+    #[test]
+    fn blur_and_resize_keep_flat_colour_flat() {
+        let mut f = fade(6, 6, [40, 80, 120], [40, 80, 120]);
+        blur(&mut f, 2);
+        assert_eq!(&f.data[..3], &[40, 80, 120]);
+        let big = resize(&f, 13, 9);
+        assert_eq!((big.width, big.height), (13, 9));
+        assert_eq!(&big.data[..3], &[40, 80, 120]);
+    }
+
+    #[test]
+    fn the_waveform_strip_scrolls_the_heard_moment_through_the_middle() {
+        let peaks = vec![255u8; 50 * 10];
+        let strip = wave_strip(&peaks, 50, (0.0, 10.0), 40, 60, 20.0, ([255, 255, 255], [0, 0, 0]));
+        assert_eq!(strip.width, 120 + 200);
+        // Padding is silent; the middle has bars.
+        assert_eq!(&strip.data[(20 * strip.width as usize + 5) * 4..][..3], &[0, 0, 0]);
+        assert_eq!(&strip.data[(20 * strip.width as usize + 61) * 4..][..3], &[255, 255, 255]);
+        let f = wave_focus(strip.width, 120, 20.0, 10.0);
+        let at = |t: f64| f.focus_at(Time::from_seconds(t)).0 * strip.width as f32;
+        assert!((at(0.0) - 60.0).abs() < 0.5);
+        assert!((at(10.0) - 260.0).abs() < 0.5);
+        assert!((at(5.0) - 160.0).abs() < 0.5, "moves at an even pace");
+    }
+
+    #[test]
+    fn held_lines_overlap_the_next_so_each_line_is_its_own_caption() {
+        let mut words = vec![
+            Word::new("بِسْمِ", Time::from_seconds(0.0), Time::from_seconds(0.5)),
+            Word::new("اللَّهِ", Time::from_seconds(0.5), Time::from_seconds(1.0)),
+            Word::new("الرَّحْمَٰنِ", Time::from_seconds(1.6), Time::from_seconds(2.4)),
+        ];
+        hold_lines(&mut words, &["بِسْمِ اللَّهِ".into(), "الرَّحْمَٰنِ".into()]);
+        assert!(words[1].end > words[2].start);
+        assert_eq!(words[0].text, "بِسْمِ", "marks kept");
+        let pages = qassa_timeline::group_pages(
+            words
+                .iter()
+                .enumerate()
+                .map(|(i, w)| qassa_timeline::TimedWord { text: w.text.clone(), start: w.start, end: w.end, asset: Id::new("a"), index: i })
+                .collect(),
+            14,
+        );
+        assert_eq!(pages.len(), 2);
+        assert_eq!(pages[0].words.len(), 2);
+    }
+
+    #[test]
+    fn lines_with_nothing_heard_are_spread_over_the_sound() {
+        let words = words_for(&["one two".into(), "three".into()], &[], Time::from_seconds(3.0), false);
+        assert_eq!(words.iter().map(|w| w.text.as_str()).collect::<Vec<_>>(), vec!["one", "two", "three"]);
+        assert!(words.windows(2).all(|p| p[0].start <= p[1].start));
+        assert!(words.last().unwrap().end <= Time::from_seconds(3.0));
+    }
+
+    #[test]
+    fn a_new_video_gets_pictures_voice_words_and_titles_in_order() {
+        let mut engine = Engine::default();
+        let plan = Plan {
+            scenes: vec![scene(2.0), scene(3.0)],
+            titles: vec![TitleSpec { text: "Hello".into(), start: 2.0, seconds: 3.0, look: TitleLook::Banner, motion: TitleMotion::Pop }],
+            audio: vec![AudioSpec {
+                path: "/v/a.wav".into(),
+                start: 0.0,
+                lines: vec![],
+                hear: false,
+                language: "en".into(),
+                hold_lines: false,
+                mark: None,
+                track: "Voice-over".into(),
+            }],
+            ..Default::default()
+        };
+        let words = Transcript { language: "en".into(), words: vec![Word::new("hi", Time::ZERO, Time::from_seconds(0.4))] };
+        let ready = Ready { pictures: vec![image("p1"), image("p1")], cutouts: vec![None, None], audio: vec![(sound("v1", 4.0), Some(words))], waves: vec![] };
+        let ops = plan_ops(&mut engine, &plan, &ready).unwrap();
+        engine.apply_ops(SCENES_LABEL, ops).unwrap();
+        let tl = engine.timeline();
+        assert_eq!(tl.tracks[0].name, "Video 1");
+        assert_eq!(tl.tracks[0].clips.iter().map(|c| secs(c.start)).collect::<Vec<_>>(), vec![0.0, 2.0]);
+        assert!(tl.tracks[0].clips[1].transition.is_some());
+        assert_eq!(tl.assets.values().filter(|a| a.kind == AssetKind::Image).count(), 1, "one still for both");
+        assert_eq!(tl.tracks[1].name, "Voice-over");
+        assert_eq!(tl.transcripts.len(), 1);
+        assert_eq!(secs(tl.titles[0].start), 2.0);
+        assert!(engine.undo());
+        assert!(engine.timeline().tracks.is_empty());
+    }
+
+    fn filmed() -> Engine {
+        let mut engine = Engine::default();
+        let mut t = Track::new("main", TrackKind::Video);
+        t.name = "Video 1".into();
+        let mut video = image("film");
+        video.kind = AssetKind::Video;
+        video.duration = Time::from_seconds(20.0);
+        let ops = vec![
+            Op::AddAsset { asset: video },
+            Op::AddTrack { index: 0, track: t },
+            Op::InsertClip { track: Id::new("main"), clip: Clip::new("c1", "film", Time::ZERO, Time::ZERO, Time::from_seconds(10.0)) },
+        ];
+        engine.apply_ops("Add", ops).unwrap();
+        engine
+    }
+
+    #[test]
+    fn b_roll_on_top_leaves_the_filmed_video_as_it_was() {
+        let mut engine = filmed();
+        let plan = Plan { place: Place { mode: Mode::Overlay, at: 3.0, until: 0.0 }, scenes: vec![scene(1.0), scene(1.5)], ..Default::default() };
+        let ready = Ready { pictures: vec![image("a"), image("b")], cutouts: vec![None, None], audio: vec![], waves: vec![] };
+        let ops = plan_ops(&mut engine, &plan, &ready).unwrap();
+        engine.apply_ops(SCENES_LABEL, ops).unwrap();
+        let tl = engine.timeline();
+        assert_eq!(tl.tracks[0].name, "On top");
+        assert_eq!(tl.tracks[0].clips.iter().map(|c| secs(c.start)).collect::<Vec<_>>(), vec![3.0, 4.0]);
+        assert_eq!(tl.tracks[1].clips.len(), 1);
+        assert_eq!(secs(tl.tracks[1].clips[0].duration), 10.0);
+    }
+
+    #[test]
+    fn b_roll_instead_of_a_stretch_splits_the_clip_around_it() {
+        let mut engine = filmed();
+        let plan = Plan { place: Place { mode: Mode::Replace, at: 2.0, until: 5.0 }, scenes: vec![scene(1.0), scene(1.0)], ..Default::default() };
+        let ready = Ready { pictures: vec![image("a"), image("b")], cutouts: vec![None, None], audio: vec![], waves: vec![] };
+        let ops = plan_ops(&mut engine, &plan, &ready).unwrap();
+        engine.apply_ops(SCENES_LABEL, ops).unwrap();
+        let tl = engine.timeline();
+        let spans: Vec<(f64, f64, f64)> = tl.tracks[0].clips.iter().map(|c| (secs(c.start), secs(c.duration), secs(c.source_in))).collect();
+        assert_eq!(spans, vec![(0.0, 2.0, 0.0), (2.0, 1.0, 0.0), (3.0, 2.0, 0.0), (5.0, 5.0, 5.0)]);
+    }
+}
