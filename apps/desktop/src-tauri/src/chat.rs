@@ -5,10 +5,10 @@
 //! are sent, never the video.
 
 use qassa_director::chat::{rules_plan_with, Plan};
-use tauri::Manager;
 use qassa_director::diagnose::{all_topics, rules_topics, Topics};
 use qassa_director::Thinker;
 use tauri::AppHandle;
+use tauri::Manager;
 
 #[tauri::command]
 pub async fn chat_plan(app: AppHandle, request: String) -> Result<Plan, String> {

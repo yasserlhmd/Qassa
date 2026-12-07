@@ -243,7 +243,13 @@ pub fn build(b: &mut Builder, id: &str, at: &M4, colour: Option<Material>, tex: 
             b.block(&at, v3(0.0, 1.35, 0.0), v3(0.8, 0.45, 0.02), V3::default(), &Material::rgb([190, 190, 200]));
             b.block(&at, v3(0.0, 1.35, 0.02), v3(0.76, 0.41, 0.004), V3::default(), &c.clone().plain());
             for i in 0..3 {
-                b.block(&at, v3(-0.3 + 0.08 * i as f32, 1.5 - 0.15 * i as f32, 0.026), v3(0.3 - 0.06 * i as f32, 0.012, 0.002), V3::default(), &Material::rgb([60, 90, 170]).plain());
+                b.block(
+                    &at,
+                    v3(-0.3 + 0.08 * i as f32, 1.5 - 0.15 * i as f32, 0.026),
+                    v3(0.3 - 0.06 * i as f32, 0.012, 0.002),
+                    V3::default(),
+                    &Material::rgb([60, 90, 170]).plain(),
+                );
             }
         }
         "clock" => {

@@ -148,7 +148,10 @@ const FIGURE_WORDS: &[(FigureKind, &[&str])] = &[
     (FigureKind::Robot, &["robot", "روبوت", "روبot", "انسان الي"]),
     (FigureKind::Girl, &["girl", "little girl", "بنت صغيره", "طفله", "بنيه"]),
     (FigureKind::Boy, &["boy", "kid", "child", "ولد", "طفل", "صبي"]),
-    (FigureKind::Woman, &["woman", "women", "lady", "ladies", "presenter woman", "teacher woman", "امراه", "مراه", "سيده", "بنت", "شابه", "مذيعه", "معلمه", "حرمه"]),
+    (
+        FigureKind::Woman,
+        &["woman", "women", "lady", "ladies", "presenter woman", "teacher woman", "امراه", "مراه", "سيده", "بنت", "شابه", "مذيعه", "معلمه", "حرمه"],
+    ),
     (FigureKind::Man, &["man", "men", "guy", "gentleman", "رجل", "ريال", "رجال", "شاب", "مذيع", "معلم", "شيخ", "رجلين"]),
 ];
 
@@ -234,7 +237,9 @@ pub fn understand(text: &str, stage: &Stage) -> Understood {
     if has(&c_all, &["see-through", "transparent", "no background", "over my video", "بدون خلفيه", "شفاف", "فوق الفيديو"]) {
         st.place.clear();
         st.backdrop = None;
-    } else if let Some(p) = PLACES.iter().filter(|p| has(&c_all, p.words)).max_by_key(|p| p.words.iter().filter(|w| contains_word(&c_all, w)).map(|w| w.len()).max().unwrap_or(0)) {
+    } else if let Some(p) =
+        PLACES.iter().filter(|p| has(&c_all, p.words)).max_by_key(|p| p.words.iter().filter(|w| contains_word(&c_all, w)).map(|w| w.len()).max().unwrap_or(0))
+    {
         // "مكتب" is both a desk and an office: an office only with place words.
         let office_word_only = p.id == "office" && !has(&c_all, &["office", "in an office", "في مكتب", "بالمكتب", "في المكتب", "دوام", "شركه"]);
         if !office_word_only {
@@ -303,14 +308,22 @@ pub fn understand(text: &str, stage: &Stage) -> Understood {
         }
         if let Some(i) = target {
             if let Some((g, _)) = GESTURES.iter().find(|(_, w)| has(clause, w)) {
-                let at = st.figures[i].moves.last().map(|m| m.at + Time::from_seconds(crate::animate::gesture_length(m.gesture) as f64 + 0.3)).unwrap_or(Time::from_seconds(0.5));
+                let at = st.figures[i]
+                    .moves
+                    .last()
+                    .map(|m| m.at + Time::from_seconds(crate::animate::gesture_length(m.gesture) as f64 + 0.3))
+                    .unwrap_or(Time::from_seconds(0.5));
                 st.figures[i].moves.push(Move { at, gesture: *g });
             }
         }
         // Objects.
         for pk in mentions_prop {
             // A desk word inside "office" place words is the place, already handled.
-            if pk.id == "desk" && st.place == "office" && !has(clause, &["desk", "طاوله مكتب", "على مكتب", "خلف مكتب", "ورا مكتب"]) && has(clause, &["office", "في مكتب", "بالمكتب", "في المكتب"]) {
+            if pk.id == "desk"
+                && st.place == "office"
+                && !has(clause, &["desk", "طاوله مكتب", "على مكتب", "خلف مكتب", "ورا مكتب"])
+                && has(clause, &["office", "في مكتب", "بالمكتب", "في المكتب"])
+            {
                 continue;
             }
             if removing {
@@ -334,16 +347,32 @@ pub fn understand(text: &str, stage: &Stage) -> Understood {
             }
             let taken: Vec<Id> = st.props.iter().map(|p| p.id.clone()).collect();
             let (x, depth) = auto_place(&st, pk);
-            st.props.push(Prop { id: new_id(pk.id, &taken), kind: pk.id.into(), x, depth, scale: 1.0, colour, image: None, model: None, spin: pk.id == "productBox" });
+            st.props.push(Prop {
+                id: new_id(pk.id, &taken),
+                kind: pk.id.into(),
+                x,
+                depth,
+                scale: 1.0,
+                colour,
+                image: None,
+                model: None,
+                spin: pk.id == "productBox",
+            });
         }
         // Asked to add something with no match: say so in their words.
-        if has(clause, &["add", "with", "put", "اضف", "ضيف", "حط", "مع"]) && !removing && kind.is_none() && PROPS.iter().all(|p| !has(clause, p.words)) {
+        if has(clause, &["add", "with", "put", "اضف", "ضيف", "حط", "مع"]) && !removing && kind.is_none() && PROPS.iter().all(|p| !has(clause, p.words))
+        {
             let rest = clause
                 .split_whitespace()
                 .filter(|w| !["add", "with", "put", "a", "an", "the", "some", "اضف", "ضيف", "حط", "مع", "في", "على"].contains(w))
                 .collect::<Vec<_>>()
                 .join(" ");
-            if !rest.is_empty() && find_in(&rest, COLOURS).is_none() && !wears_words(&rest) && STYLES.iter().all(|(_, w)| !has(&rest, w)) && PLACES.iter().all(|p| !has(&rest, p.words)) {
+            if !rest.is_empty()
+                && find_in(&rest, COLOURS).is_none()
+                && !wears_words(&rest)
+                && STYLES.iter().all(|(_, w)| !has(&rest, w))
+                && PLACES.iter().all(|p| !has(&rest, p.words))
+            {
                 unknown.push(rest);
             }
         }
@@ -356,7 +385,42 @@ fn wears_words(c: &str) -> bool {
     has(
         c,
         &[
-            "hijab", "headscarf", "ghutra", "shemagh", "cap", "hat", "glasses", "beard", "thobe", "abaya", "robe", "shirt", "dress", "trousers", "pants", "hair", "skin", "حجاب", "محجبه", "شماغ", "غتره", "كاب", "قبعه", "طاقيه", "نظاره", "نظارات", "لحيه", "ملتحي", "ثوب", "عبايه", "دشداشه", "قميص", "فستان", "بنطلون", "شعر", "بشره",
+            "hijab",
+            "headscarf",
+            "ghutra",
+            "shemagh",
+            "cap",
+            "hat",
+            "glasses",
+            "beard",
+            "thobe",
+            "abaya",
+            "robe",
+            "shirt",
+            "dress",
+            "trousers",
+            "pants",
+            "hair",
+            "skin",
+            "حجاب",
+            "محجبه",
+            "شماغ",
+            "غتره",
+            "كاب",
+            "قبعه",
+            "طاقيه",
+            "نظاره",
+            "نظارات",
+            "لحيه",
+            "ملتحي",
+            "ثوب",
+            "عبايه",
+            "دشداشه",
+            "قميص",
+            "فستان",
+            "بنطلون",
+            "شعر",
+            "بشره",
         ],
     )
 }
@@ -418,7 +482,8 @@ pub fn describe(c: &str, l: &mut FigureLook) {
         let col = colour_near(c, &["thobe", "dishdasha", "abaya", "robe", "ثوب", "دشداشه", "عبايه"]);
         l.top = col.unwrap_or_else(|| if has(c, &["abaya", "عبايه"]) { "#1d1d22".into() } else { "#f4f4f2".into() });
     }
-    if let Some(col) = colour_near(c, &["shirt", "top", "dress", "sweater", "jacket", "suit", "قميص", "بلوزه", "فستان", "جاكيت", "بدله", "تيشيرت"]) {
+    if let Some(col) = colour_near(c, &["shirt", "top", "dress", "sweater", "jacket", "suit", "قميص", "بلوزه", "فستان", "جاكيت", "بدله", "تيشيرت"])
+    {
         l.top = col;
         if has(c, &["dress", "فستان"]) {
             l.robe = true;
@@ -485,7 +550,30 @@ pub fn asks_for_scene(text: &str) -> bool {
     has(
         &c,
         &[
-            "3d", "3 d", "three d", "character", "avatar", "cartoon", "animated person", "robot", "scene", "no filming", "without filming", "animation", "مشهد", "شخصيه", "شخصيات", "ثلاثي الابعاد", "ثلاثيه الابعاد", "كرتون", "كرتوني", "روبوت", "مجسم", "بدون تصوير", "انيميشن", "رسوم متحركه",
+            "3d",
+            "3 d",
+            "three d",
+            "character",
+            "avatar",
+            "cartoon",
+            "animated person",
+            "robot",
+            "scene",
+            "no filming",
+            "without filming",
+            "animation",
+            "مشهد",
+            "شخصيه",
+            "شخصيات",
+            "ثلاثي الابعاد",
+            "ثلاثيه الابعاد",
+            "كرتون",
+            "كرتوني",
+            "روبوت",
+            "مجسم",
+            "بدون تصوير",
+            "انيميشن",
+            "رسوم متحركه",
         ],
     )
 }

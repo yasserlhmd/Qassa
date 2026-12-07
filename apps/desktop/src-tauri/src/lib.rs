@@ -43,8 +43,8 @@ mod reframe;
 mod script;
 mod series;
 mod shorts;
-mod steady;
 mod stage;
+mod steady;
 mod style;
 mod sync;
 // Memory, processor, free space, device name (sysinfo, or iOS's own calls)

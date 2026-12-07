@@ -1,6 +1,6 @@
 {
   "about": "Live data for the Qassa roadmap dashboard (https://claude.ai/artifact/SQTxqHFbkBP9mu5evxyF8g). Update a milestone's status, percent and summary when it changes; the dashboard picks it up within a few hours. status is one of: done, testing, building, next, planned, later. percent is 0-100. weight is the rough size of the milestone (used for the overall percentage). platform is desktop, mobile, web or all.",
-  "updated": "2026-12-07T10:40:00Z",
+  "updated": "2026-12-07T12:30:00Z",
   "milestones": [
     {
       "order": 1,
@@ -190,12 +190,12 @@
       "name": "No filming",
       "name_ar": "بدون تصوير",
       "phase": "No filming",
-      "platform": "desktop",
+      "platform": "all",
       "weight": 5,
-      "status": "next",
-      "percent": 0,
-      "summary": "Make a whole video with no footage: photo stories, moving text, audio, lyrics, product ads from photos, screen recording, PDF, free stock, charts, whiteboard, cartoon talker, optional AI pack. Starts after the home test.",
-      "waiting_on": "Home test"
+      "status": "building",
+      "percent": 20,
+      "summary": "Make a whole video with no footage: photo stories, moving text, audio, lyrics, product ads from photos, screen recording, PDF, free stock, charts, whiteboard, talking characters, optional AI pack. Built now: 3D scenes for every device incl. phones (6 styles, 16 ready characters, 13 places, 41 objects, lip-sync, gestures, character from a photo, 3D file import, Open in Blender on desktop), made by asking Qassa in Arabic or English or with the 3D panel.",
+      "waiting_on": ""
     },
     {
       "order": 16,

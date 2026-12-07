@@ -60,7 +60,18 @@ pub struct Pose {
 
 impl Default for Pose {
     fn default() -> Pose {
-        Pose { head: V3::default(), blink: 0.0, mouth: Mouth::REST, brows: 0.0, lean: 0.0, breath: 0.0, bob: 0.0, shoulders: 0.0, left: Arm::REST, right: Arm::REST }
+        Pose {
+            head: V3::default(),
+            blink: 0.0,
+            mouth: Mouth::REST,
+            brows: 0.0,
+            lean: 0.0,
+            breath: 0.0,
+            bob: 0.0,
+            shoulders: 0.0,
+            left: Arm::REST,
+            right: Arm::REST,
+        }
     }
 }
 

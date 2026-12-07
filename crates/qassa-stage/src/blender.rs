@@ -68,7 +68,10 @@ pub fn find() -> Option<Blender> {
         return Some(Blender::Program(p));
     }
     if cfg!(target_os = "linux") {
-        let flatpak = ["/var/lib/flatpak/app/org.blender.Blender"].iter().map(PathBuf::from).chain(std::env::var_os("HOME").map(|h| Path::new(&h).join(".local/share/flatpak/app/org.blender.Blender")));
+        let flatpak = ["/var/lib/flatpak/app/org.blender.Blender"]
+            .iter()
+            .map(PathBuf::from)
+            .chain(std::env::var_os("HOME").map(|h| Path::new(&h).join(".local/share/flatpak/app/org.blender.Blender")));
         if flatpak.into_iter().any(|p| p.exists()) {
             return Some(Blender::Flatpak);
         }

@@ -551,7 +551,8 @@ pub fn rules_plan_with(text: &str, has_scene: bool) -> Plan {
     for c in clauses(text) {
         if is_scene_words(&c) {
             // Words the character says are read aloud first, so the lips can follow them.
-            let says = has(&c, &["saying", "says", "say ", "speaks", "talking about", "يقول", "تقول", "يتكلم", "تتكلم", "يحكي", "تحكي"]) || quoted(&c).is_some();
+            let says =
+                has(&c, &["saying", "says", "say ", "speaks", "talking about", "يقول", "تقول", "يتكلم", "تتكلم", "يحكي", "تحكي"]) || quoted(&c).is_some();
             if (says || rule(&c, text).iter().any(|s| s.tool == "speak")) && !plan.steps.iter().any(|s| s.tool == "speak") {
                 if let Some(words) = quoted(text).or_else(|| after_marker(text)) {
                     plan.steps.push(Step::new("speak", Some(&words)));

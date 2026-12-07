@@ -28,11 +28,43 @@ pub const PLACES: &[Place] = &[
     place!("studio", "Studio", "استوديو", ["studio", "plain", "استوديو", "ستوديو", "خلفيه ساده"], ([235, 238, 245], [205, 212, 228]), [215, 220, 232], None),
     place!("office", "Office", "مكتب", ["office", "work", "مكتب", "دوام", "شركه"], ([200, 225, 245], [200, 225, 245]), [150, 120, 95], Some([232, 228, 220])),
     place!("kitchen", "Kitchen", "مطبخ", ["kitchen", "cooking", "مطبخ", "طبخ"], ([220, 235, 240], [220, 235, 240]), [210, 200, 185], Some([245, 240, 228])),
-    place!("classroom", "Classroom", "فصل", ["classroom", "school", "lesson", "فصل", "صف", "مدرسه", "درس"], ([220, 235, 245], [220, 235, 245]), [180, 150, 120], Some([238, 232, 210])),
-    place!("living", "Living room", "صالة", ["living room", "home", "house", "صاله", "البيت", "غرفه جلوس"], ([230, 230, 240], [230, 230, 240]), [170, 130, 100], Some([236, 222, 205])),
-    place!("majlis", "Majlis", "مجلس", ["majlis", "diwan", "مجلس", "ديوانيه", "ديوان"], ([235, 225, 205], [235, 225, 205]), [160, 50, 50], Some([232, 215, 185])),
+    place!(
+        "classroom",
+        "Classroom",
+        "فصل",
+        ["classroom", "school", "lesson", "فصل", "صف", "مدرسه", "درس"],
+        ([220, 235, 245], [220, 235, 245]),
+        [180, 150, 120],
+        Some([238, 232, 210])
+    ),
+    place!(
+        "living",
+        "Living room",
+        "صالة",
+        ["living room", "home", "house", "صاله", "البيت", "غرفه جلوس"],
+        ([230, 230, 240], [230, 230, 240]),
+        [170, 130, 100],
+        Some([236, 222, 205])
+    ),
+    place!(
+        "majlis",
+        "Majlis",
+        "مجلس",
+        ["majlis", "diwan", "مجلس", "ديوانيه", "ديوان"],
+        ([235, 225, 205], [235, 225, 205]),
+        [160, 50, 50],
+        Some([232, 215, 185])
+    ),
     place!("shop", "Shop", "متجر", ["shop", "store", "متجر", "محل", "دكان"], ([240, 240, 245], [240, 240, 245]), [225, 225, 230], Some([250, 245, 240])),
-    place!("park", "Park", "حديقة", ["park", "garden", "outside", "outdoors", "حديقه", "منتزه", "برا"], ([120, 190, 245], [200, 230, 250]), [110, 180, 90], None),
+    place!(
+        "park",
+        "Park",
+        "حديقة",
+        ["park", "garden", "outside", "outdoors", "حديقه", "منتزه", "برا"],
+        ([120, 190, 245], [200, 230, 250]),
+        [110, 180, 90],
+        None
+    ),
     place!("beach", "Beach", "شاطئ", ["beach", "sea", "شاطئ", "بحر", "شاطي"], ([90, 180, 240], [190, 230, 250]), [240, 215, 160], None),
     place!("desert", "Desert", "صحراء", ["desert", "sand", "dunes", "صحراء", "صحرا", "بر", "رمال"], ([140, 190, 240], [250, 220, 180]), [230, 190, 130], None),
     place!("city", "City", "مدينة", ["city", "street", "town", "مدينه", "شارع"], ([150, 195, 240], [215, 230, 245]), [150, 150, 158], None),
@@ -46,7 +78,11 @@ pub fn place(id: &str) -> Option<&'static Place> {
 
 fn tinted(c: [u8; 3], tint: Option<[u8; 3]>) -> Material {
     match tint {
-        Some(t) => Material::rgb([((c[0] as u16 + t[0] as u16 * 2) / 3) as u8, ((c[1] as u16 + t[1] as u16 * 2) / 3) as u8, ((c[2] as u16 + t[2] as u16 * 2) / 3) as u8]),
+        Some(t) => Material::rgb([
+            ((c[0] as u16 + t[0] as u16 * 2) / 3) as u8,
+            ((c[1] as u16 + t[1] as u16 * 2) / 3) as u8,
+            ((c[2] as u16 + t[2] as u16 * 2) / 3) as u8,
+        ]),
         None => Material::rgb(c),
     }
 }
@@ -148,7 +184,13 @@ pub fn build(b: &mut Builder, p: &Place, tint: Option<[u8; 3]>) {
             for (i, x) in [-4.0f32, -2.5, -1.0, 1.2, 2.8, 4.3].iter().enumerate() {
                 let h = 1.0 + (i * 37 % 5) as f32 * 0.35;
                 let col = [[200, 205, 215], [170, 190, 210], [220, 210, 195], [185, 200, 220]][i % 4];
-                props::build(b, "building", &(M4::translate(v3(*x, 0.0, -6.0 - (i % 2) as f32 * 1.5)) * M4::scale(v3(1.0, h, 1.0))), Some(Material::rgb(col)), None);
+                props::build(
+                    b,
+                    "building",
+                    &(M4::translate(v3(*x, 0.0, -6.0 - (i % 2) as f32 * 1.5)) * M4::scale(v3(1.0, h, 1.0))),
+                    Some(Material::rgb(col)),
+                    None,
+                );
             }
             b.next_group();
             b.block(&id, v3(0.0, 0.002, -1.5), v3(30.0, 0.004, 1.0), V3::default(), &Material::rgb([80, 82, 90]).plain());
@@ -157,7 +199,13 @@ pub fn build(b: &mut Builder, p: &Place, tint: Option<[u8; 3]>) {
         "night" => {
             put(b, "crescent", 1.8, -8.0, 0.0, None);
             for (i, x) in [-3.0f32, -1.5, 1.0, 3.2].iter().enumerate() {
-                props::build(b, "building", &(M4::translate(v3(*x, 0.0, -7.0)) * M4::scale(v3(1.0, 0.8 + i as f32 * 0.2, 1.0))), Some(Material::rgb([40, 45, 80])), None);
+                props::build(
+                    b,
+                    "building",
+                    &(M4::translate(v3(*x, 0.0, -7.0)) * M4::scale(v3(1.0, 0.8 + i as f32 * 0.2, 1.0))),
+                    Some(Material::rgb([40, 45, 80])),
+                    None,
+                );
             }
         }
         "space" => {

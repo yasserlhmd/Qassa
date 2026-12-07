@@ -77,7 +77,11 @@ pub fn stage_understand(text: String, stage: Option<Stage>, id: String, at: i64,
 pub fn stage_from_photo(path: String, kind: FigureKind, seconds: Option<f64>) -> Result<FigureLook, String> {
     let mut d = qassa_media::VideoDecoder::open(&path).map_err(|e| e.to_string())?;
     let frame = d.frame_at(Time::from_seconds(seconds.unwrap_or(0.0)), 1280, 1280).map_err(|e| e.to_string())?;
-    let face = qassa_engine::faces::FaceFinder::new().face_boxes(&frame).into_iter().next().ok_or("No face was found in this picture. Try one where the face is clear and facing the camera.")?;
+    let face = qassa_engine::faces::FaceFinder::new()
+        .face_boxes(&frame)
+        .into_iter()
+        .next()
+        .ok_or("No face was found in this picture. Try one where the face is clear and facing the camera.")?;
     Ok(photo::look_from_photo(&frame.data, frame.width, frame.height, face, kind))
 }
 

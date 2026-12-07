@@ -89,7 +89,12 @@ pub fn parts(stage: &Stage, t: f32, inputs: &Inputs) -> Vec<Part> {
             let mut sh = shade.clone();
             sh.colour = [0.0, 0.0, 0.0];
             b.next_group();
-            b.parts.push(Part { mesh: crate::mesh::shape(Shape::Cylinder, false), xf: M4::trs(v3(f.at, 0.001, 0.02), V3::default(), v3(0.32, 0.002, 0.22)), mat: dim(&stage.place), group: 900 + i as u32 });
+            b.parts.push(Part {
+                mesh: crate::mesh::shape(Shape::Cylinder, false),
+                xf: M4::trs(v3(f.at, 0.001, 0.02), V3::default(), v3(0.32, 0.002, 0.22)),
+                mat: dim(&stage.place),
+                group: 900 + i as u32,
+            });
         }
     }
     for (i, p) in stage.props.iter().enumerate() {
@@ -98,6 +103,10 @@ pub fn parts(stage: &Stage, t: f32, inputs: &Inputs) -> Vec<Part> {
             None => (prop_x(p.x), z_of(stage, p), 0.0),
         };
         let mut at = M4::translate(v3(x, y, z));
+        // A laptop on a desk someone stands behind faces them, not the camera.
+        if p.kind == "laptop" && y > 0.0 && stage.figures.iter().any(|f| (f.at - x).abs() < 0.6) {
+            at = at * M4::rot_y(std::f32::consts::PI);
+        }
         if p.spin {
             at = at * M4::rot_y(t * 0.9);
         }

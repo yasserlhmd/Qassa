@@ -106,7 +106,12 @@ impl GBuf {
                 ];
                 // Quick reject: all outside one side of the view.
                 let outside = |f: &dyn Fn(&[f32; 4]) -> bool| corners.iter().all(|c| f(&c.c));
-                if outside(&|c| c[0] > c[3]) || outside(&|c| c[0] < -c[3]) || outside(&|c| c[1] > c[3]) || outside(&|c| c[1] < -c[3]) || outside(&|c| c[3] <= NEAR_W) {
+                if outside(&|c| c[0] > c[3])
+                    || outside(&|c| c[0] < -c[3])
+                    || outside(&|c| c[1] > c[3])
+                    || outside(&|c| c[1] < -c[3])
+                    || outside(&|c| c[3] <= NEAR_W)
+                {
                     continue;
                 }
                 let poly = if corners.iter().all(|c| c.c[3] > NEAR_W) { corners.to_vec() } else { clip_near(corners) };
@@ -309,7 +314,6 @@ pub fn draw(parts: &[Part], cam: &Camera, style: StageStyle, width: u32, height:
     }
     Picture { width, height, data }
 }
-
 
 #[allow(clippy::too_many_arguments)]
 fn shade_pixel(

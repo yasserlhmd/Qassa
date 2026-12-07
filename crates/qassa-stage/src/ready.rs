@@ -26,22 +26,178 @@ fn look(kind: FigureKind, f: impl FnOnce(&mut FigureLook)) -> FigureLook {
 pub fn figures() -> Vec<ReadyFigure> {
     use FigureKind::*;
     vec![
-        ReadyFigure { id: "sara", en: "Sara, presenter", ar: "سارة، مذيعة", look: look(Woman, |l| { l.cover = HeadCover::Hijab; l.cover_colour = "#2f5fb3".into(); l.top = "#e8e2d6".into(); }) },
-        ReadyFigure { id: "ahmed", en: "Ahmed, in a thobe", ar: "أحمد، بثوب وشماغ", look: look(Man, |l| { l.cover = HeadCover::Ghutra; l.robe = true; l.top = "#f4f4f2".into(); l.beard = true; l.skin = "#c98f6a".into(); }) },
-        ReadyFigure { id: "noura", en: "Noura, in an abaya", ar: "نورة، بعباية", look: look(Woman, |l| { l.cover = HeadCover::Hijab; l.cover_colour = "#1d1d22".into(); l.robe = true; l.top = "#1d1d22".into(); l.skin = "#e9bf9f".into(); }) },
-        ReadyFigure { id: "omar", en: "Omar, casual", ar: "عمر، كاجوال", look: look(Man, |l| { l.top = "#3c9a52".into(); l.bottom = "#2b3a55".into(); l.beard = true; l.hair_colour = "#1b1512".into(); }) },
-        ReadyFigure { id: "lina", en: "Lina, long hair", ar: "لينا، شعر طويل", look: look(Woman, |l| { l.hair = HairStyle::Long; l.top = "#ef7fae".into(); l.hair_colour = "#5a3a26".into(); }) },
-        ReadyFigure { id: "yousef", en: "Yousef, with a cap", ar: "يوسف، بكاب", look: look(Man, |l| { l.cover = HeadCover::Cap; l.cover_colour = "#d93a3a".into(); l.top = "#f2f2f2".into(); l.skin = "#b7835e".into(); }) },
-        ReadyFigure { id: "maryam", en: "Maryam, with glasses", ar: "مريم، بنظارة", look: look(Girl, |l| { l.glasses = true; l.hair = HairStyle::Ponytail; l.hair_colour = "#1b1512".into(); }) },
-        ReadyFigure { id: "ali", en: "Ali, a boy", ar: "علي، ولد", look: look(Boy, |l| { l.hair = HairStyle::Curly; l.skin = "#b7835e".into(); }) },
-        ReadyFigure { id: "grandpa", en: "Grandpa", ar: "الجد", look: look(Man, |l| { l.cover = HeadCover::Ghutra; l.robe = true; l.top = "#d9c6a5".into(); l.beard = true; l.hair_colour = "#d0d0d0".into(); l.glasses = true; }) },
-        ReadyFigure { id: "grandma", en: "Grandma", ar: "الجدة", look: look(Woman, |l| { l.cover = HeadCover::Hijab; l.cover_colour = "#7a1f2b".into(); l.robe = true; l.top = "#7a1f2b".into(); l.glasses = true; l.skin = "#d9a587".into(); }) },
-        ReadyFigure { id: "doctor", en: "Doctor", ar: "طبيبة", look: look(Woman, |l| { l.top = "#f4f4f2".into(); l.bottom = "#2bb3a8".into(); l.hair = HairStyle::Bun; l.glasses = true; }) },
-        ReadyFigure { id: "chef", en: "Chef", ar: "طبّاخ", look: look(Man, |l| { l.top = "#f4f4f2".into(); l.bottom = "#1d1d22".into(); l.cover = HeadCover::Cap; l.cover_colour = "#f4f4f2".into(); }) },
-        ReadyFigure { id: "business", en: "Business man", ar: "رجل أعمال", look: look(Man, |l| { l.top = "#1f2f5a".into(); l.bottom = "#1f2f5a".into(); l.hair_colour = "#2a1d16".into(); }) },
-        ReadyFigure { id: "student", en: "Student", ar: "طالبة", look: look(Woman, |l| { l.cover = HeadCover::Hijab; l.cover_colour = "#8a4fc4".into(); l.top = "#f2c230".into(); }) },
-        ReadyFigure { id: "athlete", en: "Athlete", ar: "رياضي", look: look(Man, |l| { l.top = "#f08a2e".into(); l.bottom = "#1d1d22".into(); l.skin = "#7a4d33".into(); l.hair = HairStyle::Short; }) },
-        ReadyFigure { id: "robo", en: "Robo the robot", ar: "روبو الروبوت", look: look(Robot, |l| { l.top = "#9aa4b8".into(); }) },
+        ReadyFigure {
+            id: "sara",
+            en: "Sara, presenter",
+            ar: "سارة، مذيعة",
+            look: look(Woman, |l| {
+                l.cover = HeadCover::Hijab;
+                l.cover_colour = "#2f5fb3".into();
+                l.top = "#e8e2d6".into();
+            }),
+        },
+        ReadyFigure {
+            id: "ahmed",
+            en: "Ahmed, in a thobe",
+            ar: "أحمد، بثوب وشماغ",
+            look: look(Man, |l| {
+                l.cover = HeadCover::Ghutra;
+                l.robe = true;
+                l.top = "#f4f4f2".into();
+                l.beard = true;
+                l.skin = "#c98f6a".into();
+            }),
+        },
+        ReadyFigure {
+            id: "noura",
+            en: "Noura, in an abaya",
+            ar: "نورة، بعباية",
+            look: look(Woman, |l| {
+                l.cover = HeadCover::Hijab;
+                l.cover_colour = "#1d1d22".into();
+                l.robe = true;
+                l.top = "#1d1d22".into();
+                l.skin = "#e9bf9f".into();
+            }),
+        },
+        ReadyFigure {
+            id: "omar",
+            en: "Omar, casual",
+            ar: "عمر، كاجوال",
+            look: look(Man, |l| {
+                l.top = "#3c9a52".into();
+                l.bottom = "#2b3a55".into();
+                l.beard = true;
+                l.hair_colour = "#1b1512".into();
+            }),
+        },
+        ReadyFigure {
+            id: "lina",
+            en: "Lina, long hair",
+            ar: "لينا، شعر طويل",
+            look: look(Woman, |l| {
+                l.hair = HairStyle::Long;
+                l.top = "#ef7fae".into();
+                l.hair_colour = "#5a3a26".into();
+            }),
+        },
+        ReadyFigure {
+            id: "yousef",
+            en: "Yousef, with a cap",
+            ar: "يوسف، بكاب",
+            look: look(Man, |l| {
+                l.cover = HeadCover::Cap;
+                l.cover_colour = "#d93a3a".into();
+                l.top = "#f2f2f2".into();
+                l.skin = "#b7835e".into();
+            }),
+        },
+        ReadyFigure {
+            id: "maryam",
+            en: "Maryam, with glasses",
+            ar: "مريم، بنظارة",
+            look: look(Girl, |l| {
+                l.glasses = true;
+                l.hair = HairStyle::Ponytail;
+                l.hair_colour = "#1b1512".into();
+            }),
+        },
+        ReadyFigure {
+            id: "ali",
+            en: "Ali, a boy",
+            ar: "علي، ولد",
+            look: look(Boy, |l| {
+                l.hair = HairStyle::Curly;
+                l.skin = "#b7835e".into();
+            }),
+        },
+        ReadyFigure {
+            id: "grandpa",
+            en: "Grandpa",
+            ar: "الجد",
+            look: look(Man, |l| {
+                l.cover = HeadCover::Ghutra;
+                l.robe = true;
+                l.top = "#d9c6a5".into();
+                l.beard = true;
+                l.hair_colour = "#d0d0d0".into();
+                l.glasses = true;
+            }),
+        },
+        ReadyFigure {
+            id: "grandma",
+            en: "Grandma",
+            ar: "الجدة",
+            look: look(Woman, |l| {
+                l.cover = HeadCover::Hijab;
+                l.cover_colour = "#7a1f2b".into();
+                l.robe = true;
+                l.top = "#7a1f2b".into();
+                l.glasses = true;
+                l.skin = "#d9a587".into();
+            }),
+        },
+        ReadyFigure {
+            id: "doctor",
+            en: "Doctor",
+            ar: "طبيبة",
+            look: look(Woman, |l| {
+                l.top = "#f4f4f2".into();
+                l.bottom = "#2bb3a8".into();
+                l.hair = HairStyle::Bun;
+                l.glasses = true;
+            }),
+        },
+        ReadyFigure {
+            id: "chef",
+            en: "Chef",
+            ar: "طبّاخ",
+            look: look(Man, |l| {
+                l.top = "#f4f4f2".into();
+                l.bottom = "#1d1d22".into();
+                l.cover = HeadCover::Cap;
+                l.cover_colour = "#f4f4f2".into();
+            }),
+        },
+        ReadyFigure {
+            id: "business",
+            en: "Business man",
+            ar: "رجل أعمال",
+            look: look(Man, |l| {
+                l.top = "#1f2f5a".into();
+                l.bottom = "#1f2f5a".into();
+                l.hair_colour = "#2a1d16".into();
+            }),
+        },
+        ReadyFigure {
+            id: "student",
+            en: "Student",
+            ar: "طالبة",
+            look: look(Woman, |l| {
+                l.cover = HeadCover::Hijab;
+                l.cover_colour = "#8a4fc4".into();
+                l.top = "#f2c230".into();
+            }),
+        },
+        ReadyFigure {
+            id: "athlete",
+            en: "Athlete",
+            ar: "رياضي",
+            look: look(Man, |l| {
+                l.top = "#f08a2e".into();
+                l.bottom = "#1d1d22".into();
+                l.skin = "#7a4d33".into();
+                l.hair = HairStyle::Short;
+            }),
+        },
+        ReadyFigure {
+            id: "robo",
+            en: "Robo the robot",
+            ar: "روبو الروبوت",
+            look: look(Robot, |l| {
+                l.top = "#9aa4b8".into();
+            }),
+        },
     ]
 }
 
@@ -62,10 +218,16 @@ pub struct ReadyScene {
 }
 
 pub const SCENES: &[ReadyScene] = &[
-    ReadyScene { id: "presenter", en: "Presenter at a desk", ar: "مذيعة على مكتب", use_en: "Explain, news, tips", use_ar: "شرح، أخبار، نصائح" },
-    ReadyScene { id: "teacher", en: "Teacher at the board", ar: "معلم عند السبورة", use_en: "Lessons and how-tos", use_ar: "دروس وشروحات" },
+    ReadyScene {
+        id: "presenter", en: "Presenter at a desk", ar: "مذيعة على مكتب", use_en: "Explain, news, tips", use_ar: "شرح، أخبار، نصائح"
+    },
+    ReadyScene {
+        id: "teacher", en: "Teacher at the board", ar: "معلم عند السبورة", use_en: "Lessons and how-tos", use_ar: "دروس وشروحات"
+    },
     ReadyScene { id: "majlis", en: "Talk in the majlis", ar: "حديث في المجلس", use_en: "Two people talking", use_ar: "حوار بين شخصين" },
-    ReadyScene { id: "product", en: "Product on a stand", ar: "منتج على قاعدة عرض", use_en: "Ads: add your product photo", use_ar: "إعلان: أضف صورة منتجك" },
+    ReadyScene {
+        id: "product", en: "Product on a stand", ar: "منتج على قاعدة عرض", use_en: "Ads: add your product photo", use_ar: "إعلان: أضف صورة منتجك"
+    },
     ReadyScene { id: "friends", en: "Friends at home", ar: "أصدقاء في البيت", use_en: "Stories and sketches", use_ar: "قصص ومواقف" },
     ReadyScene { id: "kids", en: "Kids in the park", ar: "أطفال في الحديقة", use_en: "Kids' stories", use_ar: "قصص أطفال" },
     ReadyScene { id: "ramadan", en: "Ramadan greeting", ar: "تهنئة رمضان", use_en: "Occasions and greetings", use_ar: "مناسبات وتهاني" },
@@ -74,11 +236,25 @@ pub const SCENES: &[ReadyScene] = &[
     ReadyScene { id: "chef", en: "Chef in the kitchen", ar: "طباخ في المطبخ", use_en: "Recipes", use_ar: "وصفات" },
     ReadyScene { id: "city", en: "Reporter in the city", ar: "مراسل في المدينة", use_en: "Street news", use_ar: "أخبار الشارع" },
     ReadyScene { id: "space", en: "Trip to space", ar: "رحلة للفضاء", use_en: "Science for kids", use_ar: "علوم للأطفال" },
-    ReadyScene { id: "overlay", en: "Character over my video", ar: "شخصية فوق الفيديو", use_en: "A guide in a corner of your own video", use_ar: "مرشد في زاوية الفيديو" },
+    ReadyScene {
+        id: "overlay",
+        en: "Character over my video",
+        ar: "شخصية فوق الفيديو",
+        use_en: "A guide in a corner of your own video",
+        use_ar: "مرشد في زاوية الفيديو",
+    },
 ];
 
 fn person(id: &str, ready: &str) -> Figure {
-    Figure { id: id.into(), name: crate::ready::figure(ready).map(|f| f.en.split(',').next().unwrap_or("").to_string()).unwrap_or_default(), look: figure(ready).map(|f| f.look).unwrap_or_default(), at: 0.0, turn: 0.0, voice: None, moves: vec![] }
+    Figure {
+        id: id.into(),
+        name: crate::ready::figure(ready).map(|f| f.en.split(',').next().unwrap_or("").to_string()).unwrap_or_default(),
+        look: figure(ready).map(|f| f.look).unwrap_or_default(),
+        at: 0.0,
+        turn: 0.0,
+        voice: None,
+        moves: vec![],
+    }
 }
 
 fn thing(id: &str, kind: &str, x: f32, depth: f32) -> Prop {
@@ -191,7 +367,10 @@ pub fn scene(id: &str, scene_id: &str, start: Time, seconds: f64) -> Option<Stag
 /// Swatches for quick changes.
 pub const SKIN_SWATCHES: &[&str] = &["#f6dccb", "#f3d2bd", "#e9bf9f", "#e0ac8a", "#c98f6a", "#b7835e", "#94603f", "#7a4d33"];
 pub const HAIR_SWATCHES: &[&str] = &["#1b1512", "#3b2a20", "#5a3a26", "#8a5a36", "#b4532a", "#e3c27a", "#c9c9c9", "#6a4fc4"];
-pub const CLOTH_SWATCHES: &[&str] = &["#f4f4f2", "#1d1d22", "#d93a3a", "#f08a2e", "#f2c230", "#3c9a52", "#2bb3a8", "#2f5fb3", "#1f2f5a", "#8a4fc4", "#ef7fae", "#7a1f2b", "#d9c6a5", "#7b4f32", "#8c8f96"];
+pub const CLOTH_SWATCHES: &[&str] = &[
+    "#f4f4f2", "#1d1d22", "#d93a3a", "#f08a2e", "#f2c230", "#3c9a52", "#2bb3a8", "#2f5fb3", "#1f2f5a", "#8a4fc4", "#ef7fae", "#7a1f2b", "#d9c6a5", "#7b4f32",
+    "#8c8f96",
+];
 
 #[cfg(test)]
 mod tests {
