@@ -225,7 +225,9 @@ pub fn make_install(app: AppHandle, state: State<Making>, kind: String) -> Resul
         let now = crate::consenting::now_secs();
         let r = if fake() {
             let mut runner = FakeRunner { pause: Duration::from_millis(80), ..FakeRunner::default() };
-            install::install(&plan, &lay, &mut runner, now, &mut progress)
+            // Music's stand-in program: its folder, as a real set-up leaves it.
+            let made = if kind == Kind::Music { std::fs::create_dir_all(lay.ace_dir()).map_err(|e| MakeError::Failed(e.to_string())) } else { Ok(()) };
+            made.and_then(|()| install::install(&plan, &lay, &mut runner, now, &mut progress))
         } else {
             install::install(&plan, &lay, &mut SystemRunner, now, &mut progress)
         };
@@ -549,7 +551,7 @@ fn fake_picture(prompt: &str, (w, h): (u32, u32), out: &Path, go: &dyn Fn() -> b
 
 /// A two-second clip of a slowly moving light.
 fn fake_clip((w, h): (u32, u32), out: &Path, go: &dyn Fn() -> bool, progress: &mut dyn FnMut(f32)) -> Result<(), String> {
-    let (w, h) = (w / 2 & !1, h / 2 & !1);
+    let (w, h) = ((w / 2) & !1, (h / 2) & !1);
     let quality = qassa_media::VideoQuality { hardware: false, ..qassa_media::VideoQuality::default() };
     let mut writer = qassa_media::Mp4Writer::create(out, w, h, (run::CLIP_FPS as i32, 1), 0, quality).map_err(|e| e.to_string())?;
     let frames = run::CLIP_FRAMES as i64;

@@ -647,7 +647,7 @@ button.danger { color: #e5484d; }
 .ai-tag { font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
 .ai-note { font-size: 13px; color: var(--muted); }
 .ai-file { font-size: 12px; color: var(--muted); padding-inline-start: 26px; display: flex; gap: 8px; align-items: center; }
-.ai-pick.static { display: flex; flex-direction: column; gap: 2px; }
+.ai-pick.static { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: start; }
 [data-testid="make-packs"] .ai-file { padding-inline-start: 0; flex-wrap: wrap; }
 .make-bar { display: inline-block; width: 90px; height: 6px; border-radius: 3px; background: var(--surface-3, rgba(127,127,127,0.25)); overflow: hidden; }
 .make-bar > span { display: block; height: 100%; background: var(--accent); }

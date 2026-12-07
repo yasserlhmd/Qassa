@@ -83,7 +83,7 @@ export function MadePicker(p: {
   }
 
   return (
-    <div className="ad-q nf-make" data-testid="nf-make">
+    <div className="ad-q nf-make" data-testid="nf-made-picker">
       <div className="field-label strong">{t("nfMakeTitle")}</div>
       <div className="ad-row">
         <input

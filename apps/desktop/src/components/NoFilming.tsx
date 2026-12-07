@@ -23,7 +23,7 @@ import { drawnPaths, drawScenes, forgetDrawn } from "../drawRun";
 import { ScreenRecorder, type ScreenTake } from "./ScreenRecorder";
 import { StockPicker, type StockPick } from "./StockPicker";
 import { MadePicker } from "./MadePicker";
-import { adGuard, partReady, withDepth, DEPTH_MOVES, type DepthMove, type MakeState, type Made } from "../makeMath";
+import { adGuard, partReady, pictureWords, withDepth, DEPTH_MOVES, type DepthMove, type MakeState, type Made } from "../makeMath";
 
 const HAVE_KEYS: Record<Have, { name: Key; hint: Key }> = {
   idea: { name: "nfHaveIdea", hint: "nfHaveIdeaHint" },
@@ -499,10 +499,11 @@ export function NoFilming(p: {
       for (const [path, seconds] of long) {
         if (!live.current) break;
         const ph = photos.find((x) => x.path === path);
-        // A story fills the frame; a product shot keeps its own shape.
+        // A story fills the frame; a product shot keeps its own shape. A
+        // little longer than its scene, so it never runs out and starts again.
         const fit = Math.min(1, 1080 / Math.max(1, ph?.width ?? 1080, ph?.height ?? 1080));
         const [w, h] = kind === "product" && ph ? [Math.round((ph.width * fit) / 2) * 2, Math.round((ph.height * fit) / 2) * 2] : [frame.w, frame.h];
-        moved[path] = await makeApi.depth(path, depthMove, Math.max(1, seconds), w, h, ph?.face ?? null);
+        moved[path] = await makeApi.depth(path, depthMove, Math.max(1, seconds) + 0.25, w, h, ph?.face ?? null);
         i += 1;
       }
     } finally {
@@ -891,7 +892,7 @@ export function NoFilming(p: {
             )}
             {partReady(makeState, "picture") && (kind === "kinetic" || kind === "list") && (
               <MadePicker
-                words={stockQuery(isAd ? scriptText : text)}
+                words={isAd ? "" : (pictureWords(splitLines(text), 1)[0] ?? "")}
                 ad={isAd ? adGuard(product, adPlan?.card.name?.text, adPlan?.card.brand?.text) : null}
                 state={makeState} frame={frame} picked={stock} onPicked={setStock} onError={onError}
               />
