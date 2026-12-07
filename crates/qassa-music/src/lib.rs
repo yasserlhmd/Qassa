@@ -579,10 +579,16 @@ impl Song {
             out[i * 2] *= g;
             out[i * 2 + 1] *= g;
         }
-        // Gentle soft clip, then a fixed peak, so every mood sits at a
-        // similar level under a voice.
+        // Voiced for small speakers: laptops and phones play almost nothing
+        // under about 200 Hz, so bass-heavy music under a voice sounded like
+        // no music at all. Less low end, more of the notes in the middle.
+        speaker_voicing(&mut out, self.rate);
+        // Level by loudness, not by the loudest peak, so every mood sits at
+        // the same level under a voice; a soft clip keeps the peaks round.
+        let level = (out.iter().map(|s| s * s).sum::<f32>() / out.len().max(1) as f32).sqrt().max(1e-6);
+        let k = TARGET_RMS / level;
         for s in out.iter_mut() {
-            *s = (*s * 1.2).tanh();
+            *s = (*s * k).tanh();
         }
         let peak = out.iter().fold(0f32, |m, s| m.max(s.abs())).max(1e-6);
         let k = 0.79 / peak;
@@ -590,6 +596,54 @@ impl Song {
             *s *= k;
         }
         out
+    }
+}
+
+/// How loud a finished piece is on average (about -15 dBFS), before its
+/// peaks are capped at 0.79.
+const TARGET_RMS: f32 = 0.18;
+
+/// Turns the low end down below about 200 Hz and lifts the middle and top
+/// a little, so the music is heard on laptop and phone speakers.
+fn speaker_voicing(buf: &mut [f32], rate: f32) {
+    let mut low = [shelf(false, 200.0, -12.0, rate); 2];
+    let mut high = [shelf(true, 2000.0, 5.0, rate); 2];
+    for fr in buf.chunks_exact_mut(2) {
+        for (ch, v) in fr.iter_mut().enumerate() {
+            *v = high[ch].run(low[ch].run(*v));
+        }
+    }
+}
+
+/// A shelf filter (RBJ cookbook, slope 1), one per channel.
+#[derive(Clone, Copy)]
+struct Shelf {
+    b: [f32; 3],
+    a: [f32; 2],
+    z: [f32; 2],
+}
+
+fn shelf(high: bool, freq: f32, db: f32, rate: f32) -> Shelf {
+    let a = 10f32.powf(db / 40.0);
+    let w = TAU * freq / rate;
+    let (sin, cos) = w.sin_cos();
+    let sq = 2.0 * a.sqrt() * (sin / 2.0 * 2f32.sqrt());
+    let s = if high { -1.0 } else { 1.0 };
+    let b0 = a * ((a + 1.0) - s * (a - 1.0) * cos + sq);
+    let b1 = 2.0 * s * a * ((a - 1.0) - s * (a + 1.0) * cos);
+    let b2 = a * ((a + 1.0) - s * (a - 1.0) * cos - sq);
+    let a0 = (a + 1.0) + s * (a - 1.0) * cos + sq;
+    let a1 = -2.0 * s * ((a - 1.0) + s * (a + 1.0) * cos);
+    let a2 = (a + 1.0) + s * (a - 1.0) * cos - sq;
+    Shelf { b: [b0 / a0, b1 / a0, b2 / a0], a: [a1 / a0, a2 / a0], z: [0.0; 2] }
+}
+
+impl Shelf {
+    fn run(&mut self, x: f32) -> f32 {
+        let y = self.b[0] * x + self.z[0];
+        self.z[0] = self.b[1] * x - self.a[0] * y + self.z[1];
+        self.z[1] = self.b[2] * x - self.a[1] * y;
+        y
     }
 }
 

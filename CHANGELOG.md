@@ -6,6 +6,9 @@ The milestone names (v0.1 to v1.x) below are the steps on the [roadmap](https://
 
 ## [Unreleased]
 
+### Fixed
+- **Made music is now heard on laptop and phone speakers.** Most of each mood's sound was bass under 200 Hz, which small speakers barely play, and with ducking under a voice it sounded like no music at all. Pieces are now voiced for small speakers (less low end, more middle and top), levelled by loudness, and put under the video a little louder (-6 dB instead of -9 dB). A new test checks every mood is heard under a voice and in the pauses of an exported video.
+
 ### Added
 - **Pro tools, kept out of the way.** A check against Premiere, DaVinci Resolve, Final Cut, CapCut, Kdenlive and After Effects found the manual tools pros reach for that Qassa lacked; they are now in, each behind More options so beginners never see them:
   - **Pro colour** (Look → More options → Pro colour): tint, shadows and highlights; **use a .cube colour grade** from Resolve, Premiere, Final Cut or a LUT pack, with a strength slider; and **scopes** (histogram and waveform) with a plain-words warning when whites or blacks lose detail.

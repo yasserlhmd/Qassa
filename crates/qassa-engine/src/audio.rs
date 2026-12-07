@@ -99,6 +99,11 @@ impl Eq {
     }
 }
 
+/// How loud made music starts (about -6 dB). It was 0.35 (-9 dB): with
+/// ducking on top, music under a voice was too quiet to hear on laptop
+/// and phone speakers.
+pub const MUSIC_VOLUME: f32 = 0.5;
+
 /// How quiet ducked music gets while someone talks (about -10 dB).
 pub const DUCK_GAIN: f32 = 0.3;
 /// Voice louder than this (about -30 dBFS) counts as talking.
