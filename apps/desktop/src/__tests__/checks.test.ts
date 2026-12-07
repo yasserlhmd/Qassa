@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { clipFixCommands, clipsOf, fixesCurrent, creditText, creditsNeeded, licenceItem, readyCheckOff, setReadyCheckOff, sortItems, uncheckedVideos } from "../checkMath";
+import { clipFixCommands, clipsOf, fixesCurrent, creditText, creditsNeeded, licenceItem, readyCheckOff, setReadyCheckOff, shareAlikeItem, sortItems, stockUsed, uncheckedVideos } from "../checkMath";
 import { translate, undoText } from "../i18n";
 import type { LibraryItem, PostItem, Timeline } from "../types";
 import { TICKS_PER_SECOND } from "../types";
@@ -85,6 +85,24 @@ describe("ready-to-post helpers", () => {
     expect(licenceItem(tl, [item("shape-arrow", "CC0-1.0")]).ok).toBe(true);
     // Made for Qassa: nothing to credit.
     expect(creditsNeeded(tl, [item("shape-arrow", "CC-BY-4.0", { author: "Qassa contributors" })])).toEqual([]);
+  });
+
+  it("lists credits for pictures found online and warns about share-alike ones", () => {
+    const tl = timeline();
+    const c = (licence: string, n: number) => ({ sourceUrl: `https://commons.wikimedia.org/wiki/File:${n}.jpg`, author: `Maker ${n}`, licence, site: "Wikimedia Commons", title: `Pic ${n}` });
+    // p1 is on the timeline, v9 is not (taken off since): only what is used counts.
+    tl.credits = { p1: c("CC BY-SA 4.0", 1), v9: c("CC BY 4.0", 2) };
+    expect(stockUsed(tl).map((x) => x.author)).toEqual(["Maker 1"]);
+    const li = licenceItem(tl, []);
+    expect(li).toMatchObject({ ok: false, count: 1, sample: "Maker 1, CC BY-SA 4.0" });
+    expect(creditText([], "en", stockUsed(tl))).toBe("“Pic 1” by Maker 1 (CC BY-SA 4.0), https://commons.wikimedia.org/wiki/File:1.jpg");
+    expect(shareAlikeItem(tl)).toMatchObject({ code: "shareAlike", ok: false, count: 1 });
+    // CC0 and the Pexels licence ask for nothing.
+    tl.credits = { p1: c("CC0", 3) };
+    expect(licenceItem(tl, []).ok).toBe(true);
+    expect(shareAlikeItem(tl)).toBeNull();
+    tl.credits = { p1: { ...c("Pexels License", 4), site: "Pexels" } };
+    expect(licenceItem(tl, []).ok).toBe(true);
   });
 
   it("remembers \"don't show again\" per video", () => {

@@ -89,6 +89,8 @@ export interface Timeline {
   episode?: Episode | null;
   /** Files made by AI from a person's voice, by asset id (v1.9). */
   aiMade?: Record<Id, { kind: "clonedVoice" | "convertedVoice" | "lipSync" | "talkingPhoto" | "unknown"; voice: string }>;
+  /** Pictures and clips found online (free stock): where each came from, by asset id. */
+  credits?: Record<Id, Credit>;
 }
 /** The series a video is an episode of: its look goes on clips added, its ending stays last. */
 export interface Episode { series: string; number: number; look?: Look | null; outro?: Id | null }
@@ -205,7 +207,7 @@ export type ClipIssueCode = "dark" | "shaky" | "sideways" | "shape" | "quiet" | 
 export interface ClipIssue { code: ClipIssueCode; fix: ClipFix | null; filmAgain: boolean }
 export interface ClipReport { asset: Id; name: string; issues: ClipIssue[]; noFaces: boolean }
 
-export type PostCode = "safeArea" | "punctuation" | "direction" | "contrast" | "faces" | "loudness" | "length" | "aiLabel" | "licences";
+export type PostCode = "safeArea" | "punctuation" | "direction" | "contrast" | "faces" | "loudness" | "length" | "aiLabel" | "licences" | "shareAlike";
 export interface PostFix { label: string; commands: Command[] }
 export interface PostItem {
   code: PostCode; ok: boolean; reason: string; count: number;
@@ -214,3 +216,6 @@ export interface PostItem {
 /** `safe` is left, top, width, height as parts of the frame (null for wide videos). */
 /** `revision`: the project's revision the check (and its fixes) was made from. */
 export interface PostReport { items: PostItem[]; safe: [number, number, number, number] | null; revision: number }
+
+/** Where a file found online came from and its licence ("CC BY-SA 4.0", "CC0", "Pexels License"). */
+export interface Credit { sourceUrl: string; author: string; licence: string; site: string; title?: string }

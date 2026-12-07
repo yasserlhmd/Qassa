@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { pickFiles } from "../pick";
-import { adsApi, api, ideaApi, sceneApi, WAVE_PER_SECOND, type IdeaReadCard, type TtsVoice, type VideoFormat } from "../api";
+import { adsApi, api, ideaApi, pdfApi, sceneApi, stockApi, WAVE_PER_SECOND, type IdeaReadCard, type PdfDoc, type TtsVoice, type VideoFormat } from "../api";
 import { useLang, useT, type Key } from "../i18n";
 import type { Snapshot } from "../types";
 import { fileName, TICKS_PER_SECOND } from "../types";
@@ -11,22 +11,28 @@ import { adErrorCode, defaultBrief, finalScript, sortIssues, type AdBrief, type 
 import {
   adBeats, adLines, audiogram, beatCutOk, beatTitles, brollFit, brollPlace, cssFade, cyclePhotos, FRAMES, isQuote, KINDS, kinetic, listCards, looksFor, lyrics, NEW_VIDEO,
   parseList, parseQuote, peaksSeconds, photoStory, planSeconds, productAd, sceneErrorCode, sceneErrorKey, sceneName, scriptFrom, scriptLines, splitLines, textLang,
-  HAVES, type AdBeat, type Background, type Digits, type Frame, type Have, type PhotoInfo, type SceneKind, type SceneLook, type ScenePlace, type ScenePlan, type Voice,
+  HAVES, pageRange, pageScripts, recordClock, screenBox, screenPlan, slidesPlan, stockQuery, withStock, type AdBeat, type Background, type Digits, type Frame, type Have, type PhotoInfo, type SceneKind, type SceneLook, type ScenePlace, type ScenePlan, type Voice,
 } from "../sceneMath";
 import { MoreOptions } from "./MoreOptions";
-import { BulbIcon, FilmIcon, MegaphoneIcon, MusicIcon } from "./Icons";
+import { BulbIcon, FilmIcon, MegaphoneIcon, MusicIcon, PageIcon, ScreenIcon } from "./Icons";
+import { ScreenRecorder, type ScreenTake } from "./ScreenRecorder";
+import { StockPicker, type StockPick } from "./StockPicker";
 
 const HAVE_KEYS: Record<Have, { name: Key; hint: Key }> = {
   idea: { name: "nfHaveIdea", hint: "nfHaveIdeaHint" },
   photos: { name: "nfHavePhotos", hint: "nfHavePhotosHint" },
   audio: { name: "nfHaveAudio", hint: "nfHaveAudioHint" },
   product: { name: "nfHaveProduct", hint: "nfHaveProductHint" },
+  screen: { name: "nfHaveScreen", hint: "nfHaveScreenHint" },
+  pdf: { name: "nfHavePdf", hint: "nfHavePdfHint" },
 };
+const HAVE_ICONS: Record<Have, typeof BulbIcon> = { idea: BulbIcon, photos: FilmIcon, audio: MusicIcon, product: MegaphoneIcon, screen: ScreenIcon, pdf: PageIcon };
 const KIND_KEYS: Record<SceneKind, Key> = {
-  kinetic: "nfKindKinetic", list: "nfKindList", photoStory: "nfKindPhotoStory", audiogram: "nfKindAudiogram", lyrics: "nfKindLyrics", product: "nfKindProduct",
+  kinetic: "nfKindKinetic", list: "nfKindList", photoStory: "nfKindPhotoStory", audiogram: "nfKindAudiogram", lyrics: "nfKindLyrics", product: "nfKindProduct", screen: "nfKindScreen", slides: "nfKindSlides",
 };
 const BEAT_KEYS: Record<BeatKind, Key> = { hook: "adBeatHook", problem: "adBeatProblem", fix: "adBeatFix", proof: "adBeatProof", cta: "adBeatCta" };
 const PHOTO_EXT = ["jpg", "jpeg", "png", "webp"];
+const VIDEO_EXT = ["webm", "mp4", "mov", "mkv"];
 const AUDIO_EXT = ["mp3", "wav", "m4a", "aac", "ogg", "opus", "flac", "mp4", "mov", "webm"];
 /** Voice choices besides the computer voices. */
 const OWN = "own";
@@ -58,6 +64,10 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
     (e: unknown) => {
       const code = sceneErrorCode(e) ?? (/^idea:(\w+)/.exec(String(e))?.[1] ?? null);
       if (code === "cancelled") return;
+      if (/^stock:\w+$/.test(String(e))) {
+        showError(t(String(e) as Key));
+        return;
+      }
       const key = (sceneErrorKey(code) as Key | null) ?? (adErrorCode(e) ? "nfErrAd" : null);
       showError(key ? t(key) : e);
     },
@@ -86,6 +96,20 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
   const [cutout, setCutout] = useState(false);
   const [matteReady, setMatteReady] = useState(false);
   const [brand, setBrand] = useState<string[]>([]);
+  // My screen
+  const [screen, setScreen] = useState<(ScreenTake & { seconds: number }) | null>(null);
+  const [withVoice, setWithVoice] = useState(true);
+  const [screenTitle, setScreenTitle] = useState("");
+  // A PDF or slides
+  const [pdf, setPdf] = useState<{ path: string; doc: PdfDoc; first: string | null } | null>(null);
+  const [range, setRange] = useState("");
+  const [notes, setNotes] = useState("");
+  const [zoom, setZoom] = useState(true);
+  const [pageSeconds, setPageSeconds] = useState(4);
+  // Free stock (when turned on in Settings)
+  const [stockOn, setStockOn] = useState(false);
+  const [stockClips, setStockClips] = useState(false);
+  const [stock, setStock] = useState<StockPick[]>([]);
 
   // The ad
   const [product, setProduct] = useState("");
@@ -110,7 +134,7 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
 
   const isAd = ad || have === "product";
   const frame = broll?.frame ?? FRAMES[format];
-  const words = have === "idea" ? text : have === "product" || ad ? product : lines;
+  const words = have === "idea" ? text : have === "product" || ad ? product : have === "pdf" ? notes || (pdf?.doc.texts.join(" ") ?? "") : have === "screen" ? screenTitle : lines;
   const scriptLang: AdLang = textLang(words || text || lines, broll?.lang ?? lang);
   const offered = useMemo(() => voicesFor(voices, scriptLang).slice(0, 3), [voices, scriptLang]);
   // A computer voice is picked first where one reads; one in another language gives way.
@@ -123,6 +147,13 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
     if (piper) api.ttsVoices().then(setVoices, () => setVoices([]));
     api.getBrand().then((b) => b && setBrand([b.accent, ...(b.colours ?? [])]), () => {});
     api.matteState().then((m) => setMatteReady(m.ready), () => setMatteReady(false));
+    stockApi.state().then(
+      (st) => {
+        setStockOn(st.on);
+        setStockClips(st.pexels || st.pixabay);
+      },
+      () => setStockOn(false),
+    );
   }, [piper]);
   useEffect(() => {
     const un = listen<number>("idea-voice-read", (e) => setReading(e.payload));
@@ -141,6 +172,7 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
       setEdits({});
       setIssues(null);
       setCheckFailed(false);
+      setStock([]);
     }
     setHave(h);
     setKind(KINDS[h][0]);
@@ -174,6 +206,32 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
   async function pickCover() {
     const [path] = await pick(t("nfPhotos"), PHOTO_EXT, false);
     if (path) setCover(path);
+  }
+  async function takeRecording(take: ScreenTake) {
+    try {
+      setScreen({ ...take, seconds: await seconds(take.path) });
+    } catch {
+      onError("scenes:video");
+    }
+  }
+  async function pickRecording() {
+    const [path] = await pick(t("nfKindScreen"), VIDEO_EXT, false);
+    if (path) await takeRecording({ path, width: 1920, height: 1080 });
+  }
+  async function openPdf() {
+    const [path] = await pick("PDF", ["pdf"], false);
+    if (!path) return;
+    setBusy("pdf");
+    try {
+      const doc = await pdfApi.read(path);
+      const [first] = await pdfApi.pages(path, [1]).catch(() => [null]);
+      setPdf({ path, doc, first: first ?? null });
+      setRange("");
+    } catch (e) {
+      onError(e);
+    } finally {
+      setBusy(null);
+    }
   }
 
   // ---- The ad: the ad maker's rules write it, then check it ----
@@ -250,8 +308,13 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
     if (kind === "audiogram") return !!audio;
     if (kind === "lyrics") return !!audio && splitLines(lines).length > 0;
     if (kind === "product") return photos.length > 0 && beats.length > 0;
+    if (kind === "screen") return !!screen;
+    if (kind === "slides") return !!pdf;
     return false;
   })();
+
+  const pages = pdf ? pageRange(range, pdf.doc.pages) : [];
+  const pageWords = pdf ? pageScripts(pages.map((n) => pdf.doc.texts[n - 1] ?? ""), notes) : [];
 
   /** Reads the cards aloud with the computer voice picked (null: no reading). */
   async function readAloud(texts: string[]): Promise<(Voice | null)[] | null> {
@@ -265,7 +328,14 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
     return out;
   }
 
+  // The pages drawn as pictures, made just before the plan.
+  let slidePaths: string[] = [];
   function buildPlan(voicesRead: (Voice | null)[] | null, place: ScenePlace): ScenePlan {
+    const plan = buildKind(voicesRead, place);
+    // Pictures found online behind the words (idea kinds only).
+    return (kind === "kinetic" || kind === "list") && stock.length ? withStock(plan, stock, look) : plan;
+  }
+  function buildKind(voicesRead: (Voice | null)[] | null, place: ScenePlace): ScenePlan {
     const c = { lang: scriptLang, place };
     const voices = voicesRead ?? undefined;
     switch (kind) {
@@ -290,6 +360,14 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
         const plan = lyrics({ ...c, audio: audio!, lines: splitLines(lines), cover, look, digits });
         return isAd ? { ...plan, titles: [...plan.titles, ...beatTitles(beats.filter((b) => b.kind === "cta"), audio!.seconds).map((x) => ({ ...x, start: Math.max(0, audio!.seconds - 3), seconds: 3 }))] } : plan;
       }
+      case "screen": {
+        const plan = screenPlan({ ...c, video: { path: screen!.path, seconds: screen!.seconds }, shape: screen!.width / Math.max(1, screen!.height), look, frame, title: screenTitle, muted: !!broll && over === "top" });
+        return isAd ? { ...plan, titles: [...plan.titles, ...beatTitles(beats, screen!.seconds)] } : plan;
+      }
+      case "slides": {
+        const plan = slidesPlan({ ...c, pages: slidePaths, look, zoom, voices, seconds: pageSeconds });
+        return isAd ? { ...plan, titles: beatTitles(beats, planSeconds(plan)) } : plan;
+      }
       case "product": {
         const plan = productAd({ ...c, photos: photos.map((ph) => ph.path), beats, look, voices });
         return cutout && matteReady ? { ...plan, scenes: plan.scenes.map((s) => (s.background.kind === "framed" ? { ...s, cutout: true, background: { ...s.background, top: s.background.bottom } } : s)) } : plan;
@@ -302,7 +380,10 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
     setBusy("make");
     try {
       // The slow part first: a Stop or a failure leaves no empty project behind.
-      const voicesRead = kind === "photoStory" && !cardTexts.some(Boolean) ? null : await readAloud(cardTexts);
+      if (kind === "slides" && pdf) slidePaths = await pdfApi.pages(pdf.path, pages);
+      if (!live.current) return;
+      const toRead = kind === "slides" ? (pageWords.some(Boolean) ? pageWords : []) : kind === "screen" ? [] : cardTexts;
+      const voicesRead = kind === "photoStory" && !cardTexts.some(Boolean) ? null : await readAloud(toRead);
       if (!live.current) return;
       let plan = buildPlan(voicesRead, broll ? brollPlace(over, 0, null, 0) : NEW_VIDEO);
       if (broll) {
@@ -318,7 +399,10 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
         p.onOpen(snap);
         return;
       }
-      const name = sceneName(text || product || lines || photos.map((ph) => fileName(ph.path)).join(", ") || (audio ? fileName(audio.path) : ""), t("nfDraftName"));
+      const name = sceneName(
+        text || product || lines || screenTitle || (pdf ? fileName(pdf.path).replace(/\.pdf$/i, "") : "") || photos.map((ph) => fileName(ph.path)).join(", ") || (audio ? fileName(audio.path) : screen ? fileName(screen.path) : ""),
+        t("nfDraftName"),
+      );
       // The video is made with its scenes in it, so a failure leaves no empty one.
       let snap = await sceneApi.place(plan, { format, name });
       if (kind === "photoStory" && music && !voicesRead) {
@@ -402,7 +486,7 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
   );
 
   const sample = cardTexts.find(Boolean) ?? (kind === "lyrics" ? splitLines(lines)[0] : "") ?? "";
-  const previewPhoto = kind === "audiogram" || kind === "lyrics" ? cover : photos[0]?.path ?? null;
+  const previewPhoto = kind === "audiogram" || kind === "lyrics" ? cover : kind === "slides" ? (pdf?.first ?? null) : kind === "screen" ? null : (stock[0] && !stock[0].seconds ? stock[0].path : photos[0]?.path ?? null);
 
   return (
     <div className="ad-maker no-filming" role="dialog" aria-label={t("nfTitle")} data-testid="no-filming" data-step={step} data-broll={broll ? "yes" : "no"}>
@@ -427,13 +511,16 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
             <h2 className="ad-h">{t("nfWhatHave")}</h2>
             <p className="panel-note">{broll ? t("nfBrollIntro") : t("nfIntro")}</p>
             <div className="nf-haves">
-              {HAVES.map((h) => (
+              {HAVES.filter((h) => h !== "screen" || deviceOffers("nf-screen")).map((h) => {
+                const Icon = HAVE_ICONS[h];
+                return (
                 <button key={h} className="nf-have" onClick={() => choose(h)} data-testid={`nf-have-${h}`}>
-                  <span className="nf-have-icon">{h === "idea" ? <BulbIcon size={30} /> : h === "photos" ? <FilmIcon size={30} /> : h === "audio" ? <MusicIcon size={30} /> : <MegaphoneIcon size={30} />}</span>
+                  <span className="nf-have-icon"><Icon size={30} /></span>
                   <span className="nf-have-name">{t(HAVE_KEYS[h].name)}</span>
                   <span className="panel-note">{t(HAVE_KEYS[h].hint)}</span>
                 </button>
-              ))}
+                );
+              })}
             </div>
             <label className="check-row" data-testid="nf-ad-row">
               <input type="checkbox" checked={ad} onChange={(e) => setAd(e.target.checked)} data-testid="nf-ad" />
@@ -486,6 +573,35 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
                 <p className="panel-note">{t("nfOwnAudioNote")}</p>
               </div>
             )}
+            {have === "screen" && (
+              <div className="ad-q">
+                {screen ? (
+                  <div className="ad-row">
+                    <bdi className="ad-clip" data-testid="nf-screen-take">
+                      {t("nfScreenDone", { time: recordClock(screen.seconds) })}
+                    </bdi>
+                    <button className="ghost" onClick={() => setScreen(null)}>
+                      {t("adRemove")}
+                    </button>
+                  </div>
+                ) : (
+                  <ScreenRecorder withVoice={withVoice} onDone={takeRecording} onError={onError} />
+                )}
+                <input className="text-input" dir="auto" value={screenTitle} onChange={(e) => setScreenTitle(e.target.value)} placeholder={t("nfScreenTitle")} aria-label={t("nfScreenTitle")} data-testid="nf-screen-title" />
+              </div>
+            )}
+            {have === "pdf" && (
+              <div className="ad-q">
+                <div className="ad-row">
+                  <button className="soft" onClick={openPdf} disabled={busy === "pdf"} data-testid="nf-open-pdf">
+                    {t("nfOpenPdf")}
+                  </button>
+                  <span className="panel-note" data-testid="nf-pdf-pages">
+                    {pdf ? <><bdi>{fileName(pdf.path)}</bdi> · {t("nfPdfPages", { n: pages.length })}</> : t("nfPdfNone")}
+                  </span>
+                </div>
+              </div>
+            )}
             {kind === "lyrics" && (
               <textarea className="text-input" dir="auto" rows={5} value={lines} onChange={(e) => setLines(e.target.value)} placeholder={t("nfLyricsHint")} aria-label={t("nfLyrics")} data-testid="nf-lyrics" />
             )}
@@ -532,19 +648,23 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
               </div>
             )}
 
-            {(kind === "kinetic" || kind === "list" || kind === "product") && voiceChips(ownOffered)}
+            {(kind === "kinetic" || kind === "list" || kind === "product" || kind === "slides") && voiceChips(ownOffered)}
+            {kind === "slides" && voiceId !== NONE && <p className="panel-note">{t("nfPdfReadNote")}</p>}
+            {stockOn && (kind === "kinetic" || kind === "list") && (
+              <StockPicker words={stockQuery(isAd ? scriptText : text)} clips={stockClips} picked={stock} onPicked={setStock} onError={onError} />
+            )}
 
             {/* Looks, made from what they gave */}
             <div className="ad-q">
               <div className="field-label strong">{t("nfLooks")}</div>
               <div className="nf-looks" role="radiogroup" aria-label={t("nfLooks")}>
                 {looks.map((l, i) => (
-                  <LookCard key={l.id} look={l} kind={kind} photo={previewPhoto} face={photos[0]?.face ?? null} text={sample} frame={frame} on={l.id === look.id} n={i + 1} onPick={() => setLookId(l.id)} />
+                  <LookCard key={l.id} look={l} kind={kind} photo={previewPhoto} face={photos[0]?.face ?? null} text={kind === "screen" ? screenTitle : kind === "slides" ? "" : sample} frame={frame} on={l.id === look.id} n={i + 1} onPick={() => setLookId(l.id)} screenShape={screen ? screen.width / Math.max(1, screen.height) : 16 / 9} />
                 ))}
               </div>
             </div>
 
-            <MoreOptions id="no-filming" hint="nfMoreHint">
+            <MoreOptions id="no-filming" hint={kind === "screen" ? "nfMoreHintScreen" : kind === "slides" ? "nfMoreHintPdf" : "nfMoreHint"}>
               {!broll && (
                 <div className="ad-q">
                   <div className="field-label">{t("nfShape")}</div>
@@ -573,6 +693,36 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
               )}
               {(kind === "kinetic") && have === "idea" && photos.length === 0 && (
                 <button className="soft" onClick={addPhotos}>{t("nfAddBackPhoto")}</button>
+              )}
+              {kind === "screen" && (
+                <>
+                  <label className="check-row">
+                    <input type="checkbox" checked={withVoice} onChange={(e) => setWithVoice(e.target.checked)} data-testid="nf-with-voice" />
+                    <span>{t("nfWithVoice")}</span>
+                  </label>
+                  <button className="soft" onClick={pickRecording} data-testid="nf-pick-recording">
+                    {t("nfUseRecording")}
+                  </button>
+                </>
+              )}
+              {kind === "slides" && (
+                <>
+                  <div className="ad-q">
+                    <div className="field-label">{t("nfPdfRange")}</div>
+                    <input className="text-input" dir="ltr" value={range} onChange={(e) => setRange(e.target.value)} placeholder={t("nfPdfRangeHint")} aria-label={t("nfPdfRange")} data-testid="nf-pdf-range" />
+                  </div>
+                  <textarea className="text-input" dir="auto" rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t("nfPdfNotesHint")} aria-label={t("nfPdfNotes")} data-testid="nf-pdf-notes" />
+                  <label className="check-row">
+                    <input type="checkbox" checked={zoom} onChange={(e) => setZoom(e.target.checked)} data-testid="nf-pdf-zoom" />
+                    <span>{t("nfPdfZoom")}</span>
+                  </label>
+                  {voiceId === NONE && (
+                    <label className="check-row">
+                      <span>{t("nfPdfSeconds")}</span>
+                      <input type="number" min={1} max={30} className="text-input mini" value={pageSeconds} onChange={(e) => setPageSeconds(Math.min(30, Math.max(1, Number(e.target.value) || 4)))} data-testid="nf-pdf-seconds" />
+                    </label>
+                  )}
+                </>
               )}
               {kind === "lyrics" && (
                 <div className="ad-q">
@@ -639,7 +789,7 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
 }
 
 /** One look, shown with their own photo (or the look's colours) and words. */
-function LookCard(p: { look: SceneLook; kind: SceneKind; photo: string | null; face: [number, number] | null; text: string; frame: Frame; on: boolean; n: number; onPick: () => void }) {
+function LookCard(p: { look: SceneLook; kind: SceneKind; photo: string | null; face: [number, number] | null; text: string; frame: Frame; on: boolean; n: number; onPick: () => void; screenShape: number }) {
   const t = useT();
   const ref = useRef<HTMLCanvasElement>(null);
   const w = 120;
@@ -678,11 +828,20 @@ function LookCard(p: { look: SceneLook; kind: SceneKind; photo: string | null; f
       <span className="nf-look-frame" style={{ width: w, height: h, background: cssFade(p.look.colours) }}>
         {background.kind !== "gradient" && <canvas ref={ref} />}
         {p.kind === "audiogram" && <span className="nf-wave" aria-hidden />}
-        <bdi className={lineStyle} dir="auto">
-          {p.text || t("nfSampleWords")}
-        </bdi>
+        {p.kind === "screen" && <ScreenBoxPreview frame={p.frame} shape={p.screenShape} full={p.look.photo === "fill"} />}
+        {(p.kind !== "slides" && (p.kind !== "screen" || p.text)) && (
+          <bdi className={lineStyle} dir="auto">
+            {p.text || t("nfSampleWords")}
+          </bdi>
+        )}
       </span>
       <span className="panel-note">{t("nfLookN", { n: p.n })}</span>
     </button>
   );
+}
+
+/** Where a screen recording sits in a look: its box, or the whole frame. */
+function ScreenBoxPreview(p: { frame: Frame; shape: number; full: boolean }) {
+  const b = p.full ? { x: 0, y: 0, w: 1, h: 1 } : screenBox(p.frame, p.shape);
+  return <span className="nf-screen-box" aria-hidden style={{ left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%`, borderRadius: p.full ? 0 : 4 }} />;
 }

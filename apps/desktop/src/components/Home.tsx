@@ -33,6 +33,7 @@ import { SeriesPanel } from "./Series";
 import { ComingUp } from "./ComingUp";
 // No filming
 import { NoFilming } from "./NoFilming";
+import { StockSettings } from "./StockSettings";
 import { SparkIcon } from "./Icons";
 
 interface Props {
@@ -60,6 +61,7 @@ export function Home({ onOpen, onError }: Props) {
   const [series, setSeries] = useState(false);
   // No filming
   const [noFilming, setNoFilming] = useState(false);
+  const [stockSettings, setStockSettings] = useState(false);
   /** The idea it starts with, from "Coming up". */
   const [ideaTopic, setIdeaTopic] = useState<string | undefined>(undefined);
   /** The last recording the teleprompter saved, still shown after it closes. */
@@ -169,6 +171,7 @@ export function Home({ onOpen, onError }: Props) {
               { id: "home-voice", label: t("yourVoice"), go: () => setVoice(true) },
               { id: "home-presenter", label: t("yourPresenter"), go: () => setPresenter(true) },
               { id: "home-ai", label: t("aiModels"), go: () => setModels(true) },
+              { id: "home-stock", label: t("stockTitle"), go: () => setStockSettings(true) },
               { id: "home-sync", label: t("syncTitle"), go: () => setDevices(true), badge: syncedWith > 0 ? syncedWith + 1 : 0 },
               { id: "home-device", label: t("devButton"), go: () => setDevice(true) },
             ].filter((i) => offered(i.id))}
@@ -322,6 +325,7 @@ export function Home({ onOpen, onError }: Props) {
           }}
         />
       )}
+      {stockSettings && <StockSettings onClose={() => setStockSettings(false)} onError={onError} />}
       {devices && <YourDevices onClose={() => setDevices(false)} onError={onError} />}
       {elsewhere && <OpenElsewhere name={elsewhere.name} onOpen={elsewhere.go} onCancel={() => setElsewhere(null)} />}
       {prompter && (

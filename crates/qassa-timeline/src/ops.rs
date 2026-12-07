@@ -154,6 +154,11 @@ pub enum Op {
         asset: Id,
         mark: Option<crate::model::AiMade>,
     },
+    /// Records where a file found online came from (or takes it off with None).
+    SetCredit {
+        asset: Id,
+        credit: Option<crate::model::Credit>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Error)]
@@ -515,6 +520,16 @@ impl Op {
                     None => tl.ai_made.remove(&asset),
                 };
                 Ok(Op::SetAiMade { asset, mark: old })
+            }
+            Op::SetCredit { asset, credit } => {
+                if !tl.assets.contains_key(&asset) {
+                    return Err(EditError::UnknownAsset(asset));
+                }
+                let old = match credit {
+                    Some(c) => tl.credits.insert(asset.clone(), c),
+                    None => tl.credits.remove(&asset),
+                };
+                Ok(Op::SetCredit { asset, credit: old })
             }
         }
     }

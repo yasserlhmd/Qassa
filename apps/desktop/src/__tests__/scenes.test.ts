@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   adBeats, audiogram, beatCutOk, brollFit, brollPlace, coverPoint, cyclePhotos, sceneErrorKey, darker, fitPlan, fitSeconds, isQuote, kenBurns, kinetic, listCards, looksFor, lyrics, makerSays,
   numberLines, palettes, parseList, parseQuote, photoStory, planSeconds, productAd, scriptFrom, scriptLines, splitLines, NEW_VIDEO, KINDS, HAVES,
+  countdownSteps, pageRange, pageScripts, recordClock, screenBox, screenPlan, slidesPlan, stockQuery, withStock, FRAMES,
   type SceneLook,
 } from "../sceneMath";
 import type { AdScript } from "../adsMath";
@@ -40,7 +41,7 @@ describe("no filming: words", () => {
 
 describe("no filming: looks", () => {
   it("offers every kind for some answer, and two or three looks for each", () => {
-    expect(HAVES.flatMap((h) => KINDS[h]).sort()).toEqual(["audiogram", "kinetic", "list", "lyrics", "photoStory", "product"]);
+    expect(HAVES.flatMap((h) => KINDS[h]).sort()).toEqual(["audiogram", "kinetic", "list", "lyrics", "photoStory", "product", "screen", "slides"]);
     for (const kind of Object.values(KINDS).flat()) {
       const looks = looksFor(kind, []);
       expect(looks.length).toBeGreaterThanOrEqual(2);
@@ -224,5 +225,83 @@ describe("no filming: review fixes", () => {
     expect(plan.scenes.map((s) => (s.background as { path: string }).path)).toEqual(["/a.jpg", "/b.jpg", "/a.jpg", "/b.jpg"]);
     expect(cyclePhotos(photos, 1)).toHaveLength(2);
     expect(cyclePhotos([], 3)).toEqual([]);
+  });
+});
+
+const credit = (licence: string) => ({ sourceUrl: "https://commons.wikimedia.org/wiki/File:W.jpg", author: "Ana", licence, site: "Wikimedia Commons" });
+
+describe("no filming: my screen", () => {
+  it("frames a wide recording on a tall video with room for a title, inside the frame", () => {
+    const b = screenBox(FRAMES.vertical, 16 / 9);
+    expect(b.x).toBeCloseTo(0.05);
+    expect(b.w).toBeCloseTo(0.9);
+    expect((b.w * 1080) / (b.h * 1920)).toBeCloseTo(16 / 9, 2);
+    expect(b.y).toBeGreaterThan(0.15);
+    expect(b.y + b.h).toBeLessThan(1);
+    // A tall recording on a wide video is held to 70% of the height.
+    const tall = screenBox(FRAMES.landscape, 9 / 16);
+    expect(tall.h).toBeCloseTo(0.7);
+    expect(tall.x + tall.w).toBeLessThanOrEqual(1);
+  });
+  it("is one scene with the recording framed or full, silent as B-roll on top", () => {
+    const video = { path: "/r/Recording 1.webm", seconds: 12 };
+    const framed = screenPlan({ ...en, video, shape: 16 / 9, look: look("card", "whole"), frame: FRAMES.vertical, title: "How to export" });
+    expect(framed.scenes).toHaveLength(1);
+    expect(framed.scenes[0].clip).toMatchObject({ path: video.path, volume: 1 });
+    expect(framed.scenes[0].clip?.box).not.toBeNull();
+    expect(framed.titles[0]).toMatchObject({ text: "How to export", seconds: 12 });
+    const full = screenPlan({ ...en, place: { mode: "overlay", at: 3, until: 3 }, video, shape: 16 / 9, look: look("card", "fill"), frame: FRAMES.vertical, muted: true });
+    expect(full.scenes[0].clip).toMatchObject({ box: null, volume: 0 });
+    expect(full.titles).toEqual([]);
+    expect(planSeconds(full)).toBe(12);
+  });
+  it("counts down 3, 2, 1 and shows the time as m:ss", () => {
+    expect(countdownSteps(3)).toEqual([3, 2, 1]);
+    expect(recordClock(0)).toBe("0:00");
+    expect(recordClock(75.6)).toBe("1:15");
+  });
+});
+
+describe("no filming: a PDF or slides", () => {
+  it("reads a page range, Arabic digits too, and every page when empty", () => {
+    expect(pageRange("2-4, 7", 10)).toEqual([2, 3, 4, 7]);
+    expect(pageRange("٣-١", 5)).toEqual([1, 2, 3]);
+    expect(pageRange("9, 2, 2, 40", 10)).toEqual([9, 2]);
+    expect(pageRange("", 3)).toEqual([1, 2, 3]);
+    expect(pageRange("nonsense", 2)).toEqual([1, 2]);
+  });
+  it("reads the person's notes where given, else the page's words", () => {
+    expect(pageScripts(["Page one words", "Page two"], "My note for one\n\n")).toEqual(["My note for one", "Page two"]);
+    expect(pageScripts(["a  b"], "")).toEqual(["a b"]);
+  });
+  it("makes a scene per page, whole on colour or filling, with its reading and a slow zoom", () => {
+    const pages = ["/s/page-1.png", "/s/page-2.png"];
+    const plan = slidesPlan({ ...en, pages, look: look("line", "whole"), zoom: true, voices: [{ path: "/v/idea-1.wav", seconds: 3 }, null], seconds: 5 });
+    expect(plan.scenes.map((s) => s.background.kind)).toEqual(["framed", "framed"]);
+    expect(plan.scenes.map((s) => s.seconds)).toEqual([3.3, 5]);
+    expect(plan.scenes[0].motion?.[1].scale).toBeGreaterThan(1);
+    expect(plan.audio).toEqual([{ path: "/v/idea-1.wav", start: 0, mark: null }]);
+    const still = slidesPlan({ ...en, pages, look: look("line", "fill"), zoom: false });
+    expect(still.scenes[0].background).toEqual({ kind: "photo", path: pages[0] });
+    expect(still.scenes[0].motion?.[1].scale).toBe(1.05);
+  });
+});
+
+describe("no filming: free stock", () => {
+  it("searches the words that say something, not the little ones", () => {
+    expect(stockQuery("How to take a photo near the window at sunset")).toBe("photo window sunset");
+    expect(stockQuery("صوِّر قرب النافذة في الصباح")).toBe("صور النافذة الصباح");
+    expect(stockQuery("")).toBe("");
+  });
+  it("puts pictures found online behind plain scenes, each with its credit", () => {
+    const plan = kinetic({ ...en, lines: ["One", "Two", "Three"], look: look("word", "blur") });
+    const out = withStock(plan, [{ path: "/stock/a.jpg", credit: credit("CC BY-SA 4.0") }, { path: "/stock/b.jpg", credit: credit("CC0") }], look("word", "blur"));
+    expect(out.scenes.map((s) => s.background)).toEqual([{ kind: "blur", path: "/stock/a.jpg" }, { kind: "blur", path: "/stock/b.jpg" }, { kind: "blur", path: "/stock/a.jpg" }]);
+    expect(out.scenes.map((s) => s.credit?.licence)).toEqual(["CC BY-SA 4.0", "CC0", "CC BY-SA 4.0"]);
+    expect(withStock(plan, [], look("word", "blur"))).toBe(plan);
+    // A clip plays on through the scenes, silent.
+    const clip = withStock(plan, [{ path: "/stock/v.mp4", credit: credit("Pexels License"), seconds: 30 }], look("word", "blur"));
+    expect(clip.scenes.map((s) => s.clip?.from)).toEqual([0, plan.scenes[0].seconds, plan.scenes[0].seconds + plan.scenes[1].seconds]);
+    expect(clip.scenes.every((s) => s.clip?.volume === 0 && s.clip.box === null)).toBe(true);
   });
 });
