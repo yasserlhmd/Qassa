@@ -95,12 +95,35 @@ pub fn probe(path: impl AsRef<Path>) -> MediaResult<MediaInfo> {
         (None, Some(_), _) => AssetKind::Audio,
         (None, None, _) => return Err(MediaError::NoStreams(path.display().to_string())),
     };
-    let duration = if kind == AssetKind::Image || ictx.duration() <= 0 {
+    let duration = if kind == AssetKind::Image {
         Time::ZERO
+    } else if ictx.duration() <= 0 {
+        // A browser recording (MediaRecorder WebM) does not write its length:
+        // read it from the last packet instead.
+        scanned_duration(path).unwrap_or(Time::ZERO)
     } else {
         Time((ictx.duration() as i128 * TICKS_PER_SECOND as i128 / ff::ffi::AV_TIME_BASE as i128) as i64)
     };
     Ok(MediaInfo { kind, duration, width, height, fps, has_audio: audio.is_some(), audio_tracks, video_codec })
+}
+
+/// The length of a file whose header does not say it: the end of its last
+/// packet, read without decoding.
+fn scanned_duration(path: &Path) -> MediaResult<Time> {
+    let mut ictx = ff::format::input(path)?;
+    let mut end = 0f64;
+    for (stream, packet) in ictx.packets() {
+        let Some(pts) = packet.pts().or(packet.dts()) else { continue };
+        let base = stream.time_base();
+        if base.denominator() == 0 {
+            continue;
+        }
+        let at = (pts + packet.duration().max(0)) as f64 * base.numerator() as f64 / base.denominator() as f64;
+        if at.is_finite() && at > end {
+            end = at;
+        }
+    }
+    Ok(Time((end * TICKS_PER_SECOND as f64).round() as i64))
 }
 
 /// Probes `path` and describes it as a timeline [`Asset`].

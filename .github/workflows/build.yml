@@ -126,6 +126,14 @@ jobs:
       options: --privileged
     steps:
       - uses: actions/checkout@v4
+      # The image ships the SDK in a read-only lower layer. Updating it in
+      # place renames across layers, which some runner hosts refuse
+      # ("Invalid cross-device link"). Work from a full copy in the
+      # container's writable layer instead.
+      - name: Copy the Flatpak installation into the writable layer
+        run: |
+          cp -a /var/lib/flatpak /var/tmp/flatpak
+          echo "FLATPAK_SYSTEM_DIR=/var/tmp/flatpak" >> "$GITHUB_ENV"
       - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
           bundle: qassa.flatpak

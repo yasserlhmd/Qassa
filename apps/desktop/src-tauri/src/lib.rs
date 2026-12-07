@@ -24,6 +24,11 @@ mod matte;
 mod models;
 mod music;
 mod scenes;
+// v1.11 No filming, wave 3: numbers to charts and a picture drawn on a board, made on the device.
+mod drawing;
+// v1.11 No filming, wave 2: a PDF or slides to scenes, and free stock found online (off until turned on).
+mod pdf;
+mod stock;
 // v1.9 Your voice
 mod myvoice;
 mod outputs;
@@ -831,6 +836,21 @@ pub fn run() {
             scenes::scene_faces,
             scenes::scene_preview,
             scenes::scene_place,
+            scenes::scene_video,
+            drawing::drawing_svg_video,
+            drawing::drawing_lines,
+            drawing::drawing_board_video,
+            drawing::drawing_read_table,
+            drawing::drawing_stop,
+            drawing::drawing_forget,
+            pdf::pdf_read,
+            pdf::pdf_pages,
+            stock::stock_state,
+            stock::stock_set,
+            stock::stock_set_key,
+            stock::stock_search,
+            stock::stock_preview,
+            stock::stock_fetch,
             open_project,
             save_project,
             autosave,

@@ -635,7 +635,17 @@ mod tests {
     #[test]
     fn things_outside_the_safe_area_move_inside_in_one_step() {
         let mut tl = tall();
-        tl.stickers.push(Sticker { id: "s1".into(), emoji: "1f525".into(), x: 0.95, y: 0.9, size: 0.1, start: secs(0.0), duration: secs(2.0), animate: None });
+        tl.stickers.push(Sticker {
+            id: "s1".into(),
+            emoji: "1f525".into(),
+            x: 0.95,
+            y: 0.9,
+            size: 0.1,
+            start: secs(0.0),
+            duration: secs(2.0),
+            animate: None,
+            colour: None,
+        });
         tl.titles.push(title("t1", "Note", TitleLook::Note));
         let input = PostInput {
             seen: vec![

@@ -46,7 +46,8 @@ pub use graphics::{
     Sticker, Title, TitleLook, TitleMotion, Transition, TransitionKind, DEFAULT_ACCENT, MAX_TRANSITION,
 };
 pub use model::{
-    AiKind, AiMade, Asset, AssetKind, AudioSetup, Clip, Ears, Id, Settings, Timeline, Track, TrackKind, VoicePreset, FORMAT_VERSION, MAX_SPEED, MIN_SPEED,
+    AiKind, AiMade, Asset, AssetKind, AudioSetup, Clip, Credit, Ears, Id, Settings, Timeline, Track, TrackKind, VoicePreset, FORMAT_VERSION, MAX_SPEED,
+    MIN_SPEED,
 };
 pub use motion::{Motion, MotionKey, MAX_SCALE, MIN_SCALE};
 pub use ops::{EditError, EditResult, Op};

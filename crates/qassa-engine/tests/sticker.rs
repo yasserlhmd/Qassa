@@ -47,6 +47,7 @@ fn a_sticker_is_drawn_where_it_is_put_and_pops_in_before_its_start() {
         start: Time::from_seconds(1.0),
         duration: Time::from_seconds(2.0),
         animate: None,
+        colour: None,
     };
     engine.execute(&Command::AddSticker { sticker: heart.clone() }).unwrap();
     let frame = |e: &mut Engine, s: f64| e.render_frame(Time::from_seconds(s), 320, 240).unwrap();

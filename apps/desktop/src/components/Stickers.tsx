@@ -3,6 +3,9 @@ import { useT } from "../i18n";
 import { AnimateChips } from "./AnimateChips";
 import { clock } from "../shortsMath";
 import { STICKERS, moved, newSticker, resized, stickerUrl, stickersAt, suggest, wordsNear } from "../stickerMath";
+import { iconOf, iconSticker } from "../iconMath";
+import { IconArt } from "./IconArt";
+import { IconPicker } from "./Drawn";
 import type { Command, Sticker, Time, Timeline } from "../types";
 import { timelineEnd } from "../types";
 
@@ -12,9 +15,14 @@ export function StickerPicker(p: { timeline: Timeline; playhead: Time; onRun: (c
   const stickers = p.timeline.stickers ?? [];
   const fits = useMemo(() => suggest(wordsNear(p.timeline, p.playhead)), [p.timeline, p.playhead]);
 
+  const [tab, setTab] = useState<"emoji" | "icons">("emoji");
+  // Icons take the brand's colour (white without one) over a soft dark
+  // outline, so they read on any video; they draw themselves on.
+  const accent = p.timeline.brand?.accent && /^#[0-9a-fA-F]{6}$/.test(p.timeline.brand.accent) ? p.timeline.brand.accent.toLowerCase() : "#ffffff";
   function add(code: string) {
     const id = `sticker-${Date.now().toString(36)}`;
-    p.onRun({ command: "addSticker", sticker: newSticker(id, code, p.playhead, timelineEnd(p.timeline), stickers) });
+    const sticker = newSticker(id, code, p.playhead, timelineEnd(p.timeline), stickers);
+    p.onRun({ command: "addSticker", sticker: iconOf(code) ? { ...sticker, colour: accent, animate: "draw" } : sticker });
     p.onPick(id);
   }
 
@@ -27,7 +35,15 @@ export function StickerPicker(p: { timeline: Timeline; playhead: Time; onRun: (c
   return (
     <div className="panel-section" data-testid="sticker-picker">
       <div className="field-label strong">{t("stickers")}</div>
-      {fits.length > 0 && (
+      <div className="chips" role="tablist">
+        {(["emoji", "icons"] as const).map((k) => (
+          <button key={k} role="tab" aria-selected={tab === k} className={`chip mini${tab === k ? " on" : ""}`} onClick={() => setTab(k)} data-testid={`sticker-tab-${k}`}>
+            {t(k === "emoji" ? "emojiTab" : "iconsTab")}
+          </button>
+        ))}
+      </div>
+      {tab === "icons" && <IconPicker value={null} onPick={(name) => name && add(iconSticker(name))} colour={accent === "#ffffff" ? undefined : accent} />}
+      {tab === "emoji" && fits.length > 0 && (
         <>
           <div className="field-label">{t("stickerFits")}</div>
           <div className="sticker-grid sticker-fits" data-testid="sticker-fits">
@@ -35,7 +51,7 @@ export function StickerPicker(p: { timeline: Timeline; playhead: Time; onRun: (c
           </div>
         </>
       )}
-      <div className="sticker-grid">{STICKERS.map((s) => tile(s.code))}</div>
+      {tab === "emoji" && <div className="sticker-grid">{STICKERS.map((s) => tile(s.code))}</div>}
       <p className="panel-note">{stickers.length ? t("stickerHow") : t("stickerIntro")}</p>
     </div>
   );
@@ -135,7 +151,7 @@ export function StickerOverlay(p: {
             }}
             data-testid="sticker-box"
           >
-            {draft?.id === s.id && <img src={stickerUrl(s.emoji)} alt="" draggable={false} />}
+            {draft?.id === s.id && (iconOf(s.emoji) ? <IconArt name={iconOf(s.emoji)!} colour={s.colour ?? "#ffffff"} size={side} outline /> : <img src={stickerUrl(s.emoji)} alt="" draggable={false} />)}
             {on && (
               <>
                 <button
@@ -151,7 +167,7 @@ export function StickerOverlay(p: {
                 <span className="sticker-size" onPointerDown={(e) => drag(e, orig, "size")} title={t("stickerSize")} data-testid="sticker-size" />
                 {!draft && (
                   <div className={s.y > 0.7 ? "sticker-animate above" : "sticker-animate"}>
-                    <AnimateChips compact value={orig.animate} onPick={(animate) => p.onRun({ command: "animateSticker", id: orig.id, animate: animate ?? null })} testId="sticker-animate" />
+                    <AnimateChips compact draw={!!iconOf(orig.emoji)} value={orig.animate} onPick={(animate) => p.onRun({ command: "animateSticker", id: orig.id, animate: animate ?? null })} testId="sticker-animate" />
                   </div>
                 )}
               </>
