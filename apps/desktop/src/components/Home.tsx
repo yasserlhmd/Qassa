@@ -31,6 +31,9 @@ import { FilmIcon } from "./Icons";
 import { SeriesPanel } from "./Series";
 // Coming up
 import { ComingUp } from "./ComingUp";
+// No filming
+import { NoFilming } from "./NoFilming";
+import { SparkIcon } from "./Icons";
 
 interface Props {
   /** `at`: where to put the playhead, when opened from a search. */
@@ -55,6 +58,8 @@ export function Home({ onOpen, onError }: Props) {
   const [ideaMaker, setIdeaMaker] = useState(false);
   // Series
   const [series, setSeries] = useState(false);
+  // No filming
+  const [noFilming, setNoFilming] = useState(false);
   /** The idea it starts with, from "Coming up". */
   const [ideaTopic, setIdeaTopic] = useState<string | undefined>(undefined);
   /** The last recording the teleprompter saved, still shown after it closes. */
@@ -261,6 +266,14 @@ export function Home({ onOpen, onError }: Props) {
           <span className="project-name">{t("ideaMake")}</span>
           <span className="project-meta">{t("ideaMakeHint")}</span>
         </button>
+        {/* No filming */}
+        <button className="project-card new-card no-filming-card" onClick={() => setNoFilming(true)} data-testid="make-no-filming">
+          <span className="new-plus">
+            <SparkIcon size={36} />
+          </span>
+          <span className="project-name">{t("nfMake")}</span>
+          <span className="project-meta">{t("nfMakeHint")}</span>
+        </button>
         {/* Series */}
         <button className="project-card new-card new-episode-card" onClick={() => setSeries(true)} data-testid="new-episode">
           <span className="new-plus">
@@ -323,6 +336,18 @@ export function Home({ onOpen, onError }: Props) {
             onOpen(snap);
           }}
           onError={onError}
+        />
+      )}
+      {noFilming && (
+        <NoFilming
+          onClose={() => setNoFilming(false)}
+          onOpen={(snap) => onOpen(snap)}
+          onError={onError}
+          onIdea={() => {
+            setNoFilming(false);
+            setIdeaTopic(undefined);
+            setIdeaMaker(true);
+          }}
         />
       )}
       {ideaMaker && <IdeaMaker topic={ideaTopic} onClose={() => setIdeaMaker(false)} onOpen={(snap) => onOpen(snap)} onError={onError} />}

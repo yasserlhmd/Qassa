@@ -178,7 +178,7 @@ pub struct Replace {
 }
 
 /// Hears the new take, if speech recognition can run without a download.
-fn hear(app: &AppHandle, path: &str, language: Option<&str>) -> Vec<Word> {
+pub(crate) fn hear(app: &AppHandle, path: &str, language: Option<&str>) -> Vec<Word> {
     let mut transcriber: Box<dyn qassa_speech::Transcriber> = if crate::captions::fake() {
         Box::new(qassa_speech::FakeTranscriber)
     } else {

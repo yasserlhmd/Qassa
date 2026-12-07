@@ -23,6 +23,7 @@ mod library;
 mod matte;
 mod models;
 mod music;
+mod scenes;
 // v1.9 Your voice
 mod myvoice;
 mod outputs;
@@ -819,6 +820,10 @@ pub fn run() {
             idea::idea_check_for,
             idea::idea_read_cards,
             idea::idea_text_video,
+            // No filming: scenes
+            scenes::scene_faces,
+            scenes::scene_preview,
+            scenes::scene_place,
             open_project,
             save_project,
             autosave,
