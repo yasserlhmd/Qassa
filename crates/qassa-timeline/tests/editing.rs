@@ -570,3 +570,68 @@ fn sound_track_and_ears_are_set_per_file_and_undone() {
     let json = serde_json::to_string(&ed.timeline().assets[&Id::new("music")]).unwrap();
     assert!(!json.contains("\"audio\":"), "{json}");
 }
+
+#[test]
+fn slip_shows_another_part_of_the_file_in_the_same_place() {
+    let mut ed = project();
+    ed.execute(&Command::Slip { clip: "c2".into(), by: s(5.0) }).unwrap();
+    let c2 = ed.timeline().clip(&"c2".into()).unwrap().clone();
+    assert_eq!((c2.start, c2.source_in, c2.duration), (s(10.0), s(25.0), s(10.0)));
+    // Before the file starts, or past its end, is refused and nothing changes.
+    assert!(ed.execute(&Command::Slip { clip: "c1".into(), by: s(-1.0) }).is_err());
+    assert!(ed.execute(&Command::Slip { clip: "c2".into(), by: s(30.0) }).is_err());
+    assert!(ed.undo());
+    assert_eq!(ed.timeline().clip(&"c2".into()).unwrap().source_in, s(20.0));
+}
+
+#[test]
+fn roll_moves_the_cut_between_two_clips_and_nothing_else() {
+    let mut ed = project();
+    ed.execute(&Command::Roll { clip: "c1".into(), to: s(12.0) }).unwrap();
+    assert_eq!(starts(&ed, "v1"), vec![("c1".into(), 0.0, 12.0), ("c2".into(), 12.0, 8.0)]);
+    assert_eq!(ed.timeline().clip(&"c2".into()).unwrap().source_in, s(22.0));
+    ed.execute(&Command::Roll { clip: "c1".into(), to: s(7.0) }).unwrap();
+    assert_eq!(starts(&ed, "v1"), vec![("c1".into(), 0.0, 7.0), ("c2".into(), 7.0, 13.0)]);
+    assert_eq!(ed.timeline().clip(&"c2".into()).unwrap().source_in, s(17.0));
+    // Nothing after the last clip to roll into.
+    assert!(ed.execute(&Command::Roll { clip: "c2".into(), to: s(19.0) }).is_err());
+    // The cut cannot jump past either clip.
+    assert!(ed.execute(&Command::Roll { clip: "c1".into(), to: s(25.0) }).is_err());
+}
+
+#[test]
+fn sound_mix_and_layer_are_one_undo_step_and_plain_ones_clear() {
+    let mut ed = project();
+    let sound = Sound { fade_in: s(1.0), pan: -0.5, bass: 3.0, ..Sound::default() };
+    ed.execute(&Command::SetSound { clips: vec!["c1".into(), "m1".into()], sound: Some(sound.clone()) }).unwrap();
+    assert_eq!(ed.timeline().clip(&"m1".into()).unwrap().sound.as_ref(), Some(&sound));
+    // A mix that changes nothing is stored as none.
+    ed.execute(&Command::SetSound { clips: vec!["c1".into()], sound: Some(Sound::default()) }).unwrap();
+    assert!(ed.timeline().clip(&"c1".into()).unwrap().sound.is_none());
+    let layer = Layer { blend: Blend::Screen, mask: Some(Mask { shape: MaskShape::Ellipse, x: 0.1, y: 0.1, w: 0.5, h: 0.5, feather: 0.1, invert: false }) };
+    ed.execute(&Command::SetLayer { clips: vec!["c2".into()], layer: Some(layer.clone()) }).unwrap();
+    assert_eq!(ed.timeline().clip(&"c2".into()).unwrap().layer.as_ref(), Some(&layer));
+    // Music has no picture to blend.
+    assert!(ed.execute(&Command::SetLayer { clips: vec!["m1".into()], layer: Some(layer) }).is_err());
+    // Bad values are refused.
+    assert!(ed.execute(&Command::SetSound { clips: vec!["c1".into()], sound: Some(Sound { pan: 3.0, ..Sound::default() }) }).is_err());
+    // Commands are JSON for the interface and the assistant.
+    let json = serde_json::to_string(&Command::SetSound { clips: vec!["c1".into()], sound: Some(Sound { fade_out: s(2.0), ..Sound::default() }) }).unwrap();
+    assert!(json.contains("\"command\":\"setSound\"") && json.contains("fadeOut"), "{json}");
+    assert!(ed.undo());
+    assert!(ed.timeline().clip(&"c2".into()).unwrap().layer.is_none());
+}
+
+#[test]
+fn a_pro_look_round_trips_and_checks_its_values() {
+    let look = Look { tint: 0.2, shadows: 0.3, highlights: -0.4, lut: Some("/grades/film.cube".into()), lut_mix: Some(0.5), ..Look::default() };
+    assert!(look.validate().is_ok());
+    assert!(!look.colour_is_plain());
+    assert_eq!(look.lut_strength(), 0.5);
+    let back: Look = serde_json::from_str(&serde_json::to_string(&look).unwrap()).unwrap();
+    assert_eq!(back, look);
+    assert!(Look { lut_mix: Some(2.0), ..look.clone() }.validate().is_err());
+    assert!(Look { shadows: 1.5, ..Look::default() }.validate().is_err());
+    // A .cube grade at strength 0 changes nothing.
+    assert!(Look { lut: Some("/x.cube".into()), lut_mix: Some(0.0), ..Look::default() }.colour_is_plain());
+}

@@ -673,6 +673,8 @@ pub fn run() {
             textedit::remove_fillers,
             textedit::remove_takes,
             basics::freeze_frame,
+            basics::reverse_clip,
+            basics::import_lut,
             basics::voice_start,
             basics::voice_level,
             basics::voice_stop,

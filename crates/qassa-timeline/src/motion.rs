@@ -17,17 +17,55 @@ pub struct MotionKey {
     pub y: f32,
     /// 1 = solid, 0 = gone.
     pub opacity: f32,
+    /// Turned clockwise, in degrees (-360 to 360).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub rotate: f32,
+    /// How the picture travels from this key to the next.
+    #[serde(default, skip_serializing_if = "Ease::is_smooth")]
+    pub ease: Ease,
+}
+
+fn is_zero(v: &f32) -> bool {
+    *v == 0.0
+}
+
+/// How the picture travels from one key to the next.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Ease {
+    /// Starts and stops gently.
+    #[default]
+    Smooth,
+    /// The same speed all the way (good for slow drifts and spins).
+    Linear,
+    /// Stays put, then jumps at the next key.
+    Hold,
+}
+
+impl Ease {
+    fn is_smooth(&self) -> bool {
+        *self == Ease::Smooth
+    }
+
+    /// How far along (0 to 1) at part `p` (0 to 1) of the way.
+    pub fn apply(self, p: f32) -> f32 {
+        match self {
+            Ease::Smooth => p * p * (3.0 - 2.0 * p),
+            Ease::Linear => p,
+            Ease::Hold => 0.0,
+        }
+    }
 }
 
 impl MotionKey {
-    pub const REST: MotionKey = MotionKey { at: Time::ZERO, scale: 1.0, x: 0.0, y: 0.0, opacity: 1.0 };
+    pub const REST: MotionKey = MotionKey { at: Time::ZERO, scale: 1.0, x: 0.0, y: 0.0, opacity: 1.0, rotate: 0.0, ease: Ease::Smooth };
 
     pub fn at(at: Time) -> MotionKey {
         MotionKey { at, ..MotionKey::REST }
     }
 
     pub fn is_rest(&self) -> bool {
-        (self.scale - 1.0).abs() < 1e-4 && self.x.abs() < 1e-4 && self.y.abs() < 1e-4 && (self.opacity - 1.0).abs() < 1e-4
+        (self.scale - 1.0).abs() < 1e-4 && self.x.abs() < 1e-4 && self.y.abs() < 1e-4 && (self.opacity - 1.0).abs() < 1e-4 && self.rotate.abs() < 1e-3
     }
 }
 
@@ -47,7 +85,11 @@ impl Motion {
             return Err("motion needs between 1 and 200 keyframes".into());
         }
         for k in &self.keys {
-            if !(MIN_SCALE..=MAX_SCALE).contains(&k.scale) || !(-1.0..=1.0).contains(&k.x) || !(-1.0..=1.0).contains(&k.y) || !(0.0..=1.0).contains(&k.opacity)
+            if !(MIN_SCALE..=MAX_SCALE).contains(&k.scale)
+                || !(-1.0..=1.0).contains(&k.x)
+                || !(-1.0..=1.0).contains(&k.y)
+                || !(0.0..=1.0).contains(&k.opacity)
+                || !(-360.0..=360.0).contains(&k.rotate)
             {
                 return Err("a keyframe is out of range".into());
             }
@@ -77,11 +119,19 @@ impl Motion {
             let (a, b) = (w[0], w[1]);
             if t < b.at {
                 let p = (t.0 - a.at.0) as f32 / (b.at.0 - a.at.0) as f32;
-                let e = p * p * (3.0 - 2.0 * p);
+                let e = a.ease.apply(p);
                 let mix = |u: f32, v: f32| u + (v - u) * e;
                 // Zoom feels even when it changes by the same ratio per second.
                 let scale = (a.scale.ln() + (b.scale.ln() - a.scale.ln()) * e).exp();
-                return MotionKey { at: t, scale, x: mix(a.x, b.x), y: mix(a.y, b.y), opacity: mix(a.opacity, b.opacity) };
+                return MotionKey {
+                    at: t,
+                    scale,
+                    x: mix(a.x, b.x),
+                    y: mix(a.y, b.y),
+                    opacity: mix(a.opacity, b.opacity),
+                    rotate: mix(a.rotate, b.rotate),
+                    ease: a.ease,
+                };
             }
         }
         MotionKey { at: t, ..*self.keys.last().unwrap() }
@@ -132,5 +182,18 @@ mod tests {
         assert_eq!(m.without_key(s(0.51), s(0.05)).keys.len(), 1);
         assert!(Motion { keys: vec![MotionKey { scale: 9.0, ..MotionKey::REST }] }.validate().is_err());
         assert!(Motion { keys: vec![MotionKey::at(s(1.0)), MotionKey::at(s(1.0))] }.validate().is_err());
+    }
+
+    #[test]
+    fn rotation_and_easing_follow_each_key() {
+        let lin = MotionKey { ease: Ease::Linear, ..MotionKey::at(s(0.0)) };
+        let m = Motion { keys: vec![lin, MotionKey { rotate: 90.0, ..MotionKey::at(s(2.0)) }] };
+        assert!(m.validate().is_ok());
+        assert!((m.at(s(0.5)).rotate - 22.5).abs() < 1e-3);
+        let held = Motion { keys: vec![MotionKey { ease: Ease::Hold, ..MotionKey::at(s(0.0)) }, MotionKey { scale: 2.0, ..MotionKey::at(s(2.0)) }] };
+        assert_eq!(held.at(s(1.9)).scale, 1.0);
+        assert_eq!(held.at(s(2.0)).scale, 2.0);
+        assert!(!MotionKey { rotate: 10.0, ..MotionKey::REST }.is_rest());
+        assert!(Motion { keys: vec![MotionKey { rotate: 400.0, ..MotionKey::REST }] }.validate().is_err());
     }
 }

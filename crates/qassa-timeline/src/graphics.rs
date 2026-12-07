@@ -434,6 +434,21 @@ pub struct Look {
     /// Black bars above and below for a 2.39:1 cinema frame.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub letterbox: bool,
+    /// Green (-1) to magenta (1), the other half of white balance.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub tint: f32,
+    /// Opens up (1) or deepens (-1) the dark parts only.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub shadows: f32,
+    /// Brings back (-1) or brightens (1) the bright parts only.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub highlights: f32,
+    /// A colour grade from another app or a colourist: a .cube file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lut: Option<String>,
+    /// How much of the .cube grade shows (0 to 1; unset is all of it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lut_mix: Option<f32>,
 }
 
 fn is_zero(v: &f32) -> bool {
@@ -445,9 +460,15 @@ pub const LETTERBOX_ASPECT: f32 = 2.39;
 
 impl Look {
     pub fn validate(&self) -> Result<(), String> {
-        let all = [self.light, self.contrast, self.colour, self.warmth, self.fade, self.grain, self.vignette];
+        let all = [self.light, self.contrast, self.colour, self.warmth, self.fade, self.grain, self.vignette, self.tint, self.shadows, self.highlights];
         if all.iter().any(|v| !v.is_finite() || !(-1.0..=1.0).contains(v)) || self.fade < 0.0 || self.grain < 0.0 || self.vignette < 0.0 {
             return Err("look amounts go from -1 to 1".into());
+        }
+        if self.lut_mix.is_some_and(|m| !m.is_finite() || !(0.0..=1.0).contains(&m)) {
+            return Err("the .cube grade's strength goes from 0 to 1".into());
+        }
+        if self.lut.as_deref().is_some_and(|p| p.trim().is_empty()) {
+            return Err("pick a .cube file".into());
         }
         Ok(())
     }
@@ -459,7 +480,17 @@ impl Look {
 
     /// True when it leaves the colours alone (grain, edges and bars aside).
     pub fn colour_is_plain(&self) -> bool {
-        [self.light, self.contrast, self.colour, self.warmth, self.fade].iter().all(|v| v.abs() < 1e-4)
+        [self.light, self.contrast, self.colour, self.warmth, self.fade, self.tint, self.shadows, self.highlights].iter().all(|v| v.abs() < 1e-4)
+            && self.lut_strength() < 1e-4
+    }
+
+    /// How much of the .cube grade shows (0 without one).
+    pub fn lut_strength(&self) -> f32 {
+        if self.lut.is_some() {
+            self.lut_mix.unwrap_or(1.0).clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
     }
 
     /// True when it adds grain, dark edges or bars.

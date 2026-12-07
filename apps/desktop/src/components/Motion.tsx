@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { MoreOptions } from "./MoreOptions";
 import { useT, type Key } from "../i18n";
-import { PRESETS, changeHere, isStill, keyHere, motionAt, preset, toSource, toTimeline, withoutKey, type Preset } from "../motionMath";
+import { PRESETS, changeHere, isStill, keyHere, motionAt, preset, toSource, toTimeline, withEase, withoutKey, type Preset } from "../motionMath";
 import type { Clip, Command, Motion, MotionKey, Time } from "../types";
 import { MotionIcon } from "./Icons";
 import { useDismiss } from "../hooks";
 
-type Field = "scale" | "x" | "y" | "opacity";
+type Field = "scale" | "x" | "y" | "opacity" | "rotate";
+const EASES = ["smooth", "linear", "hold"] as const;
 const FIELDS: { f: Field; name: Key; min: number; max: number; step: number }[] = [
   { f: "scale", name: "motionZoom", min: 0.5, max: 2.5, step: 0.01 },
   { f: "x", name: "motionSide", min: -0.5, max: 0.5, step: 0.005 },
   { f: "y", name: "motionUpDown", min: -0.5, max: 0.5, step: 0.005 },
   { f: "opacity", name: "motionSolid", min: 0, max: 1, step: 0.01 },
+  { f: "rotate", name: "motionTurn", min: -180, max: 180, step: 1 },
 ];
 
 /** "Motion" for one clip: a preset in one click (each one undo step), or
@@ -75,7 +77,7 @@ export function MotionControl(p: { clip: Clip | null; hasWords: boolean; playhea
             <div className="motion-here">
               <span className="motion-label">{here ? t("motionThisMoment") : t("motionChangeHere")}</span>
               {FIELDS.map(({ f, name, min, max, step }) => {
-                const value = draft[f] ?? now[f];
+                const value = draft[f] ?? now[f] ?? 0;
                 return (
                   <label key={f} className="motion-row">
                     <span>{t(name)}</span>
@@ -93,12 +95,30 @@ export function MotionControl(p: { clip: Clip | null; hasWords: boolean; playhea
                       data-field={f}
                     />
                     <span className="motion-value" dir="ltr">
-                      {f === "scale" ? `${Math.round(value * 100)}%` : f === "opacity" ? `${Math.round(value * 100)}%` : `${Math.round(value * 100)}`}
+                      {f === "rotate" ? `${Math.round(value)}°` : f === "scale" || f === "opacity" ? `${Math.round(value * 100)}%` : `${Math.round(value * 100)}`}
                     </span>
                   </label>
                 );
               })}
             </div>
+            {here && m && (
+              <div className="motion-ease">
+                <span className="motion-label">{t("motionEase")}</span>
+                <div className="chips">
+                  {EASES.map((e) => (
+                    <button
+                      key={e}
+                      className={(here.ease ?? "smooth") === e ? "chip on" : "chip"}
+                      onClick={() => set(withEase(m, here.at, e))}
+                      aria-pressed={(here.ease ?? "smooth") === e}
+                      data-ease={e}
+                    >
+                      {t(`ease_${e}`)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="motion-keys">
               <button className="ghost" disabled={prev === undefined} onClick={() => prev !== undefined && p.onSeek(prev)} title={t("motionPrev")} aria-label={t("motionPrev")}>
                 ◂

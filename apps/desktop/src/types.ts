@@ -24,7 +24,20 @@ export interface Look {
   preset?: string; light: number; contrast: number; colour: number; warmth: number; fade: number;
   /** Finishing touches, not colour (0 to 1; bars on or off). */
   grain?: number; vignette?: number; letterbox?: boolean;
+  /** Pro colour: green (-1) to magenta (1), dark parts, bright parts (each -1 to 1). */
+  tint?: number; shadows?: number; highlights?: number;
+  /** A .cube colour grade from another app, and how much of it shows (0 to 1, unset = all). */
+  lut?: string | null; lutMix?: number | null;
 }
+/** A clip's volume at one moment (source time). */
+export interface GainKey { at: Time; gain: number }
+/** How a clip's sound is mixed: fades (ticks), balance (-1 left to 1 right), bass and treble (dB), volume over time. */
+export interface Sound { fadeIn?: Time; fadeOut?: Time; pan?: number; bass?: number; treble?: number; keys?: GainKey[] }
+export type Blend = "normal" | "multiply" | "screen" | "overlay" | "add" | "darken" | "lighten" | "difference";
+export type MaskShape = "rectangle" | "ellipse";
+/** Shows part of a picture: inside (or outside) a shape, in parts of the frame, with a soft edge. */
+export interface Mask { shape: MaskShape; x: number; y: number; w: number; h: number; feather: number; invert: boolean }
+export interface Layer { blend: Blend; mask?: Mask | null }
 /** A green or blue screen taken out: the colour, and how wide a range of shades around it goes (0 to 1). */
 export type GreenScreen = { color: string; strength: number };
 
@@ -33,9 +46,11 @@ export interface Clip {
   id: Id; asset: Id; start: Time; sourceIn: Time; duration: Time; volume: number;
   framing?: { keys: FocusKey[] } | null; cleanVoice?: boolean; voice?: VoicePreset; backdrop?: Backdrop | null; greenScreen?: GreenScreen | null; steady?: boolean; look?: Look | null;
   transition?: Transition | null; speed?: number; motion?: Motion | null; picture?: Picture | null; layout?: Layout | null;
+  sound?: Sound | null; layer?: Layer | null;
 }
 export interface Picture { rotate: number; flipX: boolean; flipY: boolean; crop: [number, number, number, number] }
-export interface MotionKey { at: Time; scale: number; x: number; y: number; opacity: number }
+export type Ease = "smooth" | "linear" | "hold";
+export interface MotionKey { at: Time; scale: number; x: number; y: number; opacity: number; rotate?: number; ease?: Ease }
 export interface Motion { keys: MotionKey[] }
 /** A clip's box in the frame, in parts of the frame (picture in picture, split screen). */
 export interface Layout { x: number; y: number; w: number; h: number; round?: number; border?: boolean }
@@ -130,6 +145,10 @@ export type Command =
   | { command: "move"; clip: Id; track: Id; start: Time }
   | { command: "delete"; clips: Id[]; ripple: boolean }
   | { command: "setVolume"; clips: Id[]; volume: number }
+  | { command: "setSound"; clips: Id[]; sound: Sound | null }
+  | { command: "setLayer"; clips: Id[]; layer: Layer | null }
+  | { command: "slip"; clip: Id; by: Time }
+  | { command: "roll"; clip: Id; to: Time }
   | { command: "cleanVoice"; clips: Id[]; clean: boolean; voice?: VoicePreset }
   | { command: "duckTracks"; tracks: Id[]; duck: boolean }
   | { command: "setCaptionStyle"; style: CaptionStyle }

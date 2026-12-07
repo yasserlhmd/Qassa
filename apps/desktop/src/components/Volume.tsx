@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { MoreOptions } from "./MoreOptions";
 import { useT } from "../i18n";
-import type { AudioSetup, Clip, Ears, VoicePreset } from "../types";
+import type { AudioSetup, Clip, Ears, Sound, Time, VoicePreset } from "../types";
+import { SoundMix } from "./SoundMix";
 
 const VOICES: { id: VoicePreset; label: "voiceStudio" | "voiceNatural" | "voicePodcast"; hint: "voiceStudioHint" | "voiceNaturalHint" | "voicePodcastHint" }[] = [
   { id: "studio", label: "voiceStudio", hint: "voiceStudioHint" },
@@ -33,6 +34,9 @@ export function VolumeControl(props: {
   /** The sound of the first selected clip's file, or null when it has none. */
   audio: AudioSetup | null;
   onAudio: (pick: { track?: number; ears?: Ears }) => void;
+  /** Fades, balance, bass and treble, volume over time. */
+  playhead?: Time;
+  onSound?: (sound: Sound | null) => void;
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -73,7 +77,7 @@ export function VolumeControl(props: {
         <span>{t("volume")}</span>
       </button>
       {open && (
-        <div className="volume-pop" role="dialog" aria-label={t("volume")}>
+        <div className="volume-pop sound-pop" role="dialog" aria-label={t("volume")}>
           <button
             className="ghost icon-only"
             title={muted ? t("soundOn") : t("mute")}
@@ -168,6 +172,7 @@ export function VolumeControl(props: {
               )}
               </MoreOptions>
             )}
+            {props.onSound && <SoundMix clips={props.clips} playhead={props.playhead ?? 0} onSet={props.onSound} />}
             {props.duck !== null && (
               <label className="switch" title={t("duckMusicHint")}>
                 <input type="checkbox" checked={props.duck} onChange={(e) => props.onDuck(e.target.checked)} data-testid="duck-music" />
