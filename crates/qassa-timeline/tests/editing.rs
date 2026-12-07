@@ -374,7 +374,7 @@ fn speed_shortens_or_lengthens_a_clip_and_moves_the_ones_after() {
 }
 
 fn sticker(id: &str, start: f64) -> Sticker {
-    Sticker { id: id.into(), emoji: "1f525".into(), x: 0.5, y: 0.4, size: 0.2, start: s(start), duration: s(3.0), animate: None }
+    Sticker { id: id.into(), emoji: "1f525".into(), x: 0.5, y: 0.4, size: 0.2, start: s(start), duration: s(3.0), animate: None, colour: None }
 }
 
 #[test]
@@ -387,6 +387,13 @@ fn stickers_are_added_moved_removed_and_follow_the_picture() {
     assert!(ed.execute(&Command::AddSticker { sticker: sticker("a", 0.0) }).is_err(), "ids are unique");
     assert!(ed.execute(&Command::AddSticker { sticker: Sticker { x: 1.5, ..sticker("c", 0.0) } }).is_err(), "on the picture");
     assert!(ed.execute(&Command::AddSticker { sticker: Sticker { emoji: "../x".into(), ..sticker("c", 0.0) } }).is_err());
+    // A built-in line icon, in a colour.
+    let icon = Sticker { emoji: "icon-arrow-right".into(), colour: Some("#ff7a45".into()), ..sticker("i", 9.0) };
+    ed.execute(&Command::AddSticker { sticker: icon.clone() }).unwrap();
+    assert_eq!(ed.timeline().stickers.iter().find(|s| s.id.0 == "i").and_then(|s| s.icon()), Some("arrow-right"));
+    assert!(ed.execute(&Command::AddSticker { sticker: Sticker { emoji: "icon-../x".into(), ..sticker("j", 0.0) } }).is_err());
+    assert!(ed.execute(&Command::AddSticker { sticker: Sticker { id: "k".into(), colour: Some("red".into()), ..icon.clone() } }).is_err());
+    assert!(ed.undo());
     ed.execute(&Command::EditSticker { sticker: Sticker { x: 0.8, size: 0.3, ..sticker("a", 5.0) } }).unwrap();
     assert_eq!(ed.undo_label(), Some("Move sticker"));
     assert_eq!(ed.timeline().stickers[1].x, 0.8);

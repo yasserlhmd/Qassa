@@ -5,14 +5,19 @@
 // so everything stays editable with the usual tools. Pure helpers only.
 import type { AdLang, AdScript, BeatKind } from "./adsMath";
 import { num } from "./adsMath";
+import { chartScenes, chartSeconds, type ChartSpec } from "./chartMath";
+import type { SceneSticker } from "./iconMath";
+import { voiceParts, type BoardLook, type Stroke, type VoicePart } from "./whiteboardMath";
 import type { CaptionStyle, Credit, Id, Timeline, TitleLook, TitleMotion } from "./types";
 import { TICKS_PER_SECOND } from "./types";
 
 /** "What do you have?" */
-export type Have = "idea" | "photos" | "screen" | "pdf" | "audio" | "product";
-export const HAVES: Have[] = ["idea", "photos", "screen", "pdf", "audio", "product"];
+export type Have = "idea" | "photos" | "screen" | "pdf" | "audio" | "product" | "numbers" | "whiteboard";
+/** The answers shown first; the rest wait under "More ways" (at most six in view). */
+export const HAVES: Have[] = ["idea", "photos", "numbers", "screen", "pdf", "product"];
+export const MORE_HAVES: Have[] = ["audio", "whiteboard"];
 
-export type SceneKind = "photoStory" | "kinetic" | "list" | "audiogram" | "lyrics" | "product" | "screen" | "slides";
+export type SceneKind = "photoStory" | "kinetic" | "list" | "audiogram" | "lyrics" | "product" | "screen" | "slides" | "chart" | "whiteboard";
 /** The kinds each answer can make, the usual one first. */
 export const KINDS: Record<Have, SceneKind[]> = {
   idea: ["kinetic", "list"],
@@ -21,6 +26,8 @@ export const KINDS: Record<Have, SceneKind[]> = {
   product: ["product"],
   screen: ["screen"],
   pdf: ["slides"],
+  numbers: ["chart"],
+  whiteboard: ["whiteboard"],
 };
 
 // ---- The plan, as scene_place reads it (seconds from the plan's start) ----
@@ -36,11 +43,17 @@ export interface SceneKey { at: number; scale: number; x: number; y: number; opa
 /** A video in a scene (a screen recording, a stock clip), from `from` seconds
  * into the file: over the whole frame, or in `box` on the background. */
 export interface SceneClip { path: string; from?: number; box?: WaveBox | null; round?: number; volume?: number }
+/** A scene drawn on the device just before it is placed (it becomes the
+ * scene's clip): a chart, or a picture drawn on a board. */
+export type SceneDraw =
+  | { kind: "chart"; chart: ChartSpec }
+  | { kind: "board"; strokes: Stroke[]; parts: VoicePart[]; look: BoardLook; box: WaveBox; pen: boolean; photo: string | null; rtl: boolean };
 export interface Scene {
   seconds: number; background: Background; focus?: [number, number] | null; motion?: SceneKey[]; fade?: boolean; cutout?: boolean;
   clip?: SceneClip | null;
   /** Where the picture (or clip) came from, when it was found online. */
   credit?: Credit | null;
+  draw?: SceneDraw | null;
 }
 export interface SceneTitle { text: string; start: number; seconds: number; look: TitleLook; motion?: TitleMotion }
 export interface AiMark { kind: "clonedVoice" | "convertedVoice"; voice: string }
@@ -51,7 +64,7 @@ export interface WaveBox { x: number; y: number; w: number; h: number }
 export interface SceneWave { audio: string; start: number; seconds: number; box: WaveBox; colour: string; back: string }
 export type PlaceMode = "end" | "overlay" | "replace";
 export interface ScenePlace { mode: PlaceMode; at: number; until: number }
-export interface ScenePlan { place: ScenePlace; scenes: Scene[]; titles: SceneTitle[]; audio: SceneAudio[]; waves: SceneWave[]; captions: CaptionStyle | null }
+export interface ScenePlan { place: ScenePlace; scenes: Scene[]; titles: SceneTitle[]; audio: SceneAudio[]; waves: SceneWave[]; captions: CaptionStyle | null; stickers?: SceneSticker[] }
 
 export const NEW_VIDEO: ScenePlace = { mode: "end", at: 0, until: 0 };
 
@@ -109,8 +122,15 @@ export function looksFor(kind: SceneKind, brand: string[]): SceneLook[] {
       return [look("screenFramed", a, "card", "whole"), look("screenFramedAlt", b, "card", "whole"), look("screenFull", c, "card", "fill")];
     case "slides":
       return [look("page", a, "line", "whole"), look("pageAlt", b, "line", "whole"), look("pageFull", c, "line", "fill")];
+    case "chart":
+      return [look("chartDark", a, "card", "fill"), look("chartLight", LIGHT, "card", "fill"), look("chartAlt", b, "card", "fill")];
+    case "whiteboard":
+      return [look("white", { top: "#fbfbf8", bottom: "#fbfbf8" }, "line", "fill"), look("chalk", { top: "#1f3a2e", bottom: "#1f3a2e" }, "line", "fill"), look("paper", { top: "#f6efe1", bottom: "#f6efe1" }, "line", "fill")];
   }
 }
+
+/** A light background (charts read well on it too). */
+export const LIGHT: Colours = { top: "#ffffff", bottom: "#eceff4" };
 
 // ---- Words ----
 
@@ -230,6 +250,7 @@ export function fitPlan(plan: ScenePlan, total: number): ScenePlan {
     ...plan,
     scenes: plan.scenes.map((s) => ({ ...s, seconds: r(s.seconds), motion: s.motion?.map((m) => ({ ...m, at: r(m.at) })) })),
     titles: plan.titles.map((t) => ({ ...t, start: r(t.start), seconds: r(t.seconds) })),
+    ...(plan.stickers ? { stickers: plan.stickers.map((x) => ({ ...x, start: r(x.start), seconds: r(x.seconds) })) } : {}),
   };
 }
 
@@ -267,6 +288,9 @@ export function sceneErrorKey(code: string | null): string | null {
     pdfEmpty: "nfErrPdf",
     pdfPage: "nfErrPdf",
     pdfBig: "nfErrPdfBig",
+    draw: "nfErrDraw",
+    table: "nfErrTable",
+    icon: "nfErrIcon",
   };
   return code ? (keys[code] ?? null) : null;
 }
@@ -677,3 +701,55 @@ export function recordClock(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
+
+// ---- Numbers (charts) ----
+
+/** Charts as scenes: one chart, or one big number per row, each drawn on
+ * the device; the title is part of the chart, so no words go on top. */
+export function chartPlan(c: Common & { chart: ChartSpec; look: SceneLook; seconds?: number }): ScenePlan {
+  const plan = empty(c.place);
+  chartScenes(c.chart).forEach((chart, i) => {
+    const seconds = c.seconds ?? chartSeconds(chart);
+    plan.scenes.push({ seconds, background: { kind: "gradient", ...c.look.colours }, motion: [], fade: i > 0, draw: { kind: "chart", chart } });
+  });
+  return plan;
+}
+
+// ---- Whiteboard ----
+
+/** A picture drawn on a board, line by line. With a voice, its parts are
+ * read one after another and each draws its share while it is said (on a
+ * new video the words are captions too); without, it takes `seconds`. */
+export function boardPlan(c: Common & {
+  strokes: Stroke[]; look: BoardLook; box: WaveBox; pen: boolean; photo: string | null; lines?: string[]; voices?: (Voice | null)[]; own?: Voice | null; seconds: number;
+}): ScenePlan {
+  const plan = empty(c.place);
+  const lines = c.lines ?? [];
+  let parts: VoicePart[] = [];
+  let seconds = c.seconds;
+  if (c.own) {
+    parts = [{ start: 0, end: c.own.seconds, words: Math.max(1, lines.join(" ").split(/\s+/).filter(Boolean).length) }];
+    seconds = c.own.seconds + GAP * 2;
+    plan.audio.push({ path: c.own.path, start: 0, lines: isNew(c) ? lines : [], hear: isNew(c) && lines.length > 0, language: c.lang, mark: c.own.mark ?? null });
+  } else if (c.voices?.some(Boolean)) {
+    parts = voiceParts(lines, c.voices.map((v) => v?.seconds ?? null), GAP);
+    let at = 0;
+    c.voices.forEach((v, i) => {
+      if (!v) return;
+      plan.audio.push({ path: v.path, start: Math.round(at * 1000) / 1000, lines: isNew(c) ? [lines[i]] : [], hear: isNew(c), language: c.lang, mark: v.mark ?? null });
+      at += v.seconds + GAP;
+    });
+    seconds = Math.max(at + GAP, 1);
+  }
+  plan.scenes.push({
+    seconds,
+    background: { kind: "gradient", top: c.look.back, bottom: c.look.back },
+    motion: [],
+    draw: { kind: "board", strokes: c.strokes, parts, look: c.look, box: c.box, pen: c.pen, photo: c.photo, rtl: c.lang === "ar" },
+  });
+  if (isNew(c) && parts.length) plan.captions = { ...sceneCaptions("line", "kinetic", c.font), place: "bottom" };
+  return plan;
+}
+
+/** Icons put on a plan's scenes. */
+export const withIcons = (plan: ScenePlan, stickers: SceneSticker[]): ScenePlan => (stickers.length ? { ...plan, stickers: [...(plan.stickers ?? []), ...stickers] } : plan);

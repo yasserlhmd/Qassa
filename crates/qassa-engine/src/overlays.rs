@@ -447,7 +447,7 @@ impl Default for OverlayPainter {
 }
 
 /// Cairo and every downloaded font.
-fn font_db() -> usvg::fontdb::Database {
+pub(crate) fn font_db() -> usvg::fontdb::Database {
     let mut db = usvg::fontdb::Database::new();
     db.load_font_data(crate::captions::FONT.to_vec());
     crate::fonts::load_into(&mut db);

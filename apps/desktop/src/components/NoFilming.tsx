@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { pickFiles } from "../pick";
-import { adsApi, api, ideaApi, pdfApi, sceneApi, stockApi, WAVE_PER_SECOND, type IdeaReadCard, type PdfDoc, type TtsVoice, type VideoFormat } from "../api";
+import { adsApi, api, drawApi, ideaApi, pdfApi, sceneApi, stockApi, WAVE_PER_SECOND, type IdeaReadCard, type LineArt, type PdfDoc, type TtsVoice, type VideoFormat } from "../api";
 import { useLang, useT, type Key } from "../i18n";
 import type { Snapshot } from "../types";
 import { fileName, TICKS_PER_SECOND } from "../types";
@@ -11,10 +11,15 @@ import { adErrorCode, defaultBrief, finalScript, sortIssues, type AdBrief, type 
 import {
   adBeats, adLines, audiogram, beatCutOk, beatTitles, brollFit, brollPlace, cssFade, cyclePhotos, FRAMES, isQuote, KINDS, kinetic, listCards, looksFor, lyrics, NEW_VIDEO,
   parseList, parseQuote, peaksSeconds, photoStory, planSeconds, productAd, sceneErrorCode, sceneErrorKey, sceneName, scriptFrom, scriptLines, splitLines, textLang,
-  HAVES, MAX_PDF_PAGES, pageRange, pagesKey, pageScripts, recordClock, recordingSeconds, screenBox, screenPlan, slidesPlan, stockQuery, withStock, type AdBeat, type Background, type Digits, type Frame, type Have, type PhotoInfo, type SceneKind, type SceneLook, type ScenePlace, type ScenePlan, type Voice,
+  HAVES, MORE_HAVES, boardPlan, chartPlan, withIcons, MAX_PDF_PAGES, pageRange, pagesKey, pageScripts, recordClock, recordingSeconds, screenBox, screenPlan, slidesPlan, stockQuery, withStock, type AdBeat, type Background, type Digits, type Frame, type Have, type PhotoInfo, type SceneKind, type SceneLook, type ScenePlace, type ScenePlan, type Voice,
 } from "../sceneMath";
 import { MoreOptions } from "./MoreOptions";
-import { BulbIcon, FilmIcon, MegaphoneIcon, MusicIcon, PageIcon, ScreenIcon } from "./Icons";
+import { BoardIcon, BulbIcon, ChartIcon, FilmIcon, MegaphoneIcon, MusicIcon, PageIcon, ScreenIcon } from "./Icons";
+import { BoardPreview, CHART_KEYS, ChartPreview, IconPicker } from "./Drawn";
+import { CHART_KINDS, chartColours, chartProblem, MAX_ROWS, parseTable, rowsLeftOut, type ChartDigits, type ChartKind, type ChartSpec } from "../chartMath";
+import { boardBox, boardLooks, boardSeconds } from "../whiteboardMath";
+import { iconColour, sceneIcon, type IconMotion } from "../iconMath";
+import { drawScenes } from "../drawRun";
 import { ScreenRecorder, type ScreenTake } from "./ScreenRecorder";
 import { StockPicker, type StockPick } from "./StockPicker";
 
@@ -25,10 +30,13 @@ const HAVE_KEYS: Record<Have, { name: Key; hint: Key }> = {
   product: { name: "nfHaveProduct", hint: "nfHaveProductHint" },
   screen: { name: "nfHaveScreen", hint: "nfHaveScreenHint" },
   pdf: { name: "nfHavePdf", hint: "nfHavePdfHint" },
+  numbers: { name: "nfHaveNumbers", hint: "nfHaveNumbersHint" },
+  whiteboard: { name: "nfHaveWhiteboard", hint: "nfHaveWhiteboardHint" },
 };
-const HAVE_ICONS: Record<Have, typeof BulbIcon> = { idea: BulbIcon, photos: FilmIcon, audio: MusicIcon, product: MegaphoneIcon, screen: ScreenIcon, pdf: PageIcon };
+const HAVE_ICONS: Record<Have, typeof BulbIcon> = { idea: BulbIcon, photos: FilmIcon, audio: MusicIcon, product: MegaphoneIcon, screen: ScreenIcon, pdf: PageIcon, numbers: ChartIcon, whiteboard: BoardIcon };
 const KIND_KEYS: Record<SceneKind, Key> = {
   kinetic: "nfKindKinetic", list: "nfKindList", photoStory: "nfKindPhotoStory", audiogram: "nfKindAudiogram", lyrics: "nfKindLyrics", product: "nfKindProduct", screen: "nfKindScreen", slides: "nfKindSlides",
+  chart: "nfKindChart", whiteboard: "nfKindWhiteboard",
 };
 const BEAT_KEYS: Record<BeatKind, Key> = { hook: "adBeatHook", problem: "adBeatProblem", fix: "adBeatFix", proof: "adBeatProof", cta: "adBeatCta" };
 const PHOTO_EXT = ["jpg", "jpeg", "png", "webp"];
@@ -56,7 +64,11 @@ async function seconds(path: string): Promise<number> {
  * product) to scenes on the timeline, as a new video or, from the editor,
  * as B-roll on the video already there. Any kind can be an ad, written and
  * checked by the ad maker's rules. */
-export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => void; onError: (e: unknown) => void; broll?: Broll; onIdea?: () => void }) {
+export function NoFilming(p: {
+  onClose: () => void; onOpen: (snap: Snapshot) => void; onError: (e: unknown) => void; broll?: Broll; onIdea?: () => void;
+  /** A talking character or 3D scene: given by a screen that can open the 3D panel (new video from Home, or as B-roll in the editor). */
+  onStage3d?: () => void;
+}) {
   const t = useT();
   const { lang } = useLang();
   const { onError: showError } = p;
@@ -110,6 +122,23 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
   const [stockOn, setStockOn] = useState(false);
   const [stockClips, setStockClips] = useState(false);
   const [stock, setStock] = useState<StockPick[]>([]);
+  // Numbers
+  const [numbers, setNumbers] = useState("");
+  const [fromCsv, setFromCsv] = useState(false);
+  const [chartKind, setChartKind] = useState<ChartKind>("bars");
+  const [source, setSource] = useState("");
+  const [chartTitle, setChartTitle] = useState("");
+  const [chartDigits, setChartDigits] = useState<ChartDigits>("western");
+  const [chartSecs, setChartSecs] = useState<number | null>(null);
+  // A drawing on a board
+  const [board, setBoard] = useState<{ path: string; art: LineArt } | null>(null);
+  const [detail, setDetail] = useState(0.5);
+  const [pen, setPen] = useState(true);
+  const [reveal, setReveal] = useState(false);
+  const [boardSecs, setBoardSecs] = useState<number | null>(null);
+  // A moving icon on the scenes
+  const [icon, setIcon] = useState<string | null>(null);
+  const [iconMotion, setIconMotion] = useState<IconMotion>("draw");
 
   // The ad
   const [product, setProduct] = useState("");
@@ -134,11 +163,11 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
 
   const isAd = ad || have === "product";
   const frame = broll?.frame ?? FRAMES[format];
-  const words = have === "idea" ? text : have === "product" || ad ? product : have === "pdf" ? notes || (pdf?.doc.texts.join(" ") ?? "") : have === "screen" ? screenTitle : lines;
+  const words = have === "idea" || have === "whiteboard" ? text : have === "numbers" ? `${chartTitle}\n${numbers}` : have === "product" || ad ? product : have === "pdf" ? notes || (pdf?.doc.texts.join(" ") ?? "") : have === "screen" ? screenTitle : lines;
   const scriptLang: AdLang = textLang(words || text || lines, broll?.lang ?? lang);
   const offered = useMemo(() => voicesFor(voices, scriptLang).slice(0, 3), [voices, scriptLang]);
   // A computer voice is picked first where one reads; one in another language gives way.
-  const ownOffered = kind === "kinetic" && !broll;
+  const ownOffered = (kind === "kinetic" || kind === "whiteboard") && !broll;
   const voiceId = (picked === OWN && ownOffered) || picked === NONE || offered.some((v) => v.id === picked) ? (picked as string) : (offered[0]?.id ?? NONE);
   const looks = useMemo(() => looksFor(kind, brand), [kind, brand]);
   const look: SceneLook = looks.find((l) => l.id === lookId) ?? looks[0];
@@ -239,6 +268,30 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
     }
   }
 
+  async function pickCsv() {
+    const [path] = await pick(t("nfCsvName"), ["csv", "tsv", "txt"], false);
+    if (!path) return;
+    try {
+      setNumbers(await drawApi.readTable(path));
+      setFromCsv(true);
+    } catch (e) {
+      onError(e);
+    }
+  }
+  async function pickBoard(path: string | null = board?.path ?? null, level = detail) {
+    const picked = path ?? (await pick(t("nfPhotos"), PHOTO_EXT, false))[0];
+    if (!picked) return;
+    setBusy("board");
+    try {
+      const art = await drawApi.lines(picked, level);
+      if (live.current) setBoard({ path: picked, art });
+    } catch (e) {
+      onError(e);
+    } finally {
+      if (live.current) setBusy(null);
+    }
+  }
+
   // ---- The ad: the ad maker's rules write it, then check it ----
 
   async function writeAd() {
@@ -306,6 +359,16 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
     return [];
   }, [kind, scriptText, text, lines, beats, isAd, photos.length]);
 
+  const table = useMemo(() => parseTable(numbers, fromCsv), [numbers, fromCsv]);
+  const chart: ChartSpec = useMemo(
+    () => ({ kind: chartKind, table, title: chartTitle.trim() || table.title, source, digits: chartDigits, lang: scriptLang, colours: chartColours([look.colours.top, look.colours.bottom], brand) }),
+    [chartKind, table, chartTitle, source, chartDigits, scriptLang, look, brand],
+  );
+  const problem = chartProblem(table, chartKind);
+  const boardLook = boardLooks(brand).find((b) => b.id === look.id) ?? boardLooks(brand)[0];
+  const boardShape = board ? board.art.width / Math.max(1, board.art.height) : 1;
+  const boardLines = isAd ? adLines(beats) : scriptLines(text);
+
   const ready = (() => {
     if (isAd && (!adPlan || issues === null || checkFailed || blocking > 0)) return false;
     if (kind === "kinetic" || kind === "list") return cardTexts.length > 0 && (voiceId !== OWN || !!own);
@@ -315,6 +378,9 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
     if (kind === "product") return photos.length > 0 && beats.length > 0;
     if (kind === "screen") return !!screen;
     if (kind === "slides") return !!pdf;
+    // An ad says where its numbers are from.
+    if (kind === "chart") return problem === null && (!isAd || source.trim().length > 0);
+    if (kind === "whiteboard") return !!board && board.art.strokes.length > 0 && (voiceId !== OWN || !!own);
     return false;
   })();
 
@@ -336,9 +402,12 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
   // The pages drawn as pictures, made just before the plan.
   let slidePaths: string[] = [];
   function buildPlan(voicesRead: (Voice | null)[] | null, place: ScenePlace): ScenePlan {
-    const plan = buildKind(voicesRead, place);
+    let plan = buildKind(voicesRead, place);
     // Pictures found online behind the words (idea kinds only).
-    return (kind === "kinetic" || kind === "list") && stock.length ? withStock(plan, stock, look) : plan;
+    if ((kind === "kinetic" || kind === "list") && stock.length) plan = withStock(plan, stock, look);
+    // A moving icon over the scenes, in the top corner.
+    const back = kind === "whiteboard" ? boardLook.back : look.colours.top;
+    return icon ? withIcons(plan, [sceneIcon(icon, iconMotion, iconColour(brand, back), planSeconds(plan), scriptLang === "ar")]) : plan;
   }
   function buildKind(voicesRead: (Voice | null)[] | null, place: ScenePlace): ScenePlan {
     const c = { lang: scriptLang, place };
@@ -373,6 +442,18 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
         const plan = slidesPlan({ ...c, pages: slidePaths, look, zoom, voices, seconds: pageSeconds });
         return isAd ? { ...plan, titles: beatTitles(beats, planSeconds(plan)) } : plan;
       }
+      case "chart": {
+        const plan = chartPlan({ ...c, chart, look, seconds: chartSecs ?? undefined });
+        return isAd ? { ...plan, titles: beatTitles(beats, planSeconds(plan)) } : plan;
+      }
+      case "whiteboard": {
+        const strokes = board?.art.strokes ?? [];
+        const plan = boardPlan({
+          ...c, strokes, look: boardLook, box: boardBox(frame, boardShape), pen, photo: reveal ? (board?.path ?? null) : null,
+          lines: boardLines, voices, own: voiceId === OWN ? own : null, seconds: boardSecs ?? boardSeconds(strokes, scriptLang),
+        });
+        return isAd ? { ...plan, titles: [...plan.titles, ...beatTitles(beats, planSeconds(plan))] } : plan;
+      }
       case "product": {
         const plan = productAd({ ...c, photos: photos.map((ph) => ph.path), beats, look, voices });
         return cutout && matteReady ? { ...plan, scenes: plan.scenes.map((s) => (s.background.kind === "framed" ? { ...s, cutout: true, background: { ...s.background, top: s.background.bottom } } : s)) } : plan;
@@ -387,12 +468,15 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
       // The slow part first: a Stop or a failure leaves no empty project behind.
       if (kind === "slides" && pdf) slidePaths = await pdfApi.pages(pdf.path, pages);
       if (!live.current) return;
-      const toRead = kind === "slides" ? (pageWords.some(Boolean) ? pageWords : []) : kind === "screen" ? [] : cardTexts;
+      const toRead = kind === "slides" ? (pageWords.some(Boolean) ? pageWords : []) : kind === "screen" || kind === "chart" ? [] : kind === "whiteboard" ? boardLines : cardTexts;
       const voicesRead = kind === "photoStory" && !cardTexts.some(Boolean) ? null : await readAloud(toRead);
       if (!live.current) return;
       let plan = buildPlan(voicesRead, broll ? brollPlace(over, 0, null, 0) : NEW_VIDEO);
       if (broll) {
         plan = brollFit(plan, brollPlace(over, broll.playhead / TICKS_PER_SECOND, broll.stretch, planSeconds(plan)), !!broll.stretch);
+        // Charts and drawings are drawn now, at their final length.
+        plan = await drawScenes(plan, frame, () => live.current);
+        if (!live.current) return;
         const snap = await sceneApi.place(plan);
         // Closed meanwhile: the scenes come off again, and the editor shows that.
         if (!live.current) {
@@ -404,8 +488,10 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
         p.onOpen(snap);
         return;
       }
+      plan = await drawScenes(plan, frame, () => live.current);
+      if (!live.current) return;
       const name = sceneName(
-        text || product || lines || screenTitle || (pdf ? fileName(pdf.path).replace(/\.pdf$/i, "") : "") || photos.map((ph) => fileName(ph.path)).join(", ") || (audio ? fileName(audio.path) : screen ? fileName(screen.path) : ""),
+        (kind === "chart" ? chart.title : "") || text || product || lines || screenTitle || (board ? fileName(board.path) : "") || (pdf ? fileName(pdf.path).replace(/\.pdf$/i, "") : "") || photos.map((ph) => fileName(ph.path)).join(", ") || (audio ? fileName(audio.path) : screen ? fileName(screen.path) : ""),
         t("nfDraftName"),
       );
       // The video is made with its scenes in it, so a failure leaves no empty one.
@@ -490,8 +576,27 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
     </div>
   );
 
+  const haveButton = (h: Have) => {
+    const Icon = HAVE_ICONS[h];
+    return (
+      <button key={h} className="nf-have" onClick={() => choose(h)} data-testid={`nf-have-${h}`}>
+        <span className="nf-have-icon"><Icon size={30} /></span>
+        <span className="nf-have-name">{t(HAVE_KEYS[h].name)}</span>
+        <span className="panel-note">{t(HAVE_KEYS[h].hint)}</span>
+      </button>
+    );
+  };
+  /** What a look's card shows instead of words: the chart or the drawing in that look. */
+  const lookArt = (l: SceneLook): ReactNode => {
+    if (kind === "chart" && problem === null) return <ChartPreview spec={{ ...chart, colours: chartColours([l.colours.top, l.colours.bottom], brand) }} frame={frame} />;
+    if (kind === "whiteboard" && board) {
+      const bl = boardLooks(brand).find((b) => b.id === l.id) ?? boardLooks(brand)[0];
+      return <BoardPreview strokes={board.art.strokes} look={bl} frame={frame} box={boardBox(frame, boardShape)} rtl={scriptLang === "ar"} />;
+    }
+    return null;
+  };
   const sample = cardTexts.find(Boolean) ?? (kind === "lyrics" ? splitLines(lines)[0] : "") ?? "";
-  const previewPhoto = kind === "audiogram" || kind === "lyrics" ? cover : kind === "slides" ? (pdf?.first ?? null) : kind === "screen" ? null : (stock[0] && !stock[0].seconds ? stock[0].path : photos[0]?.path ?? null);
+  const previewPhoto = kind === "chart" || kind === "whiteboard" ? null : kind === "audiogram" || kind === "lyrics" ? cover : kind === "slides" ? (pdf?.first ?? null) : kind === "screen" ? null : (stock[0] && !stock[0].seconds ? stock[0].path : photos[0]?.path ?? null);
 
   return (
     <div className="ad-maker no-filming" role="dialog" aria-label={t("nfTitle")} data-testid="no-filming" data-step={step} data-broll={broll ? "yes" : "no"}>
@@ -515,18 +620,20 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
           <section className="ad-page">
             <h2 className="ad-h">{t("nfWhatHave")}</h2>
             <p className="panel-note">{broll ? t("nfBrollIntro") : t("nfIntro")}</p>
-            <div className="nf-haves">
-              {HAVES.filter((h) => h !== "screen" || deviceOffers("nf-screen")).map((h) => {
-                const Icon = HAVE_ICONS[h];
-                return (
-                <button key={h} className="nf-have" onClick={() => choose(h)} data-testid={`nf-have-${h}`}>
-                  <span className="nf-have-icon"><Icon size={30} /></span>
-                  <span className="nf-have-name">{t(HAVE_KEYS[h].name)}</span>
-                  <span className="panel-note">{t(HAVE_KEYS[h].hint)}</span>
-                </button>
-                );
-              })}
-            </div>
+            <div className="nf-haves">{HAVES.filter((h) => h !== "screen" || deviceOffers("nf-screen")).map(haveButton)}</div>
+            {/* Less used answers wait here, so the page stays at six. */}
+            <MoreOptions id="nf-more-ways" label="nfMoreWays" hint="nfMoreWaysHint">
+              <div className="nf-haves">
+                {MORE_HAVES.map(haveButton)}
+                {p.onStage3d && (
+                  <button className="nf-have" onClick={p.onStage3d} data-testid="nf-have-stage3d">
+                    <span className="nf-have-icon"><FilmIcon size={30} /></span>
+                    <span className="nf-have-name">{t("nfHaveStage3d")}</span>
+                    <span className="panel-note">{t("nfHaveStage3dHint")}</span>
+                  </button>
+                )}
+              </div>
+            </MoreOptions>
             <label className="check-row" data-testid="nf-ad-row">
               <input type="checkbox" checked={ad} onChange={(e) => setAd(e.target.checked)} data-testid="nf-ad" />
               <span>{t("nfIsAd")}</span>
@@ -612,6 +719,52 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
                 )}
               </div>
             )}
+            {have === "numbers" && (
+              <div className="ad-q" data-testid="nf-numbers-part">
+                <div className="chips" role="radiogroup" aria-label={t("nfChartKind")}>
+                  {CHART_KINDS.map((k) => (
+                    <button key={k} role="radio" aria-checked={chartKind === k} className={`chip${chartKind === k ? " on" : ""}`} onClick={() => setChartKind(k)} data-testid={`nf-chart-${k}`}>
+                      {t(CHART_KEYS[k])}
+                    </button>
+                  ))}
+                </div>
+                <textarea className="text-input" dir="auto" rows={5} value={numbers} onChange={(e) => { setNumbers(e.target.value); setFromCsv(false); }} placeholder={t("nfNumbersHint")} aria-label={t("nfNumbers")} data-testid="nf-numbers" />
+                <div className="ad-row">
+                  <button className="soft" onClick={pickCsv} data-testid="nf-pick-csv">
+                    {t("nfPickCsv")}
+                  </button>
+                  <span className="panel-note" data-testid="nf-chart-rows">
+                    {table.rows.length > 0 ? t("nfChartRows", { n: table.rows.length }) : ""}
+                  </span>
+                </div>
+                {numbers.trim() && problem && <p className="panel-note warn" role="status" data-testid="nf-chart-problem">{t(problem)}</p>}
+                {table.unread.slice(0, 2).map((n) => <p key={n} className="panel-note warn">{t("nfChartUnread", { n })}</p>)}
+                {rowsLeftOut(numbers, fromCsv) > 0 && <p className="panel-note warn">{t("nfChartLeftOut", { n: MAX_ROWS })}</p>}
+                <div className="field-label strong">{t("nfSource")}</div>
+                <input className="text-input" dir="auto" value={source} onChange={(e) => setSource(e.target.value)} placeholder={t("nfSourceHint")} aria-label={t("nfSource")} data-testid="nf-source" />
+                <p className={`panel-note${isAd && !source.trim() ? " warn" : ""}`} data-testid="nf-source-note">{isAd ? t("nfSourceAd") : t("nfSourceShown")}</p>
+              </div>
+            )}
+            {have === "whiteboard" && (
+              <div className="ad-q" data-testid="nf-board-part">
+                <div className="ad-row">
+                  <button className="soft" onClick={() => pickBoard(null)} disabled={busy === "board"} data-testid="nf-pick-board">
+                    {t("nfPickPicture")}
+                  </button>
+                  <span className="panel-note" data-testid="nf-board-lines">
+                    {board ? <><bdi>{fileName(board.path)}</bdi> · {board.art.strokes.length ? t("nfBoardLines", { n: board.art.strokes.length }) : t("nfBoardNoLines")}</> : t("nfBoardNone")}
+                  </span>
+                </div>
+                {board && board.art.strokes.length > 0 && (
+                  <span className="nf-board-live" style={{ aspectRatio: `${frame.w} / ${frame.h}` }}>
+                    <BoardPreview strokes={board.art.strokes} look={boardLook} frame={frame} box={boardBox(frame, boardShape)} rtl={scriptLang === "ar"} moving testId="nf-board-preview" />
+                  </span>
+                )}
+                {!isAd && (
+                  <textarea className="text-input" dir="auto" rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder={t("nfBoardWordsHint")} aria-label={t("nfBoardWords")} data-testid="nf-board-words" />
+                )}
+              </div>
+            )}
             {kind === "lyrics" && (
               <textarea className="text-input" dir="auto" rows={5} value={lines} onChange={(e) => setLines(e.target.value)} placeholder={t("nfLyricsHint")} aria-label={t("nfLyrics")} data-testid="nf-lyrics" />
             )}
@@ -658,7 +811,7 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
               </div>
             )}
 
-            {(kind === "kinetic" || kind === "list" || kind === "product" || kind === "slides") && voiceChips(ownOffered)}
+            {(kind === "kinetic" || kind === "list" || kind === "product" || kind === "slides" || (kind === "whiteboard" && boardLines.length > 0)) && voiceChips(ownOffered)}
             {kind === "slides" && voiceId !== NONE && <p className="panel-note">{t("nfPdfReadNote")}</p>}
             {stockOn && (kind === "kinetic" || kind === "list") && (
               <StockPicker words={stockQuery(isAd ? scriptText : text)} clips={stockClips} picked={stock} onPicked={setStock} onError={onError} />
@@ -669,12 +822,12 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
               <div className="field-label strong">{t("nfLooks")}</div>
               <div className="nf-looks" role="radiogroup" aria-label={t("nfLooks")}>
                 {looks.map((l, i) => (
-                  <LookCard key={l.id} look={l} kind={kind} photo={previewPhoto} face={photos[0]?.face ?? null} text={kind === "screen" ? screenTitle : kind === "slides" ? "" : sample} frame={frame} on={l.id === look.id} n={i + 1} onPick={() => setLookId(l.id)} screenShape={screen ? screen.width / Math.max(1, screen.height) : 16 / 9} />
+                  <LookCard key={l.id} art={lookArt(l)} look={l} kind={kind} photo={previewPhoto} face={photos[0]?.face ?? null} text={kind === "screen" ? screenTitle : kind === "slides" ? "" : sample} frame={frame} on={l.id === look.id} n={i + 1} onPick={() => setLookId(l.id)} screenShape={screen ? screen.width / Math.max(1, screen.height) : 16 / 9} />
                 ))}
               </div>
             </div>
 
-            <MoreOptions id="no-filming" hint={kind === "screen" ? "nfMoreHintScreen" : kind === "slides" ? "nfMoreHintPdf" : "nfMoreHint"}>
+            <MoreOptions id="no-filming" hint={kind === "screen" ? "nfMoreHintScreen" : kind === "slides" ? "nfMoreHintPdf" : kind === "chart" ? "nfMoreHintChart" : kind === "whiteboard" ? "nfMoreHintBoard" : "nfMoreHint"}>
               {!broll && (
                 <div className="ad-q">
                   <div className="field-label">{t("nfShape")}</div>
@@ -746,6 +899,58 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
                   </div>
                 </div>
               )}
+              {kind === "chart" && (
+                <>
+                  <input className="text-input" dir="auto" value={chartTitle} onChange={(e) => setChartTitle(e.target.value)} placeholder={table.title || t("nfChartTitle")} aria-label={t("nfChartTitle")} data-testid="nf-chart-title" />
+                  <div className="ad-q">
+                    <div className="field-label">{t("nfChartDigits")}</div>
+                    <div className="chips">
+                      {(["western", "arabic"] as const).map((d) => (
+                        <button key={d} className={`chip${chartDigits === d ? " on" : ""}`} aria-pressed={chartDigits === d} onClick={() => setChartDigits(d)} data-testid={`nf-chart-digits-${d}`}>
+                          {t(d === "arabic" ? "nfDigitsArabic" : "nfDigitsWestern")}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <label className="check-row">
+                    <span>{t("nfChartSeconds")}</span>
+                    <input type="number" min={2} max={30} className="text-input mini" value={chartSecs ?? ""} placeholder="auto" onChange={(e) => setChartSecs(e.target.value ? Math.min(30, Math.max(2, Number(e.target.value) || 5)) : null)} data-testid="nf-chart-seconds" />
+                  </label>
+                  <p className="panel-note">{t("nfChartHonest")}</p>
+                </>
+              )}
+              {kind === "whiteboard" && (
+                <>
+                  <label className="check-row">
+                    <input type="checkbox" checked={pen} onChange={(e) => setPen(e.target.checked)} data-testid="nf-board-pen" />
+                    <span>{t("nfBoardPen")}</span>
+                  </label>
+                  <label className="check-row">
+                    <input type="checkbox" checked={reveal} onChange={(e) => setReveal(e.target.checked)} data-testid="nf-board-reveal" />
+                    <span>{t("nfBoardReveal")}</span>
+                  </label>
+                  <div className="ad-q">
+                    <div className="field-label">{t("nfBoardDetail")}</div>
+                    <div className="chips">
+                      {([0.15, 0.5, 0.9] as const).map((d, i) => (
+                        <button key={d} className={`chip${detail === d ? " on" : ""}`} aria-pressed={detail === d} disabled={busy === "board"} onClick={() => { setDetail(d); if (board) pickBoard(board.path, d); }} data-testid={`nf-board-detail-${i}`}>
+                          {i === 0 ? t("nfBoardFewer") : i === 1 ? "•" : t("nfBoardMore")}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  {boardLines.length === 0 && (
+                    <label className="check-row">
+                      <span>{t("nfBoardSeconds")}</span>
+                      <input type="number" min={3} max={60} className="text-input mini" value={boardSecs ?? ""} placeholder={board ? String(boardSeconds(board.art.strokes, scriptLang)) : "8"} onChange={(e) => setBoardSecs(e.target.value ? Math.min(60, Math.max(3, Number(e.target.value) || 8)) : null)} data-testid="nf-board-seconds" />
+                    </label>
+                  )}
+                </>
+              )}
+              <div className="ad-q">
+                <div className="field-label">{t("nfIcon")}</div>
+                <IconPicker value={icon} onPick={setIcon} motion={iconMotion} onMotion={setIconMotion} allowNone most={12} />
+              </div>
               {kind === "product" && matteReady && (
                 <label className="check-row">
                   <input type="checkbox" checked={cutout} onChange={(e) => setCutout(e.target.checked)} data-testid="nf-cutout" />
@@ -799,7 +1004,7 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
 }
 
 /** One look, shown with their own photo (or the look's colours) and words. */
-function LookCard(p: { look: SceneLook; kind: SceneKind; photo: string | null; face: [number, number] | null; text: string; frame: Frame; on: boolean; n: number; onPick: () => void; screenShape: number }) {
+function LookCard(p: { look: SceneLook; kind: SceneKind; photo: string | null; face: [number, number] | null; text: string; frame: Frame; on: boolean; n: number; onPick: () => void; screenShape: number; art?: ReactNode }) {
   const t = useT();
   const ref = useRef<HTMLCanvasElement>(null);
   const w = 120;
@@ -836,10 +1041,11 @@ function LookCard(p: { look: SceneLook; kind: SceneKind; photo: string | null; f
   return (
     <button role="radio" aria-checked={p.on} className={`nf-look${p.on ? " on" : ""}`} onClick={p.onPick} data-testid="nf-look" data-look={p.look.id}>
       <span className="nf-look-frame" style={{ width: w, height: h, background: cssFade(p.look.colours) }}>
-        {background.kind !== "gradient" && <canvas ref={ref} />}
+        {background.kind !== "gradient" && !p.art && <canvas ref={ref} />}
+        {p.art}
         {p.kind === "audiogram" && <span className="nf-wave" aria-hidden />}
         {p.kind === "screen" && <ScreenBoxPreview frame={p.frame} shape={p.screenShape} full={p.look.photo === "fill"} />}
-        {(p.kind !== "slides" && (p.kind !== "screen" || p.text)) && (
+        {!p.art && p.kind !== "chart" && p.kind !== "whiteboard" && (p.kind !== "slides" && (p.kind !== "screen" || p.text)) && (
           <bdi className={lineStyle} dir="auto">
             {p.text || t("nfSampleWords")}
           </bdi>

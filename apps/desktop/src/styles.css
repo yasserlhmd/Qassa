@@ -1131,6 +1131,19 @@ button.mini-btn { padding: 4px 8px; font-size: 12px; }
 .nf-rec-clock { font-variant-numeric: tabular-nums; font-weight: 700; }
 @keyframes nf-blink { to { visibility: hidden; } }
 @media (prefers-reduced-motion: reduce) { .nf-rec-dot { animation: none; } }
+/* Drawn scenes: charts, a drawing on a board, moving icons */
+.nf-art { position: absolute; inset: 0; display: block; }
+.nf-art svg { display: block; width: 100%; height: 100%; }
+.nf-board-live { position: relative; display: block; width: min(220px, 60%); border-radius: 10px; overflow: hidden; box-shadow: 0 1px 6px rgb(0 0 0 / 0.2); }
+.icon-picker { gap: 8px; }
+.icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 4px; }
+.icon-tile { aspect-ratio: 1; padding: 6px; border-radius: 10px; background: var(--surface-2); color: var(--text); display: grid; place-items: center; border: 2px solid transparent; transition: transform 0.12s ease; }
+.icon-tile:hover { transform: scale(1.1); background: var(--surface-3); }
+.icon-tile.on { border-color: var(--accent); background: var(--accent-soft); }
+.icon-tile.none { font-size: 16px; color: var(--muted); }
+.icon-art.draw path, .icon-art.draw circle, .icon-art.draw rect, .icon-art.draw line, .icon-art.draw polyline, .icon-art.draw ellipse, .icon-art.draw polygon { stroke-dasharray: 90; stroke-dashoffset: 90; animation: icon-draw 0.9s ease-out forwards; }
+@keyframes icon-draw { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .icon-art.draw * { animation: none; stroke-dashoffset: 0; } }
 /* Free stock */
 .nf-stock-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
 .nf-stock-item { display: flex; flex-direction: column; gap: 4px; padding: 4px; border-radius: 10px; border: 2px solid transparent; background: var(--surface); cursor: pointer; text-align: start; }

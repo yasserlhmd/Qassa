@@ -173,7 +173,8 @@ impl GreenScreen {
 #[serde(rename_all = "camelCase")]
 pub struct Sticker {
     pub id: Id,
-    /// Which picture: the emoji's code points, "1f525" (fire).
+    /// Which picture: the emoji's code points, "1f525" (fire), or a
+    /// built-in line icon, "icon-heart".
     pub emoji: String,
     /// Centre, as fractions of the frame's width and height (0 to 1).
     pub x: f32,
@@ -185,7 +186,13 @@ pub struct Sticker {
     /// Keeps moving while it is on screen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub animate: Option<Animate>,
+    /// A line icon's colour ("#rrggbb"); emoji keep their own colours.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub colour: Option<String>,
 }
+
+/// The prefix of a built-in line icon's name.
+pub const ICON_PREFIX: &str = "icon-";
 
 /// A loop a sticker or a small library item keeps doing while it shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -196,12 +203,20 @@ pub enum Animate {
     Wiggle,
     Spin,
     Float,
+    /// A line icon draws itself on, line by line, then stays (others stay still).
+    Draw,
 }
 
 impl Sticker {
     pub fn validate(&self) -> Result<(), String> {
-        if self.emoji.is_empty() || !self.emoji.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
+        let emoji = !self.emoji.is_empty() && self.emoji.chars().all(|c| c.is_ascii_hexdigit() || c == '-');
+        let icon =
+            self.emoji.strip_prefix(ICON_PREFIX).is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'));
+        if !emoji && !icon {
             return Err("unknown sticker".into());
+        }
+        if self.colour.as_deref().is_some_and(|c| parse_hex(c).is_none()) {
+            return Err("a colour is #rrggbb".into());
         }
         if !(0.0..=1.0).contains(&self.x) || !(0.0..=1.0).contains(&self.y) || !(0.03..=1.0).contains(&self.size) {
             return Err("a sticker must sit on the picture".into());
@@ -218,6 +233,11 @@ impl Sticker {
 
     pub fn shows_at(&self, t: Time) -> bool {
         self.start <= t && t < self.end()
+    }
+
+    /// The built-in line icon's name ("heart"), when it is one.
+    pub fn icon(&self) -> Option<&str> {
+        self.emoji.strip_prefix(ICON_PREFIX)
     }
 }
 

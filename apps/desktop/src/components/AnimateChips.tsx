@@ -3,12 +3,13 @@ import type { Key } from "../i18n";
 import { ANIMATES } from "../types";
 import type { Animate } from "../types";
 
-const ICON: Record<Animate | "none", string> = { none: "•", bounce: "⤒", pulse: "◎", wiggle: "〰", spin: "↻", float: "☁" };
+const ICON: Record<Animate | "none", string> = { none: "•", bounce: "⤒", pulse: "◎", wiggle: "〰", spin: "↻", float: "☁", draw: "✎" };
 
 /** Chips that pick the loop an item keeps doing: still, bounce, pulse, wiggle, spin or float. */
-export function AnimateChips(p: { value: Animate | undefined; onPick: (a: Animate | undefined) => void; compact?: boolean; testId: string }) {
+export function AnimateChips(p: { value: Animate | undefined; onPick: (a: Animate | undefined) => void; compact?: boolean; testId: string; draw?: boolean }) {
   const t = useT();
-  const all: (Animate | "none")[] = ["none", ...ANIMATES];
+  // Drawing on is for line icons only.
+  const all: (Animate | "none")[] = ["none", ...(p.draw ? (["draw"] as Animate[]) : []), ...ANIMATES];
   return (
     <div className={p.compact ? "chips animate-chips compact" : "chips animate-chips"} data-testid={p.testId} role="radiogroup" aria-label={t("animate")}>
       {all.map((a) => {

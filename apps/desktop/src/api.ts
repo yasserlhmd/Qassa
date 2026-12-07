@@ -505,6 +505,25 @@ export const sceneApi = {
   place: (plan: ScenePlan, newVideo?: { format: VideoFormat; name: string }) => invoke<Snapshot>("scene_place", { plan, newVideo: newVideo ?? null }),
 };
 
+/** A picture's lines (in parts of the picture) and its size. */
+export interface LineArt { strokes: [number, number][][]; width: number; height: number }
+/** A drawing on a board, as drawing_board_video reads it. */
+export interface BoardVideo {
+  strokes: { points: [number, number][]; start: number; end: number }[]; seconds: number; back: string; ink: string; width?: number;
+  box: { x: number; y: number; w: number; h: number }; pen: boolean; photo: string | null;
+}
+/** Drawn scenes, made on this computer. */
+export const drawApi = {
+  /** Chart frames (SVGs, 30 a second) as a silent video `seconds` long; its path. */
+  svgVideo: (frames: string[], width: number, height: number, seconds: number) => invoke<string>("drawing_svg_video", { frames, width, height, seconds }),
+  /** A picture turned into lines; `detail` 0 (main shapes) to 1 (fine lines). */
+  lines: (path: string, detail: number) => invoke<LineArt>("drawing_lines", { path, detail }),
+  /** The lines drawn on a board as a silent video; its path. */
+  boardVideo: (board: BoardVideo, width: number, height: number) => invoke<string>("drawing_board_video", { board, width, height }),
+  /** A spreadsheet saved as CSV (or TSV): its text. */
+  readTable: (path: string) => invoke<string>("drawing_read_table", { path }),
+};
+
 /** A PDF read on this computer: its pages, the words on each, each page's width over height. */
 export interface PdfDoc { pages: number; texts: string[]; shapes: number[] }
 export const pdfApi = {
