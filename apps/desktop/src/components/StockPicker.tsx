@@ -2,9 +2,11 @@ import { useEffect, useState } from "react";
 import { stockApi, type StockItem } from "../api";
 import { useT } from "../i18n";
 import type { Credit } from "../types";
+import type { AiMark } from "../sceneMath";
 
-/** A picture or clip found online, downloaded, with its credit. */
-export interface StockPick { path: string; credit: Credit; seconds: number; id: string }
+/** A picture or clip found online, downloaded, with its credit (or one
+ * made with AI on this computer, with its AI mark). */
+export interface StockPick { path: string; credit: Credit; seconds: number; id: string; made?: AiMark | null }
 
 function Thumb(p: { item: StockItem }) {
   const [src, setSrc] = useState<string | null>(null);

@@ -569,6 +569,9 @@ fn ai_label_item(tl: &Timeline) -> PostItem {
     // Marked in the project as made from a person's voice or face: the strongest case.
     let copied = tl.assets.values().filter(in_use).filter(|a| tl.ai_made.contains_key(&a.id)).count();
     let faces = tl.assets.values().filter(in_use).filter(|a| tl.ai_made.get(&a.id).is_some_and(|m| m.kind.is_picture())).count();
+    // Made from words, or a photo moved in depth (v1.11).
+    let made = tl.assets.values().filter(in_use).filter(|a| tl.ai_made.get(&a.id).is_some_and(|m| m.kind.is_made())).count();
+    let copied = copied - made;
     let voices = tl.assets.values().filter(in_use).filter(|a| tl.ai_made.contains_key(&a.id) || is_computer_voice(&a.path)).count();
     if voices == 0 {
         PostItem::pass("aiLabel", "none")
@@ -576,6 +579,8 @@ fn ai_label_item(tl: &Timeline) -> PostItem {
         PostItem::warn("aiLabel", "aiFace", voices)
     } else if copied > 0 {
         PostItem::warn("aiLabel", "aiVoice", voices)
+    } else if made > 0 {
+        PostItem::warn("aiLabel", "aiMade", voices)
     } else {
         PostItem::warn("aiLabel", "computerVoice", voices)
     }
@@ -842,5 +847,20 @@ mod tests {
         // A mark on a file no clip uses does not count.
         tl.tracks[0].clips.clear();
         assert!(item(&post_check(&tl, &PostInput::default()), "aiLabel").ok);
+    }
+
+    #[test]
+    fn things_made_from_words_ask_for_the_ai_label() {
+        let mut tl = with_clip(1.0);
+        tl.assets.get_mut(&Id::from("a1")).unwrap().path = "/m/made-1.png".into();
+        assert!(item(&post_check(&tl, &PostInput::default()), "aiLabel").ok);
+        for kind in
+            [qassa_timeline::AiKind::MadePicture, qassa_timeline::AiKind::MadeClip, qassa_timeline::AiKind::MadeMusic, qassa_timeline::AiKind::DepthMotion]
+        {
+            tl.ai_made.insert(Id::from("a1"), qassa_timeline::AiMade { kind, voice: String::new() });
+            let a = item(&post_check(&tl, &PostInput::default()), "aiLabel").clone();
+            assert!(!a.ok, "{kind:?}");
+            assert_eq!(a.reason, "aiMade", "{kind:?}");
+        }
     }
 }
