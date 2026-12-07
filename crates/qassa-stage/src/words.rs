@@ -479,6 +479,32 @@ fn auto_place(st: &Stage, pk: &crate::props::PropKind) -> (f32, f32) {
     (x, depth)
 }
 
+/// Words that ask for a 3D scene or a character (Ask Qassa sends these here).
+pub fn asks_for_scene(text: &str) -> bool {
+    let c = fold(text);
+    has(
+        &c,
+        &[
+            "3d", "3 d", "three d", "character", "avatar", "cartoon", "animated person", "robot", "scene", "no filming", "without filming", "animation", "مشهد", "شخصيه", "شخصيات", "ثلاثي الابعاد", "ثلاثيه الابعاد", "كرتون", "كرتوني", "روبوت", "مجسم", "بدون تصوير", "انيميشن", "رسوم متحركه",
+        ],
+    )
+}
+
+/// Whether words talk about what a scene holds: people, clothes, colours,
+/// objects, places, styles, gestures, the camera.
+pub fn is_scene_words(text: &str) -> bool {
+    let c = fold(text);
+    figure_kind(&c).is_some()
+        || wears_words(&c)
+        || PROPS.iter().any(|p| has(&c, p.words))
+        || PLACES.iter().any(|p| has(&c, p.words))
+        || STYLES.iter().any(|(_, w)| has(&c, w))
+        || GESTURES.iter().any(|(_, w)| has(&c, w))
+        || find_in(&c, COLOURS).is_some()
+        || has(&c, &["make her", "make him", "خليها", "خليه", "close up", "wide shot", "لقطه", "camera", "كاميرا", "orbit"])
+        || asks_for_scene(&c)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -539,6 +565,17 @@ mod tests {
         let u = understand("two women talking, add a unicorn", &start());
         assert_eq!(u.stage.figures.len(), 2);
         assert_eq!(u.unknown, vec!["unicorn".to_string()]);
+    }
+
+    #[test]
+    fn scene_requests_are_noticed() {
+        assert!(asks_for_scene("make a 3D character explaining this"));
+        assert!(asks_for_scene("سوي شخصية كرتون"));
+        assert!(!asks_for_scene("remove the pauses"));
+        assert!(is_scene_words("make her hijab red"));
+        assert!(is_scene_words("add a palm tree"));
+        assert!(!is_scene_words("add arabic captions"));
+        assert!(!is_scene_words("remove the pauses"));
     }
 
     #[test]

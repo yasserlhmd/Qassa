@@ -89,6 +89,28 @@ export interface Timeline {
   episode?: Episode | null;
   /** Files made by AI from a person's voice, by asset id (v1.9). */
   aiMade?: Record<Id, { kind: "clonedVoice" | "convertedVoice" | "lipSync" | "talkingPhoto" | "unknown"; voice: string }>;
+  /** 3D scenes: characters, objects and a place, drawn over the picture. */
+  stages?: Stage[];
+}
+
+/** 3D scenes (qassa-stage). Colours are "#rrggbb". */
+export type StageStyle = "cartoon" | "clay" | "lowPoly" | "flat" | "glossy" | "neon";
+export type Shot = "close" | "medium" | "wide";
+export type CameraMove = "still" | "drift" | "orbit" | "pushIn";
+export type FigureKind = "woman" | "man" | "girl" | "boy" | "robot";
+export type HairStyle = "short" | "long" | "bun" | "curly" | "ponytail" | "bald";
+export type HeadCover = "none" | "hijab" | "ghutra" | "cap";
+export type Gesture = "wave" | "point" | "nod" | "shrug" | "think" | "cheer" | "thumbsUp";
+export interface FigureLook {
+  kind?: FigureKind; skin: string; hair?: HairStyle; hairColour: string; cover?: HeadCover; coverColour?: string;
+  top: string; bottom: string; glasses?: boolean; beard?: boolean; robe?: boolean; fromPhoto?: boolean;
+}
+export interface Figure { id: Id; name?: string; look: FigureLook; at?: number; turn?: number; voice?: Id | null; moves?: { at: Time; gesture: Gesture }[] }
+export interface Prop { id: Id; kind: string; x?: number; depth?: number; scale?: number; colour?: string | null; image?: string | null; model?: string | null; spin?: boolean }
+export interface Stage {
+  id: Id; start: Time; duration: Time; style?: StageStyle; shot?: Shot; camera?: CameraMove;
+  place: string; backdrop?: string | null; tint?: string | null; figures: Figure[]; props: Prop[];
+  x: number; y: number; size: number;
 }
 /** The series a video is an episode of: its look goes on clips added, its ending stays last. */
 export interface Episode { series: string; number: number; look?: Look | null; outro?: Id | null }
@@ -158,13 +180,16 @@ export type Command =
   | { command: "setLook"; clips: Id[]; look: Look | null; each?: Look[] }
   | { command: "addOverlay"; overlay: Overlay }
   | { command: "editOverlay"; overlay: Overlay }
-  | { command: "removeOverlay"; id: Id };
+  | { command: "removeOverlay"; id: Id }
+  | { command: "addStage"; stage: Stage }
+  | { command: "editStage"; stage: Stage }
+  | { command: "removeStage"; id: Id };
 
 export const seconds = (t: Time) => t / TICKS_PER_SECOND;
 export const ticks = (s: number) => Math.round(s * TICKS_PER_SECOND);
 export const clipEnd = (c: Clip) => c.start + c.duration;
 export const timelineEnd = (tl: Timeline) =>
-  Math.max(0, ...tl.tracks.flatMap((t) => t.clips.map(clipEnd)));
+  Math.max(0, ...tl.tracks.flatMap((t) => t.clips.map(clipEnd)), ...(tl.stages ?? []).map((s) => s.start + s.duration));
 export const frameTicks = (s: Settings) => Math.round((TICKS_PER_SECOND * s.fps.den) / s.fps.num);
 
 export function formatTime(t: Time, s?: Settings): string {

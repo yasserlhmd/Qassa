@@ -5,7 +5,7 @@ import { useT, type Key } from "../i18n";
 import { keySpots } from "../motionMath";
 import { LENGTHS, joins, shownLength, speedLabel, type Join } from "../transitionMath";
 import { TICKS_PER_SECOND, clipEnd, fileName, formatClock, timelineEnd } from "../types";
-import { FilmIcon, MusicIcon } from "./Icons";
+import { FilmIcon, MusicIcon, PersonIcon } from "./Icons";
 import { dragStart, peakBetween, rulerStep, thumbIndex, trimEndTo, trimStartTo, visibleSpan } from "../timelineMath";
 import { WAVE_PER_SECOND, type Thumbs } from "../api";
 import { useThumbs, useWaveform } from "../mediaCache";
@@ -160,6 +160,27 @@ export function Timeline(p: Props) {
             </div>
           ))}
         </div>
+        {(timeline.stages?.length ?? 0) > 0 && (
+          <div className="track track-stage">
+            <div className="track-header" title="3D">
+              <PersonIcon />
+            </div>
+            <div className="lane" onPointerDown={seekFromPointer}>
+              {timeline.stages!.map((st) => (
+                <button
+                  key={st.id}
+                  className="stage-mark"
+                  style={{ left: px(st.start), width: Math.max(18, px(st.duration)) }}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={() => p.onSeek(st.start)}
+                  data-testid="stage-mark"
+                >
+                  3D
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {timeline.tracks.map((track) => (
           <div key={track.id} className={`track track-${track.kind}`}>
             <div className="track-header" title={track.name}>

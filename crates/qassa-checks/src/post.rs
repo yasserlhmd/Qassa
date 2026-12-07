@@ -570,10 +570,12 @@ fn ai_label_item(tl: &Timeline) -> PostItem {
     let copied = tl.assets.values().filter(in_use).filter(|a| tl.ai_made.contains_key(&a.id)).count();
     let faces = tl.assets.values().filter(in_use).filter(|a| tl.ai_made.get(&a.id).is_some_and(|m| m.kind.is_picture())).count();
     let voices = tl.assets.values().filter(in_use).filter(|a| tl.ai_made.contains_key(&a.id) || is_computer_voice(&a.path)).count();
-    if voices == 0 {
+    // A 3D character made from a real person's photo counts as a copied face.
+    let faces = faces + tl.stages.iter().filter(|s| s.copies_a_person()).count();
+    if voices == 0 && faces == 0 {
         PostItem::pass("aiLabel", "none")
     } else if faces > 0 {
-        PostItem::warn("aiLabel", "aiFace", voices)
+        PostItem::warn("aiLabel", "aiFace", voices.max(1))
     } else if copied > 0 {
         PostItem::warn("aiLabel", "aiVoice", voices)
     } else {
@@ -832,5 +834,23 @@ mod tests {
         // A mark on a file no clip uses does not count.
         tl.tracks[0].clips.clear();
         assert!(item(&post_check(&tl, &PostInput::default()), "aiLabel").ok);
+    }
+
+    #[test]
+    fn a_3d_character_made_from_a_photo_asks_for_the_ai_label() {
+        let mut tl = tall();
+        let mut stage: qassa_timeline::Stage = serde_json::from_value(serde_json::json!({
+            "id": "s1", "start": 0, "duration": 1000, "place": "studio",
+            "figures": [{ "id": "f1", "look": { "skin": "#c68e6b", "hairColour": "#222222", "top": "#ffffff", "bottom": "#333333" } }],
+            "props": [], "x": 0.5, "y": 0.5, "size": 1.0
+        }))
+        .unwrap();
+        tl.stages.push(stage.clone());
+        assert!(item(&post_check(&tl, &PostInput::default()), "aiLabel").ok);
+        stage.figures[0].look.from_photo = true;
+        tl.stages[0] = stage;
+        let a = item(&post_check(&tl, &PostInput::default()), "aiLabel").clone();
+        assert!(!a.ok);
+        assert_eq!(a.reason, "aiFace");
     }
 }

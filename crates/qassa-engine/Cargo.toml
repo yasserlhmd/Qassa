@@ -13,6 +13,7 @@ serde_json.workspace = true
 qassa-timeline = { path = "../qassa-timeline" }
 qassa-media = { path = "../qassa-media" }
 qassa-matte = { path = "../qassa-matte" }
+qassa-stage = { path = "../qassa-stage" }
 thiserror.workspace = true
 cosmic-text = { version = "0.19", default-features = false, features = ["std", "swash"] }
 rustface = "0.1.7"

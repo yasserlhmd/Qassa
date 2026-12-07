@@ -44,6 +44,7 @@ mod script;
 mod series;
 mod shorts;
 mod steady;
+mod stage;
 mod style;
 mod sync;
 // Memory, processor, free space, device name (sysinfo, or iOS's own calls)
@@ -740,6 +741,12 @@ pub fn run() {
             style::style_open,
             tts::tts_voices,
             tts::tts_speak,
+            stage::stage_catalogue,
+            stage::stage_ready_scene,
+            stage::stage_understand,
+            stage::stage_from_photo,
+            stage::stage_check_model,
+            stage::stage_open_in_blender,
             tts::tts_cancel,
             tts::tts_preview,
             // v1.9 Your voice

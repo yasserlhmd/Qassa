@@ -5620,6 +5620,7 @@ dependencies = [
  "qassa-net",
  "qassa-presenter",
  "qassa-speech",
+ "qassa-stage",
  "qassa-style",
  "qassa-sync",
  "qassa-timeline",
@@ -5645,6 +5646,7 @@ name = "qassa-director"
 version = "0.1.0-dev"
 dependencies = [
  "qassa-net",
+ "qassa-stage",
  "qassa-timeline",
  "serde",
  "serde_json",
@@ -5666,6 +5668,7 @@ dependencies = [
  "qassa-matte",
  "qassa-media",
  "qassa-music",
+ "qassa-stage",
  "qassa-timeline",
  "resvg",
  "rustface",
