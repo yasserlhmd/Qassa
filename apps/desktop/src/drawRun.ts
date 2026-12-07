@@ -7,6 +7,9 @@ import { chartFrames } from "./chartMath";
 import type { Frame, ScenePlan } from "./sceneMath";
 import { boardTiming, orderStrokes } from "./whiteboardMath";
 
+/** Drawn a little longer than its scene, so the clip never runs out (and starts over) just before the scene ends. */
+const SPARE = 0.15;
+
 export async function drawScenes(plan: ScenePlan, frame: Frame, live: () => boolean = () => true): Promise<ScenePlan> {
   const scenes = [];
   for (const scene of plan.scenes) {
@@ -17,10 +20,10 @@ export async function drawScenes(plan: ScenePlan, frame: Frame, live: () => bool
     }
     let path: string;
     if (d.kind === "chart") {
-      path = await drawApi.svgVideo(chartFrames(d.chart, frame.w, frame.h), frame.w, frame.h, scene.seconds);
+      path = await drawApi.svgVideo(chartFrames(d.chart, frame.w, frame.h), frame.w, frame.h, scene.seconds + SPARE);
     } else {
       const timed = boardTiming(orderStrokes(d.strokes, d.rtl), scene.seconds, d.parts);
-      path = await drawApi.boardVideo({ strokes: timed, seconds: scene.seconds, back: d.look.back, ink: d.look.ink, box: d.box, pen: d.pen, photo: d.photo }, frame.w, frame.h);
+      path = await drawApi.boardVideo({ strokes: timed, seconds: scene.seconds + SPARE, back: d.look.back, ink: d.look.ink, box: d.box, pen: d.pen, photo: d.photo }, frame.w, frame.h);
     }
     const { draw: _, ...rest } = scene;
     void _;

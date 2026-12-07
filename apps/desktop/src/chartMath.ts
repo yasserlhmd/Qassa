@@ -367,7 +367,7 @@ export function chartSvg(spec: ChartSpec, w: number, h: number, t: number): stri
   const name = (k: number) => spec.table.series[k] ?? "";
   const legend = () => {
     if (series < 2) return;
-    const y = bottom + s * (portrait ? 0.15 : 0.12);
+    const y = bottom + s * (portrait ? 0.15 : 0.045);
     const names = [0, 1].map((k) => fit(name(k) || String(k + 1), 18));
     const gap = s * 0.3;
     names.forEach((n, k) => {
@@ -425,7 +425,7 @@ export function chartSvg(spec: ChartSpec, w: number, h: number, t: number): stri
     const cols = portrait && rows.length > 4 ? 2 : 1;
     const perCol = Math.ceil(rows.length / cols);
     const step = font * 1.6;
-    const keyW = portrait ? (right - left) / cols : w * 0.4;
+    const keyW = portrait ? (cols === 1 ? w * 0.44 : (right - left) / cols) : w * 0.4;
     const keyX0 = portrait ? (cols === 1 ? w / 2 - keyW / 2 : left) : rtl ? w * 0.08 : w * 0.56;
     const keyY0 = portrait ? cy + r + s * 0.1 : cy - ((perCol - 1) / 2) * step;
     rows.forEach((row, i) => {
@@ -511,8 +511,10 @@ export function chartSvg(spec: ChartSpec, w: number, h: number, t: number): stri
   return wrap(out, w, h, rtl);
 }
 
-function wrap(parts: string[], w: number, h: number, rtl: boolean): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" font-family="Cairo, 'Noto Sans Arabic', sans-serif"${rtl ? ' direction="rtl"' : ""}>${parts.join("")}</svg>`;
+/** The whole picture. Anchors stay physical (no SVG direction): Arabic
+ * words are still shaped and ordered right to left within each label. */
+function wrap(parts: string[], w: number, h: number, _rtl: boolean): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" font-family="Cairo, 'Noto Sans Arabic', sans-serif">${parts.join("")}</svg>`;
 }
 
 /** How long the chart moves before it stays still. */
