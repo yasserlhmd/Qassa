@@ -949,7 +949,7 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
               onFound={onMasks}
               onError={onError}
             />
-            <button className="soft icon-text wide-label" onClick={() => setNoFilming(true)} disabled={empty} title={t("nfToolHint")} data-testid="no-filming">
+            <button className="soft icon-text wide-label" onClick={() => setNoFilming(true)} disabled={empty} title={t("nfToolHint")} data-testid="add-scenes">
               <SparkIcon />
               <span>{t("nfTool")}</span>
             </button>

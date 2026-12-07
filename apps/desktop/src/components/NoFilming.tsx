@@ -390,7 +390,7 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
             <div className="nf-haves">
               {HAVES.map((h) => (
                 <button key={h} className="nf-have" onClick={() => choose(h)} data-testid={`nf-have-${h}`}>
-                  <span className="nf-have-icon">{h === "idea" ? <BulbIcon size={30} /> : h === "photos" ? <FilmIcon size={30} /> : h === "audio" ? <MusicIcon /> : <MegaphoneIcon size={30} />}</span>
+                  <span className="nf-have-icon">{h === "idea" ? <BulbIcon size={30} /> : h === "photos" ? <FilmIcon size={30} /> : h === "audio" ? <MusicIcon size={30} /> : <MegaphoneIcon size={30} />}</span>
                   <span className="nf-have-name">{t(HAVE_KEYS[h].name)}</span>
                   <span className="panel-note">{t(HAVE_KEYS[h].hint)}</span>
                 </button>

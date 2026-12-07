@@ -14,10 +14,10 @@
 use crate::{snapshot, Shared, Snapshot};
 use qassa_engine::Engine;
 use qassa_media::{RgbaFrame, VideoDecoder};
-use qassa_speech::align::split_take;
+use qassa_speech::align::{align, line_reports, script_true_words, script_words, split_take, LineStatus};
 use qassa_timeline::{
-    AiMade, Asset, AssetKind, CaptionStyle, Clip, FocusKey, Framing, Id, Layout, Motion, MotionKey, Op, Time, Title, TitleLook, TitleMotion, Track, TrackKind,
-    Transcript, Transition, TransitionKind, Word,
+    retime_line, AiMade, Asset, AssetKind, CaptionStyle, Clip, FocusKey, Framing, Id, Layout, Motion, MotionKey, Op, Time, Title, TitleLook, TitleMotion,
+    Track, TrackKind, Transcript, Transition, TransitionKind, Word,
 };
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -429,16 +429,25 @@ pub fn hold_lines(words: &mut [Word], lines: &[String]) {
     }
 }
 
-/// The words of a sound file: its lines timed to what is heard (spread over
-/// the sound by length when nothing could be heard line by line), or what
-/// was heard when there are no lines.
+/// The words of a sound file: its lines (known exactly: typed, or read
+/// aloud from them) on the timing heard when every line was heard clearly,
+/// else spread over each line's part of the sound by length; or what was
+/// heard when there are no lines.
 pub fn words_for(lines: &[String], heard: &[Word], length: Time, hold: bool) -> Vec<Word> {
     let lines: Vec<String> = lines.iter().map(|l| l.trim().to_owned()).filter(|l| !l.is_empty()).collect();
     if lines.is_empty() {
         return heard.to_vec();
     }
-    let parts = split_take(&lines, heard, length);
-    let mut words = crate::script::take_words(&lines, heard, &parts);
+    let (script_lines, script) = script_words(&lines.join("\n"));
+    let pairs = align(&script, heard);
+    let reports = line_reports(&script_lines, &script, heard, &pairs, length);
+    let clear = !heard.is_empty() && reports.iter().all(|r| r.status == LineStatus::Good);
+    let mut words = if clear {
+        script_true_words(&script, heard, &pairs)
+    } else {
+        let parts = split_take(&lines, heard, length);
+        lines.iter().zip(&parts).flat_map(|(text, (a, b))| retime_line(&[Word::new("x", *a, (*b).max(*a + Time(1)))], text)).collect()
+    };
     if hold {
         hold_lines(&mut words, &lines);
     }
@@ -934,6 +943,13 @@ mod tests {
         assert_eq!(words.iter().map(|w| w.text.as_str()).collect::<Vec<_>>(), vec!["one", "two", "three"]);
         assert!(words.windows(2).all(|p| p[0].start <= p[1].start));
         assert!(words.last().unwrap().end <= Time::from_seconds(3.0));
+    }
+
+    #[test]
+    fn known_lines_keep_their_own_words_when_the_hearing_is_unsure() {
+        let heard = vec![Word::new("word1", Time::ZERO, Time::from_seconds(0.5)), Word::new("word2", Time::from_seconds(0.5), Time::from_seconds(1.0))];
+        let words = words_for(&["صوِّر قرب النافذة.".into()], &heard, Time::from_seconds(2.0), false);
+        assert_eq!(words.iter().map(|w| w.text.as_str()).collect::<Vec<_>>(), vec!["صوِّر", "قرب", "النافذة."]);
     }
 
     #[test]

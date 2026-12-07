@@ -2604,7 +2604,15 @@ const nfStep = () => browser.$('[data-testid="no-filming"]').getAttribute("data-
 async function nfMake() {
   await browser.waitUntil(async () => browser.$('[data-testid="nf-make"]').isEnabled(), { timeout: 20000, timeoutMsg: "Make it stays off" });
   await browser.$('[data-testid="nf-make"]').click();
-  await browser.waitUntil(async () => !(await browser.$('[data-testid="no-filming"]').isExisting()), { timeout: 90000, timeoutMsg: "the scenes were not made" });
+  await browser
+    .waitUntil(async () => !(await browser.$('[data-testid="no-filming"]').isExisting()) || (await browser.$(".toast-error").isExisting()), { timeout: 90000, timeoutMsg: "the scenes were not made" })
+    .catch(async (e) => {
+      await shot("nf-fail");
+      console.log("# NF", await text('[data-testid="no-filming"]'), await browser.$('[data-testid="nf-make"]').isEnabled());
+      throw e;
+    });
+  const failed = await text(".toast-error");
+  assert.ok(!failed, failed);
 }
 
 test("no filming: a photo story from two photos, faces kept in view, music on the beat", async () => {
@@ -2684,7 +2692,7 @@ test("no filming: scenes added to a filmed video at the playhead, on top, one un
   const tools = await browser.$('[data-testid="more-tools"]');
   await tools.waitForExist();
   if ((await tools.getAttribute("aria-expanded")) !== "true") await tools.click();
-  await browser.$('[data-testid="no-filming"]').click();
+  await browser.$('[data-testid="add-scenes"]').click();
   await browser.$('[data-testid="no-filming"][data-broll="yes"]').waitForExist({ timeoutMsg: "no B-roll window" });
   await browser.$('[data-testid="nf-have-idea"]').click();
   await browser.$('[data-testid="nf-kind-list"]').click();
