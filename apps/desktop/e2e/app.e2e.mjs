@@ -2603,15 +2603,22 @@ test("talking photo: off until turned on, then a photo of a face that agreed tal
 const nfStep = () => browser.$('[data-testid="no-filming"]').getAttribute("data-step");
 async function nfMake() {
   await browser.waitUntil(async () => browser.$('[data-testid="nf-make"]').isEnabled(), { timeout: 20000, timeoutMsg: "Make it stays off" });
+  // A toast left from an earlier test is not this one's failure.
+  const toasts = () => browser.execute(() => [...document.querySelectorAll(".toast-error")].map((t) => t.textContent).join("|"));
+  const before = await toasts();
+  const fresh = async () => {
+    const now = await toasts();
+    return now && now !== before ? now : "";
+  };
   await browser.$('[data-testid="nf-make"]').click();
   await browser
-    .waitUntil(async () => !(await browser.$('[data-testid="no-filming"]').isExisting()) || (await browser.$(".toast-error").isExisting()), { timeout: 90000, timeoutMsg: "the scenes were not made" })
+    .waitUntil(async () => !(await browser.$('[data-testid="no-filming"]').isExisting()) || Boolean(await fresh()), { timeout: 90000, timeoutMsg: "the scenes were not made" })
     .catch(async (e) => {
       await shot("nf-fail");
       console.log("# NF", await text('[data-testid="no-filming"]'), await browser.$('[data-testid="nf-make"]').isEnabled());
       throw e;
     });
-  const failed = await text(".toast-error");
+  const failed = await fresh();
   assert.ok(!failed, failed);
 }
 
