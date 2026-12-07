@@ -2675,9 +2675,11 @@ test("pro tools: blend and mask, turning, the sound mix, pro colour with scopes 
   await browser.$('[data-testid="volume"]').click();
   await more("sound-mix");
   for (const [f, keys] of [["fadeIn", ["ArrowRight", "ArrowRight", "ArrowRight", "ArrowRight", "ArrowRight"]], ["pan", ["ArrowLeft", "ArrowLeft"]], ["bass", ["ArrowRight", "ArrowRight"]]]) {
+    await browser.$(`[data-mix="${f}"]`).scrollIntoView({ block: "center" });
     await browser.$(`[data-mix="${f}"]`).click();
     await browser.keys(keys);
-    await browser.$('[data-testid="volume-slider"]').click();
+    // Each key press is kept as it lets go.
+    await browser.pause(150);
   }
   await browser.waitUntil(async () => {
     const snd = (await all()).find((c) => c.id === redClip.id).sound;
