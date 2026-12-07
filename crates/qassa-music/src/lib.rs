@@ -608,7 +608,7 @@ const TARGET_RMS: f32 = 0.18;
 fn speaker_voicing(buf: &mut [f32], rate: f32) {
     let mut low = [shelf(false, 200.0, -12.0, rate); 2];
     let mut high = [shelf(true, 2000.0, 5.0, rate); 2];
-    for fr in buf.chunks_exact_mut(2) {
+    for fr in buf.as_chunks_mut::<2>().0 {
         for (ch, v) in fr.iter_mut().enumerate() {
             *v = high[ch].run(low[ch].run(*v));
         }

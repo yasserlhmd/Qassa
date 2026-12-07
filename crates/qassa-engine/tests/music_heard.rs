@@ -44,7 +44,7 @@ fn with_music(mood: Mood) -> Engine {
 fn decode(path: &Path) -> Vec<f32> {
     let out = Proc::new("ffmpeg").args(["-v", "error", "-i"]).arg(path).args(["-ac", "1", "-ar", "48000", "-f", "f32le", "-"]).output().unwrap();
     assert!(out.status.success());
-    out.stdout.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect()
+    out.stdout.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect()
 }
 
 /// RMS in dB of the part of `x` between 250 Hz and 8 kHz: what small speakers play.
@@ -73,7 +73,7 @@ fn mastered(tl: &qassa_timeline::Timeline) -> Vec<f32> {
         ms.mix(at, &mut st[(at * 2) as usize..((at + n) * 2) as usize]);
         at += n;
     }
-    st.chunks_exact(2).map(|c| (c[0] + c[1]) / 2.0).collect()
+    st.as_chunks::<2>().0.iter().map(|c| (c[0] + c[1]) / 2.0).collect()
 }
 
 #[test]
