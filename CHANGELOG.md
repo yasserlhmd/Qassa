@@ -6,6 +6,9 @@ The milestone names (v0.1 to v1.x) below are the steps on the [roadmap](https://
 
 ## [Unreleased]
 
+### Fixed
+- **Made music is now heard on laptop and phone speakers.** Most of each mood's sound was bass under 200 Hz, which small speakers barely play, and with ducking under a voice it sounded like no music at all. Pieces are now voiced for small speakers (less low end, more middle and top), levelled by loudness, and put under the video a little louder (-6 dB instead of -9 dB). A new test checks every mood is heard under a voice and in the pauses of an exported video.
+
 ### Added
 - **Finger gestures that feel right.** Two fingers pinch the timeline to zoom, following the fingers smoothly and zooming around the spot between them; sliding both fingers scrolls. A trackpad's pinch and Ctrl + wheel zoom in small steps instead of jumping 20 % at a time, around the pointer. One finger swipes the timeline without moving the playhead; a tap seeks; a double tap fits the whole video. A tap picks a clip, hold then slide moves it, and the trim handles (wider on phones, no longer covered by the transition diamond) trim at once. Two fingers zoom into the preview to check details, one finger moves around, a double tap or **Whole picture** goes back. The page itself never zooms. Checked by new tests with real multi-finger touches in Chromium.
 - **Pro tools, kept out of the way.** A check against Premiere, DaVinci Resolve, Final Cut, CapCut, Kdenlive and After Effects found the manual tools pros reach for that Qassa lacked; they are now in, each behind More options so beginners never see them:
