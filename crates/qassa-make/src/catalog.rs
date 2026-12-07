@@ -136,6 +136,9 @@ pub struct Pack {
     pub runtime: Runtime,
     /// The runtime's name and licence, for the credits.
     pub runtime_name: &'static str,
+    /// The other models it runs with (text encoder, image decoder), with
+    /// their licences, for the credits ("" when none).
+    pub with: &'static str,
     pub files: &'static [ModelFile],
 }
 
@@ -249,6 +252,7 @@ pub const PACKS: [Pack; 4] = [
         page: "https://huggingface.co/Tongyi-MAI/Z-Image-Turbo",
         runtime: Runtime::StableDiffusionCpp,
         runtime_name: "stable-diffusion.cpp (MIT)",
+        with: "Qwen3-4B-Instruct-2507 text encoder (Apache-2.0), FLUX.1 schnell VAE (Apache-2.0)",
         files: &PICTURE_FILES,
     },
     Pack {
@@ -259,6 +263,7 @@ pub const PACKS: [Pack; 4] = [
         page: "https://huggingface.co/Wan-AI/Wan2.1-T2V-1.3B",
         runtime: Runtime::StableDiffusionCpp,
         runtime_name: "stable-diffusion.cpp (MIT)",
+        with: "umt5-xxl text encoder (Apache-2.0), Wan 2.1 VAE (Apache-2.0)",
         files: &CLIP_FILES,
     },
     Pack {
@@ -269,6 +274,7 @@ pub const PACKS: [Pack; 4] = [
         page: "https://huggingface.co/depth-anything/Depth-Anything-V2-Small",
         runtime: Runtime::BuiltIn,
         runtime_name: "tract (MIT/Apache-2.0)",
+        with: "",
         files: &DEPTH_FILES,
     },
     Pack {
@@ -279,6 +285,7 @@ pub const PACKS: [Pack; 4] = [
         page: "https://huggingface.co/ACE-Step/Ace-Step1.5",
         runtime: Runtime::AceStepCpp(&ACE_BUILDS),
         runtime_name: "acestep.cpp (MIT)",
+        with: "Qwen3-Embedding-0.6B (Apache-2.0)",
         files: &MUSIC_FILES,
     },
 ];

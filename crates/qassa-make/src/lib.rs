@@ -24,6 +24,7 @@
 //! and runs them through a [`run::Maker`], which tests replace with a fake.
 
 pub mod catalog;
+pub mod child;
 pub mod depth;
 pub mod fit;
 pub mod install;
@@ -84,6 +85,10 @@ pub enum MakeError {
     Disk(#[from] std::io::Error),
     #[error("stopped")]
     Cancelled,
+    /// The program was set up but does not start on this computer (a
+    /// system library it needs is missing or too old).
+    #[error("the program does not start on this computer: {0}")]
+    Runtime(String),
 }
 
 pub type MakeResult<T> = Result<T, MakeError>;

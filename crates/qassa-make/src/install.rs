@@ -110,6 +110,69 @@ pub enum PlanError {
     System,
     /// Its program has no pinned build in this version yet.
     NotReady,
+    /// The build is for a newer system than this one (Linux: its C library,
+    /// glibc, is older than the one the build was made with).
+    OldSystem,
+}
+
+/// What a program build needs from the system, found before anything is
+/// downloaded.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Host {
+    pub os: String,
+    pub arch: String,
+    /// Linux: the C library's version (major, minor), when known.
+    pub glibc: Option<(u32, u32)>,
+    /// Whether the Vulkan loader (the graphics card's way in) is installed.
+    pub vulkan: bool,
+}
+
+impl Host {
+    /// No checks beyond the system and processor: for tests and plain plans.
+    pub fn plain(os: &str, arch: &str) -> Host {
+        Host { os: os.into(), arch: arch.into(), glibc: None, vulkan: true }
+    }
+
+    /// This computer.
+    pub fn this() -> Host {
+        Host { os: std::env::consts::OS.into(), arch: std::env::consts::ARCH.into(), glibc: glibc(), vulkan: vulkan_here() }
+    }
+}
+
+/// The C library's version on Linux with glibc.
+fn glibc() -> Option<(u32, u32)> {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        // SAFETY: returns a static NUL-ended string ("2.39").
+        let v = unsafe { std::ffi::CStr::from_ptr(libc::gnu_get_libc_version()) };
+        parse_version(&v.to_string_lossy())
+    }
+    #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+    None
+}
+
+/// "2.39" as (2, 39).
+pub fn parse_version(v: &str) -> Option<(u32, u32)> {
+    let mut parts = v.trim().split('.');
+    Some((parts.next()?.parse().ok()?, parts.next()?.chars().take_while(char::is_ascii_digit).collect::<String>().parse().ok()?))
+}
+
+/// Whether the Vulkan loader is installed where programs look for it.
+fn vulkan_here() -> bool {
+    if cfg!(target_os = "linux") {
+        let dirs = ["/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu", "/usr/lib64", "/usr/lib", "/lib/x86_64-linux-gnu", "/lib64", "/lib"];
+        dirs.iter().any(|d| Path::new(d).join("libvulkan.so.1").exists())
+    } else if cfg!(windows) {
+        std::env::var_os("SystemRoot").is_some_and(|r| Path::new(&r).join("System32").join("vulkan-1.dll").exists())
+    } else {
+        true
+    }
+}
+
+/// The C library a build was made with (the stable-diffusion.cpp Linux
+/// builds come from Ubuntu 24.04: glibc 2.39).
+pub fn needs_glibc(build: &Build) -> Option<(u32, u32)> {
+    (build.os == "linux").then_some((2, 39))
 }
 
 /// The build a fit asks for, if the right one is unpacked.
@@ -120,6 +183,14 @@ fn runtime_ready(layout: &Layout, build: &Build) -> bool {
 
 /// What to download and set up for `kind` on this device.
 pub fn plan(kind: Kind, fit: &Fit, os: &str, arch: &str, layout: &Layout) -> Result<Plan, PlanError> {
+    plan_on(kind, fit, &Host::plain(os, arch), layout)
+}
+
+/// [`plan`] for a host whose system libraries were looked at: with no
+/// Vulkan loader the processor build is used, and a build made for a
+/// newer system is not offered (it would download and then not start).
+pub fn plan_on(kind: Kind, fit: &Fit, host: &Host, layout: &Layout) -> Result<Plan, PlanError> {
+    let (os, arch) = (host.os.as_str(), host.arch.as_str());
     if fit.level == Level::NotHere {
         return Err(PlanError::NotHere(fit.reason.unwrap_or("card")));
     }
@@ -133,7 +204,13 @@ pub fn plan(kind: Kind, fit: &Fit, os: &str, arch: &str, layout: &Layout) -> Res
             Some(b)
         }
         Runtime::StableDiffusionCpp => {
-            let b = sd_build(os, arch, fit.engine).ok_or(PlanError::System)?;
+            let engine = if fit.engine == Engine::Vulkan && !host.vulkan { Engine::Cpu } else { fit.engine };
+            let b = sd_build(os, arch, engine).ok_or(PlanError::System)?;
+            if let (Some(need), Some(have)) = (needs_glibc(b), host.glibc) {
+                if have < need {
+                    return Err(PlanError::OldSystem);
+                }
+            }
             (!runtime_ready(layout, b)).then_some(b)
         }
     };
@@ -150,6 +227,9 @@ pub trait Runner {
     fn fetch(&mut self, files: &[ModelFile], dir: &Path, progress: &mut dyn FnMut(u64, u64) -> bool) -> MakeResult<()>;
     /// Unpacks a zip archive into `dir`.
     fn unzip(&mut self, archive: &Path, dir: &Path) -> MakeResult<()>;
+    /// Starts the unpacked program once (`--version`), so one that can't
+    /// run here is found now, not on the first picture.
+    fn check(&mut self, program: &Path) -> MakeResult<()>;
 }
 
 /// The stage being set up, for the progress bar: "program", "models", "finish".
@@ -162,9 +242,8 @@ pub fn install(plan: &Plan, layout: &Layout, runner: &mut dyn Runner, now: u64, 
     std::fs::create_dir_all(layout.part(kind))?;
     if let Some(build) = plan.runtime {
         let dir = if matches!(pack(kind).runtime, Runtime::AceStepCpp(_)) { layout.ace_dir() } else { layout.sd_dir() };
-        if dir.exists() {
-            std::fs::remove_dir_all(&dir)?;
-        }
+        // An older build goes; a download of this one stopped half way stays, to go on.
+        clear_except(&dir, &format!("{}.download", build.file.file))?;
         std::fs::create_dir_all(&dir)?;
         let mut going = true;
         runner.fetch(&[build.file], &dir, &mut |d, t| {
@@ -179,8 +258,13 @@ pub fn install(plan: &Plan, layout: &Layout, runner: &mut dyn Runner, now: u64, 
         let _ = std::fs::remove_file(&archive);
         let _ = std::fs::remove_file(dir.join(format!("{}.verified", build.file.file)));
         if dir == layout.sd_dir() {
-            if layout.sd_cli().is_none() {
+            let Some(cli) = layout.sd_cli() else {
                 return Err(MakeError::Failed("sd-cli is not in its archive".into()));
+            };
+            if let Err(e) = runner.check(&cli) {
+                // Not kept: it would look set up and fail on every picture.
+                let _ = std::fs::remove_dir_all(&dir);
+                return Err(e);
             }
             let mark = BuildMark { file: build.file.file.into(), engine: build.engine };
             std::fs::write(layout.sd_marker(), serde_json::to_vec_pretty(&mark).map_err(|e| MakeError::Failed(e.to_string()))?)?;
@@ -201,6 +285,29 @@ pub fn install(plan: &Plan, layout: &Layout, runner: &mut dyn Runner, now: u64, 
     std::fs::write(layout.marker(kind), serde_json::to_vec_pretty(&marker).map_err(|e| MakeError::Failed(e.to_string()))?)?;
     progress("finish", 1.0);
     Ok(())
+}
+
+/// Empties `dir` but for the file named `keep`.
+fn clear_except(dir: &Path, keep: &str) -> MakeResult<()> {
+    let Ok(entries) = std::fs::read_dir(dir) else { return Ok(()) };
+    for e in entries.flatten() {
+        if e.file_name().to_string_lossy() == keep {
+            continue;
+        }
+        let p = e.path();
+        if p.is_dir() {
+            std::fs::remove_dir_all(&p)?;
+        } else {
+            std::fs::remove_file(&p)?;
+        }
+    }
+    Ok(())
+}
+
+/// Whether there is room for a set-up taking `disk_bytes`, with `free_bytes`
+/// free: what it takes, and 2 GB to spare for videos and exports.
+pub fn room_for(disk_bytes: u64, free_bytes: u64) -> bool {
+    free_bytes >= disk_bytes.saturating_add(2_000_000_000)
 }
 
 /// Whether a part is set up and current.
@@ -269,6 +376,50 @@ impl Runner for SystemRunner {
     fn unzip(&mut self, archive: &Path, dir: &Path) -> MakeResult<()> {
         unzip(archive, dir)
     }
+
+    fn check(&mut self, program: &Path) -> MakeResult<()> {
+        check_program(program, std::time::Duration::from_secs(30))
+    }
+}
+
+/// Runs `program --version`; an error says, in its last words, why it
+/// does not start (a missing library, a too-old system).
+pub fn check_program(program: &Path, wait: std::time::Duration) -> MakeResult<()> {
+    let mut cmd = std::process::Command::new(program);
+    cmd.arg("--version").stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::piped());
+    if let Some(dir) = program.parent().filter(|d| !d.as_os_str().is_empty()) {
+        cmd.current_dir(dir);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    crate::child::prepare(&mut cmd);
+    let _running = crate::child::Running::start();
+    let mut child = cmd.spawn().map_err(|e| MakeError::Runtime(e.to_string()))?;
+    crate::child::adopt(&child);
+    let end = std::time::Instant::now() + wait;
+    loop {
+        if let Some(status) = child.try_wait()? {
+            if status.success() {
+                return Ok(());
+            }
+            let mut said = String::new();
+            if let Some(mut e) = child.stderr.take() {
+                use std::io::Read;
+                let _ = e.read_to_string(&mut said);
+            }
+            let last = said.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").trim().to_owned();
+            return Err(MakeError::Runtime(if last.is_empty() { format!("exit {status}") } else { last }));
+        }
+        if std::time::Instant::now() >= end || crate::child::closing() {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(MakeError::Runtime("it did not answer".into()));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
 }
 
 /// Unpacks a zip archive into `dir`, refusing any entry that would land
@@ -307,6 +458,8 @@ pub struct FakeRunner {
     pub fetched: Vec<String>,
     /// Pretend each file takes this long (for the app's test mode).
     pub pause: std::time::Duration,
+    /// The unpacked program does not start, saying this.
+    pub broken: Option<String>,
 }
 
 impl Runner for FakeRunner {
@@ -334,6 +487,13 @@ impl Runner for FakeRunner {
         std::fs::create_dir_all(&bin)?;
         std::fs::write(bin.join(if cfg!(windows) { "sd-cli.exe" } else { "sd-cli" }), b"stand-in")?;
         Ok(())
+    }
+
+    fn check(&mut self, _program: &Path) -> MakeResult<()> {
+        match &self.broken {
+            Some(why) => Err(MakeError::Runtime(why.clone())),
+            None => Ok(()),
+        }
     }
 }
 
@@ -412,6 +572,88 @@ mod tests {
         m.pack_version = 0;
         std::fs::write(layout.marker(Kind::Depth), serde_json::to_vec(&m).unwrap()).unwrap();
         assert!(!status(Kind::Depth, &layout).installed);
+        let _ = std::fs::remove_dir_all(&layout.dir);
+    }
+
+    #[test]
+    fn the_system_is_checked_before_anything_downloads() {
+        let layout = temp("host");
+        let f = fit(Kind::Picture, &gamer());
+        let new = Host { glibc: Some((2, 39)), ..Host::plain("linux", "x86_64") };
+        assert_eq!(plan_on(Kind::Picture, &f, &new, &layout).unwrap().engine, Engine::Vulkan);
+        // An older Linux: the build would not start, so it is not offered.
+        let old = Host { glibc: Some((2, 35)), ..new.clone() };
+        assert_eq!(plan_on(Kind::Picture, &f, &old, &layout), Err(PlanError::OldSystem));
+        // Depth needs no program: fine anywhere.
+        assert!(plan_on(Kind::Depth, &fit(Kind::Depth, &gamer()), &old, &layout).is_ok());
+        // No Vulkan loader: the processor build instead.
+        let novk = Host { vulkan: false, ..new };
+        let p = plan_on(Kind::Picture, &f, &novk, &layout).unwrap();
+        assert_eq!(p.engine, Engine::Cpu);
+        assert!(!p.runtime.unwrap().file.file.contains("vulkan"));
+        assert_eq!(parse_version("2.39"), Some((2, 39)));
+        assert_eq!(parse_version("2.31-0ubuntu9"), Some((2, 31)));
+        assert_eq!(parse_version("x"), None);
+        assert!(room_for(6_700_000_000, 10_000_000_000) && !room_for(6_700_000_000, 7_000_000_000));
+    }
+
+    #[test]
+    fn a_program_that_does_not_start_is_not_kept() {
+        let layout = temp("broken");
+        let p = plan(Kind::Picture, &fit(Kind::Picture, &gamer()), "linux", "x86_64", &layout).unwrap();
+        let mut runner = FakeRunner { broken: Some("libvulkan.so.1: cannot open shared object file".into()), ..FakeRunner::default() };
+        let e = install(&p, &layout, &mut runner, 1, &mut |_, _| true).unwrap_err();
+        assert!(matches!(e, MakeError::Runtime(ref w) if w.contains("libvulkan")), "{e}");
+        assert!(layout.sd_cli().is_none() && !status(Kind::Picture, &layout).installed);
+        // For real: a program that says why it fails, and one that is fine.
+        #[cfg(unix)]
+        {
+            let dir = layout.dir.join("bin");
+            std::fs::create_dir_all(&dir).unwrap();
+            let bad = dir.join("bad");
+            std::fs::write(&bad, "#!/bin/sh\necho 'GLIBC_2.39 not found' >&2\nexit 1\n").unwrap();
+            let good = dir.join("good");
+            std::fs::write(&good, "#!/bin/sh\necho 'stable-diffusion.cpp version master'\n").unwrap();
+            use std::os::unix::fs::PermissionsExt;
+            for p in [&bad, &good] {
+                std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).unwrap();
+            }
+            let e = check_program(&bad, std::time::Duration::from_secs(10)).unwrap_err();
+            assert!(e.to_string().contains("GLIBC_2.39"), "{e}");
+            check_program(&good, std::time::Duration::from_secs(10)).unwrap();
+        }
+        let _ = std::fs::remove_dir_all(&layout.dir);
+    }
+
+    #[test]
+    fn a_stopped_program_download_goes_on_from_where_it_was() {
+        let layout = temp("resume-program");
+        let p = plan(Kind::Picture, &fit(Kind::Picture, &gamer()), "linux", "x86_64", &layout).unwrap();
+        let build = p.runtime.unwrap();
+        std::fs::create_dir_all(layout.sd_dir().join("old")).unwrap();
+        let part = layout.sd_dir().join(format!("{}.download", build.file.file));
+        std::fs::write(&part, b"half of it").unwrap();
+        // Stopped as the models start: the program's part file was kept until it finished.
+        struct Peek(bool);
+        impl Runner for Peek {
+            fn fetch(&mut self, files: &[ModelFile], dir: &Path, _: &mut dyn FnMut(u64, u64) -> bool) -> MakeResult<()> {
+                if !self.0 {
+                    self.0 = true;
+                    assert!(dir.join(format!("{}.download", files[0].file)).exists(), "the half download is still here");
+                    assert!(!dir.join("old").exists(), "the older build is gone");
+                }
+                Err(MakeError::Cancelled)
+            }
+            fn unzip(&mut self, _: &Path, _: &Path) -> MakeResult<()> {
+                Ok(())
+            }
+            fn check(&mut self, _: &Path) -> MakeResult<()> {
+                Ok(())
+            }
+        }
+        let mut peek = Peek(false);
+        assert!(install(&p, &layout, &mut peek, 1, &mut |_, _| true).is_err());
+        assert!(peek.0);
         let _ = std::fs::remove_dir_all(&layout.dir);
     }
 

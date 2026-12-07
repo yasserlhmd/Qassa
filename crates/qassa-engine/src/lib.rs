@@ -177,7 +177,14 @@ impl Engine {
     /// In an episode of a series, new videos and pictures get the series'
     /// look and go before its ending, which stays last.
     pub fn import(&mut self, paths: &[impl AsRef<Path>]) -> EngineResult<Vec<Id>> {
+        self.import_with(paths, &|_| Vec::new())
+    }
+
+    /// [`Engine::import`], with `more(asset)` adding ops of its own for each
+    /// new asset (an AI mark for a file made with AI) in the same undo step.
+    pub fn import_with(&mut self, paths: &[impl AsRef<Path>], more: &dyn Fn(&Asset) -> Vec<Op>) -> EngineResult<Vec<Id>> {
         let mut ops = Vec::new();
+        let mut extra = Vec::new();
         let mut clip_ids = Vec::new();
         let mut video_track = self.first_track(TrackKind::Video);
         let mut audio_track = self.first_track(TrackKind::Audio);
@@ -227,6 +234,7 @@ impl Engine {
                 clip.look = look.clone();
             }
             *end = *end + duration;
+            extra.extend(more(&asset));
             ops.push(Op::AddAsset { asset });
             ops.push(Op::InsertClip { track: track_id, clip });
             clip_ids.push(clip_id);
@@ -246,6 +254,7 @@ impl Engine {
             _ => 2,
         });
         ops.extend(card);
+        ops.extend(extra);
         self.editor.apply("Import", ops)?;
         Ok(clip_ids)
     }

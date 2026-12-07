@@ -571,9 +571,10 @@ export const makeApi = {
   /** A short clip (about two seconds) from words. */
   clip: (words: string, style: PictureStyle, ad: string | null, width: number, height: number) =>
     invoke<Made>("make_clip", { words, style, ad, width, height, seed: null }),
-  /** A real photo moved in depth, `seconds` long, at `width` x `height`. */
-  depth: (path: string, motion: DepthMove, seconds: number, width: number, height: number, focus: [number, number] | null) =>
-    invoke<Made>("make_depth", { path, motion, seconds, width, height, focus }),
+  /** A real photo moved in depth, `seconds` long, at `width` x `height`;
+   * `gentle` for a product shot in an ad (it barely moves, so the real product is never bent). */
+  depth: (path: string, motion: DepthMove, seconds: number, width: number, height: number, focus: [number, number] | null, gentle = false) =>
+    invoke<Made>("make_depth", { path, motion, seconds, width, height, focus, gentle }),
   /** Music from words, put on the Music track (one undo step). */
   music: (words: string, mood: MusicMood, seconds: number | null) => invoke<Snapshot>("make_music", { words, mood, seconds }),
 };

@@ -109,14 +109,30 @@ pub fn music_output(request: &Path) -> PathBuf {
     planned.with_file_name(format!("{stem}0.wav"))
 }
 
-/// How far a program is, from a line it printed: sd-cli's "|====| 3/8"
-/// steps (or any "n/m").
+/// How far a program is, from a line it printed: sd-cli's progress bar
+/// ("  |=====>      | 3/8 - 1.20s/it") or acestep.cpp's step lines
+/// ("[DiT] step 3/8"). Other "n/m" in what they print (sizes, dates, file
+/// names) are not taken for progress.
 pub fn step_of(line: &str) -> Option<f32> {
-    line.split(|c: char| c.is_whitespace() || c == '|' || c == '[' || c == ']').rev().find_map(|w| {
-        let (a, b) = w.split_once('/')?;
+    let ratio = |w: &str| -> Option<f32> {
+        let (a, b) = w.trim().split_once('/')?;
         let (a, b): (u32, u32) = (a.parse().ok()?, b.parse().ok()?);
         (b > 0 && a <= b).then(|| a as f32 / b as f32)
-    })
+    };
+    let line = line.trim();
+    // sd-cli: a bar between two '|', then "n/m", then " - <time>/it" or "s/it".
+    if let Some(open) = line.find('|') {
+        let rest = &line[open + 1..];
+        let close = rest.find('|')?;
+        let after = rest[close + 1..].trim_start();
+        let word = after.split_whitespace().next()?;
+        let tail = after[word.len()..].trim_start();
+        return (tail.is_empty() || tail.starts_with('-')).then(|| ratio(word)).flatten();
+    }
+    // acestep.cpp: "step n/m".
+    let lower = line.to_ascii_lowercase();
+    let at = lower.find("step ")?;
+    ratio(lower[at + 5..].split_whitespace().next()?)
 }
 
 /// Runs a program to its end. `go()` turning false stops it;
@@ -143,7 +159,13 @@ impl Maker for SystemMaker {
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(0x0800_0000);
         }
+        if crate::child::closing() {
+            return Err(MakeError::Cancelled);
+        }
+        crate::child::prepare(&mut cmd);
+        let _running = crate::child::Running::start();
         let mut child = cmd.spawn().map_err(|e| MakeError::Failed(format!("{}: {e}", program.display())))?;
+        crate::child::adopt(&child);
         let (tx, rx) = std::sync::mpsc::channel::<String>();
         let mut readers = Vec::new();
         for pipe in [
@@ -199,7 +221,7 @@ impl Maker for SystemMaker {
                 }
                 return Err(MakeError::Failed(said));
             }
-            if !go() {
+            if !go() || crate::child::closing() {
                 let _ = child.kill();
                 let _ = child.wait();
                 return Err(MakeError::Cancelled);
@@ -435,23 +457,121 @@ mod tests {
     #[test]
     fn progress_is_read_from_the_programs_bar() {
         assert_eq!(step_of("  |=========>      | 3/8 - 2.10s/it"), Some(0.375));
-        assert_eq!(step_of("[INFO] sampling completed 8/8"), Some(1.0));
+        assert_eq!(step_of("|==================================================| 8/8 - 1.03it/s"), Some(1.0));
+        assert_eq!(step_of("[DiT] step 2/8"), Some(0.25));
         assert_eq!(step_of("loading model"), None);
         assert_eq!(step_of("9/8"), None);
+        // Other "n/m" a program prints are not progress.
+        assert_eq!(step_of("[INFO] sampling completed 8/8"), None);
+        assert_eq!(step_of("loaded 3/4 tensors from /models/a|b 1/2 GB"), None);
+        assert_eq!(step_of("date 1/12"), None);
     }
+
+    /// Tests that run real programs go one at a time: closing the app stops them all.
+    static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     #[test]
     fn the_system_maker_reports_failures_and_stops() {
         if cfg!(windows) {
             return;
         }
+        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         let mut m = SystemMaker;
         let mut seen = Vec::new();
-        m.run(Path::new("sh"), &["-c".into(), "printf '| 1/4 \\r| 4/4\\n'".into()], &|| true, &mut |p| seen.push(p)).unwrap();
+        m.run(Path::new("sh"), &["-c".into(), "printf '|==>   | 1/4 - 1.00s/it\\r|=====| 4/4 - 1.00s/it\\n'".into()], &|| true, &mut |p| seen.push(p)).unwrap();
         assert_eq!(seen.last(), Some(&1.0));
         let e = m.run(Path::new("sh"), &["-c".into(), "echo 'ErrorOutOfDeviceMemory' >&2; exit 1".into()], &|| true, &mut |_| {}).unwrap_err();
         assert_eq!(e.to_string(), "it could not be made: outOfMemory");
         let stopped = m.run(Path::new("sh"), &["-c".into(), "sleep 5".into()], &|| false, &mut |_| {});
         assert!(matches!(stopped, Err(MakeError::Cancelled)));
+    }
+
+    /// The program's process id, written by the program itself.
+    #[cfg(unix)]
+    fn pid_in(file: &Path) -> u32 {
+        for _ in 0..200 {
+            if let Some(p) = std::fs::read_to_string(file).ok().and_then(|s| s.trim().parse().ok()) {
+                return p;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        panic!("the program never started");
+    }
+
+    #[cfg(unix)]
+    fn alive(pid: u32) -> bool {
+        // A reaped process has no entry; kill(pid, 0) says whether it exists.
+        unsafe { libc::kill(pid as i32, 0) == 0 }
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn stop_and_closing_the_app_end_the_program() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("qassa-make-child-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let run_until = |file: PathBuf, go: Arc<AtomicBool>| {
+            std::thread::spawn(move || {
+                let script = format!("echo $$ > '{}'; exec sleep 30", file.display());
+                SystemMaker.run(Path::new("sh"), &["-c".into(), script], &|| go.load(Ordering::SeqCst), &mut |_| {})
+            })
+        };
+        // Stop: the program is killed and waited for.
+        let go = Arc::new(AtomicBool::new(true));
+        let t = run_until(dir.join("a.pid"), go.clone());
+        let pid = pid_in(&dir.join("a.pid"));
+        assert!(alive(pid));
+        go.store(false, Ordering::SeqCst);
+        assert!(matches!(t.join().unwrap(), Err(MakeError::Cancelled)));
+        assert!(!alive(pid), "the program still runs after Stop");
+        // Closing the app: stop_all ends what runs and waits for it.
+        let t = run_until(dir.join("b.pid"), Arc::new(AtomicBool::new(true)));
+        let pid = pid_in(&dir.join("b.pid"));
+        assert_eq!(crate::child::running(), 1);
+        assert!(crate::child::stop_all(std::time::Duration::from_secs(5)));
+        assert!(matches!(t.join().unwrap(), Err(MakeError::Cancelled)));
+        assert!(!alive(pid), "the program outlived the app");
+        // Nothing new starts while closing.
+        let late = SystemMaker.run(Path::new("true"), &[], &|| true, &mut |_| {});
+        assert!(matches!(late, Err(MakeError::Cancelled)));
+        crate::child::open_again();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_program_dies_with_the_thread_that_started_it() {
+        // What Qassa being killed looks like to the program: its parent goes.
+        let dir = std::env::temp_dir().join(format!("qassa-make-orphan-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("c.pid");
+        let f = file.clone();
+        std::thread::spawn(move || {
+            let f = f.as_path();
+            let mut cmd = std::process::Command::new("sh");
+            cmd.args(["-c", &format!("echo $$ > '{}'; exec sleep 30", f.display())]);
+            crate::child::prepare(&mut cmd);
+            // Started, then the starting thread ends without waiting for it.
+            std::mem::forget(cmd.spawn().unwrap());
+            pid_in(f);
+        })
+        .join()
+        .unwrap();
+        let pid = pid_in(&file);
+        let mut gone = false;
+        for _ in 0..200 {
+            // Killed, it stays a zombie until reaped: read its state.
+            let state = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+            if state.is_empty() || state.split_whitespace().nth(2) == Some("Z") {
+                gone = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(gone, "the program outlived its parent");
+        unsafe { libc::waitpid(pid as i32, std::ptr::null_mut(), 0) };
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

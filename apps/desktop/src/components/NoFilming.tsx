@@ -499,11 +499,12 @@ export function NoFilming(p: {
       for (const [path, seconds] of long) {
         if (!live.current) break;
         const ph = photos.find((x) => x.path === path);
-        // A story fills the frame; a product shot keeps its own shape. A
-        // little longer than its scene, so it never runs out and starts again.
+        // A story fills the frame; a product shot keeps its own shape and
+        // moves only gently (the real product, never bent). A little longer
+        // than its scene, so it never runs out and starts again.
         const fit = Math.min(1, 1080 / Math.max(1, ph?.width ?? 1080, ph?.height ?? 1080));
         const [w, h] = kind === "product" && ph ? [Math.round((ph.width * fit) / 2) * 2, Math.round((ph.height * fit) / 2) * 2] : [frame.w, frame.h];
-        moved[path] = await makeApi.depth(path, depthMove, Math.max(1, seconds) + 0.25, w, h, ph?.face ?? null);
+        moved[path] = await makeApi.depth(path, depthMove, Math.max(1, seconds) + 0.25, w, h, ph?.face ?? null, kind === "product");
         i += 1;
       }
     } finally {

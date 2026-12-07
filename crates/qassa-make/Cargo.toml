@@ -20,6 +20,12 @@ sha2 = "0.10"
 # The stable-diffusion.cpp builds come as zip files (stored or deflated).
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 
+# Programs started for a model run die with Qassa (src/child.rs).
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.60", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
+
 [dev-dependencies]
 # Writes the tiny stand-in depth model the tests run through tract.
 prost = "0.14"

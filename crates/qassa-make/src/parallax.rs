@@ -173,10 +173,19 @@ fn sample(src: &RgbaFrame, x: f32, y: f32) -> [u8; 4] {
     out
 }
 
-/// One frame `fw` x `fh` of the photo at time `t` (0..1) of the move.
-pub fn frame(src: &RgbaFrame, depth: &DepthMap, fw: u32, fh: u32, m: Move, t: f32, focus: [f32; 2]) -> RgbaFrame {
+/// How far a move goes: all the way, or gently (a product in an ad: the
+/// real product must not look bent, so the camera barely moves).
+pub const FULL: f32 = 1.0;
+pub const GENTLE: f32 = 0.3;
+
+/// One frame `fw` x `fh` of the photo at time `t` (0..1) of the move,
+/// `strength` of the way ([`FULL`] or [`GENTLE`]).
+#[allow(clippy::too_many_arguments)]
+pub fn frame(src: &RgbaFrame, depth: &DepthMap, fw: u32, fh: u32, m: Move, t: f32, focus: [f32; 2], strength: f32) -> RgbaFrame {
     let crop = cover(src.width, src.height, fw, fh, focus);
-    let cam = Camera::at(m, t);
+    let k = strength.clamp(0.0, 1.0);
+    let full = Camera::at(m, t);
+    let cam = Camera { push: full.push * k, shift: [full.shift[0] * k, full.shift[1] * k] };
     let to_photo = |s: [f32; 2]| [crop[0] + s[0] * crop[2], crop[1] + s[1] * crop[3]];
     let depth_at = |s: [f32; 2]| {
         let q = to_photo(s);
@@ -202,6 +211,7 @@ pub fn render(
     depth: &DepthMap,
     size: (u32, u32),
     m: Move,
+    strength: f32,
     seconds: f32,
     fps: u32,
     focus: [f32; 2],
@@ -216,7 +226,7 @@ pub fn render(
     let depth = depth.smoothed(2);
     for i in 0..count {
         let t = i as f32 / (count - 1) as f32;
-        writer.write_video(&frame(src, &depth, fw, fh, m, t, focus), i)?;
+        writer.write_video(&frame(src, &depth, fw, fh, m, t, focus, strength), i)?;
         if !progress((i + 1) as f32 / count as f32) {
             drop(writer);
             let _ = std::fs::remove_file(out);
@@ -299,14 +309,27 @@ mod tests {
     fn a_push_starts_where_the_photo_is_and_ends_closer() {
         let src = ramp(64, 64);
         let depth = flat(1.0);
-        let first = frame(&src, &depth, 32, 32, Move::Push, 0.0, [0.5, 0.5]);
-        let last = frame(&src, &depth, 32, 32, Move::Push, 1.0, [0.5, 0.5]);
+        let first = frame(&src, &depth, 32, 32, Move::Push, 0.0, [0.5, 0.5], FULL);
+        let last = frame(&src, &depth, 32, 32, Move::Push, 1.0, [0.5, 0.5], FULL);
         let red = |f: &RgbaFrame, x: usize| f.data[(16 * 32 + x) * 4] as i32;
         // Left to right still runs left to right, a bit less wide after the push.
         assert!(red(&first, 31) - red(&first, 0) > red(&last, 31) - red(&last, 0));
         assert!(red(&first, 31) - red(&first, 0) > 150, "the start shows most of the photo");
         // The middle stays the middle.
         assert!((red(&first, 16) - red(&last, 16)).abs() <= 6);
+    }
+
+    #[test]
+    fn a_product_shot_moves_only_gently() {
+        let src = ramp(64, 64);
+        let depth = flat(1.0);
+        let still = frame(&src, &depth, 32, 32, Move::Push, 0.0, [0.5, 0.5], FULL);
+        let moved = |k: f32| {
+            let end = frame(&src, &depth, 32, 32, Move::Push, 1.0, [0.5, 0.5], k);
+            still.data.iter().zip(&end.data).map(|(a, b)| (*a as i32 - *b as i32).abs()).sum::<i32>()
+        };
+        assert!(moved(GENTLE) * 2 < moved(FULL), "gentle {} vs full {}", moved(GENTLE), moved(FULL));
+        assert!(moved(GENTLE) > 0, "still a move");
     }
 
     #[test]
@@ -325,7 +348,7 @@ mod tests {
         let out = dir.join("moved.mp4");
         let depth = DepthMap { width: 2, height: 2, data: vec![0.0, 0.0, 1.0, 1.0] };
         let mut seen = 0.0;
-        render(&ramp(80, 60), &depth, (64, 112), Move::Pan, 1.0, 12, [0.5, 0.5], &out, &mut |p| {
+        render(&ramp(80, 60), &depth, (64, 112), Move::Pan, FULL, 1.0, 12, [0.5, 0.5], &out, &mut |p| {
             seen = p;
             true
         })
@@ -335,7 +358,7 @@ mod tests {
         assert_eq!((info.width, info.height), (64, 112));
         assert!((info.duration.as_seconds() - 1.0).abs() < 0.2, "{}", info.duration.as_seconds());
         let stopped = dir.join("stopped.mp4");
-        let r = render(&ramp(80, 60), &depth, (64, 112), Move::Push, 1.0, 12, [0.5, 0.5], &stopped, &mut |p| p < 0.3);
+        let r = render(&ramp(80, 60), &depth, (64, 112), Move::Push, FULL, 1.0, 12, [0.5, 0.5], &stopped, &mut |p| p < 0.3);
         assert!(matches!(r, Err(MakeError::Cancelled)));
         assert!(!stopped.exists());
         let _ = std::fs::remove_dir_all(&dir);

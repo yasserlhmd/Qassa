@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  adGuard, downloadMinutes, eachTime, mentionsProduct, musicSeconds, offeredParts, partReady, pictureWords, sceneWords, whyNot, withDepth,
+  adGuard, downloadMinutes, MAKE_ERRORS, skeleton, stem, eachTime, mentionsProduct, musicSeconds, offeredParts, partReady, pictureWords, sceneWords, whyNot, withDepth,
   type Made, type MakePart, type MakeState,
 } from "../makeMath";
 import { kinetic, NEW_VIDEO, photoStory, productAd, withStock, FRAMES, type SceneLook } from "../sceneMath";
-import { translate } from "../i18n";
+import { errorWords, translate } from "../i18n";
 
 const look = (photo: SceneLook["photo"]): SceneLook => ({ id: "t", colours: { top: "#111111", bottom: "#333333" }, words: "word", photo });
 const en = { lang: "en" as const, place: NEW_VIDEO };
@@ -37,6 +37,21 @@ describe("make new things: what this device offers", () => {
       for (const k of ["makeIntro", "makeNote_picture", "makeNote_clip", "makeNote_depth", "makeNote_music", "nfDepthNote"] as const) expect(translate(lang, k)).not.toMatch(/diffusion|GGUF|ONNX|parallax|VRAM/i);
     }
   });
+  it("words every error the app's side sends, never what follows its code", () => {
+    expect(whyNot("oldSystem")).toBe("makeNeedNewer");
+    for (const lang of ["en", "ar"] as const) {
+      for (const c of MAKE_ERRORS) {
+        const said = errorWords(lang, `make:${c}`);
+        expect(said, c).not.toMatch(/^make:/);
+        expect(said).toBe(translate(lang, `make:${c}` as never));
+      }
+      // Details from a program or the network never reach the screen.
+      const said = errorWords(lang, "make:failed: ggml_vulkan: /home/me/models/x.gguf");
+      expect(said).toBe(translate(lang, "make:failed"));
+      expect(errorWords(lang, "make:network: dns error huggingface.co")).not.toContain("huggingface");
+      expect(errorWords(lang, "make:somethingNew")).toBe(translate(lang, "make:failed"));
+    }
+  });
   it("says how long a download and each thing take", () => {
     expect(downloadMinutes(6.7e9)).toBe(18);
     expect(downloadMinutes(99e6)).toBe(1);
@@ -65,6 +80,37 @@ describe("make new things: the words asked for", () => {
     expect(mentionsProduct("قهوة نجمة", adGuard("قهوه نجمه"))).toBe(true);
     // Little words in the product's name don't count.
     expect(mentionsProduct("the sun and the sea", adGuard("The Best"))).toBe(false);
+  });
+  it("finds the product however it is written, as the app's side does", () => {
+    expect(stem("بالعلبة")).toBe("علب");
+    expect(stem("وعلبتها")).toBe("علب");
+    expect(stem("bottles")).toBe(stem("bottle"));
+    expect(skeleton("Najm")).toBe(skeleton("نجم"));
+    for (const asked of ["بالعلبة على الطاولة", "وعلبتها في المطبخ", "علبات ملونة", "للمنتجات", "زجاجات عطر", "قارورة صغيرة", "أنبوب"]) {
+      expect(mentionsProduct(asked, "صابون"), asked).toBe(true);
+    }
+    for (const asked of ["two jars on a shelf", "a tube of cream", "glass vials", "perfume on silk", "cosmetics flat lay", "the serum's dropper"]) {
+      expect(mentionsProduct(asked, "Lumi"), asked).toBe(true);
+    }
+    expect(mentionsProduct("كوب نجم على الطاولة", "Najm Coffee")).toBe(true);
+    expect(mentionsProduct("Najm cup on a table", "قهوة نجم")).toBe(true);
+    expect(mentionsProduct("سامسونج على مكتب", "Samsung")).toBe(true);
+    expect(mentionsProduct("an LG screen in a living room", "LG")).toBe(true);
+    expect(mentionsProduct("a glowing sunset", "LG")).toBe(false);
+    expect(mentionsProduct("a box of old photos", "Lumi soap")).toBe(false);
+    expect(mentionsProduct("a gift box with a ribbon", "Najm gift box")).toBe(true);
+    expect(mentionsProduct("كريم يبتسم في المطبخ", "صابون")).toBe(false);
+  });
+  it("names the product by its name and brand, not its description's words", () => {
+    // Before the ad is written: the start of what was typed.
+    const guard = adGuard("Handmade soap for dry skin in summer");
+    expect(guard).toBe("Handmade soap for");
+    expect(mentionsProduct("summer beach", guard)).toBe(false);
+    expect(mentionsProduct("a bar of handmade soap", guard)).toBe(true);
+    expect(adGuard("Najm Coffee: cardamom beans, roasted weekly")).toBe("Najm Coffee");
+    // Once written: its name and brand.
+    expect(adGuard("Handmade soap for dry skin in summer", "Lumi Soap", "Lumi")).toBe("Lumi Soap Lumi");
+    expect(mentionsProduct("dry skin in winter", adGuard("x", "Lumi Soap", "Lumi"))).toBe(false);
   });
   it("makes music for the video's length, between 10 seconds and 5 minutes", () => {
     expect(musicSeconds(42.4)).toBe(42);

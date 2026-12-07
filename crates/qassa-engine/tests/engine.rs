@@ -376,3 +376,27 @@ fn hook_titles_move_in_and_a_progress_bar_fills_in_the_accent_colour() {
     assert_eq!(engine.editor().undo_depth(), depth);
     assert_eq!(count(&engine.render_frame(s(1.0), 540, 960).unwrap(), (0, 940, 540, 960), pink), 0);
 }
+
+#[test]
+fn an_import_can_mark_what_it_brings_in_the_same_undo_step() {
+    use qassa_timeline::{AiKind, AiMade, Op};
+    let mut engine = Engine::default();
+    let red = clip("red", "red", 2);
+    engine
+        .import_with(&[red.clone(), clip("blue", "blue", 2)], &|a| {
+            if a.path.ends_with("red.mp4") {
+                vec![Op::SetAiMade { asset: a.id.clone(), mark: Some(AiMade { kind: AiKind::MadeClip, voice: String::new() }) }]
+            } else {
+                Vec::new()
+            }
+        })
+        .unwrap();
+    let tl = engine.timeline();
+    assert_eq!(tl.ai_made.len(), 1);
+    let (id, m) = tl.ai_made.iter().next().unwrap();
+    assert_eq!(m.kind, AiKind::MadeClip);
+    assert_eq!(tl.assets[id].path, red.display().to_string());
+    // One undo takes the files and the mark away together.
+    assert!(engine.undo());
+    assert!(engine.timeline().assets.is_empty() && engine.timeline().ai_made.is_empty());
+}

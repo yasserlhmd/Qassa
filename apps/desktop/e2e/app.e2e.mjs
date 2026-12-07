@@ -3005,6 +3005,15 @@ test("make new things: off until downloaded, with its size first, then set up", 
   await browser.$('[data-testid="make-packs"]').scrollIntoView();
   await browser.pause(300);
   await shot("make-packs");
+  // No room on the disk: said before anything downloads, in plain words.
+  await testSwitch("QASSA_FAKE_DISK_FULL", "1");
+  await browser.$('[data-testid="make-part"][data-kind="depth"] [data-testid="make-get"]').click();
+  const toast = () => browser.execute(() => [...document.querySelectorAll(".toast-error")].map((t) => t.textContent).join("|"));
+  await browser.waitUntil(async () => /not enough free space/.test(await toast()), { timeoutMsg: "no word about the disk" });
+  assert.doesNotMatch(await toast(), /make:/, "never a raw code");
+  assert.equal(await browser.$('[data-testid="make-part"][data-kind="depth"]').getAttribute("data-installed"), "no");
+  await testSwitch("QASSA_FAKE_DISK_FULL");
+  await browser.waitUntil(async () => !(await toast()), { timeout: 8000, timeoutMsg: "the note stays" });
   for (const kind of ["picture", "clip", "depth", "music"]) {
     await browser.$(`[data-testid="make-part"][data-kind="${kind}"] [data-testid="make-get"]`).click();
     await browser.waitUntil(async () => (await browser.$(`[data-testid="make-part"][data-kind="${kind}"]`).getAttribute("data-installed")) === "yes", { timeout: 30000, timeoutMsg: `${kind} was not set up` });
@@ -3037,6 +3046,12 @@ test("make new things: a scene's background made from words, marked as made with
   assert.match(tl.assets[made[0]].path, /\.png$/);
   const main = tl.tracks.find((t) => t.kind === "video" && t.clips.length > 0);
   assert.ok(main.clips.every((c) => c.asset === made[0]), "the made picture is behind the words");
+  // The same file brought in again (an import) keeps its mark, in the import's own step.
+  const again = await invoke("import_media", { paths: [tl.assets[made[0]].path] });
+  assert.ok(!again.error, again.error);
+  assert.equal(aiMarks(again.timeline, "madePicture").length, 2, JSON.stringify(again.timeline.aiMade));
+  await browser.$('[data-testid="undo"]').click();
+  await browser.waitUntil(async () => aiMarks((await project()).timeline, "madePicture").length === 1, { timeoutMsg: "the import was not undone" });
   const credit = tl.credits[made[0]];
   assert.ok(credit && credit.licence === "Apache-2.0" && /Z-Image-Turbo/.test(credit.title) && credit.site === "Made with AI on this computer", JSON.stringify(credit));
   // The ready-to-post check asks for the AI label.

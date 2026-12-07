@@ -1926,6 +1926,18 @@ const en = {
   "make:noWords": "Write a few words first.",
   "make:notHere": "This computer can't run it.",
   "make:photo": "That photo could not be opened.",
+  "make:failed": "It could not be made. Try again, or with other words.",
+  "make:network": "The download stopped: check the internet connection and try again. It goes on from where it stopped.",
+  "make:damaged": "The download was damaged and was deleted. Try again.",
+  "make:system": "This part is not made for this system yet.",
+  "make:notReady": "This part comes in an update.",
+  "make:oldSystem": "This part needs a newer system (on Linux, from 2024 or later).",
+  "make:runtime": "The program for this part does not start on this computer, so it was removed. Updating the graphics driver may help.",
+  "make:room": "There is not enough free space on the disk for this download. Free some space and try again.",
+  "make:cancelled": "Stopped.",
+  "make:unknown": "That part is not known.",
+  "make:video": "That video could not be opened.",
+  makeNeedNewer: "needs a newer system",
   makeErrFailed: "It could not be made. Try again, or with other words.",
   ready_aiLabel_aiMade: "Has pictures, clips or music made with AI: turn on the app's “AI-generated” label when you post.",
 };
@@ -3852,6 +3864,18 @@ const ar: Record<Key, string> = {
   "make:noWords": "اكتب بضع كلمات أولًا.",
   "make:notHere": "هذا الحاسوب لا يستطيع تشغيلها.",
   "make:photo": "تعذّر فتح هذه الصورة.",
+  "make:failed": "تعذّر صنعه. حاول مجددًا، أو بكلمات أخرى.",
+  "make:network": "توقف التنزيل: تحقق من اتصال الإنترنت وحاول مجددًا. سيكمل من حيث توقف.",
+  "make:damaged": "كان التنزيل تالفًا فحُذف. حاول مجددًا.",
+  "make:system": "هذا الجزء غير متاح لهذا النظام بعد.",
+  "make:notReady": "هذا الجزء يأتي في تحديث قادم.",
+  "make:oldSystem": "هذا الجزء يحتاج نظامًا أحدث (على لينكس: من 2024 أو بعده).",
+  "make:runtime": "برنامج هذا الجزء لا يعمل على هذا الحاسوب، فحُذف. قد يساعد تحديث تعريف بطاقة الرسوميات.",
+  "make:room": "لا توجد مساحة كافية على القرص لهذا التنزيل. أفرغ بعض المساحة وحاول مجددًا.",
+  "make:cancelled": "أُوقف.",
+  "make:unknown": "هذا الجزء غير معروف.",
+  "make:video": "تعذّر فتح هذا الفيديو.",
+  makeNeedNewer: "تحتاج نظامًا أحدث",
   makeErrFailed: "تعذّر صنعها. حاول مجددًا أو بكلمات أخرى.",
   ready_aiLabel_aiMade: "فيه صور أو مقاطع أو موسيقى مصنوعة بالذكاء الاصطناعي: فعّل علامة «منشأ بالذكاء الاصطناعي» في التطبيق عند النشر.",
 };
@@ -3864,6 +3888,9 @@ export function errorWords(lang: Lang, e: unknown): string {
   const text = String(e);
   // Free stock's messages are keys of their own ("stock:network").
   if (/^stock:\w+$/.test(text) && text in en) return translate(lang, text as Key);
+  // The AI pack's errors: only their code is worded, never what follows it.
+  const made = /^make:(\w+)/.exec(text);
+  if (made) return translate(lang, (`make:${made[1]}` in en ? `make:${made[1]}` : "make:failed") as Key);
   const m = /^(brand|series|look|phone):(\w+)(?:\|(.*))?$/s.exec(text);
   if (!m) return text;
   const key = `err_${m[1]}_${m[2]}`;

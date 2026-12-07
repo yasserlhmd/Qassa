@@ -81,6 +81,8 @@ pub fn post_check(app: AppHandle, engine: Shared, where_to: String) -> Result<Po
     })
     .map_err(|e| e.to_string())?;
     let input = PostInput { placement: placement_for(&where_to), wide_target: where_to == "youtube", loudness: facts.loudness, seen: facts.seen };
+    // Files made with AI count as such even if the project lost their marks.
+    let tl = crate::make::seen(&app, &tl);
     Ok(PostReportAt { report: run_post_check(&tl, &input), revision })
 }
 

@@ -73,7 +73,9 @@ fn facts(app: &AppHandle) -> Facts {
 }
 
 fn plan_of(kind: Kind, fit: &Fit, lay: &Layout) -> Result<Plan, PlanError> {
-    match install::plan(kind, fit, std::env::consts::OS, std::env::consts::ARCH, lay) {
+    // This computer's system libraries are looked at before anything downloads.
+    let host = if fake() { install::Host::plain(std::env::consts::OS, std::env::consts::ARCH) } else { install::Host::this() };
+    match install::plan_on(kind, fit, &host, lay) {
         // The test mode sets music up too, with its stand-in program.
         Err(PlanError::NotReady) if fake() => {
             let bytes = pack(kind).model_bytes();
@@ -132,6 +134,7 @@ fn state_of(app: &AppHandle) -> Result<MakeState, String> {
                 Err(PlanError::NotHere(r)) => (None, Some(r)),
                 Err(PlanError::System) => (None, Some("system")),
                 Err(PlanError::NotReady) => (None, Some("notReady")),
+                Err(PlanError::OldSystem) => (None, Some("oldSystem")),
             };
             PartView {
                 kind,
@@ -181,8 +184,14 @@ fn kind_of(name: &str) -> Result<Kind, String> {
     Kind::from_name(name).ok_or_else(|| code("unknown"))
 }
 
-/// Words for an error from `qassa_make`: its code, for the panel.
+/// Words for an error from `qassa_make`: only its code, which the window
+/// words (the program's own words go to the log, never on screen).
 fn err(e: MakeError) -> String {
+    match &e {
+        MakeError::Failed(m) if m == "outOfMemory" => {}
+        MakeError::Failed(_) | MakeError::Network(_) | MakeError::Runtime(_) | MakeError::Disk(_) => eprintln!("make: {e}"),
+        _ => {}
+    }
     match e {
         MakeError::Cancelled => code("cancelled"),
         MakeError::Product => code("product"),
@@ -191,9 +200,11 @@ fn err(e: MakeError) -> String {
         MakeError::NotReady => code("notReady"),
         MakeError::NotInstalled => code("notInstalled"),
         MakeError::Failed(m) if m == "outOfMemory" => code("outOfMemory"),
-        MakeError::Network(m) => format!("{}: {m}", code("network")),
+        MakeError::Network(_) => code("network"),
         MakeError::Damaged => code("damaged"),
-        e => format!("{}: {e}", code("failed")),
+        MakeError::Runtime(_) => code("runtime"),
+        MakeError::Disk(e) if e.kind() == std::io::ErrorKind::StorageFull => code("room"),
+        _ => code("failed"),
     }
 }
 
@@ -208,7 +219,20 @@ pub fn make_install(app: AppHandle, state: State<Making>, kind: String) -> Resul
         PlanError::NotHere(_) => code("notHere"),
         PlanError::System => code("system"),
         PlanError::NotReady => code("notReady"),
+        PlanError::OldSystem => code("oldSystem"),
     })?;
+    // Room for it all, and some to spare, before a byte is downloaded.
+    // (The test mode downloads nothing: it is "full" only when told to be.)
+    let free = if fake() {
+        (!fake_full()).then_some(u64::MAX)
+    } else {
+        crate::sysfacts::free_disk_gb(&lay.dir)
+            .or_else(|| lay.dir.parent().and_then(crate::sysfacts::free_disk_gb))
+            .map(|gb| (gb as f64 * 1_073_741_824.0) as u64)
+    };
+    if free.is_some_and(|f| !install::room_for(plan.disk_bytes, f)) || (fake() && fake_full()) {
+        return Err(code("room"));
+    }
     if state.running.swap(true, Ordering::SeqCst) {
         return Err(code("busy"));
     }
@@ -375,7 +399,18 @@ pub async fn make_clip(app: AppHandle, words: String, style: Style, ad: Option<S
 /// shape, looking at `focus` (a face). Runs on any computer.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
-pub async fn make_depth(app: AppHandle, path: String, motion: Move, seconds: f32, width: u32, height: u32, focus: Option<[f32; 2]>) -> Result<Made, String> {
+pub async fn make_depth(
+    app: AppHandle,
+    path: String,
+    motion: Move,
+    seconds: f32,
+    width: u32,
+    height: u32,
+    focus: Option<[f32; 2]>,
+    gentle: Option<bool>,
+) -> Result<Made, String> {
+    // A product shot in an ad barely moves, so the real product is never bent.
+    let strength = if gentle.unwrap_or(false) { parallax::GENTLE } else { parallax::FULL };
     ready(&app, Kind::Depth)?;
     let seconds = seconds.clamp(1.0, 20.0);
     // At most 1080 on the long side; the editor scales it to the frame.
@@ -401,7 +436,7 @@ pub async fn make_depth(app: AppHandle, path: String, motion: Move, seconds: f32
         }
         let out = made_folder(app)?.join(format!("made-depth-{}.mp4", stamp()));
         let focus = focus.unwrap_or([0.5, 0.5]);
-        parallax::render(&photo, &depth, size, motion, seconds, 30, focus, &out, &mut |p| {
+        parallax::render(&photo, &depth, size, motion, strength, seconds, 30, focus, &out, &mut |p| {
             emit(app, Kind::Depth, "make", 0.1 + p * 0.9);
             go()
         })
@@ -466,6 +501,61 @@ pub async fn make_music(app: AppHandle, words: String, mood: MusicMood, seconds:
     }
     engine.apply_ops("Add music", ops).map_err(|e| e.to_string())?;
     Ok(snapshot(&engine))
+}
+
+/// The test mode's "the disk is full" (`QASSA_FAKE_DISK_FULL=1`).
+fn fake_full() -> bool {
+    crate::testing::on("QASSA_FAKE_DISK_FULL")
+}
+
+/// The pack's folder of made things, if there is a data folder.
+fn made_here(app: &AppHandle) -> Option<PathBuf> {
+    layout(app).ok().map(|l| l.made())
+}
+
+/// Ops marking files the pack made among `asset` (an import's own step):
+/// a file in the pack's folder, or one `tl` already holds with a mark (a
+/// scene's made picture is a still of its own, outside that folder).
+pub fn import_marks(app: &AppHandle, tl: &qassa_timeline::Timeline) -> impl Fn(&qassa_timeline::Asset) -> Vec<Op> {
+    let made = made_here(app);
+    let known: std::collections::HashMap<String, (AiMade, Option<Credit>)> =
+        tl.ai_made.iter().filter_map(|(id, m)| Some((tl.assets.get(id)?.path.clone(), (m.clone(), tl.credits.get(id).cloned())))).collect();
+    move |a| {
+        let (mark, credit) = match made.as_deref().and_then(|m| record::made_kind(Path::new(&a.path), m)) {
+            Some(kind) => (record::mark(kind), Some(record::credit(kind))),
+            None => match known.get(&a.path) {
+                Some((m, c)) => (m.clone(), c.clone()),
+                None => return Vec::new(),
+            },
+        };
+        let mut ops = vec![Op::SetAiMade { asset: a.id.clone(), mark: Some(mark) }];
+        ops.extend(credit.map(|c| Op::SetCredit { asset: a.id.clone(), credit: Some(c) }));
+        ops
+    }
+}
+
+/// The project as the checks and the export note see it: files the pack
+/// made carry their marks, even if the project lost them.
+pub fn seen(app: &AppHandle, tl: &qassa_timeline::Timeline) -> qassa_timeline::Timeline {
+    match made_here(app) {
+        Some(m) => record::with_marks(tl, &m),
+        None => tl.clone(),
+    }
+}
+
+/// [`write_note`] for each file an export wrote that holds pictures or
+/// sound (the video, its other shapes, its hooks, its sound alone).
+pub fn notes_for(app: &AppHandle, tl: &qassa_timeline::Timeline, files: &[String]) {
+    notes_in(&seen(app, tl), files);
+}
+
+fn notes_in(tl: &qassa_timeline::Timeline, files: &[String]) {
+    for f in files {
+        let ext = Path::new(f).extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+        if matches!(ext.as_str(), "mp4" | "mov" | "webm" | "mkv" | "m4a" | "mp3" | "wav" | "gif") {
+            write_note(tl, f);
+        }
+    }
 }
 
 /// Writes `<video>.ai.txt` beside an export that holds AI-made things
@@ -590,7 +680,11 @@ mod tests {
     fn errors_become_codes_the_panel_words() {
         assert_eq!(err(MakeError::Product), "make:product");
         assert_eq!(err(MakeError::Failed("outOfMemory".into())), "make:outOfMemory");
-        assert!(err(MakeError::Failed("x".into())).starts_with("make:failed"));
+        // The program's own words never reach the screen: only the code.
+        assert_eq!(err(MakeError::Failed("ggml_vulkan: /home/me/x".into())), "make:failed");
+        assert_eq!(err(MakeError::Network("dns error: huggingface.co".into())), "make:network");
+        assert_eq!(err(MakeError::Runtime("GLIBC_2.39 not found".into())), "make:runtime");
+        assert_eq!(err(MakeError::Disk(std::io::Error::from(std::io::ErrorKind::StorageFull))), "make:room");
     }
 
     #[test]
@@ -625,6 +719,12 @@ mod tests {
         write_note(&tl, &video);
         let note = std::fs::read_to_string(format!("{video}.ai.txt")).unwrap();
         assert!(note.contains("32x32.png: picture made from words — Z-Image-Turbo"), "{note}");
+        // Many files from one export: a note beside each video or sound, none beside captions.
+        let files: Vec<String> = ["many.mp4", "many (square).mp4", "many.m4a", "many.srt"].iter().map(|n| dir.join(n).display().to_string()).collect();
+        notes_in(&tl, &files);
+        for (f, noted) in files.iter().zip([true, true, true, false]) {
+            assert_eq!(Path::new(&format!("{f}.ai.txt")).exists(), noted, "{f}");
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
