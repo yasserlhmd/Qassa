@@ -216,3 +216,38 @@ fn graphics_card_decode_gives_the_same_pictures_or_falls_back() {
         assert!(diff < 3.0, "mean difference {diff} at {secs}s with {:?}", hw.hardware());
     }
 }
+
+/// A browser recording (MediaRecorder WebM, written as a stream) has no
+/// length in its header and no sound: its length comes from its packets.
+#[test]
+fn a_silent_recording_without_a_length_in_its_header_still_has_one() {
+    let dir = std::env::temp_dir().join("qassa-media-tests");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(format!("streamed-{}.webm", std::process::id()));
+    let out = Command::new("ffmpeg")
+        .args([
+            "-loglevel",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=320x240:rate=30:duration=3",
+            "-c:v",
+            "libvpx",
+            "-deadline",
+            "realtime",
+            "-f",
+            "webm",
+            "pipe:1",
+        ])
+        .output()
+        .expect("ffmpeg must be installed to run media tests");
+    assert!(out.status.success());
+    std::fs::write(&path, out.stdout).unwrap();
+    let info = probe(&path).unwrap();
+    std::fs::remove_file(&path).ok();
+    assert_eq!(info.kind, AssetKind::Video);
+    assert!(!info.has_audio);
+    assert_eq!((info.width, info.height), (320, 240));
+    assert!((info.duration.as_seconds() - 3.0).abs() < 0.1, "{}", info.duration);
+}

@@ -50,7 +50,10 @@ fn piper_is_fetched_once_and_reads_text_aloud() {
     voices.speak(&voice, "Hello from Qassa.\nThis voice was made on your computer", 0.7, &slow).unwrap();
     let (normal, slower) = (seconds(&out), seconds(&slow));
     assert!(normal > 2.0 && normal < 8.0, "{normal} s");
-    assert!(slower > normal * 1.2, "slower speed reads longer: {slower} vs {normal}");
+    // Piper varies each sound's length at random (noise_w), so two reads of
+    // the same text differ; 0.7 speed stretches by ~1.43, but a 1.19 has been
+    // seen on CI. Check the direction with room for that randomness.
+    assert!(slower > normal * 1.1, "slower speed reads longer: {slower} vs {normal}");
     assert!(voices.speak(&voice, "  \n ", 1.0, &out).is_err());
     let _ = std::fs::remove_dir_all(&root);
 }

@@ -24,6 +24,9 @@ mod matte;
 mod models;
 mod music;
 mod scenes;
+// v1.11 No filming, wave 2: a PDF or slides to scenes, and free stock found online (off until turned on).
+mod pdf;
+mod stock;
 // v1.9 Your voice
 mod myvoice;
 mod outputs;
@@ -824,6 +827,15 @@ pub fn run() {
             scenes::scene_faces,
             scenes::scene_preview,
             scenes::scene_place,
+            scenes::scene_video,
+            pdf::pdf_read,
+            pdf::pdf_pages,
+            stock::stock_state,
+            stock::stock_set,
+            stock::stock_set_key,
+            stock::stock_search,
+            stock::stock_preview,
+            stock::stock_fetch,
             open_project,
             save_project,
             autosave,

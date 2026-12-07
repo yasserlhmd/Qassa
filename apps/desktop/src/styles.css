@@ -1122,3 +1122,20 @@ button.mini-btn { padding: 4px 8px; font-size: 12px; }
 .nf-words.word { font-size: 15px; }
 .nf-words.card { top: 46%; background: var(--accent); color: #1b0d05; text-shadow: none; border-radius: 4px; padding: 2px 4px; }
 .nf-wave { position: absolute; inset-inline: 8%; top: 60%; height: 10%; border-radius: 6px; background: repeating-linear-gradient(90deg, #fff 0 2px, transparent 2px 5px); opacity: 0.85; }
+/* My screen: a box where the recording goes, a big countdown, a red dot while recording */
+.nf-screen-box { position: absolute; background: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.9) 0 6px, rgb(220 228 240 / 0.9) 6px 12px); box-shadow: 0 2px 8px rgb(0 0 0 / 0.35); }
+.nf-look-frame .nf-screen-box + .nf-words.card { top: 8%; }
+.nf-screen { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.nf-countdown { font-size: 64px; font-weight: 800; color: var(--accent); line-height: 1; min-width: 1.2em; text-align: center; }
+.nf-rec-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--danger); animation: nf-blink 1s steps(2, start) infinite; }
+.nf-rec-clock { font-variant-numeric: tabular-nums; font-weight: 700; }
+@keyframes nf-blink { to { visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { .nf-rec-dot { animation: none; } }
+/* Free stock */
+.nf-stock-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.nf-stock-item { display: flex; flex-direction: column; gap: 4px; padding: 4px; border-radius: 10px; border: 2px solid transparent; background: var(--surface); cursor: pointer; text-align: start; }
+.nf-stock-item.on { border-color: var(--accent); }
+.nf-stock-item img, .nf-stock-blank { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; background: var(--line); }
+.nf-stock-credit { display: flex; flex-direction: column; font-size: 11px; opacity: 0.8; min-width: 0; }
+.nf-stock-credit bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ready-credits { margin: 6px 0 0; padding-inline-start: 18px; font-size: 12px; opacity: 0.85; word-break: break-word; }

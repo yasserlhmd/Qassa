@@ -16,8 +16,8 @@ use qassa_engine::Engine;
 use qassa_media::{RgbaFrame, VideoDecoder};
 use qassa_speech::align::{align, line_reports, normalize, script_true_words, script_words, split_take, LineStatus, Pair};
 use qassa_timeline::{
-    AiMade, Asset, AssetKind, CaptionStyle, Clip, FocusKey, Framing, Id, Layout, Motion, MotionKey, Op, Time, Title, TitleLook, TitleMotion, Track, TrackKind,
-    Transcript, Transition, TransitionKind, Word,
+    AiMade, Asset, AssetKind, CaptionStyle, Clip, Credit, FocusKey, Framing, Id, Layout, Motion, MotionKey, Op, Time, Title, TitleLook, TitleMotion, Track,
+    TrackKind, Transcript, Transition, TransitionKind, Word,
 };
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -88,6 +88,32 @@ pub struct Scene {
     /// removal): the photo goes on top in its box, with the colour behind.
     #[serde(default)]
     pub cutout: bool,
+    /// A video shown in the scene (a screen recording, a stock clip): over
+    /// the whole frame, or in a box on the background.
+    #[serde(default)]
+    pub clip: Option<ClipSpec>,
+    /// Where the scene's picture (or its video) came from, when it was found
+    /// online: kept with the file for the ready-to-post check.
+    #[serde(default)]
+    pub credit: Option<Credit>,
+}
+
+/// A video in a scene, from `from` seconds into the file.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipSpec {
+    pub path: String,
+    #[serde(default)]
+    pub from: f64,
+    /// In this box on the scene's background (None: the whole frame).
+    #[serde(default, rename = "box")]
+    pub area: Option<BoxSpec>,
+    /// How round its corners are (0 to 1).
+    #[serde(default)]
+    pub round: f32,
+    /// Its own sound: 1 as recorded, 0 silent (B-roll over a filmed video).
+    #[serde(default = "one")]
+    pub volume: f32,
 }
 
 /// Words on screen, `start` seconds after the plan's start.
@@ -607,12 +633,18 @@ fn motion_of(keys: &[Key]) -> Option<Motion> {
 /// Everything a plan needs from files, already read: one picture per scene,
 /// one sound (with its words) per audio, and the waveform stills (with
 /// their start and length in seconds, and their scrolling) per wave.
+#[derive(Default)]
 pub struct Ready {
     pub pictures: Vec<Asset>,
     /// Per scene, a photo to cut out, its box and the colour behind it.
     pub cutouts: Vec<Option<(Asset, Layout, String)>>,
     pub audio: Vec<(Asset, Option<Transcript>)>,
     pub waves: Vec<Vec<(Asset, f64, f64, Framing)>>,
+    /// Per scene, a video in a box over its background: the file, its box,
+    /// where it starts in the file (seconds) and its volume.
+    pub clips: Vec<Option<(Asset, Layout, f64, f32)>>,
+    /// Per scene, where its picture (or video) came from.
+    pub credits: Vec<Option<Credit>>,
 }
 
 /// The edits that put `plan` on the timeline. Asset ids must be set.
@@ -674,7 +706,17 @@ pub fn plan_ops(engine: &mut Engine, plan: &Plan, ready: &Ready) -> Result<Vec<O
         if let (Some(e), true) = (end, i + 1 == plan.scenes.len()) {
             length = (e - at).max(Time(1));
         }
-        let mut clip = Clip::new(engine.new_id("clip"), picture.id.clone(), at, Time::ZERO, length);
+        let from = match (&scene.clip, picture.kind) {
+            (Some(c), AssetKind::Video) if c.area.is_none() => Time::from_seconds(c.from.max(0.0)),
+            _ => Time::ZERO,
+        };
+        // A video never runs past its own end: shorter than its scene, it
+        // plays again from the start, so every later scene stays on time.
+        let first = if picture.kind == AssetKind::Video && picture.duration > from { length.min(picture.duration - from) } else { length };
+        let mut clip = Clip::new(engine.new_id("clip"), picture.id.clone(), at, from, first);
+        if let Some(c) = scene.clip.as_ref().filter(|c| c.area.is_none()) {
+            clip.volume = c.volume.clamp(0.0, 4.0);
+        }
         clip.framing = Some(match (&scene.background, scene.focus) {
             (Background::Photo { .. }, Some(f)) => Framing { keys: vec![FocusKey { at: Time::ZERO, x: f[0].clamp(0.0, 1.0), y: f[1].clamp(0.0, 1.0) }] },
             _ => Framing::centre(),
@@ -683,7 +725,17 @@ pub fn plan_ops(engine: &mut Engine, plan: &Plan, ready: &Ready) -> Result<Vec<O
         if scene.fade && i > 0 {
             clip.transition = Some(Transition { kind: TransitionKind::Fade, duration: Time::from_seconds(FADE_SECONDS.min(scene.seconds / 3.0)) });
         }
+        let volume = clip.volume;
         ops.push(Op::InsertClip { track: track.clone(), clip });
+        let mut filled = first;
+        while filled < length && picture.kind == AssetKind::Video && picture.duration > Time::ZERO {
+            let piece = (length - filled).min(picture.duration);
+            let mut again = Clip::new(engine.new_id("clip"), picture.id.clone(), at + filled, Time::ZERO, piece);
+            again.volume = volume;
+            again.framing = Some(Framing::centre());
+            ops.push(Op::InsertClip { track: track.clone(), clip: again });
+            filled = filled + piece;
+        }
         at = at + length;
     }
     // Photos cut out, in their box over their scene.
@@ -699,6 +751,36 @@ pub fn plan_ops(engine: &mut Engine, plan: &Plan, ready: &Ready) -> Result<Vec<O
             ops.push(Op::InsertClip { track: on, clip });
         }
         at = at + length;
+    }
+    // Videos in their box over their scene (a framed screen recording).
+    let mut at = origin;
+    for (scene, inset) in plan.scenes.iter().zip(&ready.clips) {
+        let length = Time::from_seconds(scene.seconds.max(0.1));
+        if let Some((asset, layout, from, volume)) = inset {
+            let on = free_track(engine, &tl, &mut ops, &mut made, (TrackKind::Video, "Screen"), (at, at + length));
+            if !added.contains(&asset.id) {
+                ops.push(Op::AddAsset { asset: asset.clone() });
+                added.push(asset.id.clone());
+            }
+            let from = Time::from_seconds(from.max(0.0));
+            // Never past the recording's own end (its length as heard can be a hair longer).
+            let shown = if asset.duration > from { length.min(asset.duration - from) } else { length };
+            let mut clip = Clip::new(engine.new_id("clip"), asset.id.clone(), at, from, shown);
+            clip.layout = Some(*layout);
+            clip.volume = volume.clamp(0.0, 4.0);
+            ops.push(Op::InsertClip { track: on, clip });
+        }
+        at = at + length;
+    }
+    // Credits for what was found online, on the file that shows it.
+    let mut credited: Vec<Id> = Vec::new();
+    for (i, credit) in ready.credits.iter().enumerate() {
+        let Some(credit) = credit else { continue };
+        let asset = ready.clips.get(i).and_then(|c| c.as_ref().map(|c| c.0.id.clone())).or_else(|| ready.pictures.get(i).map(|p| p.id.clone()));
+        if let Some(asset) = asset.filter(|a| !credited.contains(a)) {
+            ops.push(Op::SetCredit { asset: asset.clone(), credit: Some(credit.clone()) });
+            credited.push(asset);
+        }
     }
     // Waveforms, in their box on a track on top of the pictures.
     for (wave, strips) in plan.waves.iter().zip(&ready.waves) {
@@ -800,6 +882,29 @@ fn asset(path: &Path) -> Result<Asset, String> {
     qassa_media::asset_from_file("scene", path).map_err(|e| e.to_string())
 }
 
+/// A video's length and real size, read from the file (not its sound, which
+/// a screen recording may not have).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct VideoInfo {
+    pub seconds: f64,
+    pub width: u32,
+    pub height: u32,
+}
+
+fn video_info(path: &Path) -> Result<VideoInfo, String> {
+    let info = qassa_media::probe(path).map_err(|_| code("video"))?;
+    if info.kind != AssetKind::Video || info.width == 0 || info.height == 0 {
+        return Err(code("video"));
+    }
+    Ok(VideoInfo { seconds: info.duration.as_seconds(), width: info.width, height: info.height })
+}
+
+/// A recording's length and size, for the screen scene.
+#[tauri::command(async)]
+pub fn scene_video(path: String) -> Result<VideoInfo, String> {
+    video_info(Path::new(&path))
+}
+
 /// A new video to make the scenes in: its shape and name.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -817,6 +922,7 @@ fn apply_plan(
     mut cutouts: Vec<Option<(Asset, Layout, String)>>,
     mut audio: Vec<(Asset, Option<Transcript>)>,
     mut waves: Vec<Vec<(Asset, f64, f64, Framing)>>,
+    mut clips: Vec<Option<(Asset, Layout, f64, f32)>>,
 ) -> Result<(), String> {
     let mut ids: Vec<(String, Id)> = Vec::new();
     for p in pictures.iter_mut() {
@@ -839,7 +945,19 @@ fn apply_plan(
     for (a, ..) in waves.iter_mut().flatten() {
         a.id = engine.new_id("asset");
     }
-    let ready = Ready { pictures, cutouts, audio, waves };
+    for (a, ..) in clips.iter_mut().flatten() {
+        // The same recording in several scenes is one asset.
+        a.id = match ids.iter().find(|(path, _)| *path == a.path) {
+            Some((_, id)) => id.clone(),
+            None => {
+                let id = engine.new_id("asset");
+                ids.push((a.path.clone(), id.clone()));
+                id
+            }
+        };
+    }
+    let credits = plan.scenes.iter().map(|s| s.credit.clone()).collect();
+    let ready = Ready { pictures, cutouts, audio, waves, clips, credits };
     let ops = plan_ops(engine, plan, &ready)?;
     // Anything the timeline refuses (an overlap) is said in plain words.
     engine.apply_ops(SCENES_LABEL, ops).map_err(|_| code("place"))?;
@@ -894,9 +1012,17 @@ pub fn scene_place(
                 None
             }
         };
-        let a = match cut.as_ref().unwrap_or(&s.background) {
-            Background::Photo { path } => asset(Path::new(path)).map_err(|_| code("photo"))?,
-            bg => match drawn.iter().find(|(b, f, _)| b == bg && *f == s.focus) {
+        let full = s.clip.as_ref().filter(|c| c.area.is_none());
+        let a = match (full, cut.as_ref().unwrap_or(&s.background)) {
+            (Some(c), _) => {
+                let a = asset(Path::new(&c.path)).map_err(|_| code("video"))?;
+                if a.kind != AssetKind::Video {
+                    return Err(code("video"));
+                }
+                a
+            }
+            (None, Background::Photo { path }) => asset(Path::new(path)).map_err(|_| code("photo"))?,
+            (None, bg) => match drawn.iter().find(|(b, f, _)| b == bg && *f == s.focus) {
                 Some((_, _, i)) => pictures[*i].clone(),
                 None => {
                     n += 1;
@@ -910,6 +1036,20 @@ pub fn scene_place(
             return Err(code("photo"));
         }
         pictures.push(a);
+    }
+    let mut clips = Vec::new();
+    for s in &plan.scenes {
+        clips.push(match s.clip.as_ref().and_then(|c| c.area.map(|b| (c, b))) {
+            Some((c, b)) => {
+                let a = asset(Path::new(&c.path)).map_err(|_| code("video"))?;
+                if a.kind != AssetKind::Video {
+                    return Err(code("video"));
+                }
+                let layout = Layout { x: b.x, y: b.y, w: b.w, h: b.h, round: c.round.clamp(0.0, 1.0), border: false };
+                Some((a, layout, c.from, c.volume))
+            }
+            None => None,
+        });
     }
     let mut audio = Vec::new();
     for spec in &plan.audio {
@@ -942,7 +1082,7 @@ pub fn scene_place(
     if let Some(v) = new_video {
         let mut made = crate::projects::create(&app, &v.format, &v.name, None)?;
         let path = made.path().map(Path::to_path_buf);
-        let placed = apply_plan(&mut made, &plan, pictures, cutouts, audio, waves).and_then(|_| match &path {
+        let placed = apply_plan(&mut made, &plan, pictures, cutouts, audio, waves, clips).and_then(|_| match &path {
             Some(p) => made.save_as(p.clone()).map_err(|e| e.to_string()),
             None => Ok(()),
         });
@@ -958,7 +1098,7 @@ pub fn scene_place(
         return Ok(snapshot(&engine));
     }
     let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
-    apply_plan(&mut engine, &plan, pictures, cutouts, audio, waves)?;
+    apply_plan(&mut engine, &plan, pictures, cutouts, audio, waves, clips)?;
     Ok(snapshot(&engine))
 }
 
@@ -1000,6 +1140,8 @@ mod tests {
             motion: vec![],
             fade: true,
             cutout: false,
+            clip: None,
+            credit: None,
         }
     }
 
@@ -1143,7 +1285,13 @@ mod tests {
             ..Default::default()
         };
         let words = Transcript { language: "en".into(), words: vec![Word::new("hi", Time::ZERO, Time::from_seconds(0.4))] };
-        let ready = Ready { pictures: vec![image("p1"), image("p1")], cutouts: vec![None, None], audio: vec![(sound("v1", 4.0), Some(words))], waves: vec![] };
+        let ready = Ready {
+            pictures: vec![image("p1"), image("p1")],
+            cutouts: vec![None, None],
+            audio: vec![(sound("v1", 4.0), Some(words))],
+            waves: vec![],
+            ..Default::default()
+        };
         let ops = plan_ops(&mut engine, &plan, &ready).unwrap();
         engine.apply_ops(SCENES_LABEL, ops).unwrap();
         let tl = engine.timeline();
@@ -1178,7 +1326,7 @@ mod tests {
     fn b_roll_on_top_leaves_the_filmed_video_as_it_was() {
         let mut engine = filmed();
         let plan = Plan { place: Place { mode: Mode::Overlay, at: 3.0, until: 0.0 }, scenes: vec![scene(1.0), scene(1.5)], ..Default::default() };
-        let ready = Ready { pictures: vec![image("a"), image("b")], cutouts: vec![None, None], audio: vec![], waves: vec![] };
+        let ready = Ready { pictures: vec![image("a"), image("b")], cutouts: vec![None, None], audio: vec![], waves: vec![], ..Default::default() };
         let ops = plan_ops(&mut engine, &plan, &ready).unwrap();
         engine.apply_ops(SCENES_LABEL, ops).unwrap();
         let tl = engine.timeline();
@@ -1193,7 +1341,7 @@ mod tests {
         let mut engine = filmed();
         // Read aloud, the scenes last 3 s; the stretch picked is 1 s.
         let plan = Plan { place: Place { mode: Mode::Replace, at: 2.0, until: 3.0 }, scenes: vec![scene(1.0), scene(2.0)], ..Default::default() };
-        let ready = Ready { pictures: vec![image("a"), image("b")], cutouts: vec![None, None], audio: vec![], waves: vec![] };
+        let ready = Ready { pictures: vec![image("a"), image("b")], cutouts: vec![None, None], audio: vec![], waves: vec![], ..Default::default() };
         let ops = plan_ops(&mut engine, &plan, &ready).unwrap();
         engine.apply_ops(SCENES_LABEL, ops).unwrap();
         let spans: Vec<(f64, f64)> = engine.timeline().tracks[0].clips.iter().map(|c| (secs(c.start), secs(c.duration))).collect();
@@ -1207,7 +1355,7 @@ mod tests {
         wave.name = "Waveform".into();
         engine.apply_ops("Add", vec![Op::AddTrack { index: 0, track: wave }]).unwrap();
         let plan = Plan { place: Place { mode: Mode::Replace, at: 2.0, until: 4.0 }, scenes: vec![scene(2.0)], ..Default::default() };
-        let ready = Ready { pictures: vec![image("a")], cutouts: vec![None], audio: vec![], waves: vec![] };
+        let ready = Ready { pictures: vec![image("a")], cutouts: vec![None], audio: vec![], waves: vec![], ..Default::default() };
         let ops = plan_ops(&mut engine, &plan, &ready).unwrap();
         engine.apply_ops(SCENES_LABEL, ops).unwrap();
         let tl = engine.timeline();
@@ -1215,7 +1363,7 @@ mod tests {
         assert_eq!(tl.tracks[1].clips.len(), 3);
         // At the end, too: after the filmed video, on its track.
         let plan = Plan { scenes: vec![scene(1.0)], ..Default::default() };
-        let ready = Ready { pictures: vec![image("c")], cutouts: vec![None], audio: vec![], waves: vec![] };
+        let ready = Ready { pictures: vec![image("c")], cutouts: vec![None], audio: vec![], waves: vec![], ..Default::default() };
         let ops = plan_ops(&mut engine, &plan, &ready).unwrap();
         engine.apply_ops(SCENES_LABEL, ops).unwrap();
         let main = &engine.timeline().tracks[1];
@@ -1227,11 +1375,100 @@ mod tests {
     fn b_roll_instead_of_a_stretch_splits_the_clip_around_it() {
         let mut engine = filmed();
         let plan = Plan { place: Place { mode: Mode::Replace, at: 2.0, until: 5.0 }, scenes: vec![scene(1.0), scene(1.0)], ..Default::default() };
-        let ready = Ready { pictures: vec![image("a"), image("b")], cutouts: vec![None, None], audio: vec![], waves: vec![] };
+        let ready = Ready { pictures: vec![image("a"), image("b")], cutouts: vec![None, None], audio: vec![], waves: vec![], ..Default::default() };
         let ops = plan_ops(&mut engine, &plan, &ready).unwrap();
         engine.apply_ops(SCENES_LABEL, ops).unwrap();
         let tl = engine.timeline();
         let spans: Vec<(f64, f64, f64)> = tl.tracks[0].clips.iter().map(|c| (secs(c.start), secs(c.duration), secs(c.source_in))).collect();
         assert_eq!(spans, vec![(0.0, 2.0, 0.0), (2.0, 1.0, 0.0), (3.0, 2.0, 0.0), (5.0, 5.0, 5.0)]);
+    }
+
+    fn video(id: &str, seconds: f64) -> Asset {
+        Asset {
+            kind: AssetKind::Video,
+            path: format!("/r/{id}.webm"),
+            duration: Time::from_seconds(seconds),
+            width: 1920,
+            height: 1080,
+            has_audio: true,
+            ..image(id)
+        }
+    }
+
+    fn credit() -> Credit {
+        Credit {
+            source_url: "https://openverse.org/image/1".into(),
+            author: "Maker".into(),
+            licence: "CC BY 4.0".into(),
+            site: "Openverse".into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_screen_recording_goes_in_its_box_on_the_background_or_fills_the_frame() {
+        let mut engine = Engine::new(qassa_timeline::Timeline::default());
+        let framed = Scene {
+            clip: Some(ClipSpec { path: "/r/rec.webm".into(), from: 0.0, area: Some(BoxSpec { x: 0.05, y: 0.3, w: 0.9, h: 0.3 }), round: 0.05, volume: 1.0 }),
+            ..scene(8.02)
+        };
+        let full = Scene { clip: Some(ClipSpec { path: "/r/rec.webm".into(), from: 2.0, area: None, round: 0.0, volume: 0.0 }), ..scene(9.0) };
+        let plan = Plan { scenes: vec![framed, full], ..Default::default() };
+        let rec = video("rec", 8.0);
+        let ready = Ready {
+            pictures: vec![image("bg"), rec.clone()],
+            cutouts: vec![None, None],
+            clips: vec![Some((rec, Layout { x: 0.05, y: 0.3, w: 0.9, h: 0.3, round: 0.05, border: false }, 0.0, 1.0)), None],
+            ..Default::default()
+        };
+        let ops = plan_ops(&mut engine, &plan, &ready).unwrap();
+        engine.apply_ops(SCENES_LABEL, ops).unwrap();
+        let tl = engine.timeline();
+        let screen = tl.tracks.iter().find(|t| t.name == "Screen").expect("a track for the framed recording");
+        assert_eq!(screen.clips.len(), 1);
+        assert!(screen.clips[0].layout.is_some());
+        assert_eq!(secs(screen.clips[0].duration), 8.0, "a recording heard a hair longer than it is stops at its end");
+        let main = tl.tracks.iter().rev().find(|t| t.kind == TrackKind::Video).unwrap();
+        assert_eq!(main.clips.len(), 3);
+        // The full one starts 2 s in, is silent, stops at the file's end, and
+        // plays again from the start for the rest of its 9 s scene.
+        assert_eq!(secs(main.clips[1].source_in), 2.0);
+        assert_eq!(main.clips[1].volume, 0.0);
+        assert_eq!(secs(main.clips[1].duration), 6.0);
+        assert_eq!((secs(main.clips[2].start), secs(main.clips[2].source_in), secs(main.clips[2].duration)), (14.02, 0.0, 3.0));
+        assert_eq!(main.clips[2].volume, 0.0);
+        assert_eq!(tl.assets.len(), 2, "one recording, one background");
+    }
+
+    #[test]
+    fn a_clip_shorter_than_its_scene_keeps_every_later_scene_on_time() {
+        let mut engine = Engine::new(qassa_timeline::Timeline::default());
+        let short = Scene { clip: Some(ClipSpec { path: "/s/wave.mp4".into(), from: 0.0, area: None, round: 0.0, volume: 0.0 }), ..scene(4.0) };
+        let plan = Plan { scenes: vec![scene(3.0), short, scene(2.0)], ..Default::default() };
+        let ready = Ready { pictures: vec![image("a"), video("wave", 1.5), image("c")], cutouts: vec![None, None, None], ..Default::default() };
+        let ops = plan_ops(&mut engine, &plan, &ready).unwrap();
+        engine.apply_ops(SCENES_LABEL, ops).unwrap();
+        let main = engine.timeline().tracks.iter().rev().find(|t| t.kind == TrackKind::Video).unwrap().clone();
+        let spans: Vec<(String, f64, f64)> = main.clips.iter().map(|c| (c.asset.to_string(), secs(c.start), secs(c.duration))).collect();
+        assert_eq!(
+            spans,
+            vec![("a".into(), 0.0, 3.0), ("wave".into(), 3.0, 1.5), ("wave".into(), 4.5, 1.5), ("wave".into(), 6.0, 1.0), ("c".into(), 7.0, 2.0),],
+            "the 1.5 s clip fills its 4 s scene; the last scene starts at 7 s as planned"
+        );
+    }
+
+    #[test]
+    fn a_picture_found_online_keeps_its_credit() {
+        let mut engine = Engine::new(qassa_timeline::Timeline::default());
+        let plan = Plan { scenes: vec![Scene { credit: Some(credit()), ..scene(2.0) }, scene(2.0)], ..Default::default() };
+        let ready =
+            Ready { pictures: vec![image("stock"), image("plain")], cutouts: vec![None, None], credits: vec![Some(credit()), None], ..Default::default() };
+        let ops = plan_ops(&mut engine, &plan, &ready).unwrap();
+        engine.apply_ops(SCENES_LABEL, ops).unwrap();
+        let tl = engine.timeline();
+        assert_eq!(tl.credits.len(), 1);
+        assert_eq!(tl.credits[&Id::new("stock")].licence, "CC BY 4.0");
+        assert!(engine.undo());
+        assert!(engine.timeline().credits.is_empty(), "the credit undoes with its scene");
     }
 }

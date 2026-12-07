@@ -320,6 +320,63 @@ pub struct Timeline {
     /// for the platforms' AI label when one is used.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub ai_made: BTreeMap<Id, AiMade>,
+    /// Pictures and clips found online (free stock), by asset id: where each
+    /// came from, who made it and its licence. The ready-to-post check lists
+    /// the credits they ask for and warns about share-alike licences.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub credits: BTreeMap<Id, Credit>,
+}
+
+/// Where a file found online came from and on what terms it may be used.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Credit {
+    /// The page it was found on.
+    pub source_url: String,
+    /// Who made it, as the site names them.
+    pub author: String,
+    /// The licence's short name ("CC BY-SA 4.0", "CC0", "Pexels License").
+    pub licence: String,
+    /// The site it came from ("Openverse", "Wikimedia Commons", "Pexels", "Pixabay").
+    #[serde(default)]
+    pub site: String,
+    /// Its title, if it has one.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub title: String,
+    /// Where the licence can be read.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub licence_url: String,
+}
+
+impl Credit {
+    /// The licence asks for the maker to be named (CC BY and CC BY-SA do;
+    /// CC0 and the Pexels and Pixabay licences do not).
+    pub fn needs_credit(&self) -> bool {
+        let l = self.licence.to_ascii_lowercase().replace('-', " ");
+        l.starts_with("cc by")
+    }
+    /// Share-alike: what is made with it must carry the same licence.
+    pub fn share_alike(&self) -> bool {
+        let l = self.licence.to_ascii_lowercase().replace('-', " ");
+        l.starts_with("cc by sa")
+    }
+    /// Where a Creative Commons licence ("CC BY-SA 4.0", "CC0") can be read;
+    /// None for any other.
+    pub fn cc_url(licence: &str) -> Option<String> {
+        let l = licence.trim().to_ascii_lowercase().replace('-', " ");
+        if l.starts_with("cc0") {
+            return Some("https://creativecommons.org/publicdomain/zero/1.0/".into());
+        }
+        let rest = l.strip_prefix("cc ")?;
+        let (kind, version) = match rest.split_once(' ') {
+            Some((k, v)) if k == "by" && v.starts_with("sa") => ("by-sa", v.trim_start_matches("sa").trim()),
+            Some(("by", v)) => ("by", v.trim()),
+            None if rest == "by" => ("by", ""),
+            _ => return None,
+        };
+        let version = if version.is_empty() { "4.0" } else { version };
+        version.chars().all(|c| c.is_ascii_digit() || c == '.').then(|| format!("https://creativecommons.org/licenses/{kind}/{version}/"))
+    }
 }
 
 /// How a file was made with AI.
@@ -376,6 +433,7 @@ impl Default for Timeline {
             progress: None,
             episode: None,
             ai_made: BTreeMap::new(),
+            credits: BTreeMap::new(),
         }
     }
 }

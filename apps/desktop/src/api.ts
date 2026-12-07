@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { AudioSetup, Brand, BrandProfiles, Palette, CaptionStyle, Command, Id, Library, Look, Snapshot, Time } from "./types";
-import type { ClipReport, PostReport } from "./types";
+import type { ClipReport, Credit, PostReport } from "./types";
 import type { Moment } from "./shortsMath";
 import type { Outline } from "./outlineMath";
 import type { ChatPlan } from "./chatRun";
@@ -500,5 +500,34 @@ export const sceneApi = {
   /** Puts the plan on the open project's timeline, one undo step ("Add scenes"). */
   /** Puts the plan on the open video; given `newVideo`, makes that video
    * with the plan in it (only once it worked) and opens it. */
+  /** A video's length and real size, read from the file. */
+  video: (path: string) => invoke<{ seconds: number; width: number; height: number }>("scene_video", { path }),
   place: (plan: ScenePlan, newVideo?: { format: VideoFormat; name: string }) => invoke<Snapshot>("scene_place", { plan, newVideo: newVideo ?? null }),
+};
+
+/** A PDF read on this computer: its pages, the words on each, each page's width over height. */
+export interface PdfDoc { pages: number; texts: string[]; shapes: number[] }
+export const pdfApi = {
+  read: (path: string) => invoke<PdfDoc>("pdf_read", { path }),
+  /** The pages asked for (counted from 1) drawn as pictures; their paths. */
+  pages: (path: string, pages: number[]) => invoke<string[]>("pdf_pages", { path, pages }),
+};
+
+/** Free stock (off until turned on): whether it is on and which own keys are saved. */
+export interface StockState { on: boolean; pexels: boolean; pixabay: boolean }
+export interface StockItem { id: string; kind: "photo" | "video"; thumb: string; file: string; width: number; height: number; seconds: number; credit: Credit }
+export const stockApi = {
+  state: () => invoke<StockState>("stock_state"),
+  set: (on: boolean) => invoke<StockState>("stock_set", { on }),
+  /** The person's own key for "pexels" or "pixabay" (empty forgets it). */
+  setKey: (site: "pexels" | "pixabay", key: string) => invoke<StockState>("stock_set_key", { site, key }),
+  search: (query: string, kind: "photo" | "video") => invoke<StockItem[]>("stock_search", { query, kind }),
+  /** The small picture of a result found (by its id), as a blob address to show. */
+  async preview(id: string): Promise<string> {
+    const bytes = await invoke<ArrayBuffer>("stock_preview", { id });
+    return URL.createObjectURL(new Blob([bytes]));
+  },
+  /** Downloads a result found (by its id, once); gives its path on this
+   * computer with the credit kept when it was found. */
+  fetch: (id: string) => invoke<{ path: string; credit: Credit; seconds: number }>("stock_fetch", { id }),
 };

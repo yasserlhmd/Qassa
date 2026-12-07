@@ -498,6 +498,69 @@ fn keychain_store(key: Option<&str>) -> Result<(), String> {
     }
 }
 
+/// Another key of the person's own, kept the same way as the AI service's
+/// (the system keychain; a private file on Android; a file in tests),
+/// under its own name ("pexels-key", "pixabay-key").
+pub fn named_key(user: &str) -> Option<String> {
+    if let Some(f) = named_key_file(user) {
+        return std::fs::read_to_string(f).ok().map(|k| k.trim().to_owned()).filter(|k| !k.is_empty());
+    }
+    named_keychain_load(user)
+}
+
+/// Saves (or, with None, forgets) one of the person's own keys.
+pub fn set_named_key(user: &str, key: Option<&str>) -> Result<(), String> {
+    if let Some(f) = named_key_file(user) {
+        return match key {
+            Some(k) => {
+                if let Some(dir) = f.parent() {
+                    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+                }
+                std::fs::write(f, k).map_err(|e| e.to_string())
+            }
+            None => {
+                let _ = std::fs::remove_file(f);
+                Ok(())
+            }
+        };
+    }
+    named_keychain_store(user, key)
+}
+
+#[cfg(target_os = "android")]
+fn named_keychain_load(_user: &str) -> Option<String> {
+    None
+}
+
+#[cfg(not(target_os = "android"))]
+fn named_keychain_load(user: &str) -> Option<String> {
+    keyring::Entry::new(KEYCHAIN_SERVICE, user).ok()?.get_password().ok().filter(|k| !k.is_empty())
+}
+
+#[cfg(target_os = "android")]
+fn named_keychain_store(_user: &str, _key: Option<&str>) -> Result<(), String> {
+    Err("This phone could not keep the key.".into())
+}
+
+#[cfg(not(target_os = "android"))]
+fn named_keychain_store(user: &str, key: Option<&str>) -> Result<(), String> {
+    let entry = keyring::Entry::new(KEYCHAIN_SERVICE, user).map_err(|e| e.to_string())?;
+    match key {
+        Some(k) => entry.set_password(k).map_err(|e| format!("Your system keychain could not keep the key ({e}).")),
+        None => match entry.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(e) => Err(e.to_string()),
+        },
+    }
+}
+
+/// Where a named key is kept as a file: beside the AI key on Android and in
+/// tests; None where the keychain keeps it.
+fn named_key_file(user: &str) -> Option<PathBuf> {
+    let name: String = user.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
+    key_file().and_then(|f| f.parent().map(|d| d.join(format!(".{name}"))))
+}
+
 /// The own AI service with its key, when Shorts are set to use it.
 pub fn own_service(app: &AppHandle) -> Option<qassa_director::Remote> {
     let s = settings(app);
