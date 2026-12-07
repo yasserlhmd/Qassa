@@ -206,6 +206,17 @@ pub enum Command {
     RemoveOverlay {
         id: Id,
     },
+    /// Put a 3D scene (characters, objects, a place) on the picture.
+    AddStage {
+        stage: crate::stage::Stage,
+    },
+    /// Change a 3D scene (matched by id).
+    EditStage {
+        stage: crate::stage::Stage,
+    },
+    RemoveStage {
+        id: Id,
+    },
     RemoveSticker {
         id: Id,
     },
@@ -289,6 +300,9 @@ impl Command {
             Command::AddOverlay { .. } => "Add from library",
             Command::EditOverlay { .. } => "Edit library item",
             Command::RemoveOverlay { .. } => "Remove library item",
+            Command::AddStage { .. } => "Add 3D scene",
+            Command::EditStage { .. } => "Change 3D scene",
+            Command::RemoveStage { .. } => "Remove 3D scene",
             Command::AddMarker { .. } => "Add marker",
             Command::EditMarker { .. } => "Edit marker",
             Command::RemoveMarker { .. } => "Remove marker",
@@ -458,6 +472,23 @@ impl Command {
                     return Err(EditError::Invalid(format!("unknown library item {id}")));
                 }
                 Ok(vec![Op::SetOverlays { overlays: tl.overlays.iter().filter(|o| &o.id != id).cloned().collect() }])
+            }
+            Command::AddStage { stage } => {
+                let mut stages = tl.stages.clone();
+                stages.push(stage.clone());
+                Ok(vec![Op::SetStages { stages }])
+            }
+            Command::EditStage { stage } => {
+                let mut stages = tl.stages.clone();
+                let slot = stages.iter_mut().find(|s| s.id == stage.id).ok_or_else(|| EditError::Invalid(format!("unknown 3D scene {}", stage.id)))?;
+                *slot = stage.clone();
+                Ok(vec![Op::SetStages { stages }])
+            }
+            Command::RemoveStage { id } => {
+                if !tl.stages.iter().any(|s| &s.id == id) {
+                    return Err(EditError::Invalid(format!("unknown 3D scene {id}")));
+                }
+                Ok(vec![Op::SetStages { stages: tl.stages.iter().filter(|s| &s.id != id).cloned().collect() }])
             }
             Command::RemoveSticker { id } => {
                 if !tl.stickers.iter().any(|s| &s.id == id) {

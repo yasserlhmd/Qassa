@@ -143,6 +143,9 @@ pub enum Op {
     SetMarkers {
         markers: Vec<crate::graphics::Marker>,
     },
+    SetStages {
+        stages: Vec<crate::stage::Stage>,
+    },
     SetBrand {
         brand: Option<Brand>,
     },
@@ -494,6 +497,17 @@ impl Op {
                 overlays.sort_by_key(|o| o.start);
                 let old = std::mem::replace(&mut tl.overlays, overlays);
                 Ok(Op::SetOverlays { overlays: old })
+            }
+            Op::SetStages { mut stages } => {
+                for (i, st) in stages.iter().enumerate() {
+                    st.validate().map_err(EditError::Invalid)?;
+                    if stages[..i].iter().any(|x| x.id == st.id) {
+                        return Err(EditError::Invalid(format!("two 3D scenes share the id {}", st.id)));
+                    }
+                }
+                stages.sort_by_key(|s| s.start);
+                let old = std::mem::replace(&mut tl.stages, stages);
+                Ok(Op::SetStages { stages: old })
             }
             Op::SetBrand { brand } => {
                 if let Some(b) = &brand {
