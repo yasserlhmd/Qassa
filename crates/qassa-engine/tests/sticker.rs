@@ -47,6 +47,7 @@ fn a_sticker_is_drawn_where_it_is_put_and_pops_in_before_its_start() {
         start: Time::from_seconds(1.0),
         duration: Time::from_seconds(2.0),
         animate: None,
+        pin: Default::default(),
     };
     engine.execute(&Command::AddSticker { sticker: heart.clone() }).unwrap();
     let frame = |e: &mut Engine, s: f64| e.render_frame(Time::from_seconds(s), 320, 240).unwrap();
@@ -103,6 +104,7 @@ fn sound_effects_land_on_cuts_and_titles_in_one_undo_step() {
         duration: Time::from_seconds(1.0),
         look: Default::default(),
         motion: Default::default(),
+        pin: Default::default(),
     };
     engine.execute(&Command::AddTitle { title }).unwrap();
     let spots = engine.timeline().sound_effect_spots();

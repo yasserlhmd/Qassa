@@ -7,6 +7,14 @@ The milestone names (v0.1 to v1.x) below are the steps on the [roadmap](https://
 ## [Unreleased]
 
 ### Added
+- **Seven tools from the big editors**, each by hand and by asking Qassa:
+  - **Speed curves** (Speed → More options → Speed curve): slow motion on one moment and normal speed around it, slow landing, speeding up, or bullet time; the curve is drawn, and the sound follows like tape. Ask "slow motion in the middle".
+  - **3D moves** (Motion → More options → 3D): the picture turns like a card in depth: flip in, swing in, tilt back or float, plus tip, turn and depth sliders at any moment. Ask "flip it in 3D".
+  - **Colour steps** (Look → More options → Colour steps): a chain of small grades, each on the whole picture or only on skin, sky, greens, reds, the dark parts or the bright parts, each one can be turned off. Ask "make the sky bluer".
+  - **Particles** (More tools → Particles): confetti, snow, sparkles, bubbles, rain, hearts, dust or embers from the playhead, with amount and wind; the same in preview and export. Ask "add confetti".
+  - **Words that follow a moving thing**: a title or sticker can follow a face, whatever moves most, or a spot you click (Titles → Follow). Ask "make the title follow the moving car".
+  - **Grouped clips** (More tools → Group): clips become one clip you move, trim and colour together, and open back out any time. Ask "group these clips".
+  - **Plugins** (More tools → Plugins): sound and picture effects anyone can write in WebAssembly, run in a sealed box. Echo, Bit crusher, Poster and Old TV come with Qassa. See [docs/plugins.md](docs/plugins.md).
 - **Pro tools, kept out of the way.** A check against Premiere, DaVinci Resolve, Final Cut, CapCut, Kdenlive and After Effects found the manual tools pros reach for that Qassa lacked; they are now in, each behind More options so beginners never see them:
   - **Pro colour** (Look → More options → Pro colour): tint, shadows and highlights; **use a .cube colour grade** from Resolve, Premiere, Final Cut or a LUT pack, with a strength slider; and **scopes** (histogram and waveform) with a plain-words warning when whites or blacks lose detail.
   - **Blend and mask** (Layout → Blend and mask): eight blend modes (multiply, screen, overlay, add, darken, lighten, difference) and a box or oval mask with a soft edge, inside or outside. The mask moves with the picture.

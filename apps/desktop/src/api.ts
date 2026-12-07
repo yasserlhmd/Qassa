@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { AudioSetup, Brand, BrandProfiles, Palette, CaptionStyle, Command, Id, Library, Look, Snapshot, Time } from "./types";
-import type { ClipReport, PostReport } from "./types";
+import type { ClipReport, PluginInfo, PostReport } from "./types";
 import type { Moment } from "./shortsMath";
 import type { Outline } from "./outlineMath";
 import type { ChatPlan } from "./chatRun";
@@ -183,6 +183,13 @@ export const api = {
   importLut: (path: string) => invoke<string>("import_lut", { path }),
   /** Puts a copy of the clip that plays backwards in its place. */
   reverseClip: (clip: Id) => invoke<Snapshot>("reverse_clip", { clip }),
+  /** Pins a title or sticker to what moves under it: the face, a point (parts of the frame), or what moves most. */
+  pinTo: (id: Id, point: [number, number] | null, face = false) => invoke<Snapshot>("pin_to", { id, point, face }),
+  groupClips: (clips: Id[], name?: string) => invoke<Snapshot>("group_clips", { clips, name: name ?? null }),
+  ungroup: (clip: Id) => invoke<Snapshot>("ungroup", { clip }),
+  listPlugins: () => invoke<PluginInfo[]>("list_plugins"),
+  installPlugin: (path: string) => invoke<PluginInfo>("install_plugin", { path }),
+  uninstallPlugin: (id: string) => invoke<void>("uninstall_plugin", { id }),
   matteState: () => invoke<{ ready: boolean; bytes: number; pending: boolean }>("matte_state"),
   prepareBackground: () => invoke<void>("prepare_background"),
   cancelBackground: () => invoke<void>("cancel_background"),

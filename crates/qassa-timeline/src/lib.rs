@@ -37,18 +37,30 @@ pub use cuts::{
 };
 pub use editor::{Editor, Transaction};
 pub use takes::{find_takes, Take};
+mod grade;
+mod group;
 mod mix;
 mod motion;
+mod particles;
+mod pin;
+mod plugin;
+mod ramp;
 pub use framing::{cover_crop, steady_framing, FocusKey, Framing, DEAD_ZONE};
+pub use grade::{hsl, run_nodes, GradeNode, Pick, PickPreset, MAX_NODES};
 pub use graphics::{
     is_library_path, Animate, Backdrop, BarPlace, Brand, Corner, GreenScreen, Layout, Look, Marker, Overlay, OverlayField, Picture, Place, ProgressBar,
     Sticker, Title, TitleLook, TitleMotion, Transition, TransitionKind, DEFAULT_ACCENT, MAX_TRANSITION,
 };
+pub use group::{group_path, unfold_groups, Group, MAX_DEPTH as MAX_GROUP_DEPTH};
 pub use mix::{Blend, GainKey, Layer, Mask, MaskShape, Sound, MAX_EQ_DB, MAX_FADE};
 pub use model::{
     AiKind, AiMade, Asset, AssetKind, AudioSetup, Clip, Ears, Id, Settings, Timeline, Track, TrackKind, VoicePreset, FORMAT_VERSION, MAX_SPEED, MIN_SPEED,
 };
 pub use motion::{Ease, Motion, MotionKey, MAX_SCALE, MIN_SCALE};
 pub use ops::{EditError, EditResult, Op};
+pub use particles::{ParticleKind, Particles};
+pub use pin::{PathKey, Pin};
+pub use plugin::{validate_plugins, PluginUse, MAX_PLUGINS};
+pub use ramp::{Ramp, RampPreset, SpeedKey, MAX_RAMP, MIN_RAMP};
 pub use series::{arabic_digits, episode_title, Episode};
 pub use time::{Rational, Time, TICKS_PER_SECOND};

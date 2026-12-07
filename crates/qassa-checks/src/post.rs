@@ -603,7 +603,7 @@ mod tests {
     }
 
     fn title(id: &str, text: &str, look: TitleLook) -> Title {
-        Title { id: id.into(), text: text.into(), start: secs(0.0), duration: secs(3.0), look, motion: Default::default() }
+        Title { id: id.into(), text: text.into(), start: secs(0.0), duration: secs(3.0), look, motion: Default::default(), pin: Default::default() }
     }
 
     /// Runs a fix's commands as the app would: one step.
@@ -633,7 +633,17 @@ mod tests {
     #[test]
     fn things_outside_the_safe_area_move_inside_in_one_step() {
         let mut tl = tall();
-        tl.stickers.push(Sticker { id: "s1".into(), emoji: "1f525".into(), x: 0.95, y: 0.9, size: 0.1, start: secs(0.0), duration: secs(2.0), animate: None });
+        tl.stickers.push(Sticker {
+            id: "s1".into(),
+            emoji: "1f525".into(),
+            x: 0.95,
+            y: 0.9,
+            size: 0.1,
+            start: secs(0.0),
+            duration: secs(2.0),
+            animate: None,
+            pin: Default::default(),
+        });
         tl.titles.push(title("t1", "Note", TitleLook::Note));
         let input = PostInput {
             seen: vec![

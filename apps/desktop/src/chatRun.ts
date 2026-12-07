@@ -1,12 +1,13 @@
 import { listen } from "@tauri-apps/api/event";
 import { api } from "./api";
 import { beatError, captionsNeed, MUSIC_LOW } from "./chatMath";
-import { PRESETS as LOOKS } from "./lookMath";
-import { preset } from "./motionMath";
+import { PLAIN as PLAIN_LOOK, PRESETS as LOOKS } from "./lookMath";
+import { preset, toSource } from "./motionMath";
+import { MOVES_3D, PICKS, RAMP_PRESETS, findPlugin, move3d, newParticles, newStep, rampPreset, type Move3d } from "./advancedMath";
 import { newTitle } from "./titlesMath";
 import { looksArabic } from "./speakMath";
 import { allJoinClips } from "./transitionMath";
-import { TICKS_PER_SECOND, timelineEnd, type CaptionLook, type Clip, type Command, type Snapshot, type Time } from "./types";
+import { TICKS_PER_SECOND, timelineEnd, type CaptionLook, type Clip, type Command, type ParticleKind, type PickPreset, type RampPreset, type Snapshot, type Time } from "./types";
 
 /** Chat with Qassa: running the steps a request became, one at a time, with
  * the same edits the buttons make. Every step that changes the video is one
@@ -290,6 +291,80 @@ export async function runStep(step: ChatStep, ctx: RunContext): Promise<StepResu
         const clips = pictureClips(s).filter((c) => s.timeline.assets[c.asset]?.kind === "video").map((c) => c.id);
         if (clips.length === 0) return { ok: false, error: "noPicture" };
         await exec(ctx, { command: "setGreenScreen", clips, key: { color: v === "blue" ? "#0047bb" : "#00b140", strength: 0.5 } });
+        return done();
+      }
+      case "speedCurve": {
+        const c = clipHere(s, ctx.playhead());
+        if (!c || s.timeline.assets[c.asset]?.kind !== "video") return { ok: false, error: "noVideo" };
+        if (v === "off") {
+          if (!c.ramp) return done(false, "alreadyThere");
+          await exec(ctx, { command: "setRamp", clip: c.id, ramp: null });
+          return done();
+        }
+        const p = (RAMP_PRESETS as string[]).includes(v) ? (v as RampPreset) : "bullet";
+        await exec(ctx, { command: "setRamp", clip: c.id, ramp: rampPreset(p, c.sourceIn, toSource(c, c.start + c.duration)) });
+        return done();
+      }
+      case "move3d": {
+        const c = clipHere(s, ctx.playhead());
+        if (!c) return { ok: false, error: "noPicture" };
+        const m: Move3d = (MOVES_3D as string[]).includes(v) ? (v as Move3d) : "float";
+        await exec(ctx, { command: "setMotion", clip: c.id, motion: move3d(m, c.sourceIn, toSource(c, c.start + c.duration)) });
+        return done();
+      }
+      case "colourStep": {
+        const clips = pictureClips(s);
+        if (clips.length === 0) return { ok: false, error: "noPicture" };
+        const target: PickPreset = v in PICKS ? (v as PickPreset) : "sky";
+        // One step on every clip, after what each already has: one undo step.
+        const each = clips.map((c) => {
+          const look = c.look ?? PLAIN_LOOK;
+          return { ...look, nodes: [...(look.nodes ?? []), newStep(target)].slice(-12) };
+        });
+        await exec(ctx, { command: "setLook", clips: clips.map((c) => c.id), look: null, each });
+        return done();
+      }
+      case "particles": {
+        const kinds: ParticleKind[] = ["confetti", "snow", "sparkles", "bubbles", "rain", "hearts", "dust", "embers"];
+        const kind = kinds.includes(v as ParticleKind) ? (v as ParticleKind) : "sparkles";
+        const id = await api.newId("particles");
+        await exec(ctx, { command: "addParticles", particles: newParticles(id, kind, ctx.playhead(), timelineEnd(s.timeline)) });
+        return done();
+      }
+      case "pin": {
+        // The words showing at the playhead, else the last title added.
+        const at = ctx.playhead();
+        const titles = s.timeline.titles ?? [];
+        const here = titles.filter((x) => x.start <= at && at < x.start + x.duration);
+        const target = here[here.length - 1] ?? titles[titles.length - 1];
+        if (!target) return { ok: false, error: "needTitle" };
+        ctx.update(await api.pinTo(target.id, null, v === "face"));
+        return done(true, "pinned");
+      }
+      case "group": {
+        const at = ctx.playhead();
+        const here = allClips(s).filter((c) => c.start <= at && at < c.start + c.duration && !s.timeline.assets[c.asset]?.path.startsWith("group:"));
+        if (here.length < 2) return { ok: false, error: "needTwoClips" };
+        ctx.update(await api.groupClips(here.map((c) => c.id)));
+        return done();
+      }
+      case "ungroup": {
+        const groups = allClips(s).filter((c) => s.timeline.assets[c.asset]?.path.startsWith("group:"));
+        const at = ctx.playhead();
+        const one = groups.find((c) => c.start <= at && at < c.start + c.duration) ?? groups[0];
+        if (!one) return done(false, "nothingFound");
+        ctx.update(await api.ungroup(one.id));
+        return done();
+      }
+      case "plugin": {
+        const all = await api.listPlugins();
+        const info = findPlugin(all, v);
+        if (!info) return { ok: false, error: "noPlugin" };
+        const c = info.kind === "video" ? clipHere(s, ctx.playhead()) : allClips(s).find((x) => x.start <= ctx.playhead() && ctx.playhead() < x.start + x.duration && s.timeline.assets[x.asset]?.hasAudio) ?? allClips(s).find((x) => s.timeline.assets[x.asset]?.hasAudio);
+        if (!c) return { ok: false, error: info.kind === "video" ? "noPicture" : "noSound" };
+        const now = c.plugins ?? [];
+        if (now.some((u) => u.id === info.id && !u.off)) return done(false, "alreadyThere");
+        await exec(ctx, { command: "setPlugins", clips: [c.id], plugins: [...now.filter((u) => u.id !== info.id), { id: info.id }].slice(-8) });
         return done();
       }
       case "shorts":

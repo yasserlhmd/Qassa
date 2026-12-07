@@ -62,7 +62,7 @@ pub fn with_hook(tl: &Timeline, text: &str, opening: Option<&Asset>) -> Timeline
             None => {
                 let id = free_id(|id| tl.titles.iter().any(|t| &t.id == id), "hook-try");
                 let seconds = if length > Time::ZERO { length.min(Time::from_seconds(HOOK_TITLE_SECONDS)) } else { Time::from_seconds(HOOK_TITLE_SECONDS) };
-                let title = Title { id, text, start: Time::ZERO, duration: seconds, look: TitleLook::Hook, motion: TitleMotion::Pop };
+                let title = Title { id, text, start: Time::ZERO, duration: seconds, look: TitleLook::Hook, motion: TitleMotion::Pop, pin: None };
                 let at = out.titles.iter().position(|t| t.start > Time::ZERO).unwrap_or(out.titles.len());
                 out.titles.insert(at, title);
             }
@@ -117,7 +117,15 @@ mod tests {
     }
 
     fn title(id: &str, text: &str, start: f64, look: TitleLook) -> Title {
-        Title { id: Id::new(id), text: text.into(), start: Time::from_seconds(start), duration: Time::from_seconds(3.0), look, motion: TitleMotion::Fade }
+        Title {
+            id: Id::new(id),
+            text: text.into(),
+            start: Time::from_seconds(start),
+            duration: Time::from_seconds(3.0),
+            look,
+            motion: TitleMotion::Fade,
+            pin: Default::default(),
+        }
     }
 
     #[test]

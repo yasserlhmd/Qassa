@@ -79,6 +79,73 @@ pub fn transform(src: &RgbaFrame, scale: f32, angle: f32, dx: f32, dy: f32) -> R
     out
 }
 
+/// A picture as a flat card in 3D: tipped back or forward (`tilt_x`, in
+/// radians), turned left or right (`tilt_y`), turned flat (`angle`), pushed
+/// away (`depth`, 1 = twice as far), scaled and moved, seen by a camera with
+/// a natural lens. Each output pixel looks along its ray to the card.
+#[allow(clippy::too_many_arguments)]
+pub fn transform3d(src: &RgbaFrame, scale: f32, angle: f32, tilt_x: f32, tilt_y: f32, depth: f32, dx: f32, dy: f32) -> RgbaFrame {
+    let (w, h) = (src.width as usize, src.height as usize);
+    let mut out = RgbaFrame { width: src.width, height: src.height, data: vec![0; w * h * 4], time: src.time };
+    let (cx, cy) = (w as f32 / 2.0, h as f32 / 2.0);
+    // About a 50 mm lens on the frame's longer side.
+    let f = 1.4 * w.max(h) as f32;
+    let (sa, ca) = angle.sin_cos();
+    let (sx, cxr) = tilt_x.sin_cos();
+    let (sy, cyr) = tilt_y.sin_cos();
+    // R = Ry · Rx · Rz, columns are the card's right, down and facing axes.
+    let rz = [[ca, -sa, 0.0], [sa, ca, 0.0], [0.0, 0.0, 1.0]];
+    let rx = [[1.0, 0.0, 0.0], [0.0, cxr, -sx], [0.0, sx, cxr]];
+    let ry = [[cyr, 0.0, sy], [0.0, 1.0, 0.0], [-sy, 0.0, cyr]];
+    let mul = |a: [[f32; 3]; 3], b: [[f32; 3]; 3]| {
+        let mut m = [[0.0f32; 3]; 3];
+        for i in 0..3 {
+            for j in 0..3 {
+                m[i][j] = (0..3).map(|k| a[i][k] * b[k][j]).sum();
+            }
+        }
+        m
+    };
+    let r = mul(ry, mul(rx, rz));
+    let col = |j: usize| [r[0][j], r[1][j], r[2][j]];
+    let (ux, uy, n) = (col(0), col(1), col(2));
+    let p0 = [dx, dy, depth.max(-0.8) * f];
+    let k = 1.0 / scale.max(0.01);
+    let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    // Camera at (0, 0, -f); the card's plane: n · (X - p0) = 0.
+    let num = dot(n, [p0[0], p0[1], p0[2] + f]);
+    for y in 0..h {
+        for x in 0..w {
+            let d = [x as f32 + 0.5 - cx, y as f32 + 0.5 - cy, f];
+            let den = dot(n, d);
+            if den.abs() < 1e-6 {
+                continue;
+            }
+            let t = num / den;
+            if t <= 0.0 {
+                continue;
+            }
+            let hit = [d[0] * t - p0[0], d[1] * t - p0[1], d[2] * t - f - p0[2]];
+            let su = dot(hit, ux) * k + cx - 0.5;
+            let sv = dot(hit, uy) * k + cy - 0.5;
+            if su < 0.0 || sv < 0.0 || su > (w - 1) as f32 || sv > (h - 1) as f32 {
+                continue;
+            }
+            let o = (y * w + x) * 4;
+            let (x0, y0) = (su as usize, sv as usize);
+            let (x1, y1) = ((x0 + 1).min(w - 1), (y0 + 1).min(h - 1));
+            let (fx, fy) = (su - x0 as f32, sv - y0 as f32);
+            for c in 0..4 {
+                let at = |xx: usize, yy: usize| src.data[(yy * w + xx) * 4 + c] as f32;
+                let top = at(x0, y0) * (1.0 - fx) + at(x1, y0) * fx;
+                let bottom = at(x0, y1) * (1.0 - fx) + at(x1, y1) * fx;
+                out.data[o + c] = (top * (1.0 - fy) + bottom * fy).round() as u8;
+            }
+        }
+    }
+    out
+}
+
 /// A sideways blur `r` pixels each way (motion blur of a fast pan).
 pub fn blur_x(src: &RgbaFrame, r: usize) -> RgbaFrame {
     if r == 0 {

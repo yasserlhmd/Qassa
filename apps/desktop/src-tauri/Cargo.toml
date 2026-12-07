@@ -24,6 +24,7 @@ qassa-timeline = { path = "../../../crates/qassa-timeline" }
 qassa-handoff = { path = "../../../crates/qassa-handoff" }
 qassa-media = { path = "../../../crates/qassa-media" }
 qassa-engine = { path = "../../../crates/qassa-engine" }
+qassa-plugins = { path = "../../../crates/qassa-plugins" }
 qassa-matte = { path = "../../../crates/qassa-matte" }
 cpal = "0.18"
 rtrb = "0.4"

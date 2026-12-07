@@ -23,6 +23,8 @@ interface Props {
   onError: (e: unknown) => void;
   onClose: () => void;
   onPickSticker: (id: string) => void;
+  /** Waits for a click on the picture, then pins the title there. */
+  onPinPick?: (id: string) => void;
 }
 
 /** Side panel: words on the video for a few seconds, and the brand kit. */
@@ -134,7 +136,22 @@ export function TitlesPanel(p: Props) {
         ) : (
           <ol className="title-list" data-testid="title-list">
             {titles.map((x) => (
-              <TitleRow key={`${x.id}:${x.text}:${x.look}:${x.motion ?? "fade"}`} title={x} now={p.playhead >= x.start && p.playhead < x.start + x.duration} onRun={p.onRun} onSeek={p.onSeek} />
+              <TitleRow
+                key={`${x.id}:${x.text}:${x.look}:${x.motion ?? "fade"}:${x.pin ? "pin" : ""}`}
+                title={x}
+                now={p.playhead >= x.start && p.playhead < x.start + x.duration}
+                onRun={p.onRun}
+                onSeek={p.onSeek}
+                onPin={async (how) => {
+                  try {
+                    if (how === "still") p.onRun({ command: "pin", id: x.id, pin: null });
+                    else if (how === "pick") p.onPinPick?.(x.id);
+                    else onSnap(await api.pinTo(x.id, null, how === "face"));
+                  } catch (e) {
+                    onError(e);
+                  }
+                }}
+              />
             ))}
           </ol>
         )}
@@ -184,9 +201,12 @@ export function TitlesPanel(p: Props) {
   );
 }
 
-function TitleRow(p: { title: Title; now: boolean; onRun: (c: Command) => void; onSeek: (t: Time) => void }) {
+type PinHow = "still" | "moving" | "face" | "pick";
+
+function TitleRow(p: { title: Title; now: boolean; onRun: (c: Command) => void; onSeek: (t: Time) => void; onPin: (how: PinHow) => Promise<void> }) {
   const t = useT();
   const x = p.title;
+  const [pinning, setPinning] = useState(false);
   const done = useRef(false);
   const commit = (text: string) => {
     if (done.current || !text.trim() || text.trim() === x.text) return;
@@ -230,6 +250,30 @@ function TitleRow(p: { title: Title; now: boolean; onRun: (c: Command) => void; 
               {t(m.label)}
             </option>
           ))}
+        </select>
+        <select
+          className="mini-select"
+          value={pinning ? "busy" : x.pin ? "pinned" : "still"}
+          disabled={pinning}
+          onChange={async (e) => {
+            const how = e.target.value as PinHow;
+            setPinning(true);
+            try {
+              await p.onPin(how);
+            } finally {
+              setPinning(false);
+            }
+          }}
+          aria-label={t("pinTitle")}
+          title={t("pinHint")}
+          data-row-pin
+        >
+          {pinning && <option value="busy">{t("pinWorking")}</option>}
+          {x.pin && <option value="pinned">{t("pinPinned")}</option>}
+          <option value="still">{t("pinStill")}</option>
+          <option value="moving">{t("pinMoving")}</option>
+          <option value="face">{t("pinFace")}</option>
+          <option value="pick">{t("pinPick")}</option>
         </select>
         <button
           className="ghost icon-only"

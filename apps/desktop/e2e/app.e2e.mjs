@@ -407,8 +407,8 @@ test("captions are made, shown, fixed and restyled", async () => {
   // Search what was said, from the start screen: the place opens in the video.
   await browser.$('[data-testid="back"]').click();
   const search = await browser.$('[data-testid="library-search"]');
-  await search.waitForExist({ timeoutMsg: "no library search" });
-  await search.click();
+  await search.waitForClickable({ timeout: 10000, timeoutMsg: "no library search" });
+  await browser.$('[data-testid="library-search"]').click();
   await browser.keys("frend");
   await browser.$('[data-testid="search-results"]').waitForExist({ timeoutMsg: "no search results" });
   assert.equal((await browser.$$('[data-testid="search-hit"]')).length, 0, "a word not said is not found");
@@ -2763,6 +2763,168 @@ test("pro tools: blend and mask, turning, the sound mix, pro colour with scopes 
   await browser.$('[data-testid="reverse"]').click();
   await browser.waitUntil(async () => !(await all()).some((c) => c.id === redClip.id), { timeout: 30000, timeoutMsg: "no backwards copy" });
   assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo play backwards");
+  await browser.keys("Escape");
+});
+
+test("seven pro tools by hand and by asking: speed curve, 3D, colour steps, particles, following, groups and plugins", async () => {
+  // (Run alone, the app may still be opening its first video.)
+  await browser.waitUntil(async () => (await browser.$('[data-testid="back"]').isExisting()) || (await browser.$('[data-testid="home-settings"]').isExisting()), { timeout: 20000 });
+  await toHome();
+  // A white square moving left to right over grey, with a tone.
+  const moving = join(work, "moving.mp4");
+  execFileSync("ffmpeg", [
+    "-y", "-loglevel", "error",
+    "-f", "lavfi", "-i", "color=c=0x404040:size=640x360:rate=30:duration=4",
+    "-f", "lavfi", "-i", "color=c=white:size=48x48:rate=30:duration=4",
+    "-f", "lavfi", "-i", "sine=f=440:duration=4",
+    "-filter_complex", "[0][1]overlay=x='80+t*100':y=156[v]",
+    "-map", "[v]", "-map", "2", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", moving,
+  ]);
+  await openRed();
+  const made = await invoke("create_project", { format: "landscape", name: "Seven tools" });
+  assert.ok(!made?.error, made?.error);
+  assert.ok(!(await invoke("import_media", { paths: [moving] })).error);
+  assert.ok(!(await invoke("add_on_top", { path: join(work, "blue.mp4"), at: 0 })).error);
+  await toHome();
+  const card = await browser.$(".project-card*=Seven tools");
+  await card.waitForExist({ timeout: 10000 });
+  await card.click();
+  await browser.waitUntil(async () => (await clips()).length >= 2, { timeout: 10000, timeoutMsg: "the Seven tools video did not open" });
+  const all = async () => (await project()).timeline.tracks.flatMap((t) => t.clips);
+  const main = (await project()).timeline.tracks.find((t) => t.kind === "video" && t.name !== "On top").clips[0];
+  const top = (await project()).timeline.tracks.find((t) => t.name === "On top").clips[0];
+  const undoText = () => browser.$('[data-testid="undo"]').getText();
+  await browser.keys("Home");
+  if ((await browser.$('[data-testid="more-tools"]').getAttribute("aria-expanded")) !== "true") await browser.$('[data-testid="more-tools"]').click();
+  if (await browser.$('[data-testid="tip"]').isExisting()) await browser.$('[data-testid="tip"] .ghost').click();
+
+  // 1. A speed curve: slow in the middle, drawn as a line.
+  await browser.$(`[data-clip-id="${main.id}"]`).click();
+  await browser.$('[data-testid="speed"]').click();
+  await more("speed-curve");
+  await browser.$('[data-ramp="slowMiddle"]').click();
+  await browser.waitUntil(async () => !!(await all()).find((c) => c.id === main.id)?.ramp, { timeoutMsg: "no speed curve" });
+  await browser.$('[data-testid="ramp-graph"]').waitForExist({ timeoutMsg: "the curve is not drawn" });
+  assert.equal(await undoText(), "Undo speed curve");
+  await shot("pro-speed-curve");
+  await browser.$('[data-testid="ramp-off"]').click();
+  await browser.waitUntil(async () => !(await all()).find((c) => c.id === main.id)?.ramp, { timeoutMsg: "the curve stayed" });
+  await browser.keys("Escape");
+
+  // 2. A 3D card move.
+  await browser.$(`[data-clip-id="${main.id}"]`).click();
+  await browser.$('[data-testid="motion"]').click();
+  await more("motion-3d");
+  await browser.$('[data-move3d="swing"]').click();
+  await browser.waitUntil(async () => ((await all()).find((c) => c.id === main.id)?.motion?.keys ?? []).some((k) => Math.abs(k.tiltY ?? 0) > 1), { timeoutMsg: "no 3D turn" });
+  await shot("pro-3d");
+  await more("motion");
+  await browser.$('[data-testid="motion-clear"]').scrollIntoView({ block: "center" });
+  await browser.$('[data-testid="motion-clear"]').click();
+  await browser.waitUntil(async () => !(await all()).find((c) => c.id === main.id)?.motion, { timeoutMsg: "the 3D move stayed" });
+  await browser.keys("Escape");
+
+  // 3. Colour steps: the sky only, then turned off and removed.
+  await browser.$(`[data-clip-id="${main.id}"]`).click();
+  await browser.$('[data-testid="look"]').click();
+  await more("look");
+  await more("look-steps");
+  await browser.$('[data-step-add="sky"]').click();
+  await browser.waitUntil(async () => ((await all()).find((c) => c.id === main.id)?.look?.nodes ?? []).length === 1, { timeoutMsg: "no colour step" });
+  await browser.$('[data-step-add="shadows"]').click();
+  await browser.waitUntil(async () => ((await all()).find((c) => c.id === main.id)?.look?.nodes ?? []).length === 2, { timeoutMsg: "no second step" });
+  await shot("pro-colour-steps");
+  await browser.$('[data-step-toggle="0"]').click();
+  await browser.waitUntil(async () => !!(await all()).find((c) => c.id === main.id)?.look?.nodes?.[0]?.off, { timeoutMsg: "the step did not turn off" });
+  await browser.$('[data-step-remove="1"]').scrollIntoView({ block: "center" });
+  await browser.$('[data-step-remove="1"]').click();
+  await browser.waitUntil(async () => ((await all()).find((c) => c.id === main.id)?.look?.nodes ?? []).length === 1, { timeoutMsg: "step 2 not removed" });
+  await more("look-steps");
+  await browser.$('[data-step-remove="0"]').scrollIntoView({ block: "center" });
+  await browser.$('[data-step-remove="0"]').click();
+  await browser.waitUntil(async () => !((await all()).find((c) => c.id === main.id)?.look?.nodes ?? []).length, { timeoutMsg: "steps not removed" });
+  await browser.keys("Escape");
+
+  // 4. Particles from the playhead, then changed and removed.
+  await browser.$('[data-testid="particles"]').click();
+  await browser.$('[data-particles="confetti"]').click();
+  await browser.waitUntil(async () => ((await project()).timeline.particles ?? []).length === 1, { timeoutMsg: "no particles" });
+  assert.equal(await undoText(), "Undo particles");
+  await browser.$('[data-particles="snow"]').click();
+  await browser.waitUntil(async () => (await project()).timeline.particles?.[0]?.kind === "snow", { timeoutMsg: "the particles did not change" });
+  await shot("pro-particles");
+  await browser.$('[data-testid="particles-remove"]').click();
+  await browser.waitUntil(async () => !((await project()).timeline.particles ?? []).length, { timeoutMsg: "particles stayed" });
+  await browser.keys("Escape");
+
+  // 5. Plugins: Old TV on the picture, Echo on the sound.
+  await browser.$(`[data-clip-id="${main.id}"]`).click();
+  await browser.$('[data-testid="plugins"]').click();
+  await browser.$('[data-plugin-add="qassa.scanlines"]').click();
+  await browser.waitUntil(async () => ((await all()).find((c) => c.id === main.id)?.plugins ?? []).some((u) => u.id === "qassa.scanlines"), { timeoutMsg: "no Old TV" });
+  await browser.$('[data-plugin-add="qassa.echo"]').click();
+  await browser.waitUntil(async () => ((await all()).find((c) => c.id === main.id)?.plugins ?? []).length === 2, { timeoutMsg: "no Echo" });
+  await shot("pro-plugins");
+  await browser.$('[data-plugin-remove="1"]').click();
+  await browser.$('[data-plugin-remove="0"]').click();
+  await browser.waitUntil(async () => !((await all()).find((c) => c.id === main.id)?.plugins ?? []).length, { timeoutMsg: "plugins stayed" });
+  await browser.keys("Escape");
+
+  // 6. Group the two clips into one, then open it back out.
+  await browser.$(`[data-clip-id="${main.id}"]`).click();
+  // Shift-click adds the clip on top to the pick.
+  await browser.execute((id) => {
+    const el = document.querySelector(`[data-clip-id="${id}"]`);
+    const r = el.getBoundingClientRect();
+    const at = { bubbles: true, shiftKey: true, button: 0, clientX: r.left + 5, clientY: r.top + 5 };
+    el.dispatchEvent(new PointerEvent("pointerdown", at));
+    window.dispatchEvent(new PointerEvent("pointerup", at));
+  }, top.id);
+  await browser.$('[data-testid="group"]').click();
+  await browser.waitUntil(async () => Object.keys((await project()).timeline.groups ?? {}).length === 1 && (await all()).length === 1, { timeoutMsg: "the clips did not group" });
+  assert.equal(await undoText(), "Undo group");
+  await shot("pro-group");
+  await browser.$('[data-testid="ungroup"]').click();
+  await browser.waitUntil(async () => (await all()).length === 2, { timeoutMsg: "the group did not open" });
+  await browser.keys("Escape");
+
+  // 7. A title that follows the moving square.
+  await invoke("execute", { command: { command: "addTitle", title: { id: "follow1", text: "Look", start: Math.round(0.2 * TICKS), duration: 3 * TICKS, look: "note" } } });
+  await browser.$('[data-testid="titles"]').click();
+  const pin = await browser.$('[data-row-pin]');
+  await pin.waitForExist({ timeoutMsg: "no follow choice on the title" });
+  await pin.selectByAttribute("value", "moving");
+  await browser.waitUntil(async () => ((await project()).timeline.titles ?? []).find((x) => x.id === "follow1")?.pin?.keys?.length > 5, { timeout: 20000, timeoutMsg: "the title did not follow" });
+  const keys = (await project()).timeline.titles.find((x) => x.id === "follow1").pin.keys;
+  assert.ok(keys[keys.length - 1].x > keys[0].x + 0.2, `it moved right with the square: ${keys[0].x} -> ${keys[keys.length - 1].x}`);
+  await shot("pro-pin");
+  await (await browser.$('[data-row-pin]')).selectByAttribute("value", "still");
+  await browser.waitUntil(async () => !((await project()).timeline.titles ?? []).find((x) => x.id === "follow1")?.pin, { timeoutMsg: "the title did not stop following" });
+  await browser.keys("Escape");
+
+  // The same tools by asking, in Action mode: each one runs, is checked, and undoes together.
+  const before = JSON.stringify((await project()).timeline);
+  await browser.keys("Home");
+  await browser.$('[data-testid="ask-qassa"]').click();
+  await browser.$('[data-testid="chat-panel"]').waitForDisplayed({ timeoutMsg: "no chat panel" });
+  await browser.$('[data-testid="mode-action"]').click();
+  await browser.$('[data-testid="chat-input"]').setValue("add slow motion in the middle, make the sky bluer, add confetti, add an echo and make the title follow the moving square");
+  await browser.keys("Enter");
+  await browser.waitUntil(async () => (await browser.$$('.chat-turn:last-child [data-testid="chat-undo-all"]')).length === 1, { timeout: 60000, timeoutMsg: "the asked steps did not finish" });
+  const asked = [];
+  for (const st of await browser.$$('.chat-turn:last-child [data-testid="chat-step"]')) {
+    asked.push(await st.getAttribute("data-tool"));
+    assert.equal(await st.getAttribute("data-status"), "done", `${await st.getAttribute("data-tool")}: ${await st.getText()}`);
+  }
+  assert.deepEqual([...asked].sort(), ["colourStep", "particles", "pin", "plugin", "speedCurve"]);
+  for (const c of await browser.$$('.chat-turn:last-child [data-testid="chat-check"]')) assert.equal(await c.getAttribute("data-ok"), "true");
+  const tl = (await project()).timeline;
+  assert.ok(tl.tracks.flatMap((t) => t.clips).some((c) => c.ramp), "speed curve");
+  assert.ok((tl.particles ?? []).some((x) => x.kind === "confetti"), "confetti");
+  assert.ok(tl.titles.find((x) => x.id === "follow1").pin, "the title follows");
+  await shot("pro-asked");
+  await browser.$('.chat-turn:last-child [data-testid="chat-undo-all"]').click();
+  await browser.waitUntil(async () => JSON.stringify((await project()).timeline) === before, { timeoutMsg: "Undo all did not put everything back" });
   await browser.keys("Escape");
 });
 

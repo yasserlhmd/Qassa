@@ -1,0 +1,3 @@
+{"id":"qassa.posterize","name":"Poster","kind":"video","version":"1.0","author":"Qassa","licence":"GPL-3.0-or-later",
+ "description":"Flat bands of colour, like a screen-printed poster.",
+ "params":[{"id":"levels","name":"Colours per channel","min":2,"max":16,"default":4}]}

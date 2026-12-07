@@ -49,6 +49,18 @@ export function stepName(t: T, step: ChatStep): string {
       return t(v === "animated" ? "tool:captionsAnimated" : "tool:captionStyle");
     case "transitions":
       return t(v === "none" ? "tool:transitionsOff" : "tool:transitions");
+    case "speedCurve":
+      return v === "off" ? t("tool:speedCurveOff") : t("tool:speedCurve", { name: t(`ramp_${RAMPS.includes(v) ? v : "bullet"}` as Key) });
+    case "move3d":
+      return t("tool:move3d", { name: t(`move3d_${MOVES.includes(v) ? v : "float"}` as Key) });
+    case "colourStep":
+      return t("tool:colourStep", { name: t(`stepOn_${PICK_NAMES.includes(v) ? v : "sky"}` as Key) });
+    case "particles":
+      return t("tool:particles", { name: t(`particles_${PARTICLE_NAMES.includes(v) ? v : "sparkles"}` as Key) });
+    case "pin":
+      return t(v === "face" ? "tool:pinFace" : "tool:pin");
+    case "plugin":
+      return t("tool:plugin", { name: v || "?" });
     default: {
       const key = `tool:${step.tool}` as Key;
       return t(key) === key ? step.tool : t(key);
@@ -56,7 +68,12 @@ export function stepName(t: T, step: ChatStep): string {
   }
 }
 
-const ERRORS = ["needSpeakWords", "needWords", "noSound", "noPicture", "needTitleWords", "stopped", "unknownTool", "needMusic", "noBeat", "needClips"];
+const RAMPS = ["slowMiddle", "slowEnd", "speedUp", "bullet"];
+const MOVES = ["flip", "swing", "tiltBack", "float"];
+const PICK_NAMES = ["skin", "sky", "greens", "reds", "shadows", "highlights"];
+const PARTICLE_NAMES = ["confetti", "snow", "sparkles", "bubbles", "rain", "hearts", "dust", "embers"];
+
+const ERRORS = ["needSpeakWords", "needWords", "noSound", "noPicture", "needTitleWords", "stopped", "unknownTool", "needMusic", "noBeat", "needClips", "noVideo", "needTitle", "needTwoClips", "noPlugin"];
 
 /** The engine's reason a beat cut could not run, as a word the app can say in either language. */
 export function beatError(e: unknown): "needMusic" | "noBeat" | "needClips" | null {

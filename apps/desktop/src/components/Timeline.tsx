@@ -4,7 +4,7 @@ import type { Asset, Clip, Command, Id, Marker, Timeline as TimelineDoc, Time, T
 import { useT, type Key } from "../i18n";
 import { keySpots } from "../motionMath";
 import { LENGTHS, joins, shownLength, speedLabel, type Join } from "../transitionMath";
-import { TICKS_PER_SECOND, clipEnd, fileName, formatClock, timelineEnd } from "../types";
+import { TICKS_PER_SECOND, clipEnd, fileName, formatClock, groupOf, timelineEnd } from "../types";
 import { FilmIcon, MusicIcon } from "./Icons";
 import { dragStart, peakBetween, rulerStep, thumbIndex, trimEndTo, trimStartTo, visibleSpan } from "../timelineMath";
 import { WAVE_PER_SECOND, type Thumbs } from "../api";
@@ -182,7 +182,7 @@ export function Timeline(p: Props) {
                     clip={clip}
                     asset={timeline.assets[clip.asset]}
                     kind={track.kind}
-                    name={fileName(timeline.assets[clip.asset]?.path ?? clip.asset)}
+                    name={clipName(timeline, clip.asset)}
                     pxPerSecond={pxPerSecond}
                     viewLeft={view.left}
                     viewWidth={view.width}
@@ -519,4 +519,11 @@ function MarkerFlag(p: { marker: Marker; left: number; onSeek: (t: Time) => void
       )}
     </div>
   );
+}
+
+/** A clip's name on the timeline: its file's, or a group's own name. */
+function clipName(tl: TimelineDoc, asset: string): string {
+  const g = groupOf(tl.assets[asset]);
+  if (g) return tl.groups?.[g]?.name ?? g;
+  return fileName(tl.assets[asset]?.path ?? asset);
 }

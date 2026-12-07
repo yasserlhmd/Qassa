@@ -1,3 +1,4 @@
+import { stepIsPlain } from "./advancedMath";
 import type { Look } from "./types";
 
 /** Ready-made looks. Each is a gentle mix of the four sliders; "auto" is
@@ -36,7 +37,7 @@ export function withSlider(look: Look | null | undefined, key: Slider, value: nu
 
 /** True when the colours are left as they are (grain, edges and bars aside). */
 export const colourIsPlain = (look: Look | null | undefined) =>
-  !look || (COLOUR_KEYS.every((k) => Math.abs(look[k] ?? 0) < 0.005) && Math.abs(look.fade ?? 0) < 0.005 && (!look.lut || (look.lutMix ?? 1) < 0.005));
+  !look || (COLOUR_KEYS.every((k) => Math.abs(look[k] ?? 0) < 0.005) && Math.abs(look.fade ?? 0) < 0.005 && (!look.lut || (look.lutMix ?? 1) < 0.005) && (look.nodes ?? []).every(stepIsPlain));
 
 /** True when the look changes nothing at all. */
 export const isPlain = (look: Look | null | undefined) => colourIsPlain(look) && !hasFinish(look);
@@ -79,6 +80,8 @@ export function withFinish(look: Look | null | undefined, patch: Partial<Finish>
 
 /** A newly picked look keeps the touches the clips had. */
 export function keepFinish(next: Look | null, from: Look | null | undefined): Look | null {
+  // Colour steps stay too: they come after the main look.
+  if (from?.nodes?.length) next = { ...(next ?? { light: 0, contrast: 0, colour: 0, warmth: 0, fade: 0 }), nodes: from.nodes };
   if (!hasFinish(from)) return next;
   const f = finishOf(from);
   return withFinish(next, { grain: f.grain, vignette: f.vignette, letterbox: f.letterbox });

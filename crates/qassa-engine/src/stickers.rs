@@ -140,6 +140,7 @@ mod tests {
             start: Time::from_seconds(1.0),
             duration: Time::from_seconds(2.0),
             animate: None,
+            pin: Default::default(),
         };
         assert!(!shows_at(&s, Time::from_seconds(0.7)) && shows_at(&s, Time::from_seconds(0.8)));
         let (s0, a0) = scale_and_alpha(&s, Time::from_seconds(0.75));
@@ -163,6 +164,7 @@ mod tests {
             start: Time::ZERO,
             duration: Time::from_seconds(5.0),
             animate: Some(qassa_timeline::Animate::Spin),
+            pin: Default::default(),
         };
         let draw = |s: &Sticker, secs: f64| {
             let mut c = RgbaFrame { width: 120, height: 120, data: vec![0; 120 * 120 * 4], time: Time::ZERO };

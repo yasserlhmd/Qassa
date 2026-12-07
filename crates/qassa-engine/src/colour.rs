@@ -59,10 +59,12 @@ pub fn grade(rgb: [f32; 3], look: &Look) -> [f32; 3] {
         return rgb.map(|v| v.clamp(0.0, 1.0));
     }
     let graded = saturate([curve(rgb[0], 0, look), curve(rgb[1], 1, look), curve(rgb[2], 2, look)], look);
-    match lut_of(look) {
+    let graded = match lut_of(look) {
         Some((lut, k)) => mix_lut(graded, &lut, k),
         None => graded,
-    }
+    };
+    // A step inside a shape depends on where the pixel is: not part of a colour table.
+    qassa_timeline::run_nodes(&look.nodes, graded, |n| if n.mask.is_some() { 0.0 } else { 1.0 })
 }
 
 /// The look's .cube grade and how much of it shows, when it has one that reads.
@@ -131,6 +133,31 @@ pub fn apply_colour(frame: &mut RgbaFrame, look: &Look) {
         // faster, but the file's own table is already a grid: sample it.
         for px in frame.data.as_chunks_mut::<4>().0.iter_mut() {
             let rgb = mix_lut([px[0] as f32 / 255.0, px[1] as f32 / 255.0, px[2] as f32 / 255.0], &lut, k);
+            px[0] = (rgb[0] * 255.0).round() as u8;
+            px[1] = (rgb[1] * 255.0).round() as u8;
+            px[2] = (rgb[2] * 255.0).round() as u8;
+        }
+    }
+    apply_nodes(frame, &look.nodes);
+}
+
+/// The look's colour steps, in order, each in its own colour pick and shape.
+pub fn apply_nodes(frame: &mut RgbaFrame, nodes: &[qassa_timeline::GradeNode]) {
+    let live: Vec<&qassa_timeline::GradeNode> = nodes.iter().filter(|n| !n.is_plain()).collect();
+    if live.is_empty() {
+        return;
+    }
+    let (w, h) = (frame.width as usize, frame.height as usize);
+    let (fw, fh) = (w as f32, h as f32);
+    for y in 0..h {
+        for x in 0..w {
+            let o = (y * w + x) * 4;
+            let px = &mut frame.data[o..o + 4];
+            let mut rgb = [px[0] as f32 / 255.0, px[1] as f32 / 255.0, px[2] as f32 / 255.0];
+            for n in &live {
+                let inside = n.mask.as_ref().map_or(1.0, |m| m.coverage((x as f32 + 0.5) / fw, (y as f32 + 0.5) / fh, fw, fh));
+                rgb = n.apply(rgb, inside);
+            }
             px[0] = (rgb[0] * 255.0).round() as u8;
             px[1] = (rgb[1] * 255.0).round() as u8;
             px[2] = (rgb[2] * 255.0).round() as u8;

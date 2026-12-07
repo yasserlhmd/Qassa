@@ -4,6 +4,7 @@ import { useT } from "../i18n";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { FINISH_DEFAULT, PRESETS, SLIDERS, barsFit, colourIsPlain, isPlain, finishOf, keepFinish, presetOf, sliderValue, withFinish, withSlider, type Slider } from "../lookMath";
 import { MoreOptions } from "./MoreOptions";
+import { ColourSteps } from "./ColourSteps";
 import type { Clip, Command, Look, Time } from "../types";
 import { LookIcon } from "./Icons";
 import { useDismiss } from "../hooks";
@@ -271,6 +272,9 @@ export function LookButton(p: {
               )}
               <p className="panel-note">{t("lookLutNote")}</p>
               <ScopesView clip={p.clips.find((c) => c.start <= p.time && p.time < c.start + c.duration) ?? p.clips[0]} time={p.time} look={draft} />
+            </MoreOptions>
+            <MoreOptions id="look-steps" label="stepsTitle" hint="stepsHint">
+              <ColourSteps look={draft} onCommit={commit} />
             </MoreOptions>
             <div className="field-label">{t("lookOtherApps")}</div>
             <button className="soft" onClick={saveCube} disabled={colourIsPlain(current)} data-testid="look-save-cube" title={t("lookSaveCubeHint")}>

@@ -220,6 +220,7 @@ pub fn plan_apply(tl: &Timeline, recipe: &StyleRecipe, strength: Strength, parts
                 duration: Time::from_seconds(HOOK_SECONDS).min(length),
                 look: TitleLook::Hook,
                 motion,
+                pin: Default::default(),
             };
             push(&mut scratch, Command::AddTitle { title });
         }

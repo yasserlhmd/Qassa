@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { MoreOptions } from "./MoreOptions";
 import { useT, type Key } from "../i18n";
 import { PRESETS, changeHere, isStill, keyHere, motionAt, preset, toSource, toTimeline, withEase, withoutKey, type Preset } from "../motionMath";
+import { MOVES_3D, move3d } from "../advancedMath";
 import type { Clip, Command, Motion, MotionKey, Time } from "../types";
 import { MotionIcon } from "./Icons";
 import { useDismiss } from "../hooks";
 
-type Field = "scale" | "x" | "y" | "opacity" | "rotate";
+type Field = "scale" | "x" | "y" | "opacity" | "rotate" | "tiltX" | "tiltY" | "depth";
 const EASES = ["smooth", "linear", "hold"] as const;
 const FIELDS: { f: Field; name: Key; min: number; max: number; step: number }[] = [
   { f: "scale", name: "motionZoom", min: 0.5, max: 2.5, step: 0.01 },
@@ -14,6 +15,12 @@ const FIELDS: { f: Field; name: Key; min: number; max: number; step: number }[] 
   { f: "y", name: "motionUpDown", min: -0.5, max: 0.5, step: 0.005 },
   { f: "opacity", name: "motionSolid", min: 0, max: 1, step: 0.01 },
   { f: "rotate", name: "motionTurn", min: -180, max: 180, step: 1 },
+];
+/** 3D: the picture as a card in space, tipped, turned and pushed away. */
+const FIELDS_3D: { f: Field; name: Key; min: number; max: number; step: number }[] = [
+  { f: "tiltX", name: "motionTiltX", min: -85, max: 85, step: 1 },
+  { f: "tiltY", name: "motionTiltY", min: -180, max: 180, step: 1 },
+  { f: "depth", name: "motionDepth", min: -0.5, max: 3, step: 0.05 },
 ];
 
 /** "Motion" for one clip: a preset in one click (each one undo step), or
@@ -47,6 +54,31 @@ export function MotionControl(p: { clip: Clip | null; hasWords: boolean; playhea
   const prev = [...times].reverse().find((x) => x < p.playhead - 1);
   const next = times.find((x) => x > p.playhead + 1);
   const moving = !isStill(m);
+  const row = ({ f, name, min, max, step }: (typeof FIELDS)[number]) => {
+    const value = draft[f] ?? now[f] ?? 0;
+    const shown = f === "rotate" || f === "tiltX" || f === "tiltY" ? `${Math.round(value)}°` : f === "scale" || f === "opacity" ? `${Math.round(value * 100)}%` : f === "depth" ? `${value.toFixed(2)}` : `${Math.round(value * 100)}`;
+    return (
+      <label key={f} className="motion-row">
+        <span>{t(name)}</span>
+        <input
+          type="range"
+          min={min}
+          max={max}
+          step={step}
+          value={value}
+          dir="ltr"
+          onChange={(e) => setDraft((d) => ({ ...d, [f]: Number(e.target.value) }))}
+          onPointerUp={() => commit(f)}
+          onKeyUp={() => commit(f)}
+          onBlur={() => commit(f)}
+          data-field={f}
+        />
+        <span className="motion-value" dir="ltr">
+          {shown}
+        </span>
+      </label>
+    );
+  };
 
   return (
     <div className="volume" ref={box}>
@@ -76,30 +108,7 @@ export function MotionControl(p: { clip: Clip | null; hasWords: boolean; playhea
           <MoreOptions id="motion" label="motionByHand" hint="motionByHandHint">
             <div className="motion-here">
               <span className="motion-label">{here ? t("motionThisMoment") : t("motionChangeHere")}</span>
-              {FIELDS.map(({ f, name, min, max, step }) => {
-                const value = draft[f] ?? now[f] ?? 0;
-                return (
-                  <label key={f} className="motion-row">
-                    <span>{t(name)}</span>
-                    <input
-                      type="range"
-                      min={min}
-                      max={max}
-                      step={step}
-                      value={value}
-                      dir="ltr"
-                      onChange={(e) => setDraft((d) => ({ ...d, [f]: Number(e.target.value) }))}
-                      onPointerUp={() => commit(f)}
-                      onKeyUp={() => commit(f)}
-                      onBlur={() => commit(f)}
-                      data-field={f}
-                    />
-                    <span className="motion-value" dir="ltr">
-                      {f === "rotate" ? `${Math.round(value)}°` : f === "scale" || f === "opacity" ? `${Math.round(value * 100)}%` : `${Math.round(value * 100)}`}
-                    </span>
-                  </label>
-                );
-              })}
+              {FIELDS.map(row)}
             </div>
             {here && m && (
               <div className="motion-ease">
@@ -139,6 +148,19 @@ export function MotionControl(p: { clip: Clip | null; hasWords: boolean; playhea
                   {t("motionClear")}
                 </button>
               )}
+            </div>
+          </MoreOptions>
+          <MoreOptions id="motion-3d" label="motion3d" hint="motion3dHint">
+            <div className="chips">
+              {MOVES_3D.map((x) => (
+                <button key={x} className="chip" onClick={() => set(move3d(x, c.sourceIn, toSource(c, c.start + c.duration)))} data-move3d={x}>
+                  {t(`move3d_${x}` as Key)}
+                </button>
+              ))}
+            </div>
+            <div className="motion-here">
+              <span className="motion-label">{here ? t("motionThisMoment") : t("motionChangeHere")}</span>
+              {FIELDS_3D.map(row)}
             </div>
           </MoreOptions>
           <p className="panel-note">{t("motionNote")}</p>

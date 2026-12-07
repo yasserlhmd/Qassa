@@ -188,6 +188,12 @@ pub struct Clip {
     /// Blend mode and shape mask over what is below.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layer: Option<crate::mix::Layer>,
+    /// Speed changing as it plays (takes the place of `speed`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ramp: Option<crate::ramp::Ramp>,
+    /// Sound or picture plugins, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub plugins: Vec<crate::plugin::PluginUse>,
 }
 
 fn one_f64() -> f64 {
@@ -239,6 +245,8 @@ impl Clip {
             layout: None,
             sound: None,
             layer: None,
+            ramp: None,
+            plugins: Vec::new(),
         }
     }
 
@@ -252,6 +260,9 @@ impl Clip {
 
     /// A stretch of timeline time as source time (at this clip's speed).
     pub fn scaled(&self, d: Time) -> Time {
+        if let Some(r) = &self.ramp {
+            return r.source_after(self.source_in, d.0 as f64) - self.source_in;
+        }
         if self.speed == 1.0 {
             d
         } else {
@@ -261,6 +272,9 @@ impl Clip {
 
     /// A stretch of source time as timeline time.
     pub fn unscaled(&self, d: Time) -> Time {
+        if let Some(r) = &self.ramp {
+            return Time(r.play_length(self.source_in, self.source_in + d).floor() as i64);
+        }
         if self.speed == 1.0 {
             d
         } else {
@@ -307,6 +321,12 @@ pub struct Timeline {
     /// Emoji and stickers on the picture, in time order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stickers: Vec<crate::graphics::Sticker>,
+    /// Nested clips: groups of clips shown as one clip (by id).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub groups: BTreeMap<Id, crate::group::Group>,
+    /// Confetti, snow, sparkles over the picture, in time order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub particles: Vec<crate::particles::Particles>,
     /// Library items on the picture, in time order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub overlays: Vec<crate::graphics::Overlay>,
@@ -378,6 +398,8 @@ impl Default for Timeline {
             captions: CaptionStyle::default(),
             titles: Vec::new(),
             stickers: Vec::new(),
+            particles: Vec::new(),
+            groups: BTreeMap::new(),
             overlays: Vec::new(),
             markers: Vec::new(),
             brand: None,
@@ -541,6 +563,7 @@ impl Timeline {
         let n = self.titles.len() + self.stickers.len() + self.overlays.len() + self.markers.len();
         self.titles.retain(|x| x.validate().is_ok());
         self.stickers.retain(|x| x.validate().is_ok());
+        self.particles.retain(|x| x.validate().is_ok());
         self.overlays.retain(|x| x.validate().is_ok());
         self.markers.retain(|m| !m.at.is_negative());
         fixed += n - (self.titles.len() + self.stickers.len() + self.overlays.len() + self.markers.len());

@@ -95,6 +95,7 @@ pub fn place_ops(engine: &mut Engine, clip: &Clip, video: Asset, kind: AiKind, p
             duration: length,
             look: TitleLook::Note,
             motion: Default::default(),
+            pin: Default::default(),
         });
         ops.push(Op::SetTitles { titles });
     }

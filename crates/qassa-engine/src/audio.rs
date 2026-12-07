@@ -27,6 +27,8 @@ pub struct AudioMixer {
     next_start: Option<i64>,
     /// Bass and treble filters per clip, carried from block to block.
     eq: HashMap<qassa_timeline::Id, Eq>,
+    /// Running sound plugins by (clip, place in its list, plugin); None once one failed.
+    plugins: HashMap<(qassa_timeline::Id, usize, String), Option<qassa_plugins::Running>>,
 }
 
 /// A biquad filter (RBJ cookbook), one per channel.
@@ -148,7 +150,7 @@ impl Ducker {
 impl AudioMixer {
     pub fn new(timeline: Timeline, rate: u32) -> AudioMixer {
         AudioMixer {
-            timeline,
+            timeline: open_groups(timeline),
             rate,
             decoders: HashMap::new(),
             scratch: Vec::new(),
@@ -157,6 +159,7 @@ impl AudioMixer {
             duck: Ducker::default(),
             next_start: None,
             eq: HashMap::new(),
+            plugins: HashMap::new(),
         }
     }
 
@@ -166,7 +169,7 @@ impl AudioMixer {
 
     /// Replaces the timeline after an edit, keeping open decoders.
     pub fn set_timeline(&mut self, timeline: Timeline) {
-        self.timeline = timeline;
+        self.timeline = open_groups(timeline);
     }
 
     /// Mixes `out.len() / 2` stereo frames starting at timeline sample `start`.
@@ -176,6 +179,9 @@ impl AudioMixer {
         if self.next_start != Some(start) {
             // A jump: filters start again from silence.
             self.eq.clear();
+            for p in self.plugins.values_mut().flatten() {
+                let _ = p.reset();
+            }
         }
         let frames = (out.len() / 2) as i64;
         let rate = self.rate;
@@ -217,7 +223,11 @@ impl AudioMixer {
                 let Some(decoder) = decoder else { continue };
                 let n = ((hi - lo) * 2) as usize;
                 self.scratch.resize(n, 0.0);
-                if speed == 1.0 {
+                if clip.ramp.is_some() {
+                    if varispeed(decoder, clip, rate, lo, &mut self.scratch[..n]).is_err() {
+                        continue;
+                    }
+                } else if speed == 1.0 {
                     if decoder.read(first_src + lo, &mut self.scratch[..n]).is_err() {
                         continue;
                     }
@@ -243,6 +253,17 @@ impl AudioMixer {
                         *eq = Eq::new(s.bass, s.treble, rate);
                     }
                     eq.run(&mut self.scratch[..n]);
+                }
+                for (i, u) in clip.plugins.iter().enumerate().filter(|(_, u)| !u.off) {
+                    if qassa_plugins::manifest(&u.id).is_none_or(|m| m.kind != qassa_plugins::PluginKind::Audio) {
+                        continue;
+                    }
+                    let slot = self.plugins.entry((clip.id.clone(), i, u.id.clone())).or_insert_with(|| qassa_plugins::Running::start(&u.id).ok());
+                    if let Some(p) = slot {
+                        if p.audio(&mut self.scratch[..n], rate, &u.values).is_err() {
+                            *slot = None;
+                        }
+                    }
                 }
                 let (pan_l, pan_r) = sound.map_or((1.0, 1.0), |s| s.pan_gains());
                 let window = |x: &qassa_timeline::Crossing| (to_samples(x.start, rate), to_samples(x.end(), rate));
@@ -270,8 +291,7 @@ impl AudioMixer {
                         let tl_t = Time((at as i128 * TICKS_PER_SECOND as i128 / rate as i128) as i64);
                         g *= snd.fade_gain(tl_t, clip.start, clip.end());
                         if !snd.keys.is_empty() {
-                            let src = clip.source_in + Time(((tl_t - clip.start).0 as f64 * speed).round() as i64);
-                            g *= snd.key_gain(src);
+                            g *= snd.key_gain(clip.source_at(tl_t));
                         }
                         g *= if k % 2 == 0 { pan_l } else { pan_r };
                     }
@@ -292,6 +312,47 @@ impl AudioMixer {
     }
 }
 
+/// Nested clips sound as the clips inside them.
+fn open_groups(tl: Timeline) -> Timeline {
+    if tl.groups.is_empty() {
+        tl
+    } else {
+        qassa_timeline::unfold_groups(&tl)
+    }
+}
+
+/// A clip on a speed curve, like tape: the sound follows the picture's
+/// speed, its pitch going down in slow motion and up when fast. Fills `out`
+/// (stereo) from timeline sample `lo`.
+fn varispeed(decoder: &mut AudioDecoder, clip: &qassa_timeline::Clip, rate: u32, lo: i64, out: &mut [f32]) -> qassa_media::MediaResult<()> {
+    const STEP: usize = 256;
+    let frames = out.len() / 2;
+    let at = |k: usize| {
+        let t = Time(((lo + k as i64) as i128 * TICKS_PER_SECOND as i128 / rate as i128) as i64);
+        clip.source_at(t).0 as f64 * rate as f64 / TICKS_PER_SECOND as f64
+    };
+    let mut buf = Vec::new();
+    let mut k = 0;
+    while k < frames {
+        let len = STEP.min(frames - k);
+        let (a, b) = (at(k), at(k + len));
+        let first = a.min(b).floor() as i64 - 1;
+        let count = (a.max(b).ceil() as i64 - first + 3).max(2) as usize;
+        buf.resize(count * 2, 0.0);
+        decoder.read(first.max(0), &mut buf)?;
+        for j in 0..len {
+            let p = a + (b - a) * j as f64 / len as f64 - first.max(0) as f64;
+            let i = (p.floor().max(0.0) as usize).min(count - 2);
+            let f = (p - i as f64).clamp(0.0, 1.0) as f32;
+            for c in 0..2 {
+                out[(k + j) * 2 + c] = buf[i * 2 + c] * (1.0 - f) + buf[(i + 1) * 2 + c] * f;
+            }
+        }
+        k += len;
+    }
+    Ok(())
+}
+
 /// How long the fade at each audio cut is: short enough to hear as a cut,
 /// long enough to stop the click.
 pub const EDGE_FADE_MS: i64 = 5;
@@ -303,6 +364,7 @@ fn continues(prev: &qassa_timeline::Clip, next: &qassa_timeline::Clip) -> bool {
         && prev.end() == next.start
         && prev.asset == next.asset
         && prev.speed == next.speed
+        && prev.ramp == next.ramp
         && prev.clean_voice == next.clean_voice
         && prev.voice == next.voice
         && prev.source_in + prev.scaled(prev.duration) == next.source_in

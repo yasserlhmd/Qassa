@@ -5,6 +5,7 @@
 //! bytes (8-byte header: width and height as little-endian u32, then RGBA).
 
 mod ads;
+mod advanced;
 mod basics;
 mod brand;
 mod captions;
@@ -590,6 +591,12 @@ pub fn run() {
             library::find(app);
             fonts::set_dir(app);
             models::set_key_dir(app.handle());
+            // Installed plugins are kept with the app's own files, not its caches.
+            if let Ok(dir) = basics::made_dir(app.handle(), "plugins") {
+                for (bad, why) in qassa_plugins::set_folder(dir) {
+                    eprintln!("plugin {} left out: {why}", bad.display());
+                }
+            }
             // Cleaned voices are a cache: keep them with the app's other caches.
             if let Ok(dir) = app.path().app_cache_dir() {
                 qassa_engine::voice::set_cache_dir(dir.join("voice"));
@@ -660,6 +667,12 @@ pub fn run() {
             textedit::remove_takes,
             basics::freeze_frame,
             basics::reverse_clip,
+            advanced::pin_to,
+            advanced::group_clips,
+            advanced::ungroup,
+            advanced::list_plugins,
+            advanced::install_plugin,
+            advanced::uninstall_plugin,
             basics::import_lut,
             basics::voice_start,
             basics::voice_level,
