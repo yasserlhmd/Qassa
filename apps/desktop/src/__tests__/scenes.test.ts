@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  adBeats, audiogram, brollPlace, coverPoint, darker, fitPlan, fitSeconds, isQuote, kenBurns, kinetic, listCards, looksFor, lyrics, makerSays,
+  adBeats, audiogram, beatCutOk, brollFit, brollPlace, coverPoint, cyclePhotos, sceneErrorKey, darker, fitPlan, fitSeconds, isQuote, kenBurns, kinetic, listCards, looksFor, lyrics, makerSays,
   numberLines, palettes, parseList, parseQuote, photoStory, planSeconds, productAd, scriptFrom, scriptLines, splitLines, NEW_VIDEO, KINDS, HAVES,
   type SceneLook,
 } from "../sceneMath";
@@ -182,5 +182,47 @@ describe("no filming: ads over audio and languages", () => {
     expect(textLang("مرحبا hello يا", "en")).toBe("ar");
     expect(textLang("hello", "ar")).toBe("en");
     expect(textLang("123", "ar")).toBe("ar");
+  });
+});
+
+describe("no filming: review fixes", () => {
+  const voiced = (place = NEW_VIDEO) =>
+    kinetic({ lang: "en", place, look: look("line", "blur"), lines: ["One.", "Two."], voices: [{ path: "/1.wav", seconds: 2 }, { path: "/2.wav", seconds: 2 }] });
+
+  it("instead of a short stretch, read-aloud scenes keep their length and the stretch grows", () => {
+    const plan = brollFit(voiced(), brollPlace("instead", 0, [10, 11], 0), true);
+    expect(plan.place).toEqual({ mode: "replace", at: 10, until: 10 + planSeconds(plan) });
+    expect(planSeconds(plan)).toBeCloseTo(4.6);
+    expect(plan.captions).toBeNull();
+  });
+
+  it("without sound, scenes are fitted to the stretch picked", () => {
+    const silent = listCards({ ...en, heading: "", items: ["a", "b"], look: look("card", "fill") });
+    const plan = brollFit(silent, brollPlace("instead", 0, [10, 16], 0), true);
+    expect(planSeconds(plan)).toBeCloseTo(6);
+    expect(plan.place.until).toBe(16);
+  });
+
+  it("every scenes error has plain words", () => {
+    for (const code of ["photo", "audio", "busy", "empty", "noMain", "noStretch", "place"]) expect(sceneErrorKey(code)).toBeTruthy();
+    expect(sceneErrorKey(null)).toBeNull();
+  });
+
+  it("the beat cut is skipped when words sit on the photos", () => {
+    const photos = [{ path: "/a.jpg", width: 10, height: 10, face: null }, { path: "/b.jpg", width: 10, height: 10, face: null }];
+    const frame = { w: 1080, h: 1920 };
+    expect(beatCutOk(photoStory({ ...en, frame, look: look("line", "fill"), photos }))).toBe(true);
+    expect(beatCutOk(photoStory({ ...en, frame, look: look("line", "fill"), photos, lines: ["Day one", "Day two"] }))).toBe(false);
+  });
+
+  it("a photo-story ad keeps every part, its call to action too, reusing the photos", () => {
+    const photos = [{ path: "/a.jpg", width: 10, height: 10, face: null }, { path: "/b.jpg", width: 10, height: 10, face: null }];
+    const lines = ["Hook", "Problem", "Fix", "Buy now"];
+    const plan = photoStory({ ...en, frame: { w: 1080, h: 1920 }, look: look("line", "fill"), photos: cyclePhotos(photos, lines.length), lines });
+    expect(plan.scenes).toHaveLength(4);
+    expect(plan.titles.map((t) => t.text)).toContain("Buy now");
+    expect(plan.scenes.map((s) => (s.background as { path: string }).path)).toEqual(["/a.jpg", "/b.jpg", "/a.jpg", "/b.jpg"]);
+    expect(cyclePhotos(photos, 1)).toHaveLength(2);
+    expect(cyclePhotos([], 3)).toEqual([]);
   });
 });

@@ -498,5 +498,7 @@ export const sceneApi = {
     return toImage(await invoke<ArrayBuffer>("scene_preview", { background, focus, width, height }));
   },
   /** Puts the plan on the open project's timeline, one undo step ("Add scenes"). */
-  place: (plan: ScenePlan) => invoke<Snapshot>("scene_place", { plan }),
+  /** Puts the plan on the open video; given `newVideo`, makes that video
+   * with the plan in it (only once it worked) and opens it. */
+  place: (plan: ScenePlan, newVideo?: { format: VideoFormat; name: string }) => invoke<Snapshot>("scene_place", { plan, newVideo: newVideo ?? null }),
 };

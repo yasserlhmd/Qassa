@@ -221,6 +221,37 @@ export function fitPlan(plan: ScenePlan, total: number): ScenePlan {
 
 export const planSeconds = (plan: ScenePlan) => plan.scenes.reduce((a, s) => a + s.seconds, 0);
 
+/** A B-roll plan put at `place`: without sound it is fitted to a stretch
+ * picked; with sound (read aloud, a recording) it keeps its length, and
+ * the stretch grows to hold it rather than run into what follows. */
+export function brollFit(plan: ScenePlan, place: ScenePlace, stretch: boolean): ScenePlan {
+  if (stretch && plan.audio.length === 0) return { ...fitPlan(plan, place.until - place.at), place, captions: null };
+  return { ...plan, place: { ...place, until: Math.max(place.until, place.at + planSeconds(plan)) }, captions: null };
+}
+
+/** Whether a photo story's cuts can move onto the music's beat: only when
+ * no words sit on its photos (they would be left behind). */
+export const beatCutOk = (plan: ScenePlan) => plan.scenes.length >= 2 && plan.titles.length === 0;
+
+/** `n` photos from the ones given, used again in turn when there are fewer. */
+export function cyclePhotos<T>(photos: T[], n: number): T[] {
+  return photos.length === 0 ? [] : Array.from({ length: Math.max(n, photos.length) }, (_, i) => photos[i % photos.length]);
+}
+
+/** The words shown for a scenes error code (null: show it as it is). */
+export function sceneErrorKey(code: string | null): string | null {
+  const keys: Record<string, string> = {
+    photo: "nfErrPhoto",
+    audio: "nfErrAudio",
+    busy: "ideaErrBusy",
+    empty: "nfErrEmpty",
+    noMain: "nfErrNoMain",
+    noStretch: "nfErrNoStretch",
+    place: "nfErrPlace",
+  };
+  return code ? (keys[code] ?? null) : null;
+}
+
 /** Where B-roll goes: over the stretch picked (exactly), else from the playhead for as long as it lasts. */
 export function brollPlace(over: "top" | "instead", playhead: number, stretch: [number, number] | null, seconds: number): ScenePlace {
   const [at, until] = stretch && stretch[1] - stretch[0] > 0.2 ? stretch : [playhead, playhead + seconds];

@@ -14,10 +14,10 @@
 use crate::{snapshot, Shared, Snapshot};
 use qassa_engine::Engine;
 use qassa_media::{RgbaFrame, VideoDecoder};
-use qassa_speech::align::{align, line_reports, script_true_words, script_words, split_take, LineStatus};
+use qassa_speech::align::{align, line_reports, normalize, script_true_words, script_words, split_take, LineStatus, Pair};
 use qassa_timeline::{
-    retime_line, AiMade, Asset, AssetKind, CaptionStyle, Clip, FocusKey, Framing, Id, Layout, Motion, MotionKey, Op, Time, Title, TitleLook, TitleMotion,
-    Track, TrackKind, Transcript, Transition, TransitionKind, Word,
+    AiMade, Asset, AssetKind, CaptionStyle, Clip, FocusKey, Framing, Id, Layout, Motion, MotionKey, Op, Time, Title, TitleLook, TitleMotion, Track, TrackKind,
+    Transcript, Transition, TransitionKind, Word,
 };
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -374,26 +374,40 @@ pub fn draw(bg: &Background, focus: Option<[f32; 2]>, w: u32, h: u32) -> Result<
 
 /// The peaks (0 to 255, `per_second` a second) from `from` to `to` seconds
 /// drawn as bars, `h` high, starting `pad` pixels in; `rate` pixels per second.
+/// The padding shows the sound just before and after (silent only before
+/// the file starts and after it ends), and the bars sit on a grid fixed in
+/// time, so strips cut from one sound join without a jump.
 pub fn wave_strip(peaks: &[u8], per_second: u32, (from, to): (f64, f64), h: u32, pad: u32, rate: f64, (colour, back): ([u8; 3], [u8; 3])) -> RgbaFrame {
     let w = (pad as f64 * 2.0 + rate * (to - from)).ceil().max(2.0) as u32;
     let mut f = fade(w, h, back, back);
-    let bar = 3u32;
-    let gap = 2u32;
-    let mut x = pad;
-    while x + bar <= w.saturating_sub(pad) {
-        let t0 = from + (x - pad) as f64 / rate;
-        let t1 = from + (x - pad + bar + gap) as f64 / rate;
-        let (i0, i1) = ((t0 * per_second as f64) as usize, ((t1 * per_second as f64).ceil() as usize).max((t0 * per_second as f64) as usize + 1));
-        let peak = peaks.get(i0..i1.min(peaks.len())).and_then(|p| p.iter().max().copied()).unwrap_or(0) as f32 / 255.0;
-        let tall = ((peak.sqrt() * 0.86 + 0.06) * h as f32).round() as u32;
-        let top = (h - tall.min(h)) / 2;
-        for yy in top..top + tall.min(h) {
-            for xx in x..x + bar {
+    let (bar, gap) = (3u32, 2u32);
+    if rate <= 0.0 || per_second == 0 {
+        return f;
+    }
+    let step = (bar + gap) as f64 / rate;
+    let length = peaks.len() as f64 / per_second as f64;
+    let first = ((from - pad as f64 / rate) / step).floor().max(0.0) as i64;
+    let last = ((to + pad as f64 / rate) / step).ceil() as i64;
+    for k in first..=last {
+        let t0 = k as f64 * step;
+        if t0 >= length {
+            break;
+        }
+        let x = (pad as f64 + (t0 - from) * rate).round() as i64;
+        if x < 0 || x + bar as i64 > w as i64 {
+            continue;
+        }
+        let i0 = (t0 * per_second as f64) as usize;
+        let i1 = (((t0 + step) * per_second as f64).ceil() as usize).max(i0 + 1).min(peaks.len());
+        let peak = peaks.get(i0..i1).and_then(|p| p.iter().max().copied()).unwrap_or(0) as f32 / 255.0;
+        let tall = (((peak.sqrt() * 0.86 + 0.06) * h as f32).round() as u32).min(h);
+        let top = (h - tall) / 2;
+        for yy in top..top + tall {
+            for xx in x as u32..x as u32 + bar {
                 let i = ((yy * w + xx) * 4) as usize;
                 f.data[i..i + 3].copy_from_slice(&colour);
             }
         }
-        x += bar + gap;
     }
     f
 }
@@ -412,11 +426,33 @@ pub fn wave_focus(strip_w: u32, view: u32, rate: f64, seconds: f64) -> Framing {
 
 // ---- Words ----
 
+/// A line's words as captions show them: a mark standing alone (a "؟",
+/// a pause mark "ۚ", a "—") sticks to the word before, or to the word after
+/// when it opens the line ("۞"). Counts as the script matching does.
+pub fn line_words(line: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut opening = String::new();
+    for w in line.split_whitespace() {
+        if !normalize(w).is_empty() {
+            out.push(if opening.is_empty() { w.to_owned() } else { format!("{} {w}", std::mem::take(&mut opening)) });
+        } else if let Some(last) = out.last_mut() {
+            last.push(' ');
+            last.push_str(w);
+        } else {
+            if !opening.is_empty() {
+                opening.push(' ');
+            }
+            opening.push_str(w);
+        }
+    }
+    out
+}
+
 /// The last word of each line lasts until the next line's first word
 /// starts (and a moment longer), so captions show one whole line at a time.
 /// `lines` must give exactly `words`' words, else nothing changes.
 pub fn hold_lines(words: &mut [Word], lines: &[String]) {
-    let counts: Vec<usize> = lines.iter().map(|l| l.split_whitespace().count()).filter(|n| *n > 0).collect();
+    let counts: Vec<usize> = lines.iter().map(|l| line_words(l).len()).filter(|n| *n > 0).collect();
     if counts.iter().sum::<usize>() != words.len() {
         return;
     }
@@ -429,24 +465,60 @@ pub fn hold_lines(words: &mut [Word], lines: &[String]) {
     }
 }
 
+/// `texts` spread from `a` to `b` by length.
+fn spread(texts: &[String], a: Time, b: Time) -> Vec<Word> {
+    let b = b.max(a + Time(texts.len().max(1) as i64));
+    let weights: Vec<i64> = texts.iter().map(|t| t.chars().count() as i64 + 1).collect();
+    let total: i64 = weights.iter().sum::<i64>().max(1);
+    let span = (b - a).0;
+    let mut used = 0;
+    texts
+        .iter()
+        .zip(&weights)
+        .map(|(t, w)| {
+            let start = a + Time((span as i128 * used as i128 / total as i128) as i64);
+            used += w;
+            Word::new(t.clone(), start, a + Time((span as i128 * used as i128 / total as i128) as i64))
+        })
+        .collect()
+}
+
 /// The words of a sound file: its lines (known exactly: typed, or read
 /// aloud from them) on the timing heard when every line was heard clearly,
 /// else spread over each line's part of the sound by length; or what was
-/// heard when there are no lines.
+/// heard when there are no lines. Marks stay as typed.
 pub fn words_for(lines: &[String], heard: &[Word], length: Time, hold: bool) -> Vec<Word> {
-    let lines: Vec<String> = lines.iter().map(|l| l.trim().to_owned()).filter(|l| !l.is_empty()).collect();
+    let lines: Vec<String> = lines.iter().map(|l| l.trim().to_owned()).filter(|l| !line_words(l).is_empty()).collect();
     if lines.is_empty() {
         return heard.to_vec();
     }
+    let typed: Vec<String> = lines.iter().flat_map(|l| line_words(l)).collect();
     let (script_lines, script) = script_words(&lines.join("\n"));
     let pairs = align(&script, heard);
     let reports = line_reports(&script_lines, &script, heard, &pairs, length);
     let clear = !heard.is_empty() && reports.iter().all(|r| r.status == LineStatus::Good);
     let mut words = if clear {
-        script_true_words(&script, heard, &pairs)
+        let mut words = script_true_words(&script, heard, &pairs);
+        if typed.len() == script.len() {
+            // Each script word as typed, an opening mark included.
+            let mut i = 0;
+            for p in &pairs {
+                match *p {
+                    Pair::Said { s, .. } => {
+                        if words[i].text == script[s].text {
+                            words[i].text = typed[s].clone();
+                        }
+                        i += 1;
+                    }
+                    Pair::Extra { .. } => i += 1,
+                    Pair::Missed { .. } => {}
+                }
+            }
+        }
+        words
     } else {
         let parts = split_take(&lines, heard, length);
-        lines.iter().zip(&parts).flat_map(|(text, (a, b))| retime_line(&[Word::new("x", *a, (*b).max(*a + Time(1)))], text)).collect()
+        lines.iter().zip(&parts).flat_map(|(text, (a, b))| spread(&line_words(text), *a, *b)).collect()
     };
     if hold {
         hold_lines(&mut words, &lines);
@@ -456,9 +528,10 @@ pub fn words_for(lines: &[String], heard: &[Word], length: Time, hold: bool) -> 
 
 // ---- Placing ----
 
-/// The main track: the first video track that is not on top.
+/// The main track: the bottom video track (tracks on top, waveforms and
+/// cut-out photos are all above it).
 fn main_track(tl: &qassa_timeline::Timeline) -> Option<&Track> {
-    tl.tracks.iter().find(|t| t.kind == TrackKind::Video && !t.name.starts_with("On top"))
+    tl.tracks.iter().rev().find(|t| t.kind == TrackKind::Video)
 }
 
 /// A track of `kind` named `name…` free from `a` to `b`, or a new one (its
@@ -552,6 +625,7 @@ pub fn plan_ops(engine: &mut Engine, plan: &Plan, ready: &Ready) -> Result<Vec<O
     let mut made: Vec<Track> = Vec::new();
     let total: f64 = plan.scenes.iter().map(|s| s.seconds.max(0.1)).sum();
     let place = plan.place;
+    let mut replace_end: Option<Time> = None;
     let (origin, track) = match place.mode {
         Mode::End => {
             let track = match main_track(&tl) {
@@ -578,6 +652,10 @@ pub fn plan_ops(engine: &mut Engine, plan: &Plan, ready: &Ready) -> Result<Vec<O
             if b <= a {
                 return Err(code("noStretch"));
             }
+            // Scenes longer than the stretch (read aloud) take the time they need.
+            let needed: Time = plan.scenes.iter().fold(Time::ZERO, |t, s| t + Time::from_seconds(s.seconds.max(0.1)));
+            let b = b.max(a + needed);
+            replace_end = Some(b);
             ops.extend(clear_ops(engine, &main, a, b));
             (a, main.id.clone())
         }
@@ -586,7 +664,7 @@ pub fn plan_ops(engine: &mut Engine, plan: &Plan, ready: &Ready) -> Result<Vec<O
     // Pictures, one after another; the last fills a replaced stretch exactly.
     let mut added: Vec<Id> = Vec::new();
     let mut at = origin;
-    let end = if place.mode == Mode::Replace { Some(Time::from_seconds(place.until)) } else { None };
+    let end = replace_end;
     for (i, (scene, picture)) in plan.scenes.iter().zip(&ready.pictures).enumerate() {
         if !added.contains(&picture.id) {
             ops.push(Op::AddAsset { asset: picture.clone() });
@@ -722,16 +800,77 @@ fn asset(path: &Path) -> Result<Asset, String> {
     qassa_media::asset_from_file("scene", path).map_err(|e| e.to_string())
 }
 
-/// Puts a plan on the open project's timeline, one undo step.
+/// A new video to make the scenes in: its shape and name.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewVideo {
+    pub format: String,
+    pub name: String,
+}
+
+/// Gives each read file its id in `engine` and puts the plan on its
+/// timeline, one undo step.
+fn apply_plan(
+    engine: &mut Engine,
+    plan: &Plan,
+    mut pictures: Vec<Asset>,
+    mut cutouts: Vec<Option<(Asset, Layout, String)>>,
+    mut audio: Vec<(Asset, Option<Transcript>)>,
+    mut waves: Vec<Vec<(Asset, f64, f64, Framing)>>,
+) -> Result<(), String> {
+    let mut ids: Vec<(String, Id)> = Vec::new();
+    for p in pictures.iter_mut() {
+        // A still used by several scenes is one asset.
+        p.id = match ids.iter().find(|(path, _)| *path == p.path) {
+            Some((_, id)) => id.clone(),
+            None => {
+                let id = engine.new_id("asset");
+                ids.push((p.path.clone(), id.clone()));
+                id
+            }
+        };
+    }
+    for (a, ..) in cutouts.iter_mut().flatten() {
+        a.id = engine.new_id("asset");
+    }
+    for (a, _) in audio.iter_mut() {
+        a.id = engine.new_id("asset");
+    }
+    for (a, ..) in waves.iter_mut().flatten() {
+        a.id = engine.new_id("asset");
+    }
+    let ready = Ready { pictures, cutouts, audio, waves };
+    let ops = plan_ops(engine, plan, &ready)?;
+    // Anything the timeline refuses (an overlap) is said in plain words.
+    engine.apply_ops(SCENES_LABEL, ops).map_err(|_| code("place"))?;
+    Ok(())
+}
+
+/// Puts a plan on the open project's timeline, one undo step; or, given
+/// `new_video`, makes that video with the plan in it and opens it. The
+/// video is made only once everything is drawn and placed, so a failure
+/// leaves no empty project behind.
 #[tauri::command(async)]
-pub fn scene_place(app: AppHandle, engine: Shared, plan: Plan) -> Result<Snapshot, String> {
+pub fn scene_place(
+    app: AppHandle,
+    engine: Shared,
+    player: tauri::State<crate::player::AudioPlayer>,
+    plan: Plan,
+    new_video: Option<NewVideo>,
+) -> Result<Snapshot, String> {
     if plan.scenes.is_empty() {
         return Err(code("empty"));
     }
-    let (w, h) = {
-        let engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
-        let s = &engine.timeline().settings;
-        (s.width, s.height)
+    let (w, h) = match &new_video {
+        Some(v) => {
+            let s = crate::projects::settings_for(&v.format)?;
+            (s.width, s.height)
+        }
+        None => {
+            let engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
+            let s = &engine.timeline().settings;
+            (s.width, s.height)
+        }
     };
     let dir = crate::basics::made_dir(&app, "stills")?;
     let stamp = crate::basics::stamp().to_string();
@@ -800,31 +939,26 @@ pub fn scene_place(app: AppHandle, engine: Shared, plan: Plan) -> Result<Snapsho
         }
         waves.push(strips);
     }
-    let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
-    let mut ids: Vec<(String, Id)> = Vec::new();
-    for p in pictures.iter_mut() {
-        // A still used by several scenes is one asset.
-        p.id = match ids.iter().find(|(path, _)| *path == p.path) {
-            Some((_, id)) => id.clone(),
-            None => {
-                let id = engine.new_id("asset");
-                ids.push((p.path.clone(), id.clone()));
-                id
+    if let Some(v) = new_video {
+        let mut made = crate::projects::create(&app, &v.format, &v.name, None)?;
+        let path = made.path().map(Path::to_path_buf);
+        let placed = apply_plan(&mut made, &plan, pictures, cutouts, audio, waves).and_then(|_| match &path {
+            Some(p) => made.save_as(p.clone()).map_err(|e| e.to_string()),
+            None => Ok(()),
+        });
+        if let Err(e) = placed {
+            if let Some(p) = path {
+                let _ = std::fs::remove_file(p);
             }
-        };
+            return Err(e);
+        }
+        player.stop();
+        let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
+        *engine = made;
+        return Ok(snapshot(&engine));
     }
-    for (a, ..) in cutouts.iter_mut().flatten() {
-        a.id = engine.new_id("asset");
-    }
-    for (a, _) in audio.iter_mut() {
-        a.id = engine.new_id("asset");
-    }
-    for (a, ..) in waves.iter_mut().flatten() {
-        a.id = engine.new_id("asset");
-    }
-    let ready = Ready { pictures, cutouts, audio, waves };
-    let ops = plan_ops(&mut engine, &plan, &ready)?;
-    engine.apply_ops(SCENES_LABEL, ops).map_err(|e| e.to_string())?;
+    let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
+    apply_plan(&mut engine, &plan, pictures, cutouts, audio, waves)?;
     Ok(snapshot(&engine))
 }
 
@@ -953,6 +1087,44 @@ mod tests {
     }
 
     #[test]
+    fn marks_standing_alone_stay_with_their_words_and_lines_still_hold() {
+        assert_eq!(line_words("۞ بِسْمِ اللَّهِ ۚ الرَّحْمَٰنِ"), vec!["۞ بِسْمِ", "اللَّهِ ۚ", "الرَّحْمَٰنِ"]);
+        assert_eq!(line_words("من ذا — ؟"), vec!["من", "ذا — ؟"]);
+        let lines = vec!["۞ بِسْمِ اللَّهِ ۚ الرَّحْمَٰنِ".to_owned(), "من ذا ؟".to_owned()];
+        let words = words_for(&lines, &[], Time::from_seconds(4.0), true);
+        assert_eq!(words.iter().map(|w| w.text.as_str()).collect::<Vec<_>>(), vec!["۞ بِسْمِ", "اللَّهِ ۚ", "الرَّحْمَٰنِ", "من", "ذا ؟"]);
+        assert!(words[2].end > words[3].start, "the first line is held until the second starts");
+        // Heard clearly: the heard timing, the typed words (the opening mark too).
+        let heard: Vec<Word> = ["بسم", "الله", "الرحمن", "من", "ذا"]
+            .iter()
+            .enumerate()
+            .map(|(i, w)| Word::new(*w, Time::from_seconds(i as f64 * 0.6), Time::from_seconds(i as f64 * 0.6 + 0.5)))
+            .collect();
+        let words = words_for(&lines, &heard, Time::from_seconds(4.0), true);
+        assert_eq!(words[0].text, "۞ بِسْمِ");
+        assert_eq!(words.len(), 5);
+        assert!(words[2].end > words[3].start);
+    }
+
+    #[test]
+    fn waveform_strips_join_without_a_jump() {
+        let peaks: Vec<u8> = (0..50 * 130).map(|i| ((i * 37) % 251) as u8).collect();
+        let (pad, rate, h) = (100u32, 200.0 / 6.0, 20u32);
+        let colours = ([255, 255, 255], [0, 0, 0]);
+        let a = wave_strip(&peaks, 50, (0.0, 60.0), h, pad, rate, colours);
+        let b = wave_strip(&peaks, 50, (60.0, 120.0), h, pad, rate, colours);
+        // The box at the end of one strip shows what the next shows at its start.
+        let end = (rate * 60.0).round() as u32;
+        let column = |f: &RgbaFrame, x: u32| (0..h).map(|y| f.data[((y * f.width + x) * 4) as usize]).collect::<Vec<_>>();
+        for x in 0..pad * 2 {
+            assert_eq!(column(&a, end + x), column(&b, x), "column {x}");
+        }
+        assert!((pad..pad * 2).any(|x| column(&b, x - pad).contains(&255)), "the padding shows sound before");
+        // Before the file starts there is nothing.
+        assert!((0..pad - 3).all(|x| !column(&a, x).contains(&255)));
+    }
+
+    #[test]
     fn a_new_video_gets_pictures_voice_words_and_titles_in_order() {
         let mut engine = Engine::default();
         let plan = Plan {
@@ -1014,6 +1186,41 @@ mod tests {
         assert_eq!(tl.tracks[0].clips.iter().map(|c| secs(c.start)).collect::<Vec<_>>(), vec![3.0, 4.0]);
         assert_eq!(tl.tracks[1].clips.len(), 1);
         assert_eq!(secs(tl.tracks[1].clips[0].duration), 10.0);
+    }
+
+    #[test]
+    fn b_roll_instead_takes_the_time_its_voice_needs() {
+        let mut engine = filmed();
+        // Read aloud, the scenes last 3 s; the stretch picked is 1 s.
+        let plan = Plan { place: Place { mode: Mode::Replace, at: 2.0, until: 3.0 }, scenes: vec![scene(1.0), scene(2.0)], ..Default::default() };
+        let ready = Ready { pictures: vec![image("a"), image("b")], cutouts: vec![None, None], audio: vec![], waves: vec![] };
+        let ops = plan_ops(&mut engine, &plan, &ready).unwrap();
+        engine.apply_ops(SCENES_LABEL, ops).unwrap();
+        let spans: Vec<(f64, f64)> = engine.timeline().tracks[0].clips.iter().map(|c| (secs(c.start), secs(c.duration))).collect();
+        assert_eq!(spans, vec![(0.0, 2.0), (2.0, 1.0), (3.0, 2.0), (5.0, 5.0)]);
+    }
+
+    #[test]
+    fn the_main_track_is_the_bottom_one_whatever_is_on_top() {
+        let mut engine = filmed();
+        let mut wave = Track::new("wave", TrackKind::Video);
+        wave.name = "Waveform".into();
+        engine.apply_ops("Add", vec![Op::AddTrack { index: 0, track: wave }]).unwrap();
+        let plan = Plan { place: Place { mode: Mode::Replace, at: 2.0, until: 4.0 }, scenes: vec![scene(2.0)], ..Default::default() };
+        let ready = Ready { pictures: vec![image("a")], cutouts: vec![None], audio: vec![], waves: vec![] };
+        let ops = plan_ops(&mut engine, &plan, &ready).unwrap();
+        engine.apply_ops(SCENES_LABEL, ops).unwrap();
+        let tl = engine.timeline();
+        assert!(tl.tracks[0].clips.is_empty(), "nothing lands on the waveform track");
+        assert_eq!(tl.tracks[1].clips.len(), 3);
+        // At the end, too: after the filmed video, on its track.
+        let plan = Plan { scenes: vec![scene(1.0)], ..Default::default() };
+        let ready = Ready { pictures: vec![image("c")], cutouts: vec![None], audio: vec![], waves: vec![] };
+        let ops = plan_ops(&mut engine, &plan, &ready).unwrap();
+        engine.apply_ops(SCENES_LABEL, ops).unwrap();
+        let main = &engine.timeline().tracks[1];
+        assert_eq!(main.clips.len(), 4);
+        assert_eq!(secs(main.clips[3].start), 10.0);
     }
 
     #[test]

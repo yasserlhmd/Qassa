@@ -1729,6 +1729,11 @@ const en = {
   nfErrPhoto: "That photo can't be opened. Try another one.",
   nfErrAudio: "That audio can't be opened. Try another file.",
   nfErrAd: "The ad couldn't be written from that. Add the name and what it does.",
+  nfErrEmpty: "There's nothing to make yet. Add your words, photos or audio first.",
+  nfErrNoMain: "This video has no pictures to swap. Pick On top instead.",
+  nfErrNoStretch: "Pick a part of your video first, or move the playhead.",
+  nfErrPlace: "The scenes don't fit there. Try On top, or another spot.",
+  nfCheckFailed: "The ad couldn't be checked. Write it again to try once more.",
   "op:Add scenes": "add scenes",
 };
 
@@ -3457,6 +3462,11 @@ const ar: Record<Key, string> = {
   nfErrPhoto: "تعذّر فتح الصورة. جرّب صورة أخرى.",
   nfErrAudio: "تعذّر فتح الصوت. جرّب ملفًا آخر.",
   nfErrAd: "تعذّرت كتابة الإعلان. أضف الاسم وماذا يفعل.",
+  nfErrEmpty: "لا شيء لصنعه بعد. أضف كلماتك أو صورك أو صوتك أولًا.",
+  nfErrNoMain: "لا صور في هذا الفيديو لاستبدالها. اختر «فوقه» بدلًا من ذلك.",
+  nfErrNoStretch: "اختر جزءًا من الفيديو أولًا، أو حرّك مؤشر التشغيل.",
+  nfErrPlace: "المشاهد لا تتسع هنا. جرّب «فوقه» أو مكانًا آخر.",
+  nfCheckFailed: "تعذّر فحص الإعلان. اكتبه مرة أخرى للمحاولة من جديد.",
   "op:Add scenes": "إضافة المشاهد",
 };
 

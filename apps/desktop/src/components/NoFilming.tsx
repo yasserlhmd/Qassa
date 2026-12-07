@@ -9,8 +9,8 @@ import { offered as deviceOffers } from "../platform";
 import { voicesFor } from "../ideaMath";
 import { adErrorCode, defaultBrief, finalScript, sortIssues, type AdBrief, type AdIssue, type AdLang, type AdScript, type BeatKind, type ProductCard } from "../adsMath";
 import {
-  adBeats, adLines, audiogram, beatTitles, brollPlace, cssFade, fitPlan, FRAMES, isQuote, KINDS, kinetic, listCards, looksFor, lyrics, NEW_VIDEO,
-  parseList, parseQuote, peaksSeconds, photoStory, planSeconds, productAd, sceneErrorCode, sceneName, scriptFrom, scriptLines, splitLines, textLang,
+  adBeats, adLines, audiogram, beatCutOk, beatTitles, brollFit, brollPlace, cssFade, cyclePhotos, FRAMES, isQuote, KINDS, kinetic, listCards, looksFor, lyrics, NEW_VIDEO,
+  parseList, parseQuote, peaksSeconds, photoStory, planSeconds, productAd, sceneErrorCode, sceneErrorKey, sceneName, scriptFrom, scriptLines, splitLines, textLang,
   HAVES, type AdBeat, type Background, type Digits, type Frame, type Have, type PhotoInfo, type SceneKind, type SceneLook, type ScenePlace, type ScenePlan, type Voice,
 } from "../sceneMath";
 import { MoreOptions } from "./MoreOptions";
@@ -58,7 +58,7 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
     (e: unknown) => {
       const code = sceneErrorCode(e) ?? (/^idea:(\w+)/.exec(String(e))?.[1] ?? null);
       if (code === "cancelled") return;
-      const key: Key | null = code === "photo" ? "nfErrPhoto" : code === "audio" ? "nfErrAudio" : code === "busy" ? "ideaErrBusy" : adErrorCode(e) ? "nfErrAd" : null;
+      const key = (sceneErrorKey(code) as Key | null) ?? (adErrorCode(e) ? "nfErrAd" : null);
       showError(key ? t(key) : e);
     },
     [showError, t],
@@ -93,6 +93,15 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
   const [adPlan, setAdPlan] = useState<{ card: ProductCard; brief: AdBrief; script: AdScript } | null>(null);
   const [edits, setEdits] = useState<Record<number, string>>({});
   const [issues, setIssues] = useState<AdIssue[] | null>(null);
+  const [checkFailed, setCheckFailed] = useState(false);
+  // Closed while making: nothing opens.
+  const live = useRef(true);
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
 
   // Voices
   const [voices, setVoices] = useState<TtsVoice[]>([]);
@@ -105,7 +114,8 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
   const scriptLang: AdLang = textLang(words || text || lines, broll?.lang ?? lang);
   const offered = useMemo(() => voicesFor(voices, scriptLang).slice(0, 3), [voices, scriptLang]);
   // A computer voice is picked first where one reads; one in another language gives way.
-  const voiceId = picked === OWN || picked === NONE || offered.some((v) => v.id === picked) ? (picked as string) : (offered[0]?.id ?? NONE);
+  const ownOffered = kind === "kinetic" && !broll;
+  const voiceId = (picked === OWN && ownOffered) || picked === NONE || offered.some((v) => v.id === picked) ? (picked as string) : (offered[0]?.id ?? NONE);
   const looks = useMemo(() => looksFor(kind, brand), [kind, brand]);
   const look: SceneLook = looks.find((l) => l.id === lookId) ?? looks[0];
 
@@ -122,6 +132,16 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
   }, []);
 
   function choose(h: Have) {
+    if (h !== have) {
+      // Another answer starts fresh: its own voice, words and ad.
+      setVoiceId(null);
+      setOwn(null);
+      setLines("");
+      setAdPlan(null);
+      setEdits({});
+      setIssues(null);
+      setCheckFailed(false);
+    }
     setHave(h);
     setKind(KINDS[h][0]);
     setLookId(null);
@@ -190,12 +210,17 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
       return;
     }
     let live = true;
+    setIssues(null);
+    setCheckFailed(false);
     const extra = kind === "lyrics" ? splitLines(lines) : [];
     const script = extra.length ? { ...adScript, beats: [...adScript.beats, ...scriptFrom(extra, adScript.seconds).beats] } : adScript;
     const brief = { ...adPlan.brief, usedIt };
     adsApi
       .check(adPlan.card, brief, script, [], { caption: null, paidTag: false, lengthS: 0, placements: brief.placements })
-      .then((found) => live && setIssues(sortIssues(found)), onError);
+      .then(
+        (found) => live && setIssues(sortIssues(found)),
+        () => live && setCheckFailed(true),
+      );
     return () => {
       live = false;
     };
@@ -213,13 +238,13 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
       const l = parseList(text);
       return [l.heading, ...l.items].filter(Boolean);
     }
-    if (kind === "photoStory") return isAd ? beats.map((b) => b.onScreen).slice(0, photos.length) : splitLines(lines).slice(0, photos.length);
+    if (kind === "photoStory") return isAd ? beats.map((b) => b.onScreen) : splitLines(lines).slice(0, photos.length);
     if (kind === "product") return beats.map((b) => b.spoken || b.onScreen);
     return [];
   }, [kind, scriptText, text, lines, beats, isAd, photos.length]);
 
   const ready = (() => {
-    if (isAd && (!adPlan || issues === null || blocking > 0)) return false;
+    if (isAd && (!adPlan || issues === null || checkFailed || blocking > 0)) return false;
     if (kind === "kinetic" || kind === "list") return cardTexts.length > 0 && (voiceId !== OWN || !!own);
     if (kind === "photoStory") return photos.length > 0;
     if (kind === "audiogram") return !!audio;
@@ -256,7 +281,7 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
         return listCards({ ...c, heading: l.heading, items: l.items, look, voices });
       }
       case "photoStory":
-        return photoStory({ ...c, photos, look, frame, lines: cardTexts, voices });
+        return photoStory({ ...c, photos: cyclePhotos(photos, cardTexts.length), look, frame, lines: cardTexts, voices });
       case "audiogram": {
         const plan = audiogram({ ...c, audio: audio!, cover, look });
         return isAd ? { ...plan, titles: beatTitles(beats, audio!.seconds) } : plan;
@@ -278,29 +303,43 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
     try {
       // The slow part first: a Stop or a failure leaves no empty project behind.
       const voicesRead = kind === "photoStory" && !cardTexts.some(Boolean) ? null : await readAloud(cardTexts);
+      if (!live.current) return;
       let plan = buildPlan(voicesRead, broll ? brollPlace(over, 0, null, 0) : NEW_VIDEO);
       if (broll) {
-        const place = brollPlace(over, broll.playhead / TICKS_PER_SECOND, broll.stretch, planSeconds(plan));
-        if (broll.stretch && plan.audio.length === 0) plan = fitPlan(plan, place.until - place.at);
-        plan = { ...plan, place, captions: null };
+        plan = brollFit(plan, brollPlace(over, broll.playhead / TICKS_PER_SECOND, broll.stretch, planSeconds(plan)), !!broll.stretch);
         const snap = await sceneApi.place(plan);
+        // Closed meanwhile: the scenes come off again, and the editor shows that.
+        if (!live.current) {
+          p.onOpen(await api.undo());
+          return;
+        }
         if (plan.scenes.some((s) => s.cutout)) api.prepareBackground().catch(onError);
         setBusy(null);
         p.onOpen(snap);
         return;
       }
       const name = sceneName(text || product || lines || photos.map((ph) => fileName(ph.path)).join(", ") || (audio ? fileName(audio.path) : ""), t("nfDraftName"));
-      await api.createProject(format, name);
-      let snap = await sceneApi.place(plan);
+      // The video is made with its scenes in it, so a failure leaves no empty one.
+      let snap = await sceneApi.place(plan, { format, name });
       if (kind === "photoStory" && music && !voicesRead) {
-        // Music made for the video, and the cuts moved onto its beat.
-        snap = await api.addMusic("upbeat", 1);
-        if (plan.scenes.length >= 2) snap = (await api.cutToBeats().catch(() => ({ snap }))).snap;
+        // Music made for the video, and the cuts moved onto its beat (not
+        // when words sit on the photos: they would be left behind).
+        snap = await api.addMusic("upbeat", 1).catch((e) => {
+          onError(e);
+          return snap;
+        });
+        if (beatCutOk(plan)) snap = (await api.cutToBeats().catch(() => ({ snap }))).snap;
+      }
+      if (!live.current) {
+        // Closed meanwhile: the video stays in the library, unopened.
+        await api.closeProject().catch(() => {});
+        return;
       }
       if (plan.scenes.some((s) => s.cutout)) api.prepareBackground().catch(onError);
       setBusy(null);
       p.onOpen(snap);
     } catch (e) {
+      if (!live.current) return;
       setReading(null);
       setBusy(null);
       onError(e);
@@ -473,7 +512,13 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
                 )}
                 {adPlan && (
                   <div className="ad-issues" data-testid="nf-issues" data-blocking={blocking}>
-                    {issues === null && <p className="panel-note">{t("adChecking")}</p>}
+                    {checkFailed ? (
+                      <p className="panel-note warn" data-testid="nf-check-failed">
+                        {t("nfCheckFailed")}
+                      </p>
+                    ) : (
+                      issues === null && <p className="panel-note">{t("adChecking")}</p>
+                    )}
                     {issues?.length === 0 && <p className="panel-note ok">{t("adAllClear")}</p>}
                     {issues?.map((is, i) => (
                       <div key={i} className={`ad-issue${is.blocks ? " blocks" : ""}`} data-code={is.code}>
@@ -487,7 +532,7 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
               </div>
             )}
 
-            {(kind === "kinetic" || kind === "list" || kind === "product") && voiceChips(kind === "kinetic" && !broll)}
+            {(kind === "kinetic" || kind === "list" || kind === "product") && voiceChips(ownOffered)}
 
             {/* Looks, made from what they gave */}
             <div className="ad-q">
