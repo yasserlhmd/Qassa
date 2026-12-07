@@ -53,6 +53,9 @@ import { currentHook } from "../hookMath";
 // Post pack folder
 import { PostPack } from "./PostPack";
 import "../moreOptions.css";
+// No filming: scenes added to this video
+import { NoFilming } from "./NoFilming";
+import { brollStretch } from "../sceneMath";
 
 const MEDIA_EXTENSIONS = [
   "mp4", "mov", "mkv", "webm", "avi", "m4v",
@@ -108,6 +111,7 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
   // Post pack folder
   const [packing, setPacking] = useState<string[] | null>(null);
   const [clickTest, setClickTest] = useState(false);
+  const [noFilming, setNoFilming] = useState(false);
   // Training wheels (docs/UX.md rules 8 and 12): the main tools first; the
   // rest wait behind "More tools" until someone asks, and stay once they do.
   const [moreTools, setMoreTools] = useState(() => {
@@ -955,6 +959,10 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
               onFound={onMasks}
               onError={onError}
             />
+            <button className="soft icon-text wide-label" onClick={() => setNoFilming(true)} disabled={empty} title={t("nfToolHint")} data-testid="add-scenes">
+              <SparkIcon />
+              <span>{t("nfTool")}</span>
+            </button>
           </span>
         </div>
         <div className="controls-center">
@@ -1105,6 +1113,17 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
         </div>
       )}
       {clickTest && <ClickTest onClose={() => setClickTest(false)} />}
+      {noFilming && (
+        <NoFilming
+          broll={{ playhead, stretch: brollStretch(tl, selected), frame: { w: tl.settings.width, h: tl.settings.height } }}
+          onClose={() => setNoFilming(false)}
+          onOpen={(s) => {
+            setNoFilming(false);
+            update(s);
+          }}
+          onError={onError}
+        />
+      )}
       {slideOffer && !receipt && (
         <div className="toast receipt" role="status" data-testid="slideshow-offer">
           <span>{t("slideshowOffer", { n: slideOffer.length })}</span>
