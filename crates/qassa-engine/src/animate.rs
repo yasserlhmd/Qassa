@@ -40,7 +40,24 @@ fn loop_at(kind: Option<Animate>, t: f32) -> Motion {
         Some(Animate::Wiggle) => Motion { angle: 10.0 * (t * TAU / 0.5).sin(), ..STILL },
         Some(Animate::Spin) => Motion { angle: (t / 2.0).fract() * 360.0, ..STILL },
         Some(Animate::Float) => Motion { dx: 0.03 * (t * TAU / 4.0).sin(), dy: -0.06 * (t * TAU / 2.6).sin(), ..STILL },
+        // Drawing on is not a move: the item stays where it is (see `draw_part`).
+        Some(Animate::Draw) => STILL,
     }
+}
+
+/// How long a line icon takes to draw itself on.
+pub const DRAW_SECONDS: f32 = 0.9;
+
+/// How much of a drawing-on item is drawn `secs` after its start (0 to 1),
+/// in 24 steps so the pictures can be reused; 1 for every other loop.
+pub fn draw_part(kind: Option<Animate>, secs: f32) -> f32 {
+    if kind != Some(Animate::Draw) {
+        return 1.0;
+    }
+    let p = (secs / DRAW_SECONDS).clamp(0.0, 1.0);
+    // Ease out: quick at first, slowing into the last line.
+    let eased = 1.0 - (1.0 - p).powi(2);
+    (eased * 24.0).round() / 24.0
 }
 
 /// `angle` rounded to whole steps, so turning pictures can be reused.
@@ -61,6 +78,18 @@ mod tests {
             assert!(moved, "{kind:?} never moves");
         }
         assert_eq!(motion(None, 1.3), STILL);
+        assert_eq!(motion(Some(Animate::Draw), 0.4), STILL, "drawing on does not move");
+    }
+
+    #[test]
+    fn drawing_on_grows_then_stays_whole() {
+        assert_eq!(draw_part(Some(Animate::Draw), 0.0), 0.0);
+        let parts: Vec<f32> = (0..12).map(|i| draw_part(Some(Animate::Draw), i as f32 * 0.1)).collect();
+        assert!(parts.windows(2).all(|w| w[1] >= w[0]), "{parts:?}");
+        assert_eq!(draw_part(Some(Animate::Draw), DRAW_SECONDS), 1.0);
+        assert_eq!(draw_part(Some(Animate::Draw), 5.0), 1.0);
+        assert_eq!(draw_part(Some(Animate::Bounce), 0.1), 1.0);
+        assert_eq!(draw_part(None, 0.0), 1.0);
     }
 
     #[test]

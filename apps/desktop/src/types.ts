@@ -64,9 +64,11 @@ export interface Title { id: Id; text: string; start: Time; duration: Time; look
 export interface ProgressBar { place: "top" | "bottom" }
 export interface Marker { id: Id; at: Time; label: string }
 /** A loop a sticker or a small library item keeps doing while it shows. */
-export type Animate = "bounce" | "pulse" | "wiggle" | "spin" | "float";
+/** "draw": a line icon draws itself on (icons only, not in ANIMATES). */
+export type Animate = "bounce" | "pulse" | "wiggle" | "spin" | "float" | "draw";
 export const ANIMATES: Animate[] = ["bounce", "pulse", "wiggle", "spin", "float"];
-export interface Sticker { id: Id; emoji: string; x: number; y: number; size: number; start: Time; duration: Time; animate?: Animate }
+/** `emoji`: an emoji's code points ("1f525") or a line icon ("icon-heart", drawn in `colour`). */
+export interface Sticker { id: Id; emoji: string; x: number; y: number; size: number; start: Time; duration: Time; animate?: Animate; colour?: string }
 export type Corner = "topLeft" | "topRight" | "bottomLeft" | "bottomRight";
 export interface Brand { logo: string | null; handle: string; corner: Corner; accent: string; show: boolean; colours?: string[] }
 export interface BrandProfile { id: string; name: string; brand: Brand }

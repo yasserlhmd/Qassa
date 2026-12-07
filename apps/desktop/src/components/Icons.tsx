@@ -236,3 +236,16 @@ export const PageIcon = (p: { size?: number }) => (
     <path d="M15 2v5h5M9 12h8M9 16h8" />
   </Svg>
 );
+export const ChartIcon = (p: { size?: number }) => (
+  <Svg size={p.size ?? 16}>
+    <path d="M4 20h16" />
+    <path d="M7 16v-5M12 16V6M17 16v-8" />
+  </Svg>
+);
+export const BoardIcon = (p: { size?: number }) => (
+  <Svg size={p.size ?? 16}>
+    <rect x="3" y="4" width="18" height="12" rx="1.5" />
+    <path d="M8 20l4-4 4 4" />
+    <path d="M7 12c2-3 3 1 5-2s3 1 5-1" />
+  </Svg>
+);

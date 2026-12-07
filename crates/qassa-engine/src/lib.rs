@@ -14,6 +14,7 @@ mod captions;
 pub mod colour;
 pub mod cover;
 pub mod device;
+pub mod drawing;
 mod effects;
 mod export;
 pub mod faces;
@@ -872,6 +873,7 @@ impl Renderer {
                             start: page.start + Time::from_seconds(stickers::POP as f64),
                             duration: page.end - page.start - Time::from_seconds(stickers::POP as f64),
                             animate: None,
+                            colour: None,
                         };
                         if sticker.duration.0 > 0 && stickers::shows_at(&sticker, t) {
                             self.stickers.paint(&mut canvas, &sticker, t);

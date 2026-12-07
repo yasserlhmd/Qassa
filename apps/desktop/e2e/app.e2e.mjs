@@ -2637,7 +2637,9 @@ test("no filming: a photo story from two photos, faces kept in view, music on th
   await browser.$('[data-testid="no-filming"]').waitForExist();
   assert.equal(await nfStep(), "have");
   // Only choices that work today: no dead buttons.
-  assert.deepEqual(await browser.execute(() => [...document.querySelectorAll('[data-testid^="nf-have-"]')].map((b) => b.dataset.testid)), ["nf-have-idea", "nf-have-photos", "nf-have-screen", "nf-have-pdf", "nf-have-audio", "nf-have-product"]);
+  assert.deepEqual(await browser.execute(() => [...document.querySelectorAll('[data-testid^="nf-have-"]')].map((b) => b.dataset.testid)), ["nf-have-idea", "nf-have-photos", "nf-have-numbers", "nf-have-screen", "nf-have-pdf", "nf-have-product", "nf-have-audio", "nf-have-whiteboard"]);
+  // Six in view; the rest wait under More ways.
+  assert.equal(await browser.$('[data-testid="more-nf-more-ways"]').getProperty("open"), false);
   await browser.pause(300);
   await shot("no-filming-have");
   await browser.$('[data-testid="nf-have-photos"]').click();
@@ -2881,6 +2883,130 @@ test("free stock: off until turned on, then a picture for my words, with its cre
   await browser.waitUntil(async () => !(await browser.$('[data-testid="stock-on"]').isSelected()));
   await browser.$('[data-testid="stock-done"]').click();
   await browser.$("button=English").click();
+});
+
+const videoSeconds = (path) => Number(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path]).toString().trim());
+
+test("no filming: numbers become a chart that draws itself, with its source and a moving icon", async () => {
+  await toHome();
+  await browser.$('[data-testid="make-no-filming"]').click();
+  await browser.$('[data-testid="nf-have-numbers"]').click();
+  await browser.waitUntil(async () => (await nfStep()) === "make");
+  await setInput('[data-testid="nf-numbers"]', "Visitors this year\nRiyadh, 1,200\nJeddah, 950\nDammam, 400");
+  await browser.waitUntil(async () => (await text('[data-testid="nf-chart-rows"]'))?.includes("3"), { timeoutMsg: "the rows were not read" });
+  await setInput('[data-testid="nf-source"]', "Our ticket office, 2025");
+  assert.equal(await browser.$('[data-testid="nf-chart-bars"]').getAttribute("aria-checked"), "true", "bars first");
+  assert.equal((await browser.$$('[data-testid="nf-look"] svg')).length, 3, "each look shows the chart itself");
+  // A moving icon on the scene, found by a word.
+  await more("no-filming");
+  await setInput('[data-testid="icon-search"]', "heart");
+  await browser.$('[data-testid="icon-tile"][data-icon="heart"]').click();
+  assert.equal(await browser.$('[data-testid="icon-motion-draw"]').getAttribute("aria-checked"), "true", "draws itself on by default");
+  await browser.pause(400);
+  await shot("nf-numbers");
+  await nfMake();
+  const tl = (await project()).timeline;
+  const main = tl.tracks.find((t) => t.kind === "video" && t.clips.length > 0);
+  assert.ok(main, JSON.stringify(tl.tracks.map((t) => t.name)));
+  assert.equal(main.clips.length, 1, "one chart scene");
+  const chart = tl.assets[main.clips[0].asset];
+  assert.match(chart.path, /drawing-.*\.mp4$/);
+  assert.equal(chart.kind, "video");
+  const length = main.clips[0].duration / TICKS;
+  assert.ok(Math.abs(videoSeconds(chart.path) - length) < 0.2, `the drawing lasts its scene (${videoSeconds(chart.path)} vs ${length})`);
+  const icons = (tl.stickers ?? []).filter((s) => s.emoji === "icon-heart");
+  assert.equal(icons.length, 1, JSON.stringify(tl.stickers));
+  assert.equal(icons[0].animate, "draw");
+  assert.ok(/^#[0-9a-f]{6}$/.test(icons[0].colour), icons[0].colour);
+  // In Arabic: big numbers, one scene each, counted up in Arabic digits.
+  await toHome();
+  await browser.$("button=العربية").click();
+  await browser.$('[data-testid="make-no-filming"]').click();
+  await browser.$('[data-testid="nf-have-numbers"]').click();
+  await browser.$('[data-testid="nf-chart-big"]').click();
+  await setInput('[data-testid="nf-numbers"]', "المتابعون، ١٢٠٠٠\nالمشاهدات، ٤٥٠٠٠");
+  await setInput('[data-testid="nf-source"]', "إحصاءات الحساب");
+  await more("no-filming");
+  await browser.$('[data-testid="nf-chart-digits-arabic"]').click();
+  await browser.pause(400);
+  await shot("nf-numbers-ar");
+  await nfMake();
+  const ar = (await project()).timeline;
+  const arMain = ar.tracks.find((t) => t.kind === "video" && t.clips.length > 0);
+  assert.equal(arMain?.clips.length, 2, "a big number per row");
+  await browser.$('[data-testid="back"]').click();
+  await browser.$("button=English").click();
+});
+
+test("no filming: a picture drawn line by line on a board", async () => {
+  const picture = join(work, "board-picture.png");
+  execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=white:size=640x480",
+    "-vf", "drawbox=x=120:y=100:w=200:h=200:color=black:t=8,drawbox=x=380:y=220:w=140:h=160:color=0x3366aa:t=fill", "-frames:v", "1", picture]);
+  await toHome();
+  await browser.$('[data-testid="make-no-filming"]').click();
+  await more("nf-more-ways");
+  await browser.$('[data-testid="nf-have-whiteboard"]').click();
+  await browser.waitUntil(async () => (await nfStep()) === "make");
+  await browser.execute((p) => { window.__qassaPickFiles = () => [p]; }, picture);
+  await browser.$('[data-testid="nf-pick-board"]').click();
+  await browser.waitUntil(async () => /\d/.test((await text('[data-testid="nf-board-lines"]')) ?? ""), { timeout: 20000, timeoutMsg: "the picture was not turned into lines" });
+  await browser.execute(() => { delete window.__qassaPickFiles; });
+  await browser.$('[data-testid="nf-board-preview"]').waitForExist({ timeoutMsg: "no drawing preview" });
+  await browser.pause(1500);
+  await shot("nf-whiteboard");
+  await nfMake();
+  const tl = (await project()).timeline;
+  const main = tl.tracks.find((t) => t.kind === "video" && t.clips.length > 0);
+  assert.ok(main, JSON.stringify(tl.tracks.map((t) => t.name)));
+  assert.equal(main.clips.length, 1);
+  const drawn = tl.assets[main.clips[0].asset];
+  assert.match(drawn.path, /drawing-.*\.mp4$/);
+  // Drawn bit by bit: at first only the pen is on the board, later more lines, and the lines stay once the pen has gone.
+  const frame = (at) => execFileSync("ffmpeg", ["-v", "error", "-ss", String(at), "-i", drawn.path, "-frames:v", "1", "-vf", "scale=270:480,format=gray", "-f", "rawvideo", "-"]);
+  const dark = (buf) => [...buf].filter((v) => v < 160).length;
+  const seconds = videoSeconds(drawn.path);
+  assert.ok(dark(frame(0)) < dark(frame(seconds * 0.7)), "lines appear as it plays");
+  assert.ok(dark(frame(seconds - 0.2)) > 300, "the lines stay at the end");
+  // Arabic screens, for the record.
+  await toHome();
+  await browser.$("button=العربية").click();
+  await browser.$('[data-testid="make-no-filming"]').click();
+  await more("nf-more-ways");
+  await browser.pause(300);
+  await shot("nf-have-ar-w3");
+  await browser.$('[data-testid="nf-have-whiteboard"]').click();
+  await browser.execute((p) => { window.__qassaPickFiles = () => [p]; }, picture);
+  await browser.$('[data-testid="nf-pick-board"]').click();
+  await browser.waitUntil(async () => /\d/.test((await text('[data-testid="nf-board-lines"]')) ?? ""), { timeout: 20000 });
+  await browser.execute(() => { delete window.__qassaPickFiles; });
+  await setInput('[data-testid="nf-board-words"]', "هذه فكرتنا في رسمة واحدة");
+  await browser.pause(1500);
+  await shot("nf-whiteboard-ar");
+  await browser.$('[data-testid="nf-close"]').click();
+  await browser.$("button=English").click();
+});
+
+test("moving icons: found by a word in the editor and added as a sticker that draws itself on", async () => {
+  await toHome();
+  await browser.$('[data-testid="new-video"]').click();
+  await browser.$('[data-format="vertical"]').click();
+  await browser.$(".empty").waitForExist();
+  const imported = await invoke("import_media", { paths: [join(work, "red.mp4")] });
+  assert.ok(!imported.error, imported.error);
+  await browser.$('[data-testid="back"]').click();
+  await browser.$(`.project-card[title="${imported.projectPath}"]`).click();
+  await browser.waitUntil(async () => (await clips()).length === 1, { timeout: 15000, timeoutMsg: "the video never opened" });
+  await browser.$('[data-testid="titles"]').click();
+  await browser.$('[data-testid="sticker-picker"]').waitForExist();
+  await browser.$('[data-testid="sticker-tab-icons"]').click();
+  await setInput('[data-testid="icon-search"]', "صاروخ");
+  await browser.$('[data-testid="icon-tile"][data-icon="rocket"]').waitForExist({ timeoutMsg: "no rocket for an Arabic word" });
+  await browser.pause(300);
+  await shot("editor-icons");
+  await browser.$('[data-testid="icon-tile"][data-icon="rocket"]').click();
+  await browser.waitUntil(async () => ((await project()).timeline.stickers ?? []).some((s) => s.emoji === "icon-rocket"), { timeoutMsg: "the icon was not added" });
+  const s = (await project()).timeline.stickers.find((x) => x.emoji === "icon-rocket");
+  assert.equal(s.animate, "draw");
 });
 
 test("a project from a newer Qassa opens read-only and is never saved over", async () => {

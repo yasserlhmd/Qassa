@@ -221,6 +221,26 @@ pub struct Plan {
     /// A caption style for the words (a new video only).
     #[serde(default)]
     pub captions: Option<CaptionStyle>,
+    /// Moving icons on the scenes (they become ordinary stickers).
+    #[serde(default)]
+    pub stickers: Vec<StickerSpec>,
+}
+
+/// A built-in line icon on the scenes, `start` seconds after the plan's
+/// start, in parts of the frame (its middle) and of the frame's shorter side.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StickerSpec {
+    pub icon: String,
+    #[serde(default)]
+    pub colour: Option<String>,
+    pub x: f32,
+    pub y: f32,
+    pub size: f32,
+    pub start: f64,
+    pub seconds: f64,
+    #[serde(default)]
+    pub animate: Option<qassa_timeline::Animate>,
 }
 
 // ---- Pictures ----
@@ -827,6 +847,28 @@ pub fn plan_ops(engine: &mut Engine, plan: &Plan, ready: &Ready) -> Result<Vec<O
         }
         titles.sort_by_key(|t| t.start);
         ops.push(Op::SetTitles { titles });
+    }
+    if !plan.stickers.is_empty() {
+        let mut stickers = tl.stickers.clone();
+        for spec in &plan.stickers {
+            if !qassa_engine::stickers::icon_names().any(|n| n == spec.icon) {
+                return Err(code("icon"));
+            }
+            let sticker = qassa_timeline::Sticker {
+                id: engine.new_id("sticker"),
+                emoji: format!("icon-{}", spec.icon),
+                x: spec.x.clamp(0.0, 1.0),
+                y: spec.y.clamp(0.0, 1.0),
+                size: spec.size.clamp(0.05, 0.9),
+                start: off(spec.start),
+                duration: Time::from_seconds(spec.seconds.max(0.5)),
+                animate: spec.animate,
+                colour: spec.colour.clone(),
+            };
+            sticker.validate().map_err(|_| code("icon"))?;
+            stickers.push(sticker);
+        }
+        ops.push(Op::SetStickers { stickers });
     }
     if let Some(style) = &plan.captions {
         ops.push(Op::SetCaptionStyle { style: style.clone() });
@@ -1455,6 +1497,33 @@ mod tests {
             vec![("a".into(), 0.0, 3.0), ("wave".into(), 3.0, 1.5), ("wave".into(), 4.5, 1.5), ("wave".into(), 6.0, 1.0), ("c".into(), 7.0, 2.0),],
             "the 1.5 s clip fills its 4 s scene; the last scene starts at 7 s as planned"
         );
+    }
+
+    #[test]
+    fn icons_on_scenes_become_stickers_in_one_undo_step() {
+        let mut engine = Engine::new(qassa_timeline::Timeline::default());
+        let icon = |name: &str| StickerSpec {
+            icon: name.into(),
+            colour: Some("#ff7a45".into()),
+            x: 0.8,
+            y: 0.15,
+            size: 0.2,
+            start: 1.0,
+            seconds: 3.0,
+            animate: Some(qassa_timeline::Animate::Draw),
+        };
+        let plan = Plan { scenes: vec![scene(2.0), scene(2.0)], stickers: vec![icon("heart")], ..Default::default() };
+        let ready = Ready { pictures: vec![image("a"), image("b")], cutouts: vec![None, None], credits: vec![None, None], ..Default::default() };
+        let ops = plan_ops(&mut engine, &plan, &ready).unwrap();
+        engine.apply_ops(SCENES_LABEL, ops).unwrap();
+        let s = &engine.timeline().stickers;
+        assert_eq!(s.len(), 1);
+        assert_eq!((s[0].emoji.as_str(), s[0].icon(), secs(s[0].start), secs(s[0].duration)), ("icon-heart", Some("heart"), 1.0, 3.0));
+        assert_eq!(s[0].colour.as_deref(), Some("#ff7a45"));
+        assert!(engine.undo());
+        assert!(engine.timeline().stickers.is_empty(), "the icon undoes with its scenes");
+        let bad = Plan { stickers: vec![icon("not-an-icon")], ..plan };
+        assert_eq!(plan_ops(&mut engine, &bad, &ready).err().as_deref(), Some("scenes:icon"));
     }
 
     #[test]

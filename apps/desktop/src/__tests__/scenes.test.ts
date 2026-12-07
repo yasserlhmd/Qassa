@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   adBeats, audiogram, beatCutOk, brollFit, brollPlace, coverPoint, cyclePhotos, sceneErrorKey, darker, fitPlan, fitSeconds, isQuote, kenBurns, kinetic, listCards, looksFor, lyrics, makerSays,
-  numberLines, palettes, parseList, parseQuote, photoStory, planSeconds, productAd, scriptFrom, scriptLines, splitLines, NEW_VIDEO, KINDS, HAVES,
+  numberLines, palettes, parseList, parseQuote, photoStory, planSeconds, productAd, scriptFrom, scriptLines, splitLines, NEW_VIDEO, KINDS, HAVES, MORE_HAVES,
   countdownSteps, pageRange, pageScripts, pagesKey, recordClock, recordingSeconds, MAX_PDF_PAGES, textLang, screenBox, screenPlan, slidesPlan, stockQuery, withStock, FRAMES,
   type SceneLook,
 } from "../sceneMath";
@@ -41,7 +41,7 @@ describe("no filming: words", () => {
 
 describe("no filming: looks", () => {
   it("offers every kind for some answer, and two or three looks for each", () => {
-    expect(HAVES.flatMap((h) => KINDS[h]).sort()).toEqual(["audiogram", "kinetic", "list", "lyrics", "photoStory", "product", "screen", "slides"]);
+    expect([...HAVES, ...MORE_HAVES].flatMap((h) => KINDS[h]).sort()).toEqual(["audiogram", "chart", "kinetic", "list", "lyrics", "photoStory", "product", "screen", "slides", "whiteboard"]);
     for (const kind of Object.values(KINDS).flat()) {
       const looks = looksFor(kind, []);
       expect(looks.length).toBeGreaterThanOrEqual(2);
