@@ -18,6 +18,7 @@ import { StylePanel } from "./StylePanel";
 import { ChatPanel } from "./Chat";
 import { Preview } from "./Preview";
 import { Timeline, type ClipChange } from "./Timeline";
+import { clampZoom } from "../gestureMath";
 import { Tips } from "./Tips";
 import { PlayClock } from "../playClock";
 import { VolumeControl } from "./Volume";
@@ -510,20 +511,14 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
         if (to !== undefined) seek(to);
       } else if (e.key === "Home") seek(0);
       else if (e.key === "End") seek(timelineEnd(snap.timeline));
-      else if (e.key === "+" || e.key === "=") setPxPerSecond((z) => Math.min(z * 1.5, 800));
-      else if (e.key === "-") setPxPerSecond((z) => Math.max(z / 1.5, 5));
+      else if (e.key === "+" || e.key === "=") setPxPerSecond((z) => clampZoom(z * 1.5));
+      else if (e.key === "-") setPxPerSecond((z) => clampZoom(z / 1.5));
       else return;
       e.preventDefault();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [undo, redo, cutHere, remove, seek, more, run]);
-
-  // Ctrl + mouse wheel zooms the timeline, as in most apps.
-  function onWheel(e: React.WheelEvent) {
-    if (!e.ctrlKey) return;
-    setPxPerSecond((z) => Math.min(Math.max(z * (e.deltaY < 0 ? 1.2 : 1 / 1.2), 5), 800));
-  }
 
   const tl = snap.timeline;
   // v1.7: the safe area drawn over the preview (from the check's report while it is open).
@@ -1049,12 +1044,13 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
         </div>
       </div>
 
-      <div className="timeline-wrap" dir="ltr" onWheel={onWheel}>
+      <div className="timeline-wrap" dir="ltr">
         <Timeline
           timeline={tl}
           playhead={playhead}
           selected={selected}
           pxPerSecond={pxPerSecond}
+          onZoom={setPxPerSecond}
           onSeek={seek}
           onSelect={setSelected}
           onChange={onClipChange}

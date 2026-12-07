@@ -11,6 +11,7 @@ import { WAVE_PER_SECOND, type Thumbs } from "../api";
 import { useThumbs, useWaveform } from "../mediaCache";
 import { stickerUrl } from "../stickerMath";
 import { useDismiss } from "../hooks";
+import { HOLD_MS, SLOP, anchoredScroll, clampZoom, fitZoom, isDoubleTap, midpoint, pinchMove, pinchStart, wheelZoomFactor, type Pinch, type Tap } from "../gestureMath";
 
 export type ClipChange =
   | { kind: "move"; clip: Id; track: Id; start: Time }
@@ -21,6 +22,8 @@ interface Props {
   playhead: Time;
   selected: Id[];
   pxPerSecond: number;
+  /** The zoom settled after a pinch, Ctrl + wheel or double tap. */
+  onZoom?: (pxPerSecond: number) => void;
   onSeek: (t: Time) => void;
   onSelect: (ids: Id[]) => void;
   onChange: (change: ClipChange) => void;
@@ -46,7 +49,7 @@ interface Drag {
 }
 
 export function Timeline(p: Props) {
-  const { timeline, playhead, selected, pxPerSecond } = p;
+  const { timeline, playhead, selected } = p;
   const scrollRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [openJoin, setOpenJoin] = useState<Id | null>(null);
@@ -65,6 +68,159 @@ export function Timeline(p: Props) {
     };
   }, []);
 
+  // ---- Zoom ----
+  // While fingers (or a trackpad) zoom, the timeline keeps its own zoom and
+  // redraws at most once a frame; the editor hears the settled zoom when the
+  // gesture ends, so the rest of the screen does not redraw on every step.
+  const [livePx, setLivePx] = useState<number | null>(null);
+  const pxPerSecond = livePx ?? p.pxPerSecond;
+  const zoom = useRef<{ px: number; scroll: number } | null>(null);
+  const frame = useRef(0);
+  const settle = useRef(0);
+  const shownPx = useRef(pxPerSecond);
+  const zooming = useRef(false);
+  const onZoom = useStableCallback((px: number) => p.onZoom?.(px));
+
+  /** Show zoom `px` with the lanes scrolled to `scroll`, on the next frame. */
+  const zoomTo = useStableCallback((px: number, scroll: number) => {
+    zoom.current = { px, scroll };
+    zooming.current = true;
+    if (!frame.current)
+      frame.current = requestAnimationFrame(() => {
+        frame.current = 0;
+        if (zoom.current) setLivePx(zoom.current.px);
+      });
+  });
+  /** The gesture ended: hand the zoom to the editor. */
+  const endZoom = useStableCallback(() => {
+    clearTimeout(settle.current);
+    const z = zoom.current;
+    if (!z) return;
+    cancelAnimationFrame(frame.current);
+    frame.current = 0;
+    zooming.current = false;
+    if (p.onZoom) {
+      onZoom(z.px);
+      setLivePx(null);
+    } else setLivePx(z.px); // nobody keeps the zoom: the timeline keeps it
+
+  });
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(frame.current);
+      clearTimeout(settle.current);
+    },
+    [],
+  );
+
+  // After the lanes grow or shrink, scroll so the spot that was under the
+  // fingers (or the playhead, for + and - keys) stays where it was.
+  useLayoutEffect(() => {
+    const el = scrollRef.current!;
+    const old = shownPx.current;
+    shownPx.current = pxPerSecond;
+    const z = zoom.current;
+    if (z && Math.abs(z.px - pxPerSecond) < 1e-9) {
+      el.scrollLeft = z.scroll;
+      if (!zooming.current) zoom.current = null;
+      return;
+    }
+    if (old === pxPerSecond) return;
+    // Zoomed some other way (keys): keep the playhead put when it is on screen.
+    const atPlayhead = HEADER_W + (playhead / TICKS_PER_SECOND) * old - el.scrollLeft;
+    const anchor = atPlayhead >= HEADER_W && atPlayhead <= el.clientWidth ? atPlayhead : el.clientWidth / 2;
+    el.scrollLeft = anchoredScroll(old, pxPerSecond, el.scrollLeft, anchor, HEADER_W);
+  });
+
+  // Every single-finger action in progress, so a second finger can stop
+  // them all when a pinch begins.
+  const aborts = useRef(new Set<AbortController>());
+  /** Window listeners for one press, removed together on lift, cancel or pinch. */
+  function press(onAbort?: () => void): AbortController {
+    const ac = new AbortController();
+    aborts.current.add(ac);
+    ac.signal.addEventListener("abort", () => {
+      aborts.current.delete(ac);
+      onAbort?.();
+    });
+    return ac;
+  }
+  /** While true, the browser must not scroll: a clip is lifted or a pinch is on. */
+  const lock = useRef(false);
+  const lastTap = useRef<Tap | null>(null);
+
+  useEffect(() => {
+    const el = scrollRef.current!;
+    const rel = (t: Touch) => ({ x: t.clientX - el.getBoundingClientRect().left, y: t.clientY });
+    let pinch: Pinch | null = null;
+
+    // Ctrl + wheel, and a trackpad's pinch (which browsers send as Ctrl +
+    // wheel): zoom about the pointer. Not passive, so the page itself does
+    // not zoom.
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      const live = zooming.current ? zoom.current : null;
+      const cur = live?.px ?? shownPx.current;
+      const scroll = live?.scroll ?? el.scrollLeft;
+      const px = clampZoom(cur * wheelZoomFactor(e.deltaY, e.deltaMode));
+      zoomTo(px, anchoredScroll(cur, px, scroll, e.clientX - el.getBoundingClientRect().left, HEADER_W));
+      clearTimeout(settle.current);
+      settle.current = window.setTimeout(endZoom, 200);
+    };
+
+    // Two fingers: pinch to zoom, slide to scroll.
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 2) return;
+      for (const ac of [...aborts.current]) ac.abort();
+      const [a, b] = [rel(e.touches[0]), rel(e.touches[1])];
+      const live = zooming.current ? zoom.current : null;
+      pinch = pinchStart(a, b, live?.px ?? shownPx.current, live?.scroll ?? el.scrollLeft, midpoint(a, b).x, HEADER_W);
+      lock.current = true;
+      if (e.cancelable) e.preventDefault();
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (pinch && e.touches.length >= 2) {
+        const [a, b] = [rel(e.touches[0]), rel(e.touches[1])];
+        const z = pinchMove(pinch, a, b, midpoint(a, b).x, HEADER_W);
+        zoomTo(z.px, z.scrollLeft);
+      }
+      if (lock.current && e.cancelable) e.preventDefault();
+    };
+    const onTouchEnd = (e: TouchEvent) => {
+      if (pinch && e.touches.length < 2) {
+        pinch = null;
+        endZoom();
+      }
+      if (e.touches.length === 0) lock.current = false;
+    };
+    // Holding a finger on the timeline lifts a clip; no text-selection menu.
+    const onMenu = (e: Event) => {
+      if ((e as PointerEvent).pointerType !== "mouse") e.preventDefault();
+    };
+    // Safari's own pinch events (iPhone, iPad).
+    const noGesture = (e: Event) => e.preventDefault();
+
+    el.addEventListener("wheel", onWheel, { passive: false });
+    el.addEventListener("touchstart", onTouchStart, { passive: false });
+    el.addEventListener("touchmove", onTouchMove, { passive: false });
+    el.addEventListener("touchend", onTouchEnd);
+    el.addEventListener("touchcancel", onTouchEnd);
+    el.addEventListener("contextmenu", onMenu);
+    el.addEventListener("gesturestart", noGesture);
+    el.addEventListener("gesturechange", noGesture);
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("touchstart", onTouchStart);
+      el.removeEventListener("touchmove", onTouchMove);
+      el.removeEventListener("touchend", onTouchEnd);
+      el.removeEventListener("touchcancel", onTouchEnd);
+      el.removeEventListener("contextmenu", onMenu);
+      el.removeEventListener("gesturestart", noGesture);
+      el.removeEventListener("gesturechange", noGesture);
+    };
+  }, [zoomTo, endZoom]);
+
   const px = (t: Time) => (t / TICKS_PER_SECOND) * pxPerSecond;
   const toTime = (x: number) => Math.max(0, Math.round((x / pxPerSecond) * TICKS_PER_SECOND));
   const end = Math.max(timelineEnd(timeline), playhead) + 10 * TICKS_PER_SECOND;
@@ -76,15 +232,65 @@ export function Timeline(p: Props) {
     return clientX - el.getBoundingClientRect().left + el.scrollLeft - HEADER_W;
   }
 
-  function seekFromPointer(e: React.PointerEvent) {
+  /** The ruler: press and slide to scrub, with a mouse or a finger. */
+  function scrub(e: React.PointerEvent) {
+    const ac = press();
     const move = (ev: PointerEvent) => p.onSeek(toTime(laneX(ev.clientX)));
     move(e.nativeEvent);
-    const up = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
+    window.addEventListener("pointermove", move, { signal: ac.signal });
+    window.addEventListener("pointerup", () => ac.abort(), { signal: ac.signal });
+    window.addEventListener("pointercancel", () => ac.abort(), { signal: ac.signal });
+  }
+
+  /** An empty part of a lane. A mouse seeks and scrubs as on the ruler. A
+   * finger seeks on a tap and leaves swipes to scroll the timeline; a double
+   * tap fits the whole video on the screen. */
+  function laneDown(e: React.PointerEvent) {
+    if (e.pointerType === "mouse") {
+      if (e.button !== 0) return;
+      p.onSelect([]);
+      scrub(e);
+      return;
+    }
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    const ac = press();
+    let moved = 0;
+    window.addEventListener(
+      "pointermove",
+      (ev) => {
+        if (ev.pointerId !== e.pointerId) return;
+        moved = Math.max(moved, Math.hypot(ev.clientX - x0, ev.clientY - y0));
+        if (moved >= SLOP) ac.abort();
+      },
+      { signal: ac.signal },
+    );
+    window.addEventListener(
+      "pointerup",
+      (ev) => {
+        if (ev.pointerId !== e.pointerId) return;
+        ac.abort();
+        const tap = { at: ev.timeStamp, x: ev.clientX, y: ev.clientY };
+        if (isDoubleTap(lastTap.current, tap)) {
+          lastTap.current = null;
+          fitAll();
+          return;
+        }
+        lastTap.current = tap;
+        p.onSelect([]);
+        p.onSeek(toTime(laneX(ev.clientX)));
+      },
+      { signal: ac.signal },
+    );
+    window.addEventListener("pointercancel", () => ac.abort(), { signal: ac.signal });
+  }
+
+  /** Zoom so the whole video fits across the timeline. */
+  function fitAll() {
+    const el = scrollRef.current!;
+    const seconds = Math.max(timelineEnd(timeline), TICKS_PER_SECOND) / TICKS_PER_SECOND;
+    zoomTo(fitZoom(seconds, el.clientWidth - HEADER_W - 24), 0);
+    endZoom();
   }
 
   // Stable, so clips (memoised) don't redraw every time the playhead moves.
@@ -93,20 +299,52 @@ export function Timeline(p: Props) {
   function startClipDrag(e: React.PointerEvent, track: Track, clip: Clip, mode: Drag["mode"]) {
     e.stopPropagation();
     if (e.button !== 0) return;
-    const additive = e.shiftKey || e.ctrlKey || e.metaKey;
-    if (additive) {
-      p.onSelect(selected.includes(clip.id) ? selected.filter((i) => i !== clip.id) : [...selected, clip.id]);
-    } else if (!selected.includes(clip.id)) {
-      p.onSelect([clip.id]);
-    }
-    if (track.locked) return;
+    const touch = e.pointerType !== "mouse";
+    const additive = !touch && (e.shiftKey || e.ctrlKey || e.metaKey);
+    const pick = () => {
+      if (additive) {
+        p.onSelect(selected.includes(clip.id) ? selected.filter((i) => i !== clip.id) : [...selected, clip.id]);
+      } else if (!selected.includes(clip.id)) {
+        p.onSelect([clip.id]);
+      }
+    };
+    // A finger on a clip's middle may be the start of a swipe that scrolls
+    // the timeline, so the clip is picked on lift and moves only after a
+    // hold. A mouse, and a finger on a trim handle, pick and drag at once.
+    const waitForHold = touch && mode === "move";
+    if (!waitForHold) pick();
+    if (track.locked && !waitForHold) return;
 
     const x0 = e.clientX;
+    const y0 = e.clientY;
     let moved = false;
+    let lifted = !waitForHold;
     let current: Drag = { clip: clip.id, mode, track: track.id, start: clip.start, duration: clip.duration };
+    let hold = 0;
+    const ac = press(() => {
+      clearTimeout(hold);
+      lock.current = false;
+      setDrag(null);
+    });
+    if (touch && lifted) lock.current = true;
+    if (waitForHold)
+      hold = window.setTimeout(() => {
+        pick();
+        if (track.locked) return ac.abort();
+        lifted = true;
+        lock.current = true;
+        navigator.vibrate?.(15);
+        setDrag({ ...current });
+      }, HOLD_MS);
 
     const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
       const dx = ev.clientX - x0;
+      if (!lifted) {
+        // Moved before the hold: a swipe. Leave it to the browser to scroll.
+        if (Math.hypot(dx, ev.clientY - y0) >= SLOP) ac.abort();
+        return;
+      }
       if (!moved && Math.abs(dx) < 3) return;
       moved = true;
       const dt = Math.round((dx / pxPerSecond) * TICKS_PER_SECOND);
@@ -126,10 +364,11 @@ export function Timeline(p: Props) {
       }
       setDrag(current);
     };
-    const up = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      setDrag(null);
+    const up = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
+      const wasLifted = lifted;
+      ac.abort();
+      if (!wasLifted) return pick(); // a tap
       if (!moved) return;
       if (mode === "move") {
         if (current.start !== clip.start || current.track !== track.id)
@@ -140,8 +379,9 @@ export function Timeline(p: Props) {
         p.onChange({ kind: "trim", clip: clip.id, edge: "end", to: clip.start + current.duration });
       }
     };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
+    window.addEventListener("pointermove", move, { signal: ac.signal });
+    window.addEventListener("pointerup", up, { signal: ac.signal });
+    window.addEventListener("pointercancel", () => ac.abort(), { signal: ac.signal });
   }
 
   // Ruler ticks: pick a step that keeps labels about 80 px apart.
@@ -152,7 +392,7 @@ export function Timeline(p: Props) {
   return (
     <div className="timeline" ref={scrollRef}>
       <div className="timeline-inner" style={{ width: width + HEADER_W }}>
-        <div className={(timeline.stickers?.length ?? 0) > 0 ? "ruler tall" : "ruler"} onPointerDown={seekFromPointer}>
+        <div className={(timeline.stickers?.length ?? 0) > 0 ? "ruler tall" : "ruler"} onPointerDown={scrub} data-testid="ruler">
           <div className="corner" />
           {ticksList.map((s) => (
             <div key={s} className="tick" style={{ left: HEADER_W + s * pxPerSecond }}>
@@ -168,14 +408,14 @@ export function Timeline(p: Props) {
             <div
               className="lane"
               data-track={track.id}
-              onPointerDown={(e) => {
-                p.onSelect([]);
-                seekFromPointer(e);
-              }}
+              onPointerDown={laneDown}
             >
               {track.clips.map((clip) => {
                 const d = drag?.clip === clip.id ? drag : null;
-                if (d && d.track !== track.id) return null;
+                // Moving to another track: a ghost shows there. The clip stays
+                // in the page, hidden, so the finger that holds it keeps
+                // sending its moves here.
+                const away = !!d && d.track !== track.id;
                 return (
                   <ClipView
                     key={clip.id}
@@ -190,6 +430,7 @@ export function Timeline(p: Props) {
                     width={px(d ? d.duration : clip.duration)}
                     selected={selected.includes(clip.id)}
                     dragging={!!d}
+                    away={away}
                     track={track}
                     onDown={onClipDown}
                   />
@@ -266,6 +507,7 @@ const ClipView = memo(function ClipView(props: {
   viewWidth: number;
   selected: boolean;
   dragging: boolean;
+  away?: boolean;
   onDown: (e: React.PointerEvent, mode: Drag["mode"], track: Track, clip: Clip) => void;
 }) {
   const { asset, kind } = props;
@@ -278,7 +520,7 @@ const ClipView = memo(function ClipView(props: {
   return (
     <div
       className={cls}
-      style={{ left: props.left, width: Math.max(2, props.width) }}
+      style={{ left: props.left, width: Math.max(2, props.width), visibility: props.away ? "hidden" : undefined }}
       data-clip-id={props.clip.id}
       onPointerDown={(e) => props.onDown(e, "move", props.track, props.clip)}
       title={props.name}
