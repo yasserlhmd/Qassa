@@ -2,7 +2,6 @@
 // The browser build has no download code, so some imports go unused there.
 #![cfg_attr(target_arch = "wasm32", allow(unused_imports))]
 
-
 use crate::{MatteError, MatteResult};
 use qassa_media::RgbaFrame;
 use sha2::{Digest, Sha256};

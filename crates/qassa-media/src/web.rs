@@ -120,6 +120,11 @@ pub fn push_audio(path: &str, rate: u32, samples: Vec<f32>) {
     STORE.with(|s| s.borrow_mut().files.entry(path.to_owned()).or_default().audio = Some((rate, std::rc::Rc::new(samples))));
 }
 
+/// Whether the page has opened `path` (the browser's "file exists").
+pub fn is_registered(path: &str) -> bool {
+    STORE.with(|s| s.borrow().files.get(path).is_some_and(|f| f.info.is_some()))
+}
+
 /// Whether the sound of `path` has been given.
 pub fn has_audio_data(path: &str) -> bool {
     STORE.with(|s| s.borrow().files.get(path).is_some_and(|f| f.audio.is_some()))
@@ -131,7 +136,9 @@ pub fn take_wanted() -> Vec<(String, Time)> {
 }
 
 fn info_of(path: &Path) -> MediaResult<MediaInfo> {
-    STORE.with(|s| s.borrow().files.get(&key(path)).and_then(|f| f.info.clone())).ok_or_else(|| MediaError::Browser(format!("{} is not open in this page", path.display())))
+    STORE
+        .with(|s| s.borrow().files.get(&key(path)).and_then(|f| f.info.clone()))
+        .ok_or_else(|| MediaError::Browser(format!("{} is not open in this page", path.display())))
 }
 
 pub fn probe(path: impl AsRef<Path>) -> MediaResult<MediaInfo> {
@@ -419,7 +426,15 @@ pub enum VideoEncoder {
 }
 
 impl VideoEncoder {
-    pub const ALL: [VideoEncoder; 7] = [VideoEncoder::X264, VideoEncoder::Nvenc, VideoEncoder::Qsv, VideoEncoder::Amf, VideoEncoder::Vaapi, VideoEncoder::VideoToolbox, VideoEncoder::MediaFoundation];
+    pub const ALL: [VideoEncoder; 7] = [
+        VideoEncoder::X264,
+        VideoEncoder::Nvenc,
+        VideoEncoder::Qsv,
+        VideoEncoder::Amf,
+        VideoEncoder::Vaapi,
+        VideoEncoder::VideoToolbox,
+        VideoEncoder::MediaFoundation,
+    ];
     pub fn ffmpeg_name(self) -> &'static str {
         "webcodecs"
     }
@@ -518,7 +533,16 @@ mod tests {
     use super::*;
 
     fn info() -> MediaInfo {
-        MediaInfo { kind: AssetKind::Video, duration: Time::from_seconds(2.0), width: 4, height: 2, fps: Some(Rational::new(25, 1)), has_audio: true, audio_tracks: 1, video_codec: None }
+        MediaInfo {
+            kind: AssetKind::Video,
+            duration: Time::from_seconds(2.0),
+            width: 4,
+            height: 2,
+            fps: Some(Rational::new(25, 1)),
+            has_audio: true,
+            audio_tracks: 1,
+            video_codec: None,
+        }
     }
 
     #[test]

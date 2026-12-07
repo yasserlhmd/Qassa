@@ -74,6 +74,32 @@ impl WebSession {
         Ok(self.0.snapshot_json())
     }
 
+    #[wasm_bindgen(js_name = executeAll)]
+    pub fn execute_all(&mut self, label: &str, commands_json: &str, revision: Option<f64>) -> Result<String, JsValue> {
+        let commands: Vec<qassa_timeline::Command> = js(serde_json::from_str(commands_json))?;
+        js(self.0.execute_all(label, &commands, revision.map(|r| r as u64)))?;
+        Ok(self.0.snapshot_json())
+    }
+
+    #[wasm_bindgen(js_name = postCheck)]
+    pub fn post_check(&self, where_to: &str) -> Result<String, JsValue> {
+        js(self.0.post_check(where_to))
+    }
+
+    #[wasm_bindgen(js_name = clipCheck)]
+    pub fn clip_check(&self, assets_json: &str) -> Result<String, JsValue> {
+        let assets: Vec<Id> = js(serde_json::from_str(assets_json))?;
+        Ok(self.0.clip_check(&assets))
+    }
+
+    /// The part of a tall frame no app button covers, or null.
+    #[wasm_bindgen(js_name = safeArea)]
+    pub fn safe_area(where_to: &str, width: u32, height: u32) -> String {
+        use qassa_checks::post::{placement_for, safe_area};
+        let area = if where_to == "youtube" { None } else { safe_area(placement_for(where_to), width, height) };
+        serde_json::to_string(&area).unwrap_or_else(|_| "null".into())
+    }
+
     pub fn undo(&mut self) -> String {
         self.0.undo();
         self.0.snapshot_json()

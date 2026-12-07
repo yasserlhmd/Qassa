@@ -10,6 +10,7 @@ import * as player from "./player";
 import * as store from "./store";
 import { download, exportVideo } from "./exporter";
 import { pickFiles } from "./dialog";
+import { WebSession } from "./pkg/qassa_web.js";
 
 type Snap = { timeline: Timeline; projectPath: string | null; dirty: boolean };
 type Timeline = { settings: { width: number; height: number }; assets: Record<string, { path: string; duration: number }>; tracks: { clips: unknown[] }[]; captions?: unknown; brand?: unknown };
@@ -212,13 +213,23 @@ export const handlers: Record<string, Handler> = {
   async execute({ command }) {
     return JSON.parse((await engine()).session.execute(JSON.stringify(command)));
   },
-  async execute_all({ label, commands }) {
+  async execute_all({ label, commands, revision }) {
     const e = await engine();
-    // One undo step on the desktop; here each is its own step for now.
-    void label;
-    let s: unknown = snap(e);
-    for (const c of (commands as unknown[]) ?? []) s = JSON.parse(e.session.execute(JSON.stringify(c)));
-    return s;
+    return JSON.parse(e.session.executeAll(String(label), JSON.stringify(commands ?? []), revision == null ? undefined : Number(revision)));
+  },
+  async post_check({ whereTo }) {
+    const e = await engine();
+    emit("post-check-progress", 0);
+    const out = JSON.parse(await e.drawn(() => e.session.postCheck(String(whereTo))));
+    emit("post-check-progress", 1);
+    return out;
+  },
+  async clip_check({ assets }) {
+    const e = await engine();
+    return JSON.parse(await e.drawn(() => e.session.clipCheck(JSON.stringify(assets ?? []))));
+  },
+  safe_area({ whereTo, width, height }) {
+    return JSON.parse(WebSession.safeArea(String(whereTo), Number(width), Number(height)));
   },
   async new_id({ prefix }) {
     return (await engine()).session.newId(String(prefix));

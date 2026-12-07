@@ -69,6 +69,10 @@ impl WebMedia {
     }
 }
 
+fn qassa_matte_cache(dir: &str) {
+    qassa_matte::set_cache_dir(dir);
+}
+
 /// Pictures as the desktop sends them: width, height (u32 LE), RGBA.
 pub fn frame_bytes(frame: &qassa_media::RgbaFrame) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(8 + frame.data.len());
@@ -95,6 +99,15 @@ impl Default for Session {
 
 impl Session {
     pub fn new() -> Session {
+        // Caches would default to the temporary folder, which the browser
+        // does not have; nothing is written there in the browser anyway.
+        static CACHES: std::sync::Once = std::sync::Once::new();
+        CACHES.call_once(|| {
+            qassa_engine::proxy::set_cache_dir("/browser/cache/proxies");
+            qassa_engine::voice::set_cache_dir("/browser/cache/voice");
+            qassa_engine::steady::set_cache_dir("/browser/cache/steady");
+            qassa_matte_cache("/browser/cache/masks");
+        });
         Session { engine: Engine::default(), path: None, saved: 0, mixer: None }
     }
 
@@ -110,7 +123,8 @@ impl Session {
             redo_label: ed.redo_label().map(str::to_owned),
             project_path: self.path.clone(),
             dirty: ed.revision() != self.saved,
-            missing_media: self.engine.missing_media(),
+            // The browser has no file system: a file is there when the page opened it.
+            missing_media: self.engine.timeline().assets.values().filter(|a| !qassa_media::is_registered(&a.path)).map(|a| a.path.clone()).collect(),
             read_only: self.engine.read_only(),
         }
     }
@@ -166,6 +180,41 @@ impl Session {
     pub fn execute_json(&mut self, json: &str) -> Result<(), String> {
         let command: Command = serde_json::from_str(json).map_err(|e| e.to_string())?;
         self.execute(&command)
+    }
+
+    /// Several commands as one undo step (a check's fix). With `revision`,
+    /// a project changed since is left alone ("checks:stale"), as on the desktop.
+    pub fn execute_all(&mut self, label: &str, commands: &[Command], revision: Option<u64>) -> Result<(), String> {
+        if revision.is_some_and(|r| r != self.engine.editor().revision()) {
+            return Err("checks:stale".into());
+        }
+        self.engine.execute_all(label, commands).map_err(|e| e.to_string())
+    }
+
+    /// The ready-to-post checklist (JSON, with the revision it was made at).
+    pub fn post_check(&self, where_to: &str) -> Result<String, String> {
+        use qassa_checks::post::{placement_for, post_check, PostInput};
+        let tl = self.engine.timeline().clone();
+        let facts = qassa_checks::measure_post(&tl, &mut |_| true).map_err(|e| e.to_string())?;
+        let input = PostInput { placement: placement_for(where_to), wide_target: where_to == "youtube", loudness: facts.loudness, seen: facts.seen };
+        let mut v = serde_json::to_value(post_check(&tl, &input)).map_err(|e| e.to_string())?;
+        if let Some(o) = v.as_object_mut() {
+            o.insert("revision".into(), self.engine.editor().revision().into());
+        }
+        Ok(v.to_string())
+    }
+
+    /// What is worth fixing in these video files (all when empty), JSON.
+    pub fn clip_check(&self, assets: &[qassa_timeline::Id]) -> String {
+        let tl = self.engine.timeline();
+        let project = (tl.settings.width, tl.settings.height);
+        let reports: Vec<_> = tl
+            .assets
+            .values()
+            .filter(|a| a.kind == AssetKind::Video && (assets.is_empty() || assets.contains(&a.id)))
+            .filter_map(|a| qassa_checks::check_clip(a, project, &mut |_| true).ok())
+            .collect();
+        serde_json::to_string(&reports).unwrap_or_else(|_| "[]".into())
     }
 
     pub fn undo(&mut self) -> bool {
