@@ -112,8 +112,8 @@ export const FilmIcon = (p: { size?: number }) => (
     <path d="M7 3v18M17 3v18M3 8h4M3 16h4M17 8h4M17 16h4" />
   </Svg>
 );
-export const MusicIcon = () => (
-  <Svg size={16}>
+export const MusicIcon = (p: { size?: number }) => (
+  <Svg size={p.size ?? 16}>
     <path d="M9 18V5l12-2v13" />
     <circle cx="6" cy="18" r="3" />
     <circle cx="18" cy="16" r="3" />

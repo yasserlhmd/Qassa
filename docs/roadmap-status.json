@@ -1,6 +1,6 @@
 {
   "about": "Live data for the Qassa roadmap dashboard (https://claude.ai/artifact/SQTxqHFbkBP9mu5evxyF8g). Update a milestone's status, percent and summary when it changes; the dashboard picks it up within a few hours. status is one of: done, testing, building, next, planned, later. percent is 0-100. weight is the rough size of the milestone (used for the overall percentage). platform is desktop, mobile, web or all.",
-  "updated": "2026-12-07T12:30:00Z",
+  "updated": "2026-12-07T13:40:00Z",
   "milestones": [
     {
       "order": 1,
@@ -193,8 +193,8 @@
       "platform": "all",
       "weight": 5,
       "status": "building",
-      "percent": 20,
-      "summary": "Make a whole video with no footage: photo stories, moving text, audio, lyrics, product ads from photos, screen recording, PDF, free stock, charts, whiteboard, talking characters, optional AI pack. Built now: 3D scenes for every device incl. phones (6 styles, 16 ready characters, 13 places, 41 objects, lip-sync, gestures, character from a photo, 3D file import, Open in Blender on desktop), made by asking Qassa in Arabic or English or with the 3D panel.",
+      "percent": 40,
+      "summary": "Make a whole video with no footage, as a full video, B-roll in a filmed video, or an ad. Wave 1 is in: photo stories, moving text, lists and quotes, audio videos, lyrics and recitation, product ads from photos. 3D scenes are in for every device incl. phones: 16 ready characters, 13 places, 41 objects, 6 styles, lip-sync, gestures, character from a photo, 3D file import, Open in Blender on desktop, by asking Qassa or with the 3D panel. Next: screen recording, PDF, free stock, charts, whiteboard, optional AI pack.",
       "waiting_on": ""
     },
     {
