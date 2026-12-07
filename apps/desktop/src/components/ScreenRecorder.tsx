@@ -17,7 +17,9 @@ function recorderType(): string {
 /** End-to-end tests (no screen to share there) hand in a prepared recording. */
 const testRecording = () => (window as { __qassaScreenRecording?: () => string }).__qassaScreenRecording;
 
-export interface ScreenTake { path: string; width: number; height: number }
+/** A finished recording; `seconds` is the recorder's own clock, used when
+ * the file does not say its length. */
+export interface ScreenTake { path: string; width: number; height: number; seconds?: number }
 
 /**
  * My screen: the system's own picker chooses a window or the whole screen
@@ -34,19 +36,24 @@ export function ScreenRecorder(p: { withVoice: boolean; onDone: (take: ScreenTak
   const [failed, setFailed] = useState(false);
   const streams = useRef<MediaStream[]>([]);
   const rec = useRef<{ recorder: MediaRecorder | null; id: string | null; started: number; size: [number, number] } | null>(null);
+  /** False once the panel is closed: nothing may start or finish after that. */
+  const alive = useRef(true);
   const canShare = typeof navigator !== "undefined" && !!navigator.mediaDevices?.getDisplayMedia;
 
   const stopStreams = () => {
     streams.current.forEach((s) => s.getTracks().forEach((tr) => tr.stop()));
     streams.current = [];
   };
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      // Closed while recording: stop and throw the half-saved file away.
       if (rec.current?.recorder?.state === "recording") rec.current.recorder.stop();
+      rec.current = null;
       stopStreams();
-    },
-    [],
-  );
+    };
+  }, []);
   useEffect(() => {
     if (phase !== "run") return;
     const id = window.setInterval(() => setElapsed((Date.now() - (rec.current?.started ?? Date.now())) / 1000), 250);
@@ -65,6 +72,7 @@ export function ScreenRecorder(p: { withVoice: boolean; onDone: (take: ScreenTak
     setFailed(false);
     if (testRecording()) {
       await countdown();
+      if (!alive.current) return;
       rec.current = { recorder: null, id: null, started: Date.now(), size: [1280, 720] };
       setElapsed(0);
       setPhase("run");
@@ -94,6 +102,11 @@ export function ScreenRecorder(p: { withVoice: boolean; onDone: (take: ScreenTak
       if (rec.current?.recorder?.state === "recording") rec.current.recorder.stop();
     });
     await countdown();
+    // Closed during 3-2-1: nothing is recorded.
+    if (!alive.current) {
+      stopStreams();
+      return;
+    }
     const stream = new MediaStream(tracks);
     const type = recorderType();
     let recorder: MediaRecorder;
@@ -101,6 +114,11 @@ export function ScreenRecorder(p: { withVoice: boolean; onDone: (take: ScreenTak
     try {
       recorder = type ? new MediaRecorder(stream, { mimeType: type }) : new MediaRecorder(stream);
       id = await api.recordingStart(recordingExt(type || recorder.mimeType || ""));
+      if (!alive.current) {
+        stopStreams();
+        await api.recordingCancel(id).catch(() => {});
+        return;
+      }
     } catch (e) {
       stopStreams();
       setPhase("idle");
@@ -115,6 +133,12 @@ export function ScreenRecorder(p: { withVoice: boolean; onDone: (take: ScreenTak
     };
     recorder.onstop = async () => {
       stopStreams();
+      const seconds = (Date.now() - started) / 1000;
+      if (!alive.current) {
+        await pieces.end();
+        await api.recordingCancel(id).catch(() => {});
+        return;
+      }
       setPhase("saving");
       try {
         const sent = await pieces.end();
@@ -123,14 +147,17 @@ export function ScreenRecorder(p: { withVoice: boolean; onDone: (take: ScreenTak
           throw sent.error;
         }
         const path = await api.recordingFinish(id);
-        p.onDone({ path, width: s?.width ?? 1920, height: s?.height ?? 1080 });
+        // Closed while saving: it stays in Recordings, nothing more.
+        if (!alive.current) return;
+        p.onDone({ path, width: s?.width ?? 1920, height: s?.height ?? 1080, seconds });
       } catch (e) {
-        p.onError(e);
+        if (alive.current) p.onError(e);
       } finally {
-        setPhase("idle");
+        if (alive.current) setPhase("idle");
       }
     };
-    rec.current = { recorder, id, started: Date.now(), size: [s?.width ?? 1920, s?.height ?? 1080] };
+    const started = Date.now();
+    rec.current = { recorder, id, started, size: [s?.width ?? 1920, s?.height ?? 1080] };
     recorder.start(1000);
     setElapsed(0);
     setPhase("run");
@@ -143,7 +170,7 @@ export function ScreenRecorder(p: { withVoice: boolean; onDone: (take: ScreenTak
     if (!r.recorder && hook) {
       rec.current = null;
       setPhase("idle");
-      p.onDone({ path: hook(), width: r.size[0], height: r.size[1] });
+      p.onDone({ path: hook(), width: r.size[0], height: r.size[1], seconds: (Date.now() - r.started) / 1000 });
       return;
     }
     if (r.recorder?.state === "recording") r.recorder.stop();

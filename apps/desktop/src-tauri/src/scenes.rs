@@ -710,11 +710,10 @@ pub fn plan_ops(engine: &mut Engine, plan: &Plan, ready: &Ready) -> Result<Vec<O
             (Some(c), AssetKind::Video) if c.area.is_none() => Time::from_seconds(c.from.max(0.0)),
             _ => Time::ZERO,
         };
-        if picture.kind == AssetKind::Video && picture.duration > from {
-            // A video never runs past its own end.
-            length = length.min(picture.duration - from);
-        }
-        let mut clip = Clip::new(engine.new_id("clip"), picture.id.clone(), at, from, length);
+        // A video never runs past its own end: shorter than its scene, it
+        // plays again from the start, so every later scene stays on time.
+        let first = if picture.kind == AssetKind::Video && picture.duration > from { length.min(picture.duration - from) } else { length };
+        let mut clip = Clip::new(engine.new_id("clip"), picture.id.clone(), at, from, first);
         if let Some(c) = scene.clip.as_ref().filter(|c| c.area.is_none()) {
             clip.volume = c.volume.clamp(0.0, 4.0);
         }
@@ -726,7 +725,17 @@ pub fn plan_ops(engine: &mut Engine, plan: &Plan, ready: &Ready) -> Result<Vec<O
         if scene.fade && i > 0 {
             clip.transition = Some(Transition { kind: TransitionKind::Fade, duration: Time::from_seconds(FADE_SECONDS.min(scene.seconds / 3.0)) });
         }
+        let volume = clip.volume;
         ops.push(Op::InsertClip { track: track.clone(), clip });
+        let mut filled = first;
+        while filled < length && picture.kind == AssetKind::Video && picture.duration > Time::ZERO {
+            let piece = (length - filled).min(picture.duration);
+            let mut again = Clip::new(engine.new_id("clip"), picture.id.clone(), at + filled, Time::ZERO, piece);
+            again.volume = volume;
+            again.framing = Some(Framing::centre());
+            ops.push(Op::InsertClip { track: track.clone(), clip: again });
+            filled = filled + piece;
+        }
         at = at + length;
     }
     // Photos cut out, in their box over their scene.
@@ -871,6 +880,29 @@ fn still(dir: &Path, stamp: &str, n: usize, frame: &RgbaFrame) -> Result<PathBuf
 
 fn asset(path: &Path) -> Result<Asset, String> {
     qassa_media::asset_from_file("scene", path).map_err(|e| e.to_string())
+}
+
+/// A video's length and real size, read from the file (not its sound, which
+/// a screen recording may not have).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct VideoInfo {
+    pub seconds: f64,
+    pub width: u32,
+    pub height: u32,
+}
+
+fn video_info(path: &Path) -> Result<VideoInfo, String> {
+    let info = qassa_media::probe(path).map_err(|_| code("video"))?;
+    if info.kind != AssetKind::Video || info.width == 0 || info.height == 0 {
+        return Err(code("video"));
+    }
+    Ok(VideoInfo { seconds: info.duration.as_seconds(), width: info.width, height: info.height })
+}
+
+/// A recording's length and size, for the screen scene.
+#[tauri::command(async)]
+pub fn scene_video(path: String) -> Result<VideoInfo, String> {
+    video_info(Path::new(&path))
 }
 
 /// A new video to make the scenes in: its shape and name.
@@ -1369,7 +1401,7 @@ mod tests {
             author: "Maker".into(),
             licence: "CC BY 4.0".into(),
             site: "Openverse".into(),
-            title: String::new(),
+            ..Default::default()
         }
     }
 
@@ -1397,12 +1429,32 @@ mod tests {
         assert!(screen.clips[0].layout.is_some());
         assert_eq!(secs(screen.clips[0].duration), 8.0, "a recording heard a hair longer than it is stops at its end");
         let main = tl.tracks.iter().rev().find(|t| t.kind == TrackKind::Video).unwrap();
-        assert_eq!(main.clips.len(), 2);
-        // The full one starts 2 s in, is silent, and stops at the file's end.
+        assert_eq!(main.clips.len(), 3);
+        // The full one starts 2 s in, is silent, stops at the file's end, and
+        // plays again from the start for the rest of its 9 s scene.
         assert_eq!(secs(main.clips[1].source_in), 2.0);
         assert_eq!(main.clips[1].volume, 0.0);
         assert_eq!(secs(main.clips[1].duration), 6.0);
+        assert_eq!((secs(main.clips[2].start), secs(main.clips[2].source_in), secs(main.clips[2].duration)), (14.02, 0.0, 3.0));
+        assert_eq!(main.clips[2].volume, 0.0);
         assert_eq!(tl.assets.len(), 2, "one recording, one background");
+    }
+
+    #[test]
+    fn a_clip_shorter_than_its_scene_keeps_every_later_scene_on_time() {
+        let mut engine = Engine::new(qassa_timeline::Timeline::default());
+        let short = Scene { clip: Some(ClipSpec { path: "/s/wave.mp4".into(), from: 0.0, area: None, round: 0.0, volume: 0.0 }), ..scene(4.0) };
+        let plan = Plan { scenes: vec![scene(3.0), short, scene(2.0)], ..Default::default() };
+        let ready = Ready { pictures: vec![image("a"), video("wave", 1.5), image("c")], cutouts: vec![None, None, None], ..Default::default() };
+        let ops = plan_ops(&mut engine, &plan, &ready).unwrap();
+        engine.apply_ops(SCENES_LABEL, ops).unwrap();
+        let main = engine.timeline().tracks.iter().rev().find(|t| t.kind == TrackKind::Video).unwrap().clone();
+        let spans: Vec<(String, f64, f64)> = main.clips.iter().map(|c| (c.asset.to_string(), secs(c.start), secs(c.duration))).collect();
+        assert_eq!(
+            spans,
+            vec![("a".into(), 0.0, 3.0), ("wave".into(), 3.0, 1.5), ("wave".into(), 4.5, 1.5), ("wave".into(), 6.0, 1.0), ("c".into(), 7.0, 2.0),],
+            "the 1.5 s clip fills its 4 s scene; the last scene starts at 7 s as planned"
+        );
     }
 
     #[test]

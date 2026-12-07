@@ -20,6 +20,7 @@ fn credit(licence: &str) -> Credit {
         licence: licence.into(),
         site: "Wikimedia Commons".into(),
         title: "Window".into(),
+        licence_url: String::new(),
     }
 }
 
@@ -48,4 +49,14 @@ fn which_licences_ask_for_a_credit_and_which_share_alike() {
     for free in ["CC0", "CC0 1.0", "Pexels License", "Pixabay Content License"] {
         assert!(!credit(free).needs_credit() && !credit(free).share_alike(), "{free}");
     }
+}
+
+#[test]
+fn creative_commons_licences_have_a_page_to_read() {
+    assert_eq!(Credit::cc_url("CC BY-SA 4.0").as_deref(), Some("https://creativecommons.org/licenses/by-sa/4.0/"));
+    assert_eq!(Credit::cc_url("CC BY 2.0").as_deref(), Some("https://creativecommons.org/licenses/by/2.0/"));
+    assert_eq!(Credit::cc_url("CC BY").as_deref(), Some("https://creativecommons.org/licenses/by/4.0/"));
+    assert_eq!(Credit::cc_url("CC0").as_deref(), Some("https://creativecommons.org/publicdomain/zero/1.0/"));
+    assert_eq!(Credit::cc_url("Pexels License"), None);
+    assert_eq!(Credit::cc_url("CC BY-NC 4.0"), None);
 }

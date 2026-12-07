@@ -827,6 +827,7 @@ pub fn run() {
             scenes::scene_faces,
             scenes::scene_preview,
             scenes::scene_place,
+            scenes::scene_video,
             pdf::pdf_read,
             pdf::pdf_pages,
             stock::stock_state,

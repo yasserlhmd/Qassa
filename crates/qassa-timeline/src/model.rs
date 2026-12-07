@@ -343,6 +343,9 @@ pub struct Credit {
     /// Its title, if it has one.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub title: String,
+    /// Where the licence can be read.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub licence_url: String,
 }
 
 impl Credit {
@@ -356,6 +359,23 @@ impl Credit {
     pub fn share_alike(&self) -> bool {
         let l = self.licence.to_ascii_lowercase().replace('-', " ");
         l.starts_with("cc by sa")
+    }
+    /// Where a Creative Commons licence ("CC BY-SA 4.0", "CC0") can be read;
+    /// None for any other.
+    pub fn cc_url(licence: &str) -> Option<String> {
+        let l = licence.trim().to_ascii_lowercase().replace('-', " ");
+        if l.starts_with("cc0") {
+            return Some("https://creativecommons.org/publicdomain/zero/1.0/".into());
+        }
+        let rest = l.strip_prefix("cc ")?;
+        let (kind, version) = match rest.split_once(' ') {
+            Some((k, v)) if k == "by" && v.starts_with("sa") => ("by-sa", v.trim_start_matches("sa").trim()),
+            Some(("by", v)) => ("by", v.trim()),
+            None if rest == "by" => ("by", ""),
+            _ => return None,
+        };
+        let version = if version.is_empty() { "4.0" } else { version };
+        version.chars().all(|c| c.is_ascii_digit() || c == '.').then(|| format!("https://creativecommons.org/licenses/{kind}/{version}/"))
     }
 }
 

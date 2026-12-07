@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   adBeats, audiogram, beatCutOk, brollFit, brollPlace, coverPoint, cyclePhotos, sceneErrorKey, darker, fitPlan, fitSeconds, isQuote, kenBurns, kinetic, listCards, looksFor, lyrics, makerSays,
   numberLines, palettes, parseList, parseQuote, photoStory, planSeconds, productAd, scriptFrom, scriptLines, splitLines, NEW_VIDEO, KINDS, HAVES,
-  countdownSteps, pageRange, pageScripts, recordClock, screenBox, screenPlan, slidesPlan, stockQuery, withStock, FRAMES,
+  countdownSteps, pageRange, pageScripts, pagesKey, recordClock, recordingSeconds, MAX_PDF_PAGES, textLang, screenBox, screenPlan, slidesPlan, stockQuery, withStock, FRAMES,
   type SceneLook,
 } from "../sceneMath";
 import type { AdScript } from "../adsMath";
@@ -260,6 +260,13 @@ describe("no filming: my screen", () => {
     expect(recordClock(0)).toBe("0:00");
     expect(recordClock(75.6)).toBe("1:15");
   });
+  it("takes a recording's length from the file, else the recorder's clock, never its sound", () => {
+    expect(recordingSeconds(12.4, 13)).toBe(12.4);
+    // The file says nothing (a browser recording): the recorder's clock.
+    expect(recordingSeconds(0, 9.5)).toBe(9.5);
+    expect(recordingSeconds(NaN, 9.5)).toBe(9.5);
+    expect(recordingSeconds(0)).toBe(0);
+  });
 });
 
 describe("no filming: a PDF or slides", () => {
@@ -269,6 +276,19 @@ describe("no filming: a PDF or slides", () => {
     expect(pageRange("9, 2, 2, 40", 10)).toEqual([9, 2]);
     expect(pageRange("", 3)).toEqual([1, 2, 3]);
     expect(pageRange("nonsense", 2)).toEqual([1, 2]);
+  });
+  it("takes at most 60 pages, and says 1, 2, 3-10 and 11+ pages the Arabic way", () => {
+    expect(MAX_PDF_PAGES).toBe(60);
+    expect(pageRange("", 200)).toHaveLength(60);
+    expect(pageRange("", 200).at(-1)).toBe(60);
+    expect(pageRange("100-200", 300)).toEqual(Array.from({ length: 60 }, (_, i) => 100 + i));
+    expect(pageRange("5, 1-100", 300)).toHaveLength(60);
+    expect(pageRange("", 300, Infinity)).toHaveLength(300);
+    expect([1, 2, 3, 10, 11, 60].map(pagesKey)).toEqual(["nfPdfPage1", "nfPdfPage2", "nfPdfPages", "nfPdfPages", "nfPdfPagesMany", "nfPdfPagesMany"]);
+  });
+  it("counts Arabic letters kept in their joined forms as Arabic", () => {
+    // "أهلا بكم" as some PDFs keep it, in presentation forms.
+    expect(textLang("\uFE83\uFEEC\uFEFC \uFE91\uFEDC\uFEE2 ok", "en")).toBe("ar");
   });
   it("reads the person's notes where given, else the page's words", () => {
     expect(pageScripts(["Page one words", "Page two"], "My note for one\n\n")).toEqual(["My note for one", "Page two"]);

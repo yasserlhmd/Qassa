@@ -5865,6 +5865,7 @@ dependencies = [
  "tauri-plugin-fs",
  "tauri-plugin-opener",
  "tauri-plugin-updater",
+ "unicode-normalization",
  "ureq",
  "url",
  "webkit2gtk",

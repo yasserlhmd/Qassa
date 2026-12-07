@@ -11,7 +11,7 @@ import { adErrorCode, defaultBrief, finalScript, sortIssues, type AdBrief, type 
 import {
   adBeats, adLines, audiogram, beatCutOk, beatTitles, brollFit, brollPlace, cssFade, cyclePhotos, FRAMES, isQuote, KINDS, kinetic, listCards, looksFor, lyrics, NEW_VIDEO,
   parseList, parseQuote, peaksSeconds, photoStory, planSeconds, productAd, sceneErrorCode, sceneErrorKey, sceneName, scriptFrom, scriptLines, splitLines, textLang,
-  HAVES, pageRange, pageScripts, recordClock, screenBox, screenPlan, slidesPlan, stockQuery, withStock, type AdBeat, type Background, type Digits, type Frame, type Have, type PhotoInfo, type SceneKind, type SceneLook, type ScenePlace, type ScenePlan, type Voice,
+  HAVES, MAX_PDF_PAGES, pageRange, pagesKey, pageScripts, recordClock, recordingSeconds, screenBox, screenPlan, slidesPlan, stockQuery, withStock, type AdBeat, type Background, type Digits, type Frame, type Have, type PhotoInfo, type SceneKind, type SceneLook, type ScenePlace, type ScenePlan, type Voice,
 } from "../sceneMath";
 import { MoreOptions } from "./MoreOptions";
 import { BulbIcon, FilmIcon, MegaphoneIcon, MusicIcon, PageIcon, ScreenIcon } from "./Icons";
@@ -209,14 +209,19 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
   }
   async function takeRecording(take: ScreenTake) {
     try {
-      setScreen({ ...take, seconds: await seconds(take.path) });
+      // Length and size from the file itself (a recording may have no sound);
+      // the recorder's own clock when the file does not say its length.
+      const info = await sceneApi.video(take.path);
+      const length = recordingSeconds(info.seconds, take.seconds);
+      if (!length) throw new Error("no length");
+      setScreen({ path: take.path, width: info.width || take.width, height: info.height || take.height, seconds: length });
     } catch {
       onError("scenes:video");
     }
   }
   async function pickRecording() {
     const [path] = await pick(t("nfKindScreen"), VIDEO_EXT, false);
-    if (path) await takeRecording({ path, width: 1920, height: 1080 });
+    if (path) await takeRecording({ path, width: 0, height: 0 });
   }
   async function openPdf() {
     const [path] = await pick("PDF", ["pdf"], false);
@@ -597,9 +602,14 @@ export function NoFilming(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
                     {t("nfOpenPdf")}
                   </button>
                   <span className="panel-note" data-testid="nf-pdf-pages">
-                    {pdf ? <><bdi>{fileName(pdf.path)}</bdi> · {t("nfPdfPages", { n: pages.length })}</> : t("nfPdfNone")}
+                    {pdf ? <><bdi>{fileName(pdf.path)}</bdi> · {t(pagesKey(pages.length), { n: pages.length })}</> : t("nfPdfNone")}
                   </span>
                 </div>
+                {pdf && pageRange(range, pdf.doc.pages, Infinity).length > MAX_PDF_PAGES && (
+                  <p className="panel-note" role="status" data-testid="nf-pdf-most">
+                    {t("nfPdfMost", { n: MAX_PDF_PAGES })}
+                  </p>
+                )}
               </div>
             )}
             {kind === "lyrics" && (

@@ -266,6 +266,7 @@ export function sceneErrorKey(code: string | null): string | null {
     pdf: "nfErrPdf",
     pdfEmpty: "nfErrPdf",
     pdfPage: "nfErrPdf",
+    pdfBig: "nfErrPdfBig",
   };
   return code ? (keys[code] ?? null) : null;
 }
@@ -514,7 +515,8 @@ export function beatTitles(beats: AdBeat[], seconds: number): SceneTitle[] {
 export function textLang(text: string, fallback: AdLang): AdLang {
   const letters = [...text].filter((c) => /\p{L}/u.test(c));
   if (letters.length === 0) return fallback;
-  const arabic = letters.filter((c) => /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(c)).length;
+  // Arabic letters, and their joined (presentation) forms as some PDFs keep them.
+  const arabic = letters.filter((c) => /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(c)).length;
   return arabic * 2 >= letters.length ? "ar" : "en";
 }
 
@@ -566,20 +568,31 @@ export function screenPlan(c: Common & { video: Voice; shape: number; look: Scen
 
 // ---- A PDF or slides ----
 
+/** The words for a number of pages: Arabic has its own forms for 1, 2,
+ * 3 to 10 and 11 or more. */
+export function pagesKey(n: number): "nfPdfPage1" | "nfPdfPage2" | "nfPdfPages" | "nfPdfPagesMany" {
+  if (n === 1) return "nfPdfPage1";
+  if (n === 2) return "nfPdfPage2";
+  return n >= 3 && n <= 10 ? "nfPdfPages" : "nfPdfPagesMany";
+}
+
+/** The most pages one video takes (the rest are left out, and the panel says so). */
+export const MAX_PDF_PAGES = 60;
+
 /** Page numbers from "2-5, 8" (counted from 1, within `pages`, in order,
  * each once); every page when nothing usable is typed. */
-export function pageRange(text: string, pages: number): number[] {
+export function pageRange(text: string, pages: number, most = MAX_PDF_PAGES): number[] {
   const out: number[] = [];
-  const add = (n: number) => n >= 1 && n <= pages && !out.includes(n) && out.push(n);
+  const add = (n: number) => out.length < most && n >= 1 && n <= pages && !out.includes(n) && out.push(n);
   const digits = text.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660));
   for (const part of digits.split(/[,،;\s]+/).filter(Boolean)) {
     const m = /^(\d+)\s*[-–—]\s*(\d+)$/.exec(part);
     if (m) {
       const [a, b] = [Number(m[1]), Number(m[2])];
-      for (let n = Math.min(a, b); n <= Math.max(a, b) && n <= pages; n++) add(n);
+      for (let n = Math.min(a, b); n <= Math.max(a, b) && n <= pages && out.length < most; n++) add(n);
     } else if (/^\d+$/.test(part)) add(Number(part));
   }
-  return out.length ? out : Array.from({ length: pages }, (_, i) => i + 1);
+  return out.length ? out : Array.from({ length: Math.min(pages, most) }, (_, i) => i + 1);
 }
 
 /** What is read aloud for each page: the person's notes (one paragraph per
@@ -650,6 +663,14 @@ export function withStock(plan: ScenePlan, pictures: { path: string; credit: Cre
 
 /** A countdown's numbers: 3, 2, 1. */
 export const countdownSteps = (from: number) => Array.from({ length: Math.max(0, from) }, (_, i) => from - i);
+
+/** A recording's length: what the file says, else the recorder's own clock
+ * (never the sound, which a screen recording may not have); 0 when neither
+ * knows. */
+export function recordingSeconds(fromFile: number, fromClock?: number): number {
+  if (Number.isFinite(fromFile) && fromFile > 0) return fromFile;
+  return fromClock && Number.isFinite(fromClock) && fromClock > 0 ? fromClock : 0;
+}
 
 /** How long a recording has run, "m:ss". */
 export function recordClock(seconds: number): string {

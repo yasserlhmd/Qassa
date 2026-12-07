@@ -105,6 +105,19 @@ describe("ready-to-post helpers", () => {
     expect(licenceItem(tl, []).ok).toBe(true);
   });
 
+  it("names no maker rather than \"Unknown\", and links the licence", () => {
+    const tl = timeline();
+    tl.credits = { p1: { sourceUrl: "https://commons.wikimedia.org/wiki/File:A.jpg", author: "", licence: "CC BY 4.0", site: "Wikimedia Commons", licenceUrl: "https://creativecommons.org/licenses/by/4.0/" } };
+    const line = creditText([], "en", stockUsed(tl));
+    expect(line).toBe("(CC BY 4.0 https://creativecommons.org/licenses/by/4.0/), https://commons.wikimedia.org/wiki/File:A.jpg");
+    expect(line).not.toMatch(/by\s*\(|Unknown/);
+    expect(creditText([], "ar", stockUsed(tl))).toBe("(CC BY 4.0 https://creativecommons.org/licenses/by/4.0/)، https://commons.wikimedia.org/wiki/File:A.jpg");
+    expect(licenceItem(tl, []).sample).toBe("CC BY 4.0");
+    tl.credits.p1 = { ...tl.credits.p1, author: "Ana", title: "Window" };
+    expect(creditText([], "en", stockUsed(tl))).toBe("“Window” by Ana (CC BY 4.0 https://creativecommons.org/licenses/by/4.0/), https://commons.wikimedia.org/wiki/File:A.jpg");
+    expect(creditText([], "ar", stockUsed(tl))).toBe("“Window” — Ana (CC BY 4.0 https://creativecommons.org/licenses/by/4.0/)، https://commons.wikimedia.org/wiki/File:A.jpg");
+  });
+
   it("remembers \"don't show again\" per video", () => {
     expect(readyCheckOff("/v/a.qassa")).toBe(false);
     setReadyCheckOff("/v/a.qassa", true);

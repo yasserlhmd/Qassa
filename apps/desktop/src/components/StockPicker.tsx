@@ -11,7 +11,7 @@ function Thumb(p: { item: StockItem }) {
   useEffect(() => {
     let live = true;
     let made: string | null = null;
-    stockApi.preview(p.item.thumb).then(
+    stockApi.preview(p.item.id).then(
       (u) => {
         made = u;
         if (live) setSrc(u);
@@ -23,7 +23,7 @@ function Thumb(p: { item: StockItem }) {
       live = false;
       if (made) URL.revokeObjectURL(made);
     };
-  }, [p.item.thumb]);
+  }, [p.item.id]);
   return src ? <img src={src} alt="" /> : <span className="nf-stock-blank" />;
 }
 
@@ -59,8 +59,9 @@ export function StockPicker(p: { words: string; clips: boolean; picked: StockPic
     }
     setBusy(item.id);
     try {
-      const path = await stockApi.fetch(item);
-      p.onPicked([...p.picked, { path, credit: item.credit, seconds: item.kind === "video" ? item.seconds : 0, id: item.id }]);
+      // The credit comes back as kept when it was found, not from this window.
+      const got = await stockApi.fetch(item.id);
+      p.onPicked([...p.picked, { path: got.path, credit: got.credit, seconds: item.kind === "video" ? got.seconds : 0, id: item.id }]);
     } catch (e) {
       p.onError(e);
     } finally {
@@ -92,10 +93,10 @@ export function StockPicker(p: { words: string; clips: boolean; picked: StockPic
           {items.map((it) => {
             const on = p.picked.some((x) => x.id === it.id);
             return (
-              <button key={it.id} className={`nf-stock-item${on ? " on" : ""}`} aria-pressed={on} onClick={() => toggle(it)} disabled={busy === it.id} data-testid="nf-stock-item" title={it.credit.title || it.credit.author}>
+              <button key={it.id} className={`nf-stock-item${on ? " on" : ""}`} aria-pressed={on} onClick={() => toggle(it)} disabled={busy === it.id} data-testid="nf-stock-item" title={it.credit.title || it.credit.author || it.credit.site}>
                 <Thumb item={it} />
                 <span className="nf-stock-credit">
-                  <bdi>{it.credit.author}</bdi>
+                  <bdi>{it.credit.author || it.credit.site}</bdi>
                   <bdi dir="ltr">{it.credit.licence}</bdi>
                 </span>
               </button>

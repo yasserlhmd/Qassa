@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ago, errorWords, translate, undoText } from "../i18n";
 import { formatClock, ticks } from "../types";
@@ -43,5 +45,22 @@ describe("interface text", () => {
     expect(formatClock(ticks(7.9))).toBe("0:07");
     expect(formatClock(ticks(62))).toBe("1:02");
     expect(formatClock(ticks(3723))).toBe("1:02:03");
+  });
+
+  it("has words in both languages for every free-stock message the app can send", () => {
+    const rust = readFileSync(resolve(import.meta.dirname, "../../src-tauri/src/stock.rs"), "utf8");
+    const codes = [...new Set([...rust.matchAll(/code\("(\w+)"\)/g)].map((m) => `stock:${m[1]}`))];
+    expect(codes.length).toBeGreaterThan(8);
+    for (const c of ["stock:address", "stock:site", "stock:gone", "stock:save"]) expect(codes).toContain(c);
+    for (const c of codes) {
+      for (const lang of ["en", "ar"] as const) {
+        const words = translate(lang, c as never);
+        expect(words, `${lang} ${c}`).not.toBe(c);
+        expect(words.trim().length, `${lang} ${c}`).toBeGreaterThan(5);
+      }
+      expect(errorWords("ar", c)).toBe(translate("ar", c as never));
+      // Arabic of its own, not the English stand-in.
+      expect(translate("ar", c as never), c).not.toBe(translate("en", c as never));
+    }
   });
 });

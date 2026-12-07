@@ -500,6 +500,8 @@ export const sceneApi = {
   /** Puts the plan on the open project's timeline, one undo step ("Add scenes"). */
   /** Puts the plan on the open video; given `newVideo`, makes that video
    * with the plan in it (only once it worked) and opens it. */
+  /** A video's length and real size, read from the file. */
+  video: (path: string) => invoke<{ seconds: number; width: number; height: number }>("scene_video", { path }),
   place: (plan: ScenePlan, newVideo?: { format: VideoFormat; name: string }) => invoke<Snapshot>("scene_place", { plan, newVideo: newVideo ?? null }),
 };
 
@@ -520,11 +522,12 @@ export const stockApi = {
   /** The person's own key for "pexels" or "pixabay" (empty forgets it). */
   setKey: (site: "pexels" | "pixabay", key: string) => invoke<StockState>("stock_set_key", { site, key }),
   search: (query: string, kind: "photo" | "video") => invoke<StockItem[]>("stock_search", { query, kind }),
-  /** The small picture of an item, as a blob address to show. */
-  async preview(thumb: string): Promise<string> {
-    const bytes = await invoke<ArrayBuffer>("stock_preview", { thumb });
+  /** The small picture of a result found (by its id), as a blob address to show. */
+  async preview(id: string): Promise<string> {
+    const bytes = await invoke<ArrayBuffer>("stock_preview", { id });
     return URL.createObjectURL(new Blob([bytes]));
   },
-  /** Downloads an item (once); gives its path on this computer. */
-  fetch: (item: StockItem) => invoke<string>("stock_fetch", { item }),
+  /** Downloads a result found (by its id, once); gives its path on this
+   * computer with the credit kept when it was found. */
+  fetch: (id: string) => invoke<{ path: string; credit: Credit; seconds: number }>("stock_fetch", { id }),
 };

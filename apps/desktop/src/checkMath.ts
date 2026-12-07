@@ -83,8 +83,13 @@ export const shareAlike = (c: Credit) => licenceKey(c.licence).startsWith("cc by
 
 /** One credit line for a file found online: "Title" by Author (licence), site page. */
 export function stockCreditLine(c: Credit, lang: "en" | "ar"): string {
-  const title = c.title ? `“${c.title}” ` : "";
-  return lang === "ar" ? `${title}— ${c.author} (${c.licence})، ${c.sourceUrl}` : `${title}by ${c.author} (${c.licence}), ${c.sourceUrl}`;
+  const title = c.title ? `“${c.title}”` : "";
+  const author = c.author.trim();
+  // No maker named: left out (never "by Unknown").
+  const who = author ? (lang === "ar" ? `— ${author}` : `by ${author}`) : "";
+  const licence = c.licenceUrl ? `${c.licence} ${c.licenceUrl}` : c.licence;
+  const sep = lang === "ar" ? "، " : ", ";
+  return `${[title, who].filter(Boolean).join(" ")}${title || who ? " " : ""}(${licence})${sep}${c.sourceUrl}`;
 }
 
 /** One credit line per item, to paste under the post: library items, then free stock. */
@@ -107,7 +112,7 @@ export function licenceItem(tl: Timeline, items: LibraryItem[]): PostItem {
     reason: count ? "credit" : "fine",
     count,
     value: null,
-    sample: need[0]?.name.en ?? (stock[0] ? `${stock[0].author}, ${stock[0].licence}` : null),
+    sample: need[0]?.name.en ?? (stock[0] ? [stock[0].author, stock[0].licence].filter(Boolean).join(", ") : null),
     at: null,
     fix: null,
   };

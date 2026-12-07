@@ -2845,7 +2845,7 @@ test("free stock: off until turned on, then a picture for my words, with its cre
   await browser.$('[data-testid="ready-check"]').waitForExist({ timeout: 10000, timeoutMsg: "no ready-to-post check" });
   await browser.$('[data-testid="ready-credit"]').waitForExist({ timeout: 30000, timeoutMsg: "no credit listed" });
   const credit = await text('[data-testid="ready-credit"]');
-  assert.ok(credit.includes("Test Maker 1") && credit.includes("CC BY-SA 4.0") && credit.includes("https://commons.wikimedia.org/"), credit);
+  assert.ok(credit.includes("Test Maker 1") && credit.includes("CC BY-SA 4.0") && credit.includes("https://commons.wikimedia.org/") && credit.includes("https://creativecommons.org/licenses/by-sa/4.0/"), credit);
   assert.equal(await browser.$('[data-testid="ready-item"][data-code="shareAlike"]').getAttribute("data-ok"), "no");
   await browser.pause(300);
   await shot("nf-stock-ready-check");

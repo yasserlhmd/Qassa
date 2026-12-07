@@ -14,8 +14,10 @@ use crate::scenes::{fade, hex};
 use qassa_timeline::Credit;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::io::Read;
-use std::path::PathBuf;
+use std::collections::HashMap;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{ipc::Response, AppHandle, Manager};
 
@@ -36,6 +38,10 @@ const PER_SITE: usize = 12;
 const PICTURE_CAP: u64 = 25 << 20;
 const VIDEO_CAP: u64 = 120 << 20;
 const PREVIEW_CAP: u64 = 2 << 20;
+const PEXELS_LICENCE: &str = "https://www.pexels.com/license/";
+const PIXABAY_LICENCE: &str = "https://pixabay.com/service/license-summary/";
+/// Results kept for previews and downloads, at most.
+const FOUND_MOST: usize = 600;
 
 // ---- Settings ----
 
@@ -83,11 +89,11 @@ pub fn stock_state(app: AppHandle) -> StockState {
 /// Turns free stock on or off.
 #[tauri::command]
 pub fn stock_set(app: AppHandle, on: bool) -> Result<StockState, String> {
-    let path = settings_path(&app).ok_or("no folder for settings")?;
+    let path = settings_path(&app).ok_or_else(|| code("save"))?;
     if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(dir).map_err(|_| code("save"))?;
     }
-    std::fs::write(&path, serde_json::to_string_pretty(&Settings { on }).unwrap_or_default()).map_err(|e| e.to_string())?;
+    std::fs::write(&path, serde_json::to_string_pretty(&Settings { on }).unwrap_or_default()).map_err(|_| code("save"))?;
     Ok(state(&app))
 }
 
@@ -100,7 +106,7 @@ pub fn stock_set_key(app: AppHandle, site: String, key: String) -> Result<StockS
         _ => return Err(code("site")),
     };
     let key = key.trim();
-    crate::models::set_named_key(user, (!key.is_empty()).then_some(key))?;
+    crate::models::set_named_key(user, (!key.is_empty()).then_some(key)).map_err(|_| code("save"))?;
     Ok(state(&app))
 }
 
@@ -191,7 +197,7 @@ pub fn parse_openverse(body: &Value) -> Vec<StockItem> {
                 return None;
             }
             let thumb = Some(s(r, "thumbnail")).filter(|t| https(t)).unwrap_or_else(|| file.clone());
-            let author = Some(s(r, "creator")).filter(|a| !a.is_empty()).unwrap_or_else(|| "Unknown".into());
+            let licence_url = Some(s(r, "license_url")).filter(|u| https(u)).or_else(|| Credit::cc_url(&licence)).unwrap_or_default();
             Some(StockItem {
                 id: format!("openverse:{}", s(r, "id")),
                 kind: "photo".into(),
@@ -202,10 +208,11 @@ pub fn parse_openverse(body: &Value) -> Vec<StockItem> {
                 seconds: 0.0,
                 credit: Credit {
                     source_url: if page.is_empty() { s(r, "detail_url") } else { page },
-                    author,
+                    author: s(r, "creator"),
                     licence,
                     site: "Openverse".into(),
                     title: s(r, "title"),
+                    licence_url,
                 },
             })
         })
@@ -233,7 +240,21 @@ pub fn parse_commons(body: &Value) -> Vec<StockItem> {
                 return None;
             }
             let title = s(p, "title").trim_start_matches("File:").to_owned();
-            let author = Some(plain(&field("Artist"))).filter(|a| !a.is_empty()).unwrap_or_else(|| "Unknown".into());
+            // The credit the file asks for when it gives one, else its maker,
+            // else its source unless that is only "own work".
+            let source = plain(&field("Credit"));
+            let author = [plain(&field("Attribution")), plain(&field("Artist"))].into_iter().find(|a| !a.is_empty()).unwrap_or_else(|| {
+                if source.to_lowercase().contains("own work") {
+                    String::new()
+                } else {
+                    source
+                }
+            });
+            let licence_url = Some(field("LicenseUrl"))
+                .map(|u| if u.starts_with("//") { format!("https:{u}") } else { u })
+                .filter(|u| https(u))
+                .or_else(|| Credit::cc_url(&licence))
+                .unwrap_or_default();
             Some(StockItem {
                 id: format!("commons:{}", p.get("pageid").and_then(Value::as_u64).unwrap_or(0)),
                 kind: "photo".into(),
@@ -242,7 +263,7 @@ pub fn parse_commons(body: &Value) -> Vec<StockItem> {
                 width: n(info, "thumbwidth").max(n(info, "width").min(1600)),
                 height: n(info, "thumbheight").max(1),
                 seconds: 0.0,
-                credit: Credit { source_url: s(info, "descriptionurl"), author, licence, site: "Wikimedia Commons".into(), title },
+                credit: Credit { source_url: s(info, "descriptionurl"), author, licence, site: "Wikimedia Commons".into(), title, licence_url },
             })
         })
         .collect()
@@ -263,7 +284,7 @@ pub fn parse_pexels(body: &Value, video: bool) -> Vec<StockItem> {
                     .iter()
                     .filter(|f| s(f, "file_type") == "video/mp4" && n(f, "width").max(n(f, "height")) <= 1920 && https(&s(f, "link")))
                     .max_by_key(|f| n(f, "width") * n(f, "height"))?;
-                let author = r.pointer("/user/name").and_then(Value::as_str).unwrap_or("Unknown").to_owned();
+                let author = r.pointer("/user/name").and_then(Value::as_str).unwrap_or_default().trim().to_owned();
                 Some(StockItem {
                     id: format!("pexels:v{id}"),
                     kind: "video".into(),
@@ -272,7 +293,14 @@ pub fn parse_pexels(body: &Value, video: bool) -> Vec<StockItem> {
                     width: n(best, "width"),
                     height: n(best, "height"),
                     seconds: r.get("duration").and_then(Value::as_f64).unwrap_or(0.0),
-                    credit: Credit { source_url: page, author, licence: "Pexels License".into(), site: "Pexels".into(), title: String::new() },
+                    credit: Credit {
+                        source_url: page,
+                        author,
+                        licence: "Pexels License".into(),
+                        site: "Pexels".into(),
+                        title: String::new(),
+                        licence_url: PEXELS_LICENCE.into(),
+                    },
                 })
             } else {
                 let src = r.get("src")?;
@@ -294,6 +322,7 @@ pub fn parse_pexels(body: &Value, video: bool) -> Vec<StockItem> {
                         licence: "Pexels License".into(),
                         site: "Pexels".into(),
                         title: s(r, "alt"),
+                        licence_url: PEXELS_LICENCE.into(),
                     },
                 })
             }
@@ -313,6 +342,7 @@ pub fn parse_pixabay(body: &Value, video: bool) -> Vec<StockItem> {
                 licence: "Pixabay Content License".into(),
                 site: "Pixabay".into(),
                 title: s(r, "tags"),
+                licence_url: PIXABAY_LICENCE.into(),
             };
             if video {
                 let v = r.pointer("/videos/medium").or_else(|| r.pointer("/videos/small"))?;
@@ -380,7 +410,7 @@ fn agent() -> ureq::Agent {
     ureq::Agent::with_parts(config, ureq::unversioned::transport::DefaultConnector::new(), crate::ads::PublicOnly::default())
 }
 
-fn get(agent: &ureq::Agent, url: &str, auth: Option<&str>, cap: u64) -> Result<Vec<u8>, String> {
+fn open(agent: &ureq::Agent, url: &str, auth: Option<&str>) -> Result<ureq::http::Response<ureq::Body>, String> {
     if !https(url) {
         return Err(code("address"));
     }
@@ -388,14 +418,41 @@ fn get(agent: &ureq::Agent, url: &str, auth: Option<&str>, cap: u64) -> Result<V
     if let Some(a) = auth {
         req = req.header("Authorization", a);
     }
-    let mut resp = req.call().map_err(|e| match e {
+    req.call().map_err(|e| match e {
         ureq::Error::StatusCode(401 | 403) => code("key"),
         ureq::Error::StatusCode(429) => code("busy"),
         _ => code("network"),
-    })?;
+    })
+}
+
+fn get(agent: &ureq::Agent, url: &str, auth: Option<&str>, cap: u64) -> Result<Vec<u8>, String> {
+    let mut resp = open(agent, url, auth)?;
     let mut bytes = Vec::new();
     resp.body_mut().with_config().limit(cap).reader().take(cap).read_to_end(&mut bytes).map_err(|_| code("network"))?;
     Ok(bytes)
+}
+
+/// Copies `from` into `to` as it arrives, never more than `cap` bytes (a
+/// bigger file is refused, not cut short).
+fn copy_capped(from: &mut impl Read, to: &mut impl Write, cap: u64) -> Result<u64, String> {
+    let copied = std::io::copy(&mut from.take(cap + 1), to).map_err(|_| code("network"))?;
+    if copied > cap {
+        return Err(code("file"));
+    }
+    Ok(copied)
+}
+
+/// Downloads `url` straight into the file `to` (nothing held in memory).
+fn download(agent: &ureq::Agent, url: &str, cap: u64, to: &Path) -> Result<(), String> {
+    let mut resp = open(agent, url, None)?;
+    let mut reader = resp.body_mut().with_config().limit(cap + 1).reader();
+    let mut file = std::fs::File::create(to).map_err(|_| code("save"))?;
+    let done = copy_capped(&mut reader, &mut file, cap).and_then(|_| file.sync_all().map_err(|_| code("save")));
+    if done.is_err() {
+        drop(file);
+        let _ = std::fs::remove_file(to);
+    }
+    done
 }
 
 fn get_json(agent: &ureq::Agent, url: &str, auth: Option<&str>) -> Result<Value, String> {
@@ -447,6 +504,28 @@ fn search_all(query: &str, video: bool) -> Result<Vec<StockItem>, String> {
     Ok(interleave(lists, 24))
 }
 
+// ---- Results found ----
+
+/// The last results found, by id: previews and downloads use only these
+/// addresses and credits, never ones sent from the window.
+static FOUND: Mutex<Option<HashMap<String, StockItem>>> = Mutex::new(None);
+
+fn remember(items: &[StockItem]) {
+    let mut found = FOUND.lock().unwrap_or_else(|e| e.into_inner());
+    let map = found.get_or_insert_with(HashMap::new);
+    if map.len() + items.len() > FOUND_MOST {
+        map.clear();
+    }
+    for it in items {
+        map.insert(it.id.clone(), it.clone());
+    }
+}
+
+/// A result found earlier, by its id.
+fn found(id: &str) -> Result<StockItem, String> {
+    FOUND.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(id).cloned()).ok_or_else(|| code("gone"))
+}
+
 // ---- Test stand-ins ----
 
 const FAKE_COLOURS: [(&str, &str); 3] = [("#2d6a4f", "#95d5b2"), ("#7b2cbf", "#e0aaff"), ("#9c6644", "#ede0d4")];
@@ -469,6 +548,7 @@ fn fake_items(query: &str) -> Vec<StockItem> {
                 licence: licences[i].into(),
                 site: sites[i].into(),
                 title: format!("{query} {}", i + 1),
+                licence_url: Credit::cc_url(licences[i]).unwrap_or_default(),
             },
         })
         .collect()
@@ -477,7 +557,7 @@ fn fake_items(query: &str) -> Vec<StockItem> {
 fn fake_png(url: &str, w: u32, h: u32) -> Result<Vec<u8>, String> {
     let i: usize = url.trim_start_matches("fake:").parse().map_err(|_| code("address"))?;
     let (a, b) = FAKE_COLOURS[i % FAKE_COLOURS.len()];
-    qassa_engine::export_png(&fade(w, h, hex(a), hex(b))).map_err(|e| e.to_string())
+    qassa_engine::export_png(&fade(w, h, hex(a), hex(b))).map_err(|_| code("file"))
 }
 
 // ---- Commands ----
@@ -493,22 +573,41 @@ pub fn stock_search(app: AppHandle, query: String, kind: String) -> Result<Vec<S
     if query.is_empty() {
         return Ok(Vec::new());
     }
-    if fake() {
-        return Ok(if kind == "video" { Vec::new() } else { fake_items(&query) });
-    }
-    search_all(&query, kind == "video")
+    let items = if fake() {
+        if kind == "video" {
+            Vec::new()
+        } else {
+            fake_items(&query)
+        }
+    } else {
+        search_all(&query, kind == "video")?
+    };
+    remember(&items);
+    Ok(items)
 }
 
-/// The small picture of an item, as bytes, to show while choosing.
+/// The small picture of a result found (by its id), as bytes, to show
+/// while choosing.
 #[tauri::command(async)]
-pub fn stock_preview(app: AppHandle, thumb: String) -> Result<Response, String> {
+pub fn stock_preview(app: AppHandle, id: String) -> Result<Response, String> {
     if !is_on(&app) {
         return Err(code("off"));
     }
-    if thumb.starts_with("fake:") && fake() {
-        return Ok(Response::new(fake_png(&thumb, 320, 180)?));
+    let item = found(&id)?;
+    if item.thumb.starts_with("fake:") && fake() {
+        return Ok(Response::new(fake_png(&item.thumb, 320, 180)?));
     }
-    Ok(Response::new(get(&agent(), &thumb, None, PREVIEW_CAP)?))
+    Ok(Response::new(get(&agent(), &item.thumb, None, PREVIEW_CAP)?))
+}
+
+/// A result downloaded: where it was saved, its credit (as found) and a
+/// clip's length.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Fetched {
+    pub path: String,
+    pub credit: Credit,
+    pub seconds: f64,
 }
 
 fn file_name(item: &StockItem) -> String {
@@ -523,31 +622,48 @@ fn file_name(item: &StockItem) -> String {
     format!("stock-{safe}.{ext}")
 }
 
-/// Downloads an item into Qassa's stock folder (once); gives its path.
+/// Downloads a result found (by its id) into Qassa's stock folder (once),
+/// streamed to a .part file first; gives its path and its credit.
 #[tauri::command(async)]
-pub fn stock_fetch(app: AppHandle, item: StockItem) -> Result<String, String> {
+pub fn stock_fetch(app: AppHandle, id: String) -> Result<Fetched, String> {
     if !is_on(&app) {
         return Err(code("off"));
     }
-    let dir = crate::basics::made_dir(&app, "stock")?;
-    let path = dir.join(file_name(&item));
+    let item = found(&id)?;
+    let dir = crate::basics::made_dir(&app, "stock").map_err(|_| code("save"))?;
+    fetch_into(&dir, &item, |url, cap, part| download(&agent(), url, cap, part))
+}
+
+/// Whether a file is a picture or video whose first frame can be shown.
+fn shows(path: &Path) -> bool {
+    let Ok(info) = qassa_media::probe(path) else { return false };
+    info.kind != qassa_timeline::AssetKind::Audio
+        && info.width > 0
+        && qassa_media::VideoDecoder::open(path).and_then(|mut d| d.frame_at(qassa_timeline::Time::ZERO, 64, 64)).is_ok()
+}
+
+/// Saves `item` in `dir` with `fetch` (the network, or a stand-in in the
+/// tests), checks it opens, and gives it with its stored credit.
+fn fetch_into(dir: &Path, item: &StockItem, fetch: impl FnOnce(&str, u64, &Path) -> Result<(), String>) -> Result<Fetched, String> {
+    let path = dir.join(file_name(item));
+    let done = |path: &Path| Fetched { path: path.display().to_string(), credit: item.credit.clone(), seconds: item.seconds };
     if path.exists() {
-        return Ok(path.display().to_string());
+        return Ok(done(&path));
     }
-    let bytes = if item.file.starts_with("fake:") && fake() {
-        fake_png(&item.file, 1280, 720)?
+    // Saved under another name until it is whole and opens (same ending, so it can be read).
+    let part = dir.join(format!("part-{}", file_name(item)));
+    if item.file.starts_with("fake:") && fake() {
+        std::fs::write(&part, fake_png(&item.file, 1280, 720)?).map_err(|_| code("save"))?;
     } else {
-        get(&agent(), &item.file, None, if item.kind == "video" { VIDEO_CAP } else { PICTURE_CAP })?
-    };
-    let part = path.with_extension("part");
-    std::fs::write(&part, &bytes).map_err(|e| e.to_string())?;
-    std::fs::rename(&part, &path).map_err(|e| e.to_string())?;
-    // It must be a picture or a video Qassa can open.
-    if qassa_media::probe(&path).is_err() {
-        let _ = std::fs::remove_file(&path);
+        fetch(&item.file, if item.kind == "video" { VIDEO_CAP } else { PICTURE_CAP }, &part)?;
+    }
+    // It must be a picture or a video Qassa can open and show.
+    if !shows(&part) {
+        let _ = std::fs::remove_file(&part);
         return Err(code("file"));
     }
-    Ok(path.display().to_string())
+    std::fs::rename(&part, &path).map_err(|_| code("save"))?;
+    Ok(done(&path))
 }
 
 #[cfg(test)]
@@ -596,7 +712,78 @@ mod tests {
         assert_eq!(items.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(), ["commons:1", "commons:2"]);
         assert_eq!(items[1].credit.author, "Ana & Co");
         assert_eq!(items[1].credit.licence, "CC BY 4.0");
+        assert_eq!(items[1].credit.licence_url, "https://creativecommons.org/licenses/by/4.0/");
         assert_eq!(items[0].credit.title, "Pic 1.jpg");
+    }
+
+    #[test]
+    fn commons_credit_uses_the_attribution_asked_for_and_never_says_unknown() {
+        let page = |meta: Value| {
+            json!({"query": {"pages": {"1": {"pageid": 1, "index": 1, "title": "File:A.jpg", "imageinfo": [{
+                "url": "https://upload.wikimedia.org/a.jpg", "mime": "image/jpeg", "descriptionurl": "https://commons.wikimedia.org/wiki/File:A.jpg",
+                "extmetadata": meta
+            }]}}}})
+        };
+        let asked = parse_commons(&page(json!({
+            "License": {"value": "cc-by-sa-4.0"}, "LicenseUrl": {"value": "//creativecommons.org/licenses/by-sa/4.0"},
+            "Attribution": {"value": "Photo: <b>Ana Lima</b> / City Archive"}, "Artist": {"value": "Ana"}, "Credit": {"value": "Own work"}
+        })));
+        assert_eq!(asked[0].credit.author, "Photo: Ana Lima / City Archive");
+        assert_eq!(asked[0].credit.licence_url, "https://creativecommons.org/licenses/by-sa/4.0");
+        let source = parse_commons(&page(json!({"License": {"value": "cc0"}, "Credit": {"value": "<a href=\"https://x.org\">City Archive</a>"}})));
+        assert_eq!(source[0].credit.author, "City Archive");
+        let nobody = parse_commons(&page(json!({"License": {"value": "cc0"}, "Credit": {"value": "Own work"}})));
+        assert_eq!(nobody[0].credit.author, "", "no maker named: left out, never \"Unknown\"");
+        let openverse = parse_openverse(
+            &json!({"results": [{"id": "z", "url": "https://x.org/z.jpg", "license": "by", "license_version": "4.0", "license_url": "https://creativecommons.org/licenses/by/4.0/"}]}),
+        );
+        assert_eq!((openverse[0].credit.author.as_str(), openverse[0].credit.licence_url.as_str()), ("", "https://creativecommons.org/licenses/by/4.0/"));
+    }
+
+    fn found_item(id: &str, file: &str) -> StockItem {
+        StockItem {
+            id: id.into(),
+            kind: "photo".into(),
+            thumb: String::new(),
+            file: file.into(),
+            width: 4,
+            height: 4,
+            seconds: 0.0,
+            credit: Credit { author: "Stored Maker".into(), licence: "CC BY 4.0".into(), ..Default::default() },
+        }
+    }
+
+    #[test]
+    fn only_results_found_are_fetched_with_the_credit_kept_on_this_side() {
+        remember(&[found_item("test:keep", "https://upload.wikimedia.org/keep.png")]);
+        assert_eq!(found("test:keep").unwrap().file, "https://upload.wikimedia.org/keep.png");
+        assert_eq!(found("test:never-found").unwrap_err(), "stock:gone", "an id not in the results is refused");
+        let dir = std::env::temp_dir().join(format!("qassa-stock-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // The file arrives in pieces into a .part file, then gets its name.
+        let item = found("test:keep").unwrap();
+        let got = fetch_into(&dir, &item, |url, cap, part| {
+            assert_eq!(url, "https://upload.wikimedia.org/keep.png");
+            assert_eq!(cap, PICTURE_CAP);
+            assert!(part.file_name().unwrap().to_string_lossy().starts_with("part-"));
+            let png = fake_png("fake:0", 8, 8).unwrap();
+            let mut file = std::fs::File::create(part).unwrap();
+            copy_capped(&mut png.as_slice(), &mut file, cap).map(|_| ())
+        })
+        .unwrap();
+        assert_eq!(got.credit.author, "Stored Maker");
+        assert!(Path::new(&got.path).exists());
+        assert!(!dir.join(format!("part-{}", file_name(&item))).exists());
+        // Not a picture: refused, and nothing left behind.
+        let bad = found_item("test:bad", "https://x.org/bad.png");
+        let r = fetch_into(&dir, &bad, |_, _, part| std::fs::write(part, b"not a picture").map_err(|_| code("save")));
+        assert_eq!(r.unwrap_err(), "stock:file");
+        assert!(std::fs::read_dir(&dir).unwrap().count() == 1, "only the good file stays");
+        // Bigger than allowed: refused rather than cut short.
+        let mut sink = Vec::new();
+        assert_eq!(copy_capped(&mut [0u8; 10].as_slice(), &mut sink, 9).unwrap_err(), "stock:file");
+        assert_eq!(copy_capped(&mut [0u8; 9].as_slice(), &mut Vec::new(), 9).unwrap(), 9);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

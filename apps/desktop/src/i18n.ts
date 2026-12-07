@@ -1749,7 +1749,11 @@ const en = {
   nfScreenDone: "Recorded: {time}",
   nfUseRecording: "Use a recording I already made",
   nfOpenPdf: "Open a PDF",
+  nfPdfPage1: "1 page",
+  nfPdfPage2: "2 pages",
   nfPdfPages: "{n} pages",
+  nfPdfPagesMany: "{n} pages",
+  nfPdfMost: "A video takes up to {n} pages, so only those are used. To pick others, choose Which pages under More options.",
   nfPdfNone: "No PDF yet",
   nfPdfRange: "Which pages",
   nfPdfRangeHint: "For example 1-5, 8. Empty means every page.",
@@ -1762,6 +1766,7 @@ const en = {
   nfMoreHintPdf: "Pages, notes, zoom",
   nfErrVideo: "That recording can't be opened. Try another one.",
   nfErrPdf: "That PDF can't be opened. Try another one, or save the slides as PDF again.",
+  nfErrPdfBig: "That PDF is too big to open here. Save just the pages you need as a new PDF and try that.",
   nfStockTitle: "Find pictures for my words",
   nfStockSearch: "Search",
   nfStockSearching: "Searching…",
@@ -1788,6 +1793,10 @@ const en = {
   "stock:busy": "The picture site is busy. Wait a minute and try again.",
   "stock:file": "That picture couldn't be opened. Pick another one.",
   "stock:noVideoSite": "Clips need your own Pexels or Pixabay key (in Settings).",
+  "stock:address": "That picture's address isn't safe to open. Pick another one.",
+  "stock:site": "That site isn't one Qassa uses for free pictures.",
+  "stock:save": "Couldn't save that on this computer. Check there's free space and try again.",
+  "stock:gone": "That result is no longer in the list. Search again and pick it.",
   ready_shareAlike_sa: "{n} pictures are “share alike” ({sample}): share your video under the same licence, and credit the makers.",
   "op:Add scenes": "add scenes",
 };
@@ -3537,7 +3546,11 @@ const ar: Record<Key, string> = {
   nfScreenDone: "سُجّل: {time}",
   nfUseRecording: "استخدم تسجيلًا صنعته من قبل",
   nfOpenPdf: "افتح ملف PDF",
+  nfPdfPage1: "صفحة واحدة",
+  nfPdfPage2: "صفحتان",
   nfPdfPages: "{n} صفحات",
+  nfPdfPagesMany: "{n} صفحة",
+  nfPdfMost: "الفيديو يأخذ {n} صفحة على الأكثر، فتُستخدم هذه فقط. لاختيار غيرها، حدّد «أي الصفحات» من «المزيد».",
   nfPdfNone: "لا ملف بعد",
   nfPdfRange: "أي الصفحات",
   nfPdfRangeHint: "مثلًا 1-5، 8. الفراغ يعني كل الصفحات.",
@@ -3550,6 +3563,7 @@ const ar: Record<Key, string> = {
   nfMoreHintPdf: "الصفحات، الملاحظات، التقريب",
   nfErrVideo: "تعذّر فتح هذا التسجيل. جرّب غيره.",
   nfErrPdf: "تعذّر فتح ملف PDF هذا. جرّب غيره، أو احفظ الشرائح PDF من جديد.",
+  nfErrPdfBig: "ملف PDF هذا أكبر من أن يُفتح هنا. احفظ الصفحات التي تحتاجها فقط في ملف PDF جديد وجرّبه.",
   nfStockTitle: "ابحث عن صور لكلماتي",
   nfStockSearch: "ابحث",
   nfStockSearching: "جارٍ البحث…",
@@ -3576,6 +3590,10 @@ const ar: Record<Key, string> = {
   "stock:busy": "موقع الصور مشغول. انتظر دقيقة وحاول مجددًا.",
   "stock:file": "تعذّر فتح هذه الصورة. اختر غيرها.",
   "stock:noVideoSite": "المقاطع تحتاج مفتاحك الخاص في Pexels أو Pixabay (في الإعدادات).",
+  "stock:address": "عنوان هذه الصورة غير آمن للفتح. اختر غيرها.",
+  "stock:site": "هذا الموقع ليس من مواقع الصور المجانية التي يستخدمها قصّة.",
+  "stock:save": "تعذّر الحفظ على هذا الجهاز. تأكّد من وجود مساحة فارغة وحاول مجددًا.",
+  "stock:gone": "هذه النتيجة لم تعد في القائمة. ابحث مجددًا واخترها.",
   ready_shareAlike_sa: "{n} من الصور «بالمشاركة بالمثل» ({sample}): شارك فيديوك بالرخصة نفسها واذكر أصحابها.",
   "op:Add scenes": "إضافة المشاهد",
 };
@@ -3586,6 +3604,8 @@ const dictionaries: Record<Lang, Record<Key, string>> = { en, ar };
  * in words; anything else as it came. The part after "|" fills in {v}. */
 export function errorWords(lang: Lang, e: unknown): string {
   const text = String(e);
+  // Free stock's messages are keys of their own ("stock:network").
+  if (/^stock:\w+$/.test(text) && text in en) return translate(lang, text as Key);
   const m = /^(brand|series|look|phone):(\w+)(?:\|(.*))?$/s.exec(text);
   if (!m) return text;
   const key = `err_${m[1]}_${m[2]}`;

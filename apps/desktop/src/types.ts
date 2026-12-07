@@ -218,4 +218,4 @@ export interface PostItem {
 export interface PostReport { items: PostItem[]; safe: [number, number, number, number] | null; revision: number }
 
 /** Where a file found online came from and its licence ("CC BY-SA 4.0", "CC0", "Pexels License"). */
-export interface Credit { sourceUrl: string; author: string; licence: string; site: string; title?: string }
+export interface Credit { sourceUrl: string; author: string; licence: string; site: string; title?: string; licenceUrl?: string }
