@@ -891,7 +891,11 @@ mod tests {
         assert_eq!(tools("add an echo to my voice"), vec![t("plugin", Some("Echo"))]);
         assert_eq!(tools("old tv look"), vec![t("plugin", Some("Old TV"))]);
         assert_eq!(tools("use the plugin \"Glow\""), vec![t("plugin", Some("Glow"))]);
-        let mut all: Vec<String> = tools("add slow motion in the middle, make the sky bluer, add confetti, add an echo and make the title follow the moving square").into_iter().map(|(t, _)| t).collect();
+        let mut all: Vec<String> =
+            tools("add slow motion in the middle, make the sky bluer, add confetti, add an echo and make the title follow the moving square")
+                .into_iter()
+                .map(|(t, _)| t)
+                .collect();
         all.sort();
         assert_eq!(all, ["colourStep", "particles", "pin", "plugin", "speedCurve"]);
         assert_eq!(tools("add a title saying Hello and make it follow the moving ball").last(), Some(&t("pin", Some("moving"))));

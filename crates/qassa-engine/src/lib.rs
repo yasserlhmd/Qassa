@@ -1595,7 +1595,7 @@ pub fn fit_any(w: u32, h: u32, max_w: u32, max_h: u32) -> (u32, u32) {
         return (2, 2);
     }
     let k = (max_w as f64 / w as f64).min(max_h as f64 / h as f64);
-    let even = |v: f64| (((v.round() as u32) / 2 * 2).max(2)).min(8192);
+    let even = |v: f64| ((v.round() as u32) / 2 * 2).clamp(2, 8192);
     (even(w as f64 * k).min(max_w.max(2)), even(h as f64 * k).min(max_h.max(2)))
 }
 
