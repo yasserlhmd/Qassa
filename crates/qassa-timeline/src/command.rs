@@ -143,6 +143,28 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         each: Vec<crate::graphics::Look>,
     },
+    /// Fades, balance, bass and treble, volume over time (None: as recorded).
+    SetSound {
+        clips: Vec<Id>,
+        sound: Option<crate::mix::Sound>,
+    },
+    /// Blend mode and shape mask (None: covers what is below, all of it).
+    SetLayer {
+        clips: Vec<Id>,
+        layer: Option<crate::mix::Layer>,
+    },
+    /// Show an earlier or later part of the source in the same place and
+    /// length (a slip edit): `by` is how far the source moves, in timeline time.
+    Slip {
+        clip: Id,
+        by: Time,
+    },
+    /// Move the cut between `clip` and the clip right after it to `to`
+    /// (a roll edit): one gets longer, the other shorter, nothing else moves.
+    Roll {
+        clip: Id,
+        to: Time,
+    },
     /// Make tracks' sound quieter while someone talks on the others.
     DuckTracks {
         tracks: Vec<Id>,
@@ -247,6 +269,11 @@ impl Command {
         match self {
             Command::Ops { .. } => "Edit",
             Command::Split { .. } => "Split clip",
+            Command::SetSound { .. } => "Sound mix",
+            Command::SetLayer { layer: None, .. } => "Remove blend and mask",
+            Command::SetLayer { .. } => "Blend and mask",
+            Command::Slip { .. } => "Slip clip",
+            Command::Roll { .. } => "Roll cut",
             Command::Trim { .. } => "Trim clip",
             Command::Move { .. } => "Move clip",
             Command::Delete { ripple: true, .. } => "Ripple delete",
@@ -342,6 +369,21 @@ impl Command {
                 };
                 Ok(vec![op])
             }
+            Command::SetSound { clips, sound } => {
+                clips.iter().map(|c| get_clip(tl, c).map(|_| Op::SetClipSound { clip: c.clone(), sound: sound.clone() })).collect()
+            }
+            Command::SetLayer { clips, layer } => {
+                clips.iter().map(|c| get_clip(tl, c).map(|_| Op::SetClipLayer { clip: c.clone(), layer: layer.clone() })).collect()
+            }
+            Command::Slip { clip, by } => {
+                let c = get_clip(tl, clip)?;
+                let source_in = c.source_in + c.scaled(*by);
+                if source_in.is_negative() {
+                    return Err(EditError::Invalid("the clip already starts at the beginning of its file".into()));
+                }
+                Ok(vec![Op::SetClipRange { clip: clip.clone(), start: c.start, source_in, duration: c.duration }])
+            }
+            Command::Roll { clip, to } => roll_ops(tl, clip, *to),
             Command::Move { clip, track, start } => Ok(vec![Op::MoveClip { clip: clip.clone(), track: track.clone(), start: *start }]),
             Command::Delete { clips, ripple } => delete_ops(tl, clips, *ripple),
             Command::KeepRanges { clip, ranges, new_clip_ids } => keep_ranges_ops(tl, clip, ranges, new_clip_ids),
@@ -596,6 +638,30 @@ fn speed_ops(tl: &Timeline, ids: &[Id], speed: f64) -> EditResult<Vec<Op>> {
     }
     removes.extend(inserts);
     Ok(removes)
+}
+
+/// The clip ending at `clip`'s end and the one starting there trade length.
+fn roll_ops(tl: &Timeline, clip: &Id, to: Time) -> EditResult<Vec<Op>> {
+    let (ti, ci) = tl.find_clip(clip).ok_or_else(|| EditError::UnknownClip(clip.clone()))?;
+    let track = &tl.tracks[ti];
+    let a = &track.clips[ci];
+    let b = track
+        .clips
+        .get(ci + 1)
+        .filter(|b| b.start == a.end())
+        .ok_or_else(|| EditError::Invalid("there is no clip right after this one to roll into".into()))?;
+    if to <= a.start || to >= b.end() {
+        return Err(EditError::Invalid("the cut has to stay inside the two clips".into()));
+    }
+    let delta = to - a.end();
+    let b_in = b.source_in + b.scaled(delta);
+    if b_in.is_negative() {
+        return Err(EditError::Invalid("the next clip already starts at the beginning of its file".into()));
+    }
+    // Shrink first so the two never overlap in between.
+    let shorten_a = Op::SetClipRange { clip: a.id.clone(), start: a.start, source_in: a.source_in, duration: to - a.start };
+    let move_b = Op::SetClipRange { clip: b.id.clone(), start: to, source_in: b_in, duration: b.end() - to };
+    Ok(if delta.is_negative() { vec![shorten_a, move_b] } else { vec![move_b, shorten_a] })
 }
 
 fn get_clip<'a>(tl: &'a Timeline, id: &Id) -> EditResult<&'a Clip> {

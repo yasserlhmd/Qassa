@@ -10,6 +10,9 @@ use qassa_timeline::Look;
 const WARMTH: f32 = 0.16;
 const CONTRAST: f32 = 0.7;
 const FADE: f32 = 0.14;
+const TINT: f32 = 0.12;
+/// How far shadows and highlights move the tones they touch, at most.
+const TONES: f32 = 0.22;
 
 /// Rec. 709 luma weights.
 const LUMA: [f32; 3] = [0.2126, 0.7152, 0.0722];
@@ -20,9 +23,19 @@ fn curve(x: f32, c: usize, look: &Look) -> f32 {
     // Light bends the middle tones and keeps black and white where they are.
     let gamma = 2f32.powf(-look.light * 1.2);
     let k = 1.0 + look.contrast * CONTRAST;
-    let gain = [1.0 + look.warmth * WARMTH, 1.0 + look.warmth * WARMTH * 0.15, 1.0 - look.warmth * WARMTH][c];
+    let tint = [1.0 + look.tint * TINT * 0.35, 1.0 - look.tint * TINT, 1.0 + look.tint * TINT * 0.35][c];
+    let gain = [1.0 + look.warmth * WARMTH, 1.0 + look.warmth * WARMTH * 0.15, 1.0 - look.warmth * WARMTH][c] * tint;
     let lift = look.fade.max(0.0) * FADE;
     let mut x = x.clamp(0.0, 1.0).powf(gamma);
+    // Shadows touch the dark third and highlights the bright third; black
+    // and white stay put (6.75 makes each bump peak at 1).
+    if look.shadows != 0.0 {
+        x += look.shadows * TONES * 6.75 * x * (1.0 - x) * (1.0 - x);
+    }
+    if look.highlights != 0.0 {
+        x += look.highlights * TONES * 6.75 * x * x * (1.0 - x);
+    }
+    x = x.clamp(0.0, 1.0);
     // Contrast pivots on the middle grey, with soft ends instead of clipping.
     x = 0.5 + (x - 0.5) * k;
     x = if k > 1.0 { soft_clip(x) } else { x.clamp(0.0, 1.0) };
@@ -45,7 +58,25 @@ pub fn grade(rgb: [f32; 3], look: &Look) -> [f32; 3] {
     if look.colour_is_plain() {
         return rgb.map(|v| v.clamp(0.0, 1.0));
     }
-    saturate([curve(rgb[0], 0, look), curve(rgb[1], 1, look), curve(rgb[2], 2, look)], look)
+    let graded = saturate([curve(rgb[0], 0, look), curve(rgb[1], 1, look), curve(rgb[2], 2, look)], look);
+    match lut_of(look) {
+        Some((lut, k)) => mix_lut(graded, &lut, k),
+        None => graded,
+    }
+}
+
+/// The look's .cube grade and how much of it shows, when it has one that reads.
+fn lut_of(look: &Look) -> Option<(std::sync::Arc<crate::lut::Lut3d>, f32)> {
+    let k = look.lut_strength();
+    if k < 1e-4 {
+        return None;
+    }
+    crate::lut::load(look.lut.as_deref()?).ok().map(|l| (l, k))
+}
+
+fn mix_lut(rgb: [f32; 3], lut: &crate::lut::Lut3d, k: f32) -> [f32; 3] {
+    let out = lut.sample(rgb);
+    [0, 1, 2].map(|c| rgb[c] + (out[c] - rgb[c]) * k)
 }
 
 fn tables(look: &Look) -> [[u8; 256]; 3] {
@@ -94,6 +125,16 @@ pub fn apply_colour(frame: &mut RgbaFrame, look: &Look) {
         px[0] = rgb[0].round() as u8;
         px[1] = rgb[1].round() as u8;
         px[2] = rgb[2].round() as u8;
+    }
+    if let Some((lut, k)) = lut_of(look) {
+        // The grade on a 33-point grid of this look's colours would be
+        // faster, but the file's own table is already a grid: sample it.
+        for px in frame.data.as_chunks_mut::<4>().0.iter_mut() {
+            let rgb = mix_lut([px[0] as f32 / 255.0, px[1] as f32 / 255.0, px[2] as f32 / 255.0], &lut, k);
+            px[0] = (rgb[0] * 255.0).round() as u8;
+            px[1] = (rgb[1] * 255.0).round() as u8;
+            px[2] = (rgb[2] * 255.0).round() as u8;
+        }
     }
 }
 
@@ -464,5 +505,58 @@ mod tests {
         let plain = cube(&Look::default(), "x");
         let line = plain.lines().filter(|l| l.starts_with(|c: char| c.is_ascii_digit())).nth(1).unwrap();
         assert_eq!(line, "0.031250 0.000000 0.000000");
+    }
+
+    #[test]
+    fn shadows_and_highlights_touch_only_their_tones() {
+        let up = Look { shadows: 1.0, ..Default::default() };
+        let dark = grade([0.2, 0.2, 0.2], &up)[0];
+        let bright = grade([0.9, 0.9, 0.9], &up)[0];
+        assert!(dark > 0.25, "{dark}");
+        assert!((bright - 0.9).abs() < 0.03, "{bright}");
+        // Black and white stay where they are.
+        assert!(grade([0.0; 3], &up)[0] < 0.01);
+        assert!(grade([1.0; 3], &up)[0] > 0.99);
+        let down = Look { highlights: -1.0, ..Default::default() };
+        assert!(grade([0.8; 3], &down)[0] < 0.75);
+        assert!((grade([0.1; 3], &down)[0] - 0.1).abs() < 0.02);
+    }
+
+    #[test]
+    fn tint_moves_green_against_magenta() {
+        let magenta = grade([0.5; 3], &Look { tint: 1.0, ..Default::default() });
+        assert!(magenta[1] < magenta[0] && magenta[1] < magenta[2]);
+        let green = grade([0.5; 3], &Look { tint: -1.0, ..Default::default() });
+        assert!(green[1] > green[0]);
+    }
+
+    #[test]
+    fn a_cube_grade_is_applied_and_mixed_by_strength() {
+        // A table that makes everything its negative.
+        let dir = std::env::temp_dir().join(format!("qassa-lut-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("negative.cube");
+        let mut s = "LUT_3D_SIZE 2\n".to_string();
+        for b in 0..2 {
+            for g in 0..2 {
+                for r in 0..2 {
+                    s.push_str(&format!("{} {} {}\n", 1 - r, 1 - g, 1 - b));
+                }
+            }
+        }
+        std::fs::write(&path, s).unwrap();
+        let p = path.to_string_lossy().to_string();
+        let full = Look { lut: Some(p.clone()), ..Default::default() };
+        let out = grade([0.2, 0.4, 0.6], &full);
+        assert!((out[0] - 0.8).abs() < 1e-4 && (out[2] - 0.4).abs() < 1e-4);
+        let half = Look { lut: Some(p.clone()), lut_mix: Some(0.5), ..Default::default() };
+        assert!((grade([0.2, 0.4, 0.6], &half)[0] - 0.5).abs() < 1e-4);
+        let mut frame = flat([51, 102, 153]);
+        apply_colour(&mut frame, &full);
+        assert_eq!(&frame.data[..3], &[204, 153, 102]);
+        // A missing file leaves the picture alone.
+        let gone = Look { lut: Some(dir.join("gone.cube").to_string_lossy().to_string()), ..Default::default() };
+        let same = grade([0.2, 0.4, 0.6], &gone);
+        assert!(same.iter().zip([0.2, 0.4, 0.6]).all(|(a, b)| (a - b).abs() < 1e-5), "{same:?}");
     }
 }

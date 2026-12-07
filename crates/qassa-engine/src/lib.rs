@@ -21,6 +21,7 @@ pub mod faces;
 pub mod fonts;
 mod key;
 pub mod loudness;
+pub mod lut;
 mod outputs;
 pub mod overlays;
 pub mod palette;
@@ -713,6 +714,115 @@ impl Engine {
         Ok(id)
     }
 
+    /// Plays a clip backwards: writes the part of the file it shows, last
+    /// frame first (sound too), to `out`, and puts that copy in the clip's
+    /// place with the same length, speed and settings. Reversing the copy
+    /// again gives a copy that plays forwards. Up to a minute of source.
+    pub fn reverse_clip(&mut self, clip: &Id, out: impl AsRef<Path>, progress: &mut dyn FnMut(f32) -> bool) -> EngineResult<Id> {
+        let tl = self.editor.timeline().clone();
+        let c = tl.clip(clip).ok_or_else(|| EngineError::Invalid("pick a clip to play backwards".into()))?.clone();
+        let asset = tl.assets.get(&c.asset).ok_or_else(|| EngineError::Invalid("the clip's file is missing".into()))?.clone();
+        if asset.kind != qassa_timeline::AssetKind::Video {
+            return Err(EngineError::Invalid("only videos can play backwards".into()));
+        }
+        let (src_in, src_out) = (c.source_in, c.source_out());
+        let length = src_out - src_in;
+        if length > Time::from_seconds(60.0) {
+            return Err(EngineError::Invalid("play backwards works on up to a minute of the file: cut the clip shorter first".into()));
+        }
+        let s = &tl.settings;
+        let (num, den) = (s.fps.num.max(1), s.fps.den.max(1));
+        let frame_len = Time((qassa_timeline::TICKS_PER_SECOND as i128 * den as i128 / num as i128) as i64);
+        let frames = ((length.0 + frame_len.0 - 1) / frame_len.0).max(1);
+        let mut dec = VideoDecoder::open(&asset.path)?;
+        let (sw, sh) = dec.source_size();
+        let (w, h) = fit(sw.max(2), sh.max(2), s.width.max(s.height), s.width.max(s.height));
+        let (w, h) = (w & !1, h & !1);
+        let quality = qassa_media::VideoQuality { crf: 17, keyframe_every: Some(num as u32 / den as u32), ..Default::default() };
+        let rate = s.sample_rate;
+        let mut writer = qassa_media::Mp4Writer::create(out.as_ref(), w, h, (num as i32, den as i32), rate, quality)?;
+        // The sound, backwards, all at once (a minute of stereo is 23 MB).
+        let audio = if asset.has_audio {
+            let n = to_samples(length, rate) as usize;
+            let mut buf = vec![0f32; n * 2];
+            if let Ok(mut a) = qassa_media::AudioDecoder::open_with(&asset.path, rate, asset.audio) {
+                let _ = a.read(to_samples(src_in, rate), &mut buf);
+            }
+            let mut rev = Vec::with_capacity(buf.len());
+            for fr in buf.as_chunks::<2>().0.iter().rev() {
+                rev.extend_from_slice(fr);
+            }
+            rev
+        } else {
+            Vec::new()
+        };
+        // Pictures a second at a time from the end, each second read forwards.
+        let chunk = (num / den).max(1);
+        let mut written = 0i64;
+        let mut end = frames;
+        while end > 0 {
+            let start = (end - chunk).max(0);
+            let mut held = Vec::with_capacity((end - start) as usize);
+            for i in start..end {
+                let t = src_in + Time(frame_len.0 * i);
+                let mut f = dec.frame_at(t.min(src_out - Time(1)), w, h)?;
+                if f.width != w || f.height != h {
+                    let mut canvas = RgbaFrame { width: w, height: h, data: vec![0; (w * h * 4) as usize], time: t };
+                    blit_centered(&mut canvas, &f, false);
+                    f = canvas;
+                }
+                held.push(f);
+            }
+            for f in held.into_iter().rev() {
+                writer.write_video(&f, written)?;
+                let a = to_samples(Time(frame_len.0 * written), rate) as usize * 2;
+                let b = (to_samples(Time(frame_len.0 * (written + 1)), rate) as usize * 2).min(audio.len());
+                let silent;
+                let part = if audio.is_empty() {
+                    silent = vec![0f32; (to_samples(Time(frame_len.0 * (written + 1)), rate) - to_samples(Time(frame_len.0 * written), rate)) as usize * 2];
+                    &silent[..]
+                } else {
+                    &audio[a.min(b)..b]
+                };
+                writer.write_audio(part)?;
+                written += 1;
+            }
+            end = start;
+            if !progress(written as f32 / frames as f32) {
+                return Err(EngineError::Cancelled);
+            }
+        }
+        writer.finish()?;
+        let asset_id = self.new_id("asset");
+        let mut new_asset = qassa_media::asset_from_file(asset_id.clone(), out.as_ref())?;
+        new_asset.audio = Default::default();
+        let (ti, _) = tl.find_clip(clip).ok_or_else(|| EngineError::Invalid("the clip went away".into()))?;
+        let track = tl.tracks[ti].id.clone();
+        // Same place, length and settings; the motion and focus keys are in
+        // the old file's time, so they are flipped onto the copy.
+        let flip = |t: Time| Time((length - (t - src_in)).0.clamp(0, length.0));
+        let mut n = c.clone();
+        n.id = self.new_id("clip");
+        n.asset = asset_id;
+        n.source_in = Time::ZERO;
+        n.duration = c.duration.min(n.unscaled(new_asset.duration));
+        if let Some(m) = n.motion.as_mut() {
+            m.keys = m.keys.iter().rev().map(|k| qassa_timeline::MotionKey { at: flip(k.at), ..*k }).collect();
+        }
+        if let Some(f) = n.framing.as_mut() {
+            f.keys = f.keys.iter().rev().map(|k| qassa_timeline::FocusKey { at: flip(k.at), ..*k }).collect();
+        }
+        if let Some(s) = n.sound.as_mut() {
+            s.keys = s.keys.iter().rev().map(|k| qassa_timeline::GainKey { at: flip(k.at), ..*k }).collect();
+            std::mem::swap(&mut s.fade_in, &mut s.fade_out);
+        }
+        // Words said are in the old file's time: captions stay with that file.
+        n.clean_voice = false;
+        let ops = vec![Op::AddAsset { asset: new_asset }, Op::RemoveClip { clip: c.id.clone() }, Op::InsertClip { track, clip: n.clone() }];
+        self.editor.apply("Play backwards", ops)?;
+        Ok(n.id)
+    }
+
     /// A gentle "Auto fix" look for a clip, measured on its middle frame
     /// in its original colours.
     pub fn auto_look(&mut self, clip: &Id) -> EngineResult<qassa_timeline::Look> {
@@ -933,6 +1043,28 @@ impl Renderer {
     /// when the file has nothing more.
     fn draw_clip(&mut self, canvas: &mut RgbaFrame, timeline: &Timeline, clip: &qassa_timeline::Clip, t: Time) -> EngineResult<()> {
         let key = clip.motion.as_ref().map(|m| m.at(clip.source_at(t).max(Time::ZERO)));
+        let layer = clip.layer.as_ref().filter(|l| !l.is_plain());
+        let turned = key.is_some_and(|k| k.rotate.abs() >= 1e-3);
+        if layer.is_some() || turned {
+            // The picture on its own layer: masked (the mask moves with the
+            // picture), moved, turned, then laid over what is below.
+            let (w, h) = (canvas.width, canvas.height);
+            let mut pic = RgbaFrame { width: w, height: h, data: vec![0; canvas.data.len()], time: canvas.time };
+            if !see_through(clip) {
+                for px in pic.data.as_chunks_mut::<4>().0.iter_mut() {
+                    px[3] = 255;
+                }
+            }
+            self.draw_picture(&mut pic, timeline, clip, t)?;
+            if let Some(m) = layer.and_then(|l| l.mask.as_ref()) {
+                apply_mask(&mut pic, m);
+            }
+            let k = key.unwrap_or(qassa_timeline::MotionKey::REST);
+            let pic = if k.is_rest() { pic } else { effects::transform(&pic, k.scale, k.rotate.to_radians(), k.x * w as f32, k.y * h as f32) };
+            let blend = layer.map_or(qassa_timeline::Blend::Normal, |l| l.blend);
+            blend_onto(canvas, &pic, k.opacity, blend);
+            return Ok(());
+        }
         match key.filter(|k| !k.is_rest()) {
             None => self.draw_picture(canvas, timeline, clip, t),
             Some(k) => {
@@ -1212,6 +1344,35 @@ fn paste_box(dst: &mut RgbaFrame, src: &RgbaFrame, x0: i64, y0: i64, radius: f32
             }
             // On a clear layer the box makes its own pixels solid.
             dst.data[o + 3] = dst.data[o + 3].max((a * 255.0).round() as u8);
+        }
+    }
+}
+
+/// Takes away what the mask hides, through the picture's alpha.
+fn apply_mask(frame: &mut RgbaFrame, m: &qassa_timeline::Mask) {
+    let (w, h) = (frame.width as f32, frame.height as f32);
+    let fw = frame.width as usize;
+    for (i, px) in frame.data.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let (x, y) = ((i % fw) as f32 + 0.5, (i / fw) as f32 + 0.5);
+        let c = m.coverage(x / w, y / h, w, h);
+        if c < 1.0 {
+            px[3] = (px[3] as f32 * c).round() as u8;
+        }
+    }
+}
+
+/// Lays `top` over `dst` by its alpha times `opacity`, mixed by `blend`.
+fn blend_onto(dst: &mut RgbaFrame, top: &RgbaFrame, opacity: f32, blend: qassa_timeline::Blend) {
+    let o = opacity.clamp(0.0, 1.0);
+    for (d, s) in dst.data.as_chunks_mut::<4>().0.iter_mut().zip(top.data.as_chunks::<4>().0.iter()) {
+        let a = o * s[3] as f32 / 255.0;
+        if a <= 0.0 {
+            continue;
+        }
+        for c in 0..3 {
+            let below = d[c] as f32 / 255.0;
+            let mixed = blend.mix(below, s[c] as f32 / 255.0);
+            d[c] = ((below + (mixed - below) * a) * 255.0).round().clamp(0.0, 255.0) as u8;
         }
     }
 }

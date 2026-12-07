@@ -2600,6 +2600,174 @@ test("talking photo: off until turned on, then a photo of a face that agreed tal
   await browser.$('[data-testid="presenter-close"]').click();
 });
 
+test("pro tools: blend and mask, turning, the sound mix, pro colour with scopes and a .cube grade, slip, roll and play backwards", async () => {
+  await toHome();
+  await openRed();
+  const made = await invoke("create_project", { format: "landscape", name: "Pro tools" });
+  assert.ok(!made?.error, made?.error);
+  const red = join(work, "red.mp4");
+  const blue = join(work, "blue.mp4");
+  assert.ok(!(await invoke("import_media", { paths: [red, blue] })).error);
+  assert.ok(!(await invoke("add_on_top", { path: blue, at: 0 })).error);
+  // Opened again from the start screen, the way a person would come back to it.
+  await browser.$('[data-testid="back"]').click();
+  const card = await browser.$(".project-card*=Pro tools");
+  await card.waitForExist({ timeout: 10000 });
+  await card.click();
+  await browser.waitUntil(async () => (await clips()).length >= 3, { timeout: 10000, timeoutMsg: "the Pro tools video did not open" });
+  const all = async () => (await project()).timeline.tracks.flatMap((t) => t.clips);
+  const onTop = (await project()).timeline.tracks.find((t) => t.name === "On top").clips[0];
+  const centre = () =>
+    browser.execute(() => {
+      const c = document.querySelector(".preview-canvas");
+      return Array.from(c.getContext("2d").getImageData(Math.floor(c.width / 2), Math.floor(c.height / 2), 1, 1).data);
+    });
+  await browser.keys("Home");
+  if ((await browser.$('[data-testid="more-tools"]').getAttribute("aria-expanded")) !== "true") await browser.$('[data-testid="more-tools"]').click();
+  if (await browser.$('[data-testid="tip"]').isExisting()) await browser.$('[data-testid="tip"] .ghost').click();
+
+  // Blend: the blue box over red, made full frame, then mixed by Screen into magenta.
+  await browser.$(`[data-clip-id="${onTop.id}"]`).click();
+  await browser.$('[data-testid="layout"]').click();
+  await browser.$('[data-testid="full-frame"]').click();
+  await browser.waitUntil(async () => !(await all()).find((c) => c.id === onTop.id).layout, { timeoutMsg: "the box did not fill the frame" });
+  await browser.keys("Escape");
+  await browser.$(`[data-clip-id="${onTop.id}"]`).click();
+  await browser.$('[data-testid="layout"]').click();
+  await more("blend");
+  await browser.$('[data-testid="blend-pop"]').waitForExist({ timeoutMsg: "Blend did not open" });
+  await browser.$('[data-blend="screen"]').click();
+  await browser.waitUntil(async () => (await all()).find((c) => c.id === onTop.id).layer?.blend === "screen", { timeoutMsg: "no Screen blend" });
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo blend and mask");
+  await browser.waitUntil(async () => {
+    const [r, , b] = await centre();
+    return r > 180 && b > 180;
+  }, { timeout: 10000, timeoutMsg: "red and blue never screened into magenta" });
+  // An oval mask, turned inside out: the middle shows the red below again.
+  await browser.$('[data-blend="normal"]').click();
+  await browser.$('[data-mask="ellipse"]').click();
+  await browser.waitUntil(async () => (await all()).find((c) => c.id === onTop.id).layer?.mask?.shape === "ellipse", { timeoutMsg: "no oval mask" });
+  await browser.$('[data-testid="mask-invert"]').click();
+  await browser.waitUntil(async () => (await all()).find((c) => c.id === onTop.id).layer?.mask?.invert === true, { timeoutMsg: "the mask did not turn inside out" });
+  await browser.waitUntil(async () => {
+    const [r, , b] = await centre();
+    return r > 180 && b < 80;
+  }, { timeout: 10000, timeoutMsg: "the middle did not show the red below" });
+  await shot("pro-blend-mask");
+  await browser.$('[data-testid="blend-remove"]').click();
+  await browser.waitUntil(async () => !(await all()).find((c) => c.id === onTop.id).layer, { timeoutMsg: "blend not removed" });
+  await browser.keys("Escape");
+
+  // Motion by hand: turn the picture at the playhead, and the way it travels to the next moment.
+  await browser.$('[data-testid="motion"]').click();
+  await browser.$('[data-testid="motion-pop"]').waitForExist();
+  await more("motion");
+  await browser.$('[data-field="rotate"]').click();
+  await browser.keys(["ArrowRight", "ArrowRight", "ArrowRight"]);
+  await browser.$('[data-field="scale"]').click();
+  await browser.waitUntil(async () => ((await all()).find((c) => c.id === onTop.id).motion?.keys ?? []).some((k) => Math.abs(k.rotate ?? 0) > 0), { timeoutMsg: "the picture did not turn" });
+  await browser.$('[data-ease="linear"]').click();
+  await browser.waitUntil(async () => ((await all()).find((c) => c.id === onTop.id).motion?.keys ?? []).some((k) => k.ease === "linear"), { timeoutMsg: "no steady travel" });
+  await browser.$('[data-testid="motion-clear"]').click();
+  await browser.keys("Escape");
+
+  // The sound mix: a fade in, the far left, more bass, all behind Volume's More options.
+  const redClip = (await project()).timeline.tracks.find((t) => t.kind === "video" && t.name !== "On top").clips[0];
+  await browser.$(`[data-clip-id="${redClip.id}"]`).click();
+  await browser.$('[data-testid="volume"]').click();
+  await more("sound-mix");
+  for (const [f, keys] of [["fadeIn", ["ArrowRight", "ArrowRight", "ArrowRight", "ArrowRight", "ArrowRight"]], ["pan", ["ArrowLeft", "ArrowLeft"]], ["bass", ["ArrowRight", "ArrowRight"]]]) {
+    await browser.$(`[data-mix="${f}"]`).scrollIntoView({ block: "center" });
+    await browser.$(`[data-mix="${f}"]`).click();
+    await browser.keys(keys);
+    // Each key press is kept as it lets go.
+    await browser.pause(150);
+  }
+  await browser.waitUntil(async () => {
+    const snd = (await all()).find((c) => c.id === redClip.id).sound;
+    return snd && snd.fadeIn > 0 && snd.pan < 0 && snd.bass > 0;
+  }, { timeoutMsg: "the mix was not kept" });
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo sound mix");
+  await shot("pro-sound-mix");
+  await browser.$('[data-testid="sound-reset"]').click();
+  await browser.waitUntil(async () => !(await all()).find((c) => c.id === redClip.id).sound, { timeoutMsg: "the mix was not reset" });
+  await browser.keys("Escape");
+
+  // Pro colour: tint and shadows, the scopes, and a .cube grade copied in with Qassa's files.
+  await browser.$(`[data-clip-id="${redClip.id}"]`).click();
+  await browser.$('[data-testid="look"]').click();
+  await browser.$('[data-testid="look-pop"]').waitForExist();
+  await more("look");
+  await more("look-pro");
+  await browser.$('[data-testid="scopes-verdict"]').waitForExist({ timeout: 10000, timeoutMsg: "the scopes never measured the frame" });
+  await browser.$('[data-slider="shadows"]').scrollIntoView({ block: "center" });
+  await browser.$('[data-slider="shadows"]').click();
+  await browser.keys(["ArrowRight", "ArrowRight"]);
+  await browser.$('[data-slider="tint"]').click();
+  await browser.waitUntil(async () => Math.abs((await all()).find((c) => c.id === redClip.id).look?.shadows ?? 0) > 0, { timeoutMsg: "shadows not kept" });
+  const cube = join(work, "swap.cube");
+  let text3 = "TITLE \"swap\"\nLUT_3D_SIZE 2\n";
+  for (const b of [0, 1]) for (const g of [0, 1]) for (const r of [0, 1]) text3 += `${b} ${g} ${r}\n`;
+  writeFileSync(cube, text3);
+  const kept = await invoke("import_lut", { path: cube });
+  assert.ok(typeof kept === "string" && kept.endsWith("swap.cube"), JSON.stringify(kept));
+  const bad = join(work, "bad.cube");
+  writeFileSync(bad, "LUT_1D_SIZE 2\n0 0 0\n1 1 1\n");
+  const refused = await invoke("import_lut", { path: bad }).then((r) => r?.error ?? "", (e) => String(e));
+  assert.match(refused, /1D LUT/);
+  await browser.keys("Escape");
+  assert.ok(!(await invoke("execute", { command: { command: "setLook", clips: [redClip.id], look: { light: 0, contrast: 0, colour: 0, warmth: 0, fade: 0, lut: kept } } })).error);
+  await browser.$('[data-testid="back"]').click();
+  await card.waitForExist({ timeout: 10000 });
+  await browser.$(".project-card*=Pro tools").click();
+  await browser.waitUntil(async () => (await clips()).length >= 3, { timeout: 10000 });
+  await browser.keys("Home");
+  // Red below shows blue through the grade (red and blue swapped), with the box hidden.
+  assert.ok(!(await invoke("execute", { command: { command: "delete", clips: [onTop.id], ripple: false } })).error);
+  // Room for slip and roll: the red clip ends a second before its file does, the blue one follows straight on.
+  const mainTrack = (await project()).timeline.tracks.find((t) => t.kind === "video" && t.clips.some((c) => c.id === redClip.id));
+  const blueClip = mainTrack.clips.find((c) => c.id !== redClip.id);
+  assert.ok(!(await invoke("execute", { command: { command: "trim", clip: redClip.id, edge: "end", to: 3 * TICKS } })).error);
+  assert.ok(!(await invoke("execute", { command: { command: "move", clip: blueClip.id, track: mainTrack.id, start: 3 * TICKS } })).error);
+  await browser.$('[data-testid="back"]').click();
+  await browser.$(".project-card*=Pro tools").click();
+  await browser.waitUntil(async () => (await clips()).length >= 2, { timeout: 10000 });
+  await browser.keys("Home");
+  await browser.waitUntil(async () => {
+    const [r, , b] = await centre();
+    return b > 180 && r < 80;
+  }, { timeout: 10000, timeoutMsg: "the .cube grade did not colour the picture" });
+  await browser.$(`[data-clip-id="${redClip.id}"]`).click();
+  await browser.$('[data-testid="look"]').click();
+  await browser.$('[data-testid="look-lut"]').waitForExist({ timeoutMsg: "the grade's name is not shown" });
+  await shot("pro-colour");
+  await browser.$('[data-testid="look-lut-remove"]').click();
+  await browser.waitUntil(async () => !(await all()).find((c) => c.id === redClip.id).look?.lut, { timeoutMsg: "grade not removed" });
+  await browser.keys("Escape");
+
+  // Slip and roll with the keyboard, one frame each.
+  const first = async () => (await all()).find((c) => c.id === redClip.id);
+  await browser.$(`[data-clip-id="${redClip.id}"]`).click();
+  const before = await first();
+  // Roll the cut after the red clip a frame later: red is longer, the next one shorter, nothing moves.
+  await browser.keys(["Alt", "Shift", "ArrowRight"]);
+  await browser.keys(["Alt", "Shift"]);
+  await browser.waitUntil(async () => (await first()).duration > before.duration, { timeoutMsg: "the cut did not roll" });
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo roll cut");
+  // Slip shows a later frame in the same place.
+  await browser.keys(["Alt", "ArrowRight"]);
+  await browser.keys(["Alt"]);
+  await browser.waitUntil(async () => (await first()).sourceIn > before.sourceIn, { timeoutMsg: "the clip did not slip" });
+  assert.equal((await first()).start, before.start);
+
+  // Play backwards: a copy that plays from the end takes the clip's place.
+  await browser.$('[data-testid="speed"]').click();
+  await browser.$('[data-testid="reverse"]').click();
+  await browser.waitUntil(async () => !(await all()).some((c) => c.id === redClip.id), { timeout: 30000, timeoutMsg: "no backwards copy" });
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo play backwards");
+  await browser.keys("Escape");
+});
+
 // ---- No filming ----
 
 const nfStep = () => browser.$('[data-testid="no-filming"]').getAttribute("data-step");

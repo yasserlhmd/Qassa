@@ -31,6 +31,27 @@ pub fn freeze_frame(app: AppHandle, engine: Shared, at: i64, seconds: Option<f64
     Ok(snapshot(&engine))
 }
 
+/// Puts a copy of `clip` that plays backwards in its place.
+#[tauri::command(async)]
+pub fn reverse_clip(app: AppHandle, engine: Shared, clip: String) -> Result<Snapshot, String> {
+    let path = made_dir(&app, "backwards")?.join(format!("backwards-{}.mp4", stamp()));
+    let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
+    engine.reverse_clip(&qassa_timeline::Id(clip), &path, &mut |_| true).map_err(|e| e.to_string())?;
+    Ok(snapshot(&engine))
+}
+
+/// Checks a .cube colour grade and copies it in with Qassa's files (so the
+/// project keeps working if the original moves); the copy's path.
+#[tauri::command(async)]
+pub fn import_lut(app: AppHandle, path: String) -> Result<String, String> {
+    let text = std::fs::read(&path).map_err(|e| format!("could not open the .cube file: {e}"))?;
+    qassa_engine::lut::Lut3d::parse(&String::from_utf8_lossy(&text))?;
+    let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "grade.cube".into());
+    let to = made_dir(&app, "luts")?.join(format!("{}-{name}", stamp()));
+    std::fs::write(&to, &text).map_err(|e| e.to_string())?;
+    Ok(to.to_string_lossy().into_owned())
+}
+
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};

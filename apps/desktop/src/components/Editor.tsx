@@ -480,6 +480,16 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
       }
       else if (mod && key === "y") redo();
       else if (mod) return;
+      else if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+        // Slip (Alt) or roll (Alt+Shift) the one selected clip by a frame.
+        const id = state.current.selected.length === 1 ? state.current.selected[0] : null;
+        const c = id ? snap.timeline.tracks.flatMap((tr) => tr.clips).find((x) => x.id === id) : null;
+        if (!c) return;
+        e.preventDefault();
+        const step = e.key === "ArrowLeft" ? -frame : frame;
+        if (e.shiftKey) run({ command: "roll", clip: c.id, to: c.start + c.duration + step });
+        else run({ command: "slip", clip: c.id, by: step });
+      }
       else if (e.key === " ") setPlaying((p) => !p);
       else if (key === "s") cutHere();
       else if ((e.key === "Delete" || e.key === "Backspace") && target.closest(".sticker-box")) return;
@@ -507,7 +517,7 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [undo, redo, cutHere, remove, seek, more]);
+  }, [undo, redo, cutHere, remove, seek, more, run]);
 
   // Ctrl + mouse wheel zooms the timeline, as in most apps.
   function onWheel(e: React.WheelEvent) {
@@ -982,7 +992,19 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
             />
             <MotionControl clip={motionClip} hasWords={Object.keys(tl.transcripts ?? {}).length > 0} playhead={playhead} onRun={run} onSeek={seek} />
           </span>
-          <SpeedControl clips={speedClips} onSet={(speed) => run({ command: "setSpeed", clips: speedClips.map((c) => c.id), speed })} />
+          <SpeedControl
+            clips={speedClips}
+            onSet={(speed) => run({ command: "setSpeed", clips: speedClips.map((c) => c.id), speed })}
+            canReverse={speedClips.length === 1 && tl.assets[speedClips[0].asset]?.kind === "video"}
+            onReverse={async () => {
+              try {
+                setPlaying(false);
+                update(await api.reverseClip(speedClips[0].id));
+              } catch (e) {
+                onError(e);
+              }
+            }}
+          />
           <VolumeControl
             clips={selectedClips}
             onSet={(volume) => run({ command: "setVolume", clips: selectedClips.map((c) => c.id), volume })}
@@ -997,6 +1019,8 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
             duck={musicTracks.length ? musicTracks.every((tr) => tr.duck) : null}
             onDuck={(duck) => run({ command: "duckTracks", tracks: musicTracks.map((tr) => tr.id), duck })}
             audio={selectedAudio}
+            playhead={playhead}
+            onSound={(sound) => run({ command: "setSound", clips: selectedClips.map((c) => c.id), sound })}
             onAudio={async (pick) => {
               await run({ command: "setAudio", clips: selectedClips.map((c) => c.id), ...pick });
               // A cleaned voice is made again from the new sound.

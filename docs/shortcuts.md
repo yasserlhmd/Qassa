@@ -15,6 +15,8 @@ Press **?** in the editor (or **More → Keyboard shortcuts**) to see this list 
 | **Home / End** | Go to the start or the end |
 | **[ / ]** | Previous or next marker or cut |
 | **+ / -** | Zoom the timeline in or out (also Ctrl + mouse wheel) |
+| **Alt + Left / Right** | Slip the selected clip: show a frame earlier or later of it, in the same place |
+| **Alt + Shift + Left / Right** | Roll the cut after the selected clip a frame earlier or later |
 | **Shift + F** | Freeze frame here (holds the picture for 2 seconds) |
 | **F** | Full screen preview |
 | **M** | Add a marker |

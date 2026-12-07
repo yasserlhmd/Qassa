@@ -5,6 +5,13 @@ import { TICKS_PER_SECOND, type Clip, type Motion, type MotionKey, type Time } f
  * source time, like the engine's. */
 
 export const REST: Omit<MotionKey, "at"> = { scale: 1, x: 0, y: 0, opacity: 1 };
+
+/** How the picture gets from a key to the next, as the engine does it. */
+export function ease(kind: MotionKey["ease"], p: number): number {
+  if (kind === "linear") return p;
+  if (kind === "hold") return 0;
+  return p * p * (3 - 2 * p);
+}
 const S = TICKS_PER_SECOND;
 
 export const toSource = (c: Clip, t: Time): Time => Math.round(c.sourceIn + (t - c.start) * (c.speed ?? 1));
@@ -23,14 +30,26 @@ export function motionAt(m: Motion | null | undefined, src: Time): Omit<MotionKe
     const b = keys[i];
     if (src < b.at) {
       const p = (src - a.at) / (b.at - a.at);
-      const e = p * p * (3 - 2 * p);
+      const e = ease(a.ease, p);
       const mix = (u: number, v: number) => u + (v - u) * e;
-      return { scale: Math.exp(mix(Math.log(a.scale), Math.log(b.scale))), x: mix(a.x, b.x), y: mix(a.y, b.y), opacity: mix(a.opacity, b.opacity) };
+      const out: Omit<MotionKey, "at"> = { scale: Math.exp(mix(Math.log(a.scale), Math.log(b.scale))), x: mix(a.x, b.x), y: mix(a.y, b.y), opacity: mix(a.opacity, b.opacity) };
+      const turn = mix(a.rotate ?? 0, b.rotate ?? 0);
+      if (turn) out.rotate = turn;
+      return out;
     }
   }
   return pick(keys[keys.length - 1]);
 }
-const pick = (k: MotionKey) => ({ scale: k.scale, x: k.x, y: k.y, opacity: k.opacity });
+const pick = (k: MotionKey): Omit<MotionKey, "at"> => {
+  const out: Omit<MotionKey, "at"> = { scale: k.scale, x: k.x, y: k.y, opacity: k.opacity };
+  if (k.rotate) out.rotate = k.rotate;
+  return out;
+};
+
+/** The key at the playhead with another way of getting to the next one. */
+export function withEase(m: Motion, at: Time, e: NonNullable<MotionKey["ease"]>): Motion {
+  return { keys: m.keys.map((k) => (Math.abs(k.at - at) <= NEAR ? (e === "smooth" ? { ...k, ease: undefined } : { ...k, ease: e }) : k)) };
+}
 
 export type Preset = "zoomIn" | "zoomOut" | "punchIn" | "panRight" | "panLeft" | "fadeIn" | "fadeOut";
 export const PRESETS: Preset[] = ["zoomIn", "punchIn", "zoomOut", "panRight", "panLeft", "fadeIn", "fadeOut"];
@@ -95,7 +114,11 @@ export function changeHere(m: Motion | null | undefined, c: Clip, playhead: Time
   const now = motionAt(m, src);
   let base: Motion | null | undefined = m;
   if (!m?.keys.length && src - c.sourceIn > NEAR) base = { keys: [key(c.sourceIn)] };
-  return withKey(base, key(src, { ...now, ...change }));
+  const here = keyHere(m, c, playhead);
+  const next = key(src, { ...now, ...change });
+  if (here?.ease) next.ease = here.ease;
+  if (!next.rotate) delete next.rotate;
+  return withKey(base, next);
 }
 
 /** The key under the playhead, if any. */
@@ -103,11 +126,11 @@ export const keyHere = (m: Motion | null | undefined, c: Clip, playhead: Time) =
   m?.keys.find((k) => Math.abs(k.at - toSource(c, playhead)) <= NEAR) ?? null;
 
 export const isStill = (m: Motion | null | undefined) =>
-  !m || m.keys.every((k) => Math.abs(k.scale - 1) < 1e-4 && Math.abs(k.x) < 1e-4 && Math.abs(k.y) < 1e-4 && Math.abs(k.opacity - 1) < 1e-4);
+  !m || m.keys.every((k) => Math.abs(k.scale - 1) < 1e-4 && Math.abs(k.x) < 1e-4 && Math.abs(k.y) < 1e-4 && Math.abs(k.opacity - 1) < 1e-4 && Math.abs(k.rotate ?? 0) < 1e-3);
 
 /** Where the keys sit on the timeline, for the diamonds on a clip (0..1). */
 export const keySpots = (c: Clip) =>
   (c.motion?.keys ?? []).map((k) => (toTimeline(c, k.at) - c.start) / c.duration).filter((f) => f >= -0.001 && f <= 1.001);
 
 /** CSS for the preview so a change shows before the engine draws it. */
-export const cssOf = (k: Omit<MotionKey, "at">) => `translate(${k.x * 100}%, ${k.y * 100}%) scale(${k.scale})`;
+export const cssOf = (k: Omit<MotionKey, "at">) => `translate(${k.x * 100}%, ${k.y * 100}%) scale(${k.scale})${k.rotate ? ` rotate(${k.rotate}deg)` : ""}`;

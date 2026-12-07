@@ -179,6 +179,10 @@ export const api = {
   autoLook: (clip: Id) => invoke<Look>("auto_look", { clip }),
   /** Saves a look's colours as a .cube file in the Exports folder; its path. */
   saveLookCube: (look: Look) => invoke<string>("save_look_cube", { look }),
+  /** Checks a .cube grade and keeps a copy with Qassa's files; the copy's path. */
+  importLut: (path: string) => invoke<string>("import_lut", { path }),
+  /** Puts a copy of the clip that plays backwards in its place. */
+  reverseClip: (clip: Id) => invoke<Snapshot>("reverse_clip", { clip }),
   matteState: () => invoke<{ ready: boolean; bytes: number; pending: boolean }>("matte_state"),
   prepareBackground: () => invoke<void>("prepare_background"),
   cancelBackground: () => invoke<void>("cancel_background"),

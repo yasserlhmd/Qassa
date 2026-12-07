@@ -81,6 +81,8 @@ export const SHORTCUTS: { keys: string; name: Key }[] = [
   { keys: "K", name: "coverTitle" },
   { keys: "F", name: "fullScreen" },
   { keys: "+ −", name: "keyZoom" },
+  { keys: "Alt ← →", name: "keySlip" },
+  { keys: "Alt Shift ← →", name: "keyRoll" },
   { keys: "?", name: "shortcuts" },
 ];
 
