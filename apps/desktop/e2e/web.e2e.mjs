@@ -76,6 +76,8 @@ test("make, edit, export and reopen a video in the browser", { skip, timeout: 30
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  // On CI, show what the page said, so a failure there can be read.
+  if (process.env.CI) page.on("console", (m) => console.log(`[page ${m.type()}] ${m.text()}`));
   await page.addInitScript(() => localStorage.setItem("qassa.tips.done", "1"));
   await page.goto(base);
 
@@ -90,7 +92,11 @@ test("make, edit, export and reopen a video in the browser", { skip, timeout: 30
   // A new wide video, and a clip from the file picker.
   await page.getByText("New video", { exact: true }).click();
   await page.getByText("YouTube", { exact: true }).click();
-  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByText("or click to choose them").click()]);
+  // The button is disabled while the new video is still being set up; a
+  // click on it then does nothing, so wait until it can be pressed.
+  const add = page.locator("button.empty:not([disabled])");
+  await add.waitFor();
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), add.click()]);
   await chooser.setFiles(clip);
   await page.getByText("bars.webm").first().waitFor({ timeout: 30_000 });
   await page.waitForFunction(() => document.body.innerText.includes("0:04"));
