@@ -16,10 +16,10 @@ import {
 import { MoreOptions } from "./MoreOptions";
 import { BoardIcon, BulbIcon, ChartIcon, FilmIcon, MegaphoneIcon, MusicIcon, PageIcon, ScreenIcon } from "./Icons";
 import { BoardPreview, CHART_KEYS, ChartPreview, IconPicker } from "./Drawn";
-import { CHART_KINDS, chartColours, chartProblem, MAX_ROWS, parseTable, rowsLeftOut, type ChartDigits, type ChartKind, type ChartSpec } from "../chartMath";
-import { boardBox, boardLooks, boardSeconds } from "../whiteboardMath";
+import { CHART_KINDS, chartColours, chartProblem, MAX_ROWS, MAX_SOURCE, parseTable, rowsLeftOut, type ChartDigits, type ChartKind, type ChartSpec } from "../chartMath";
+import { boardBox, boardLooks, boardSeconds, LONGEST_DRAWN, mostBoardWords, sayingSeconds } from "../whiteboardMath";
 import { iconColour, sceneIcon, type IconMotion } from "../iconMath";
-import { drawScenes } from "../drawRun";
+import { drawnPaths, drawScenes, forgetDrawn } from "../drawRun";
 import { ScreenRecorder, type ScreenTake } from "./ScreenRecorder";
 import { StockPicker, type StockPick } from "./StockPicker";
 
@@ -75,7 +75,7 @@ export function NoFilming(p: {
   const onError = useCallback(
     (e: unknown) => {
       const code = sceneErrorCode(e) ?? (/^idea:(\w+)/.exec(String(e))?.[1] ?? null);
-      if (code === "cancelled") return;
+      if (code === "cancelled" || code === "stopped") return;
       if (/^stock:\w+$/.test(String(e))) {
         showError(t(String(e) as Key));
         return;
@@ -153,8 +153,16 @@ export function NoFilming(p: {
     live.current = true;
     return () => {
       live.current = false;
+      // A drawing still being made stops (and leaves no file).
+      try {
+        drawApi.stop().catch(() => {});
+      } catch {
+        // Not in the app (tests): nothing is being drawn.
+      }
     };
   }, []);
+  // How far along the drawn scenes are, while they are made.
+  const [drawing, setDrawing] = useState<number | null>(null);
 
   // Voices
   const [voices, setVoices] = useState<TtsVoice[]>([]);
@@ -369,6 +377,10 @@ export function NoFilming(p: {
   const boardShape = board ? board.art.width / Math.max(1, board.art.height) : 1;
   const boardLines = isAd ? adLines(beats) : scriptLines(text);
 
+  // Too much to say over one drawing: said before any voice is made.
+  const boardTooLong =
+    kind === "whiteboard" && (voiceId === OWN ? !!own && own.seconds + 1 > LONGEST_DRAWN : voiceId !== NONE && sayingSeconds(boardLines, scriptLang) > LONGEST_DRAWN - 10);
+
   const ready = (() => {
     if (isAd && (!adPlan || issues === null || checkFailed || blocking > 0)) return false;
     if (kind === "kinetic" || kind === "list") return cardTexts.length > 0 && (voiceId !== OWN || !!own);
@@ -380,7 +392,7 @@ export function NoFilming(p: {
     if (kind === "slides") return !!pdf;
     // An ad says where its numbers are from.
     if (kind === "chart") return problem === null && (!isAd || source.trim().length > 0);
-    if (kind === "whiteboard") return !!board && board.art.strokes.length > 0 && (voiceId !== OWN || !!own);
+    if (kind === "whiteboard") return !!board && board.art.strokes.length > 0 && (voiceId !== OWN || !!own) && !boardTooLong;
     return false;
   })();
 
@@ -475,9 +487,13 @@ export function NoFilming(p: {
       if (broll) {
         plan = brollFit(plan, brollPlace(over, broll.playhead / TICKS_PER_SECOND, broll.stretch, planSeconds(plan)), !!broll.stretch);
         // Charts and drawings are drawn now, at their final length.
-        plan = await drawScenes(plan, frame, () => live.current);
+        plan = await drawScenes(plan, frame, () => live.current, setDrawing);
         if (!live.current) return;
-        const snap = await sceneApi.place(plan);
+        const drawnB = drawnPaths(plan);
+        const snap = await sceneApi.place(plan).catch(async (e) => {
+          await forgetDrawn(drawnB);
+          throw e;
+        });
         // Closed meanwhile: the scenes come off again, and the editor shows that.
         if (!live.current) {
           p.onOpen(await api.undo());
@@ -488,14 +504,22 @@ export function NoFilming(p: {
         p.onOpen(snap);
         return;
       }
-      plan = await drawScenes(plan, frame, () => live.current);
-      if (!live.current) return;
+      plan = await drawScenes(plan, frame, () => live.current, setDrawing);
+      setDrawing(null);
+      if (!live.current) {
+        await forgetDrawn(drawnPaths(plan));
+        return;
+      }
+      const drawn = drawnPaths(plan);
       const name = sceneName(
         (kind === "chart" ? chart.title : "") || text || product || lines || screenTitle || (board ? fileName(board.path) : "") || (pdf ? fileName(pdf.path).replace(/\.pdf$/i, "") : "") || photos.map((ph) => fileName(ph.path)).join(", ") || (audio ? fileName(audio.path) : screen ? fileName(screen.path) : ""),
         t("nfDraftName"),
       );
       // The video is made with its scenes in it, so a failure leaves no empty one.
-      let snap = await sceneApi.place(plan, { format, name });
+      let snap = await sceneApi.place(plan, { format, name }).catch(async (e) => {
+        await forgetDrawn(drawn);
+        throw e;
+      });
       if (kind === "photoStory" && music && !voicesRead) {
         // Music made for the video, and the cuts moved onto its beat (not
         // when words sit on the photos: they would be left behind).
@@ -516,6 +540,7 @@ export function NoFilming(p: {
     } catch (e) {
       if (!live.current) return;
       setReading(null);
+      setDrawing(null);
       setBusy(null);
       onError(e);
     }
@@ -741,7 +766,7 @@ export function NoFilming(p: {
                 {table.unread.slice(0, 2).map((n) => <p key={n} className="panel-note warn">{t("nfChartUnread", { n })}</p>)}
                 {rowsLeftOut(numbers, fromCsv) > 0 && <p className="panel-note warn">{t("nfChartLeftOut", { n: MAX_ROWS })}</p>}
                 <div className="field-label strong">{t("nfSource")}</div>
-                <input className="text-input" dir="auto" value={source} onChange={(e) => setSource(e.target.value)} placeholder={t("nfSourceHint")} aria-label={t("nfSource")} data-testid="nf-source" />
+                <input className="text-input" dir="auto" value={source} onChange={(e) => setSource(e.target.value)} maxLength={MAX_SOURCE} placeholder={t("nfSourceHint")} aria-label={t("nfSource")} data-testid="nf-source" />
                 <p className={`panel-note${isAd && !source.trim() ? " warn" : ""}`} data-testid="nf-source-note">{isAd ? t("nfSourceAd") : t("nfSourceShown")}</p>
               </div>
             )}
@@ -762,6 +787,11 @@ export function NoFilming(p: {
                 )}
                 {!isAd && (
                   <textarea className="text-input" dir="auto" rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder={t("nfBoardWordsHint")} aria-label={t("nfBoardWords")} data-testid="nf-board-words" />
+                )}
+                {boardTooLong && (
+                  <p className="panel-note warn" data-testid="nf-board-too-long">
+                    {t("nfBoardTooLong", { n: mostBoardWords(scriptLang) })}
+                  </p>
                 )}
               </div>
             )}
@@ -914,7 +944,7 @@ export function NoFilming(p: {
                   </div>
                   <label className="check-row">
                     <span>{t("nfChartSeconds")}</span>
-                    <input type="number" min={2} max={30} className="text-input mini" value={chartSecs ?? ""} placeholder="auto" onChange={(e) => setChartSecs(e.target.value ? Math.min(30, Math.max(2, Number(e.target.value) || 5)) : null)} data-testid="nf-chart-seconds" />
+                    <input type="number" min={2} max={30} className="text-input mini" value={chartSecs ?? ""} placeholder={t("nfChartSecondsAuto")} onChange={(e) => setChartSecs(e.target.value ? Math.min(30, Math.max(2, Number(e.target.value) || 5)) : null)} data-testid="nf-chart-seconds" />
                   </label>
                   <p className="panel-note">{t("nfChartHonest")}</p>
                 </>
@@ -995,7 +1025,7 @@ export function NoFilming(p: {
         )}
         {step === "make" && (
           <button className="primary" onClick={make} disabled={!ready || busy !== null} title={isAd && blocking > 0 ? t("adFixFirst") : undefined} data-testid="nf-make">
-            {busy === "make" ? t("nfMaking") : broll ? t("nfAddToVideo") : t("nfMakeIt")}
+            {busy === "make" ? (drawing !== null ? t("nfDrawing", { n: Math.round(drawing * 100) }) : t("nfMaking")) : broll ? t("nfAddToVideo") : t("nfMakeIt")}
           </button>
         )}
       </footer>

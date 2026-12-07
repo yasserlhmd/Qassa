@@ -3,9 +3,9 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   barGrowth, chartColours, chartFrames, chartProblem, chartScenes, chartSvg, contrast, csvCells, ease, formatNumber, lineFromZero, niceStep, parseTable, readNumber, rowsLeftOut,
-  scaleFor, shares, slots, sourceLine, splitCells, toArabicDigits, westernDigits, MAX_ROWS, type ChartSpec,
+  scaleFor, shares, slots, sourceLine, splitCells, toArabicDigits, westernDigits, wrapWords, MAX_ROWS, MAX_SOURCE, type ChartSpec,
 } from "../chartMath";
-import { FIRST_ICONS, iconColour, iconDef, iconOf, iconSticker, motionAnimate, sceneIcon, searchIcons } from "../iconMath";
+import { FIRST_ICONS, iconColour, iconDef, iconLabel, iconOf, outlineFor, iconSticker, motionAnimate, sceneIcon, searchIcons } from "../iconMath";
 import { ICON_SET } from "../iconSet";
 import {
   boardBox, boardLooks, boardSeconds, boardSvg, boardTiming, orderStrokes, partOf, penAt, strokeLength, timeStrokes, voiceParts, type Stroke,
@@ -74,6 +74,67 @@ describe("numbers: reading what was typed", () => {
     expect(chartProblem(parseTable("a, 5\nb, 0"), "pie")).toBe("chartPieOne");
     expect(chartProblem(parseTable("a, 5"), "line")).toBe("chartLineTwo");
     expect(chartProblem(parseTable("a, 5\nb, -2"), "bars")).toBeNull();
+  });
+});
+
+describe("numbers: written in less usual ways", () => {
+  it("keeps thousands together when commas also split the cells", () => {
+    expect(splitCells("Riyadh 1,200")).toEqual(["Riyadh", "1,200"]);
+    expect(splitCells("Riyadh,1,200")).toEqual(["Riyadh", "1,200"]);
+    expect(splitCells("Jan,100,200", false)).toEqual(["Jan", "100", "200"]);
+    expect(parseTable("Month,A,B\nJan,100,200").rows[0].values).toEqual([100, 200]);
+    expect(splitCells("Riyadh,12,500,000")).toEqual(["Riyadh", "12,500,000"]);
+    expect(splitCells("Riyadh,5,30")).toEqual(["Riyadh", "5", "30"]);
+    const t = parseTable("Riyadh 1,200\nJeddah,1,950\nDammam 400");
+    expect(t.rows.map((r) => [r.label, r.values])).toEqual([["Riyadh", [1200]], ["Jeddah", [1950]], ["Dammam", [400]]]);
+  });
+
+  it("reads currencies with dots, losses in brackets and European decimals", () => {
+    expect(readNumber("ر.س 300")).toMatchObject({ value: 300, before: "ر.س" });
+    expect(readNumber("300 ر.س")).toMatchObject({ value: 300, after: "ر.س" });
+    expect(readNumber("(1,200)")).toMatchObject({ value: -1200, before: "", after: "" });
+    expect(readNumber("($1,200.50)")).toMatchObject({ value: -1200.5, before: "$" });
+    expect(readNumber("(-5)")).toBeNull();
+    expect(readNumber("€1.234,56")).toMatchObject({ value: 1234.56, before: "€", decimals: 2 });
+    expect(readNumber("1.234.567")).toMatchObject({ value: 1234567 });
+    expect(readNumber("1.5")).toMatchObject({ value: 1.5 });
+    expect(readNumber("1.2.3")).toBeNull();
+    expect(readNumber(".5")).toMatchObject({ value: 0.5 });
+    expect(parseTable("Q1, (300)\nQ2, 500").rows.map((r) => r.values[0])).toEqual([-300, 500]);
+  });
+
+  it("never writes NaN: an empty first column is no slice and no big number", () => {
+    const table = parseTable("Name, A, B\nOne, , 5\nTwo, 30, 7\nThree, 70, 1");
+    expect(table.rows[0].values[0]).toBeNaN();
+    const pie = chartSvg(spec({ kind: "pie", table }), 1080, 1920, 10);
+    expect(pie).not.toContain("NaN");
+    expect(pie).toContain(">One  0%</text>");
+    expect(shares([NaN, 30, 70])).toEqual([0, 30, 70]);
+    const big = spec({ kind: "big", table });
+    expect(chartScenes(big).map((s) => s.row)).toEqual([1, 2]);
+    expect(chartSvg({ ...big, row: 0 }, 1080, 1920, 5)).not.toContain("NaN");
+    expect(chartProblem(parseTable("A, , 5\nB, , 6"), "big")).toBe("chartNoRows");
+  });
+
+  it("breaks a line where a value is missing instead of joining across it", () => {
+    const table = parseTable("Month, A, B\nJan, 1, 5\nFeb, 3, 6\nMar, , 7\nApr, 2, 8\nMay, 4, 9");
+    expect(table.rows[2].values[0]).toBeNaN();
+    const svg = chartSvg(spec({ kind: "line", table }), 1920, 1080, 10);
+    const lines = (svg.match(/<polyline points="[^"]*"/g) ?? []).map((l) => l.split(" ").length - 1);
+    expect(lines).toEqual([2, 2, 5]);
+    expect((svg.match(/<circle /g) ?? []).length).toBe(9);
+  });
+
+  it("shows the whole source, on two lines when long", () => {
+    const long = "The national statistics office, quarterly visitor survey, second quarter of 2025";
+    const svg = chartSvg(spec({ source: long }), 1080, 1920, 10);
+    const shown = [...svg.matchAll(/<text[^>]*font-weight="400"[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]).filter((w) => !/^[\d,]+$/.test(w));
+    expect(shown.join(" ")).toBe(`Source: ${long}`);
+    expect(shown.length).toBe(2);
+    expect(svg).not.toContain("…");
+    expect(wrapWords("a bb ccc", 4)).toEqual(["a bb", "ccc"]);
+    expect(wrapWords("abcdefghij", 4)).toEqual(["abcd", "efgh", "ij"]);
+    for (const lang of ["en", "ar"] as const) expect(wrapWords(sourceLine("word ".repeat(MAX_SOURCE / 5).trim(), lang), 56).length).toBeLessThanOrEqual(2);
   });
 });
 
@@ -288,6 +349,17 @@ describe("moving icons", () => {
 
 const square: Stroke = [[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8], [0.2, 0.2]];
 const dash = (x: number, y: number): Stroke => [[x, y], [x + 0.1, y]];
+
+describe("moving icons: names and outlines", () => {
+  it("names icons in the app's language, and outlines them in the opposite lightness", () => {
+    expect(iconLabel("rocket", "en")).toBe("rocket");
+    expect(iconLabel("arrow-right", "en")).toBe("arrow right");
+    expect(iconLabel("arrow-right", "ar")).toBe("سهم");
+    expect(ICON_SET.every((i) => /[\u0600-\u06ff]/.test(iconLabel(i.name, "ar")))).toBe(true);
+    expect(outlineFor("#ffffff")).toBe("#10131a");
+    expect(outlineFor("#1d2433")).toBe("#ffffff");
+  });
+});
 
 describe("whiteboard: drawing order and timing", () => {
   it("draws from the top corner where reading starts, each next line the nearest", () => {

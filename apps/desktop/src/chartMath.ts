@@ -42,20 +42,32 @@ export function westernDigits(text: string): string {
 
 export interface ReadNumber { value: number; before: string; after: string; decimals: number }
 
-const NUMBER = /^([^\d\-−+.]*?)\s*([-−+]?)\s*(\d[\d,\s]*(?:\.\d+)?|\.\d+)\s*(.*?)$/;
+// Words before the number may hold a dot ("ر.س 300"), but not one that starts the number (".5").
+const NUMBER = /^((?:[^\d\-−+.]|\.(?!\d))*?)\s*([-−+]?)\s*(\d[\d,.\s]*|\.\d+)\s*(.*?)$/;
+/** The digits as a plain number: "1,200" and "1 200" are 1200, "12,5" is
+ * 12.5, and "1.234,56" or "1.234.567" are written the European way. */
+function plainDigits(digits: string): string | null {
+  let plain = digits.replace(/\s/g, "").replace(/[.,]$/, "");
+  if (/^\d{1,3}(\.\d{3})+,\d+$/.test(plain) || /^\d{1,3}(\.\d{3}){2,}$/.test(plain)) plain = plain.replace(/\./g, "").replace(",", ".");
+  else if (/^\d+,\d{1,2}$/.test(plain)) plain = plain.replace(",", ".");
+  else plain = plain.replace(/,/g, "");
+  return /^(\d+(\.\d+)?|\.\d+)$/.test(plain) ? plain : null;
+}
 /** A number as people write it: "1,200", "$1,200", "45%", "١٢٫٥", "1200 SAR",
- * "ر.س 300", "-3.5". Null when there is no number. */
+ * "ر.س 300", "-3.5", "(1,200)" for a loss, "€1.234,56". Null when there is no number. */
 export function readNumber(raw: string): ReadNumber | null {
-  const text = westernDigits(raw.trim()).replace(/٪/g, "%").replace(/[‎‏؜]/g, "");
+  let text = westernDigits(raw.trim()).replace(/٪/g, "%").replace(/[‎‏؜]/g, "");
+  // Accounting: a number in brackets is below zero.
+  const bracket = /^\(\s*([^()]*?)\s*\)$/.exec(text);
+  if (bracket) text = bracket[1];
   const m = NUMBER.exec(text);
   if (!m) return null;
-  const [, before, sign, digits, after] = m;
-  // Thousands marks are taken out; a lone comma before 1-2 digits is a decimal comma ("12,5").
-  let plain = digits.replace(/\s/g, "");
-  if (/^\d+,\d{1,2}$/.test(plain)) plain = plain.replace(",", ".");
-  else plain = plain.replace(/,/g, "");
+  const [, before, sign0, digits, after] = m;
+  if (bracket && sign0) return null;
+  const sign = bracket ? "-" : sign0;
+  const plain = plainDigits(digits);
+  if (plain === null) return null;
   const value = Number(plain);
-  if (!Number.isFinite(value)) return null;
   // Words after the number are its unit only when short ("SAR", "%", "kg"), not a sentence.
   const unitAfter = after.trim();
   if (unitAfter.length > 12 || /\d/.test(unitAfter)) return null;
@@ -63,17 +75,23 @@ export function readNumber(raw: string): ReadNumber | null {
   return { value: sign === "-" || sign === "−" ? -value : value, before: before.trim(), after: unitAfter, decimals: Math.min(decimals, 3) };
 }
 
+/** A number with its thousands grouped by commas: "1,200", "12,500,000". */
+const GROUPED = /(?<![\d.])[-−+]?\d{1,3}(?:,\d{3})+(?:\.\d+)?(?![\d,])/g;
+
 /** A line's cells: tabs (pasted from a spreadsheet), semicolons, bars or
  * colons, a comma and a space or an Arabic comma; else a plain comma; else
  * the words, then the number at the end ("Riyadh 1200"). */
-export function splitCells(line: string): string[] {
+export function splitCells(line: string, joinThousands = true): string[] {
   const trimmed = line.trim();
   for (const sep of [/\t/, /\s*;\s*/, /\s*\|\s*/, /\s*:\s+|\s*:\s*(?=[-−+]?\d|[٠-٩])/, /\s*،\s*|,\s+/]) {
     const parts = trimmed.split(sep).map((c) => c.trim());
     if (parts.length > 1) return parts.filter((c, i) => c || i > 0);
   }
-  if (/^[^,]+,[^,]+(,[^,]+)?$/.test(trimmed) && !/^\d{1,3}(,\d{3})+$/.test(trimmed)) return trimmed.split(",").map((c) => c.trim());
-  const m = /^(.*?\D)\s+([-−+]?[\d٠-٩۰-۹$€£%.,٫٬]+\s*\S{0,6})$/.exec(trimmed);
+  // Plain commas split cells, but not the ones grouping thousands ("Riyadh,1,200" is one number).
+  // (Unless a heading row named two columns of numbers: then "Jan,100,200" is two.)
+  const kept = !joinThousands ? trimmed : trimmed.replace(GROUPED, (n) => n.replace(/,/g, "\uE000"));
+  if (/^[^,]+,[^,]+(,[^,]+)?$/.test(kept)) return kept.split(",").map((c) => c.replace(/\uE000/g, ",").trim());
+  const m = /^(.*?[^\d(])\s+([-−+(]?[\d٠-٩۰-۹$€£%.,٫٬]+\)?\s*\S{0,6})$/.exec(trimmed);
   return m ? [m[1].trim(), m[2].trim()] : [trimmed];
 }
 
@@ -108,7 +126,7 @@ export function parseTable(text: string, csv = false): ChartTable {
   let seenRow = false;
   lines.forEach((line, i) => {
     if (!line.trim()) return;
-    const cells = (csv ? csvCells(line) : splitCells(line)).slice(0, 1 + MAX_SERIES);
+    const cells = (csv ? csvCells(line) : splitCells(line, table.series.length < 2)).slice(0, 1 + MAX_SERIES);
     const numbers = cells.slice(1).map(readNumber);
     const read = numbers.filter((n): n is ReadNumber => n !== null);
     // A heading row of years ("Month, 2024, 2025") names the columns.
@@ -197,7 +215,8 @@ export function formatNumber(value: number, unit: Unit, digits: ChartDigits, dec
 }
 
 /** Share of the whole, "34%" or "٣٤٪", whole numbers adding up to 100. */
-export function shares(values: number[]): number[] {
+export function shares(numbers: number[]): number[] {
+  const values = numbers.map((v) => (Number.isFinite(v) ? v : 0));
   const total = values.reduce((a, b) => a + Math.max(0, b), 0);
   if (total <= 0) return values.map(() => 0);
   const raw = values.map((v) => (Math.max(0, v) / total) * 100);
@@ -342,6 +361,32 @@ export function fit(label: string, most: number): string {
   return chars.length > most ? `${chars.slice(0, Math.max(1, most - 1)).join("").trim()}…` : label;
 }
 
+/** The most characters a chart's source may have (it always fits on two lines). */
+export const MAX_SOURCE = 96;
+
+/** Words on lines of at most `most` characters (a longer word is split). */
+export function wrapWords(words: string, most: number): string[] {
+  const lines: string[] = [];
+  let line = "";
+  for (const word of words.trim().split(/\s+/)) {
+    let rest = Array.from(word);
+    while (rest.length > most) {
+      if (line) lines.push(line);
+      lines.push(rest.slice(0, most).join(""));
+      line = "";
+      rest = rest.slice(most);
+    }
+    const w = rest.join("");
+    if (!w) continue;
+    if (line && Array.from(line).length + 1 + rest.length > most) {
+      lines.push(line);
+      line = w;
+    } else line = line ? `${line} ${w}` : w;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
 /** The chart at `t` seconds into its motion, as an SVG `w` by `h`. */
 export function chartSvg(spec: ChartSpec, w: number, h: number, t: number): string {
   const s = Math.min(w, h);
@@ -361,7 +406,12 @@ export function chartSvg(spec: ChartSpec, w: number, h: number, t: number): stri
   const intro = ease(t / 0.35);
   if (spec.title) text(w / 2, top - s * 0.06, fit(spec.title, portrait ? 32 : 48), Math.round(s * 0.056), { weight: 700, opacity: intro });
   const source = sourceLine(spec.source, spec.lang);
-  if (source) text(w / 2, h * (portrait ? 0.86 : 0.93), fit(source, 70), Math.round(s * 0.027), { weight: 400, opacity: 0.85 * intro });
+  if (source) {
+    // Shown whole, on two lines when long: a chart's source is never cut.
+    const size = Math.round(s * 0.027);
+    const lines = wrapWords(source, portrait ? 56 : 84);
+    lines.forEach((line, j) => text(w / 2, h * (portrait ? 0.86 : 0.93) + (j - (lines.length - 1) / 2) * size * 1.3, line, size, { weight: 400, opacity: 0.85 * intro }));
+  }
   const rows = spec.table.rows;
   const series = Math.max(1, ...rows.map((r) => r.values.length));
   const name = (k: number) => spec.table.series[k] ?? "";
@@ -380,7 +430,7 @@ export function chartSvg(spec: ChartSpec, w: number, h: number, t: number): stri
 
   if (spec.kind === "big") {
     const row = rows[Math.min(spec.row ?? 0, rows.length - 1)];
-    const value = row?.values[0] ?? 0;
+    const value = Number.isFinite(row?.values[0]) ? row.values[0] : 0;
     const p = ease(t / BIG_MOTION);
     const shown = fmt(value * p);
     const size = Math.round(s * Math.min(0.24, 1.5 / Math.max(4, Array.from(fmt(value)).length)));
@@ -390,7 +440,8 @@ export function chartSvg(spec: ChartSpec, w: number, h: number, t: number): stri
   }
 
   if (spec.kind === "pie") {
-    const values = rows.map((r) => Math.max(0, r.values[0] ?? 0));
+    // A slice left empty is no slice (never "NaN%").
+    const values = rows.map((r) => (Number.isFinite(r.values[0]) ? Math.max(0, r.values[0]) : 0));
     const pct = shares(values);
     const total = values.reduce((a, b) => a + b, 0);
     // Tall frames: the ring on top, its key under it. Wide ones: side by side.
@@ -485,25 +536,32 @@ export function chartSvg(spec: ChartSpec, w: number, h: number, t: number): stri
     return wrap(out, w, h, rtl);
   }
 
-  // A line drawn across, point by point, in reading order.
-  const p = ease(t / CHART_MOTION);
+  // A line drawn across, point by point, in reading order. A missing
+  // value breaks the line: nothing is drawn where there is no number.
+  const reach = ease(t / CHART_MOTION) * Math.max(0, rows.length - 1);
   for (let k = 0; k < series; k++) {
-    const pts = rows.map((r, i) => [xs[i], yOf(r.values[k])] as const).filter(([, y]) => Number.isFinite(y));
-    if (pts.length === 0) continue;
-    const reach = p * (pts.length - 1);
-    const shownPts = pts.slice(0, Math.floor(reach) + 1).map(([x, y]) => [x, y] as [number, number]);
-    const frac = reach - Math.floor(reach);
-    const next = pts[Math.floor(reach) + 1];
-    if (next && frac > 0) {
-      const [x0, y0] = shownPts[shownPts.length - 1];
-      shownPts.push([x0 + (next[0] - x0) * frac, y0 + (next[1] - y0) * frac]);
-    }
     const colour = c.series[k];
-    out.push(`<polyline points="${shownPts.map(([x, y]) => `${f1(x)},${f1(y)}`).join(" ")}" fill="none" stroke="${colour}" stroke-width="${f1(s * 0.009)}" stroke-linejoin="round" stroke-linecap="round"/>`);
-    pts.forEach(([x, y], i) => {
-      if (i > reach + 1e-6) return;
+    const vs = rows.map((r) => r.values[k]);
+    const runs: [number, number][][] = [];
+    let run: [number, number][] = [];
+    for (let i = 0; i < rows.length && i <= reach + 1e-6; i++) {
+      if (!Number.isFinite(vs[i])) {
+        if (run.length) runs.push(run);
+        run = [];
+        continue;
+      }
+      run.push([xs[i], yOf(vs[i])]);
+      const frac = reach - i;
+      if (frac > 0 && frac < 1 && Number.isFinite(vs[i + 1])) run.push([xs[i] + (xs[i + 1] - xs[i]) * frac, yOf(vs[i]) + (yOf(vs[i + 1]) - yOf(vs[i])) * frac]);
+    }
+    if (run.length) runs.push(run);
+    for (const pts of runs.filter((r) => r.length > 1)) {
+      out.push(`<polyline points="${pts.map(([x, y]) => `${f1(x)},${f1(y)}`).join(" ")}" fill="none" stroke="${colour}" stroke-width="${f1(s * 0.009)}" stroke-linejoin="round" stroke-linecap="round"/>`);
+    }
+    vs.forEach((v, i) => {
+      if (!Number.isFinite(v) || i > reach + 1e-6) return;
+      const [x, y] = [xs[i], yOf(v)];
       out.push(`<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(s * 0.011)}" fill="${colour}"/>`);
-      const v = rows.filter((r) => Number.isFinite(r.values[k]))[i]?.values[k] ?? 0;
       if (series === 1 && rows.length <= 8) text(x, y - font * 0.7, fmt(v), Math.round(font * 0.8), { weight: 700, opacity: ease((reach - i + 0.3) / 0.6) });
     });
   }
@@ -529,7 +587,8 @@ export function chartFrames(spec: ChartSpec, w: number, h: number, fps = CHART_F
 /** The scenes a table makes: one chart, or one big number per row. */
 export function chartScenes(spec: ChartSpec): ChartSpec[] {
   if (spec.kind !== "big") return [spec];
-  return spec.table.rows.map((_, row) => ({ ...spec, row }));
+  // A row with no number in its first column has nothing to count up to.
+  return spec.table.rows.flatMap((r, row) => (Number.isFinite(r.values[0]) ? [{ ...spec, row }] : []));
 }
 
 /** Seconds each chart stays on screen without a voice: long enough to read. */

@@ -210,6 +210,19 @@ export function voiceParts(lines: string[], lengths: (number | null)[], gap = 0.
   return out;
 }
 
+/** The longest one drawn scene can be, in seconds (drawing.rs LONGEST). */
+export const LONGEST_DRAWN = 300;
+
+/** About how long saying `lines` takes, on the slow side, so a drawing
+ * too long to make is caught before any voice is made. */
+export function sayingSeconds(lines: string[], lang: AdLang): number {
+  const words = lines.reduce((n, l) => n + wordCount(l), 0);
+  return words / (lang === "ar" ? 1.9 : 2.3) + lines.length * 0.3;
+}
+
+/** The most words one drawing can have said over it. */
+export const mostBoardWords = (lang: AdLang) => Math.floor((LONGEST_DRAWN - 20) * (lang === "ar" ? 1.9 : 2.3) / 10) * 10;
+
 /** How long a drawing takes without a voice: by how much there is to draw. */
 export function boardSeconds(strokes: Stroke[], lang: AdLang): number {
   const total = strokes.reduce((a, s) => a + strokeLength(s), 0);

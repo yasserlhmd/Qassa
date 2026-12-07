@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { useT, type Key } from "../i18n";
+import { useLang, useT, type Key } from "../i18n";
 import { chartSvg, chartMotion, type ChartKind, type ChartSpec } from "../chartMath";
-import { ICON_MOTIONS, searchIcons, type IconMotion } from "../iconMath";
+import { ICON_MOTIONS, iconLabel, searchIcons, type IconMotion } from "../iconMath";
 import { boardSvg, boardTiming, orderStrokes, type BoardLook, type Stroke } from "../whiteboardMath";
 import type { Frame, WaveBox } from "../sceneMath";
 import { IconArt } from "./IconArt";
@@ -51,6 +51,7 @@ function useClock(loop: number): number {
 /** Find a moving icon by a word, in English or Arabic, and pick how it moves. */
 export function IconPicker(p: { value: string | null; onPick: (name: string | null) => void; motion?: IconMotion; onMotion?: (m: IconMotion) => void; colour?: string; allowNone?: boolean; most?: number }) {
   const t = useT();
+  const { lang } = useLang();
   const [query, setQuery] = useState("");
   const found = useMemo(() => searchIcons(query, p.most ?? 18), [query, p.most]);
   return (
@@ -63,7 +64,7 @@ export function IconPicker(p: { value: string | null; onPick: (name: string | nu
           </button>
         )}
         {found.map((name) => (
-          <button key={name} role="radio" aria-checked={p.value === name} className={`icon-tile${p.value === name ? " on" : ""}`} onClick={() => p.onPick(name)} title={name.replace(/-/g, " ")} data-icon={name} data-testid="icon-tile">
+          <button key={name} role="radio" aria-checked={p.value === name} className={`icon-tile${p.value === name ? " on" : ""}`} onClick={() => p.onPick(name)} title={iconLabel(name, lang)} aria-label={iconLabel(name, lang)} data-icon={name} data-testid="icon-tile">
             <IconArt name={name} size={24} colour={p.colour} />
           </button>
         ))}

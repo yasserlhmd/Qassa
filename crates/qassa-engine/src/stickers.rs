@@ -23,7 +23,27 @@ pub fn icon_names() -> impl Iterator<Item = &'static str> {
 /// A line icon's SVG, its lines in `colour`.
 pub fn icon_svg(name: &str, colour: &str) -> Option<String> {
     let svg = icon_list::ICONS.iter().find(|(n, _)| *n == name).map(|(_, s)| *s)?;
-    Some(svg.replacen("currentColor", colour, 1))
+    // Every line and dot takes the colour (some icons fill small dots too).
+    Some(svg.replace("currentColor", colour))
+}
+
+/// An icon as a sticker: in its colour, over a soft outline of the opposite
+/// lightness, so it reads on any video (white on snow, dark on night).
+pub fn icon_sticker_svg(name: &str, colour: &str) -> Option<String> {
+    let plain = icon_svg(name, colour)?;
+    let open = plain.find('>')? + 1;
+    let close = plain.rfind("</svg>")?;
+    let body = &plain[open..close];
+    let halo = if lightness(colour) > 0.55 { "#10131a" } else { "#ffffff" };
+    let under = body.replace(colour, halo);
+    Some(format!("{}<g stroke=\"{halo}\" stroke-width=\"4\" opacity=\"0.45\">{under}</g>{body}</svg>", &plain[..open]))
+}
+
+/// How light a "#rrggbb" colour looks (0 black to 1 white).
+fn lightness(hex: &str) -> f32 {
+    let n = hex.strip_prefix('#').and_then(|h| u32::from_str_radix(h, 16).ok()).filter(|_| hex.len() == 7).unwrap_or(0xffffff);
+    let ch = |s: u32| ((n >> s) & 255) as f32 / 255.0;
+    0.299 * ch(16) + 0.587 * ch(8) + 0.114 * ch(0)
 }
 
 /// The longest line in each icon (in its 24 by 24 drawing), measured once.
@@ -103,7 +123,7 @@ fn svg(name: &str) -> Option<&'static str> {
 /// far drawn on.
 fn source(s: &Sticker, part: f32) -> Option<String> {
     match s.icon() {
-        Some(icon) => Some(icon_part(&icon_svg(icon, s.colour.as_deref().unwrap_or("#ffffff"))?, longest_line(icon), part)),
+        Some(icon) => Some(icon_part(&icon_sticker_svg(icon, s.colour.as_deref().unwrap_or("#ffffff"))?, longest_line(icon), part)),
         None => svg(&s.emoji).map(str::to_owned),
     }
 }
@@ -236,11 +256,30 @@ mod tests {
             let ink: Vec<_> = data.as_chunks::<4>().0.iter().filter(|px| px[3] > 0).copied().collect();
             assert!(ink.len() > 40, "{n} is empty");
             assert!(ink.iter().all(|px| px[1] == 0 && px[2] == 0), "{n} is drawn in red only");
+            assert!(ink.iter().filter(|px| px[3] > 32).all(|px| px[0] > 0), "{n}: no part left black");
             let (_, half) = p.raster(&icon_part(&svg, longest, 0.3), 64, 0).unwrap().clone();
             let half = half.as_chunks::<4>().0.iter().filter(|px| px[3] > 0).count();
             assert!(half < ink.len(), "{n}: part way is less drawn ({half} of {})", ink.len());
         }
         assert!(icon_svg("no-such-icon", "#ffffff").is_none());
+        // The dots in "discount" are filled in its colour too.
+        assert!(!icon_svg("discount", "#ff0000").unwrap().contains("currentColor"));
+    }
+
+    #[test]
+    fn an_icon_sticker_has_an_outline_that_reads_on_any_video() {
+        let mut p = StickerPainter::default();
+        for (colour, light_outline) in [("#ffffff", false), ("#1d2433", true)] {
+            let svg = icon_sticker_svg("heart", colour).unwrap();
+            let (_, data) = p.raster(&svg, 96, 0).unwrap().clone();
+            let px = data.as_chunks::<4>().0;
+            // Colour as drawn (the pixels are premultiplied).
+            let light = |p: &[u8; 4]| p[0] as u32 * 255 / p[3].max(1) as u32 > 160;
+            let main = px.iter().filter(|p| p[3] > 230 && light(p) != light_outline).count();
+            let edge = px.iter().filter(|p| (60..=160).contains(&p[3]) && light(p) == light_outline).count();
+            assert!(main > 100, "{colour}: the icon itself shows ({main})");
+            assert!(edge > 20, "{colour}: an outline of the other lightness shows ({edge})");
+        }
     }
 
     #[test]
@@ -259,8 +298,9 @@ mod tests {
         let ink = |secs: f64| {
             let mut c = RgbaFrame { width: 100, height: 100, data: vec![0; 100 * 100 * 4], time: Time::ZERO };
             StickerPainter::default().paint(&mut c, &s, Time::from_seconds(secs));
-            assert!(c.data.as_chunks::<4>().0.iter().all(|p| p[0] == 0 && p[2] == 0), "green only");
-            c.data.as_chunks::<4>().0.iter().filter(|p| p[1] > 0).count()
+            // Green lines over a soft dark outline.
+            assert!(c.data.as_chunks::<4>().0.iter().all(|p| p[0] <= 20 && p[2] <= 30), "green and its dark outline only");
+            c.data.as_chunks::<4>().0.iter().filter(|p| p[1] > 128).count()
         };
         let (early, done, later) = (ink(0.2), ink(1.0), ink(3.0));
         assert!(early > 0 && early < done, "{early} then {done}");

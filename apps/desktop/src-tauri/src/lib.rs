@@ -834,6 +834,8 @@ pub fn run() {
             drawing::drawing_lines,
             drawing::drawing_board_video,
             drawing::drawing_read_table,
+            drawing::drawing_stop,
+            drawing::drawing_forget,
             pdf::pdf_read,
             pdf::pdf_pages,
             stock::stock_state,

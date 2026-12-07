@@ -13,6 +13,15 @@ export const iconOf = (emoji: string) => (emoji.startsWith(ICON_PREFIX) ? emoji.
 const BY_NAME = new Map(ICON_SET.map((i) => [i.name, i]));
 export const iconDef = (name: string): IconDef | undefined => BY_NAME.get(name);
 
+/** An icon's name to show: its words in Arabic, its own name in English. */
+export function iconLabel(name: string, lang: string): string {
+  const arabic = lang === "ar" ? iconDef(name)?.words.find((w) => /[\u0600-\u06ff]/.test(w)) : undefined;
+  return arabic ?? name.replace(/-/g, " ");
+}
+
+/** The soft outline under a sticker icon, of the opposite lightness (as the engine draws it). */
+export const outlineFor = (colour: string) => (lightness(colour) > 0.55 ? "#10131a" : "#ffffff");
+
 /** Icons shown before anything is typed: the ones most videos reach for. */
 export const FIRST_ICONS = [
   "check", "x", "heart", "star", "arrow-right", "bulb", "rocket", "trending-up", "chart-bar", "users", "clock", "map-pin",

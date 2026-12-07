@@ -16,7 +16,8 @@ export function StickerPicker(p: { timeline: Timeline; playhead: Time; onRun: (c
   const fits = useMemo(() => suggest(wordsNear(p.timeline, p.playhead)), [p.timeline, p.playhead]);
 
   const [tab, setTab] = useState<"emoji" | "icons">("emoji");
-  // Icons take the brand's colour (white without one); they draw themselves on.
+  // Icons take the brand's colour (white without one) over a soft dark
+  // outline, so they read on any video; they draw themselves on.
   const accent = p.timeline.brand?.accent && /^#[0-9a-fA-F]{6}$/.test(p.timeline.brand.accent) ? p.timeline.brand.accent.toLowerCase() : "#ffffff";
   function add(code: string) {
     const id = `sticker-${Date.now().toString(36)}`;
@@ -150,7 +151,7 @@ export function StickerOverlay(p: {
             }}
             data-testid="sticker-box"
           >
-            {draft?.id === s.id && (iconOf(s.emoji) ? <IconArt name={iconOf(s.emoji)!} colour={s.colour} size={side} /> : <img src={stickerUrl(s.emoji)} alt="" draggable={false} />)}
+            {draft?.id === s.id && (iconOf(s.emoji) ? <IconArt name={iconOf(s.emoji)!} colour={s.colour ?? "#ffffff"} size={side} outline /> : <img src={stickerUrl(s.emoji)} alt="" draggable={false} />)}
             {on && (
               <>
                 <button

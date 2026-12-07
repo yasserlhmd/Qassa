@@ -43,33 +43,80 @@ pub fn frame_count(seconds: f64) -> i64 {
     (seconds.max(1.0 / FPS as f64) * FPS as f64).round() as i64
 }
 
+/// What a drawing in progress was stopped by.
+pub const STOPPED: &str = "stopped";
+
+/// How often (in frames) a drawing says how far along it is.
+const TICK_EVERY: i64 = 15;
+
+/// Runs `make` to write the video at `path`; on any failure (or a stop) the
+/// half-written file is taken away, so nothing is left behind.
+fn keep_only_whole<T>(path: &Path, make: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    let made = make();
+    if made.is_err() {
+        let _ = std::fs::remove_file(path);
+    }
+    made
+}
+
 /// A silent video `seconds` long from SVG frames at [`FPS`]: each frame in
-/// turn, then the last one held to the end. Gives how many frames were
+/// turn, then the last one held to the end. `tick` hears how far along it
+/// is (0 to 1) and stops it by answering false. Gives how many frames were
 /// drawn from the SVGs.
-pub fn svg_video(path: &Path, frames: &[String], w: u32, h: u32, seconds: f64) -> Result<usize, String> {
+pub fn svg_video(path: &Path, frames: &[String], w: u32, h: u32, seconds: f64, mut tick: impl FnMut(f32) -> bool) -> Result<usize, String> {
     let (w, h) = even(w, h);
     if frames.is_empty() {
         return Err("nothing to draw".into());
     }
-    let mut out = writer(path, w, h).map_err(|e| e.to_string())?;
-    let total = frame_count(seconds);
-    let mut last: Option<RgbaFrame> = None;
-    for i in 0..total {
-        if let Some(svg) = frames.get(i as usize) {
-            last = Some(svg_frame(svg, w, h).ok_or("a frame could not be drawn")?);
+    keep_only_whole(path, || {
+        let mut out = writer(path, w, h).map_err(|e| e.to_string())?;
+        let total = frame_count(seconds);
+        let mut last: Option<RgbaFrame> = None;
+        for i in 0..total {
+            if i % TICK_EVERY == 0 && !tick(i as f32 / total as f32) {
+                return Err(STOPPED.into());
+            }
+            if let Some(svg) = frames.get(i as usize) {
+                last = Some(svg_frame(svg, w, h).ok_or("a frame could not be drawn")?);
+            }
+            if let Some(f) = &last {
+                out.write_video(f, i).map_err(|e| e.to_string())?;
+            }
         }
-        if let Some(f) = &last {
-            out.write_video(f, i).map_err(|e| e.to_string())?;
-        }
-    }
-    out.finish().map_err(|e| e.to_string())?;
-    Ok(frames.len().min(total as usize))
+        out.finish().map_err(|e| e.to_string())?;
+        Ok(frames.len().min(total as usize))
+    })
 }
 
 // ---- Line art ----
 
 /// A line of a picture, in parts of the picture (0 to 1 across and down).
 pub type Stroke = Vec<[f32; 2]>;
+
+/// A picture with see-through parts laid on a plain ground that stands out
+/// from what is there: white under a dark logo, black under a light one,
+/// so its outline is found either way.
+fn flatten(f: &RgbaFrame) -> std::borrow::Cow<'_, RgbaFrame> {
+    let px = f.data.as_chunks::<4>().0;
+    if px.iter().all(|p| p[3] == 255) {
+        return std::borrow::Cow::Borrowed(f);
+    }
+    let grey = |p: &[u8; 4]| (0.299 * p[0] as f32 + 0.587 * p[1] as f32 + 0.114 * p[2] as f32) / 255.0;
+    let (sum, weight) = px.iter().fold((0.0f32, 0.0f32), |(s, n), p| {
+        let a = p[3] as f32 / 255.0;
+        (s + grey(p) * a, n + a)
+    });
+    let ground = if weight > 0.0 && sum / weight > 0.5 { 0.0 } else { 255.0 };
+    let data = px
+        .iter()
+        .flat_map(|p| {
+            let a = p[3] as f32 / 255.0;
+            let mix = |c: u8| (c as f32 * a + ground * (1.0 - a)).round() as u8;
+            [mix(p[0]), mix(p[1]), mix(p[2]), 255]
+        })
+        .collect();
+    std::borrow::Cow::Owned(RgbaFrame { width: f.width, height: f.height, data, time: f.time })
+}
 
 /// Grey, `w` by `h`, from 0 (black) to 1 (white).
 struct Grey {
@@ -114,7 +161,7 @@ impl Grey {
 /// ridge of each edge, then strong edges and the weak ones joined to them).
 /// `detail` from 0 (only the main shapes) to 1 (fine lines too).
 pub fn edges(f: &RgbaFrame, detail: f32) -> (usize, usize, Vec<bool>) {
-    let g = Grey::of(f).soften();
+    let g = Grey::of(&flatten(f)).soften();
     let (w, h) = (g.w, g.h);
     let mut mag = vec![0.0f32; w * h];
     let mut dir = vec![0u8; w * h];
@@ -284,6 +331,11 @@ pub struct TimedStroke {
     pub end: f64,
 }
 
+/// How long the picture takes to come in, in colour, at the end of a board.
+pub const REVEAL_SECONDS: f64 = 1.0;
+/// The picture starts coming in no later than this long before the end.
+const REVEAL_START: f64 = 1.6;
+
 /// A drawing on a board: what is drawn, where, in what colours.
 pub struct Board<'a> {
     pub strokes: &'a [TimedStroke],
@@ -412,9 +464,14 @@ pub fn board_frames(board: &Board, w: u32, h: u32, mut each: impl FnMut(&RgbaFra
     let photo = match board.reveal {
         Some(f) => {
             let size = tiny_skia::IntSize::from_wh(f.width, f.height).ok_or("empty picture")?;
+            // Kept see-through where the picture is (a logo on nothing comes
+            // in as the logo alone), its colours weighed by that.
             let mut data = f.data.clone();
             for px in data.as_chunks_mut::<4>().0.iter_mut() {
-                px[3] = 255;
+                let a = px[3] as u16;
+                for c in &mut px[..3] {
+                    *c = ((*c as u16 * a + 127) / 255) as u8;
+                }
             }
             Some(tiny_skia::Pixmap::from_vec(data, size).ok_or("bad picture")?)
         }
@@ -438,8 +495,10 @@ pub fn board_frames(board: &Board, w: u32, h: u32, mut each: impl FnMut(&RgbaFra
         let [r, g, b] = board.back;
         canvas.fill(tiny_skia::Color::from_rgba8(r, g, b, 255));
         if let Some(p) = &photo {
-            // The picture comes in over the last second, once everything is drawn.
-            let fade = ((t - drawn_by.max(board.seconds - 1.6)) / 1.0).clamp(0.0, 1.0) as f32;
+            // The picture comes in over a second once everything is drawn,
+            // and always in time to be whole before the scene ends.
+            let from = drawn_by.max(board.seconds - REVEAL_START).min(board.seconds - REVEAL_SECONDS - 0.2).max(0.0);
+            let fade = ((t - from) / REVEAL_SECONDS).clamp(0.0, 1.0) as f32;
             if fade > 0.0 {
                 let pp = tiny_skia::PixmapPaint { opacity: fade, ..Default::default() };
                 canvas.draw_pixmap((ax * w as f32).round() as i32, (ay * h as f32).round() as i32, p.as_ref(), &pp, tiny_skia::Transform::identity(), None);
@@ -462,12 +521,20 @@ pub fn board_frames(board: &Board, w: u32, h: u32, mut each: impl FnMut(&RgbaFra
     Ok(())
 }
 
-/// The drawing as a silent video at `path`.
-pub fn board_video(path: &Path, board: &Board, w: u32, h: u32) -> Result<(), String> {
+/// The drawing as a silent video at `path`; `tick` as for [`svg_video`].
+pub fn board_video(path: &Path, board: &Board, w: u32, h: u32, mut tick: impl FnMut(f32) -> bool) -> Result<(), String> {
     let (w, h) = even(w, h);
-    let mut out = writer(path, w, h).map_err(|e| e.to_string())?;
-    board_frames(board, w, h, |f, i| out.write_video(f, i).map_err(|e| e.to_string()))?;
-    out.finish().map_err(|e| e.to_string())
+    let total = frame_count(board.seconds);
+    keep_only_whole(path, || {
+        let mut out = writer(path, w, h).map_err(|e| e.to_string())?;
+        board_frames(board, w, h, |f, i| {
+            if i % TICK_EVERY == 0 && !tick(i as f32 / total as f32) {
+                return Err(STOPPED.into());
+            }
+            out.write_video(f, i).map_err(|e| e.to_string())
+        })?;
+        out.finish().map_err(|e| e.to_string())
+    })
 }
 
 #[cfg(test)]
@@ -557,6 +624,81 @@ mod tests {
         assert!(ink[0] < ink[10] && ink[10] < ink[25], "{:?}", &ink[..30]);
         assert_eq!(ink[40], ink[44], "holds once drawn");
         assert!(pen_frames > 10 && pen_frames < 40, "the pen shows while drawing only ({pen_frames})");
+    }
+
+    /// A square of `colour` on nothing (see-through all around).
+    fn logo(size: u32, inset: u32, colour: u8) -> RgbaFrame {
+        let mut f = square_picture(size, inset);
+        for (i, px) in f.data.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let (x, y) = (i as u32 % size, i as u32 / size);
+            let inside = (inset..size - inset).contains(&x) && (inset..size - inset).contains(&y);
+            *px = if inside { [colour, colour, colour, 255] } else { [0, 0, 0, 0] };
+        }
+        f
+    }
+
+    #[test]
+    fn a_logo_on_nothing_still_becomes_its_outline() {
+        for colour in [20u8, 240] {
+            let strokes = line_art(&logo(200, 50, colour), 0.5);
+            let total: f32 = strokes.iter().map(length).sum();
+            assert!((1.6..2.6).contains(&total), "colour {colour}: outline {total} long");
+        }
+    }
+
+    fn short_board<'a>(strokes: &'a [TimedStroke], reveal: Option<&'a RgbaFrame>) -> Board<'a> {
+        Board { strokes, seconds: 3.0, back: [250, 250, 250], ink: [0, 0, 0], width: 0.02, area: [0.0, 0.0, 1.0, 1.0], pen: false, reveal }
+    }
+
+    #[test]
+    fn the_picture_is_whole_by_the_end_even_in_a_short_scene() {
+        // Drawn until the very end of a 3 second scene.
+        let strokes = vec![TimedStroke { points: vec![[0.1, 0.1], [0.2, 0.1]], start: 0.0, end: 2.95 }];
+        let mut photo = RgbaFrame { width: 64, height: 64, data: [200u8, 30, 30, 255].repeat(64 * 64), time: Time::ZERO };
+        // Its left half is see-through: the board shows there, never black.
+        for (i, px) in photo.data.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            if i % 64 < 32 {
+                px[3] = 0;
+            }
+        }
+        let mut last = None;
+        board_frames(&short_board(&strokes, Some(&photo)), 64, 64, |f, _| {
+            last = Some(f.clone());
+            Ok(())
+        })
+        .unwrap();
+        let last = last.unwrap();
+        let at = |x: usize, y: usize| &last.data[(y * 64 + x) * 4..(y * 64 + x) * 4 + 3];
+        assert_eq!(at(48, 40), [200, 30, 30], "the picture has fully come in");
+        assert_eq!(at(16, 40), [250, 250, 250], "the board shows where the picture is see-through");
+    }
+
+    #[test]
+    fn a_stopped_or_failed_drawing_leaves_no_file() {
+        let dir = std::env::temp_dir().join(format!("qassa-draw-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let strokes = vec![TimedStroke { points: vec![[0.1, 0.1], [0.9, 0.9]], start: 0.0, end: 1.0 }];
+        let path = dir.join("stopped.mp4");
+        let mut ticks = 0;
+        let made = board_video(&path, &short_board(&strokes, None), 64, 64, |_| {
+            ticks += 1;
+            ticks < 3
+        });
+        assert_eq!(made, Err(STOPPED.to_string()));
+        assert!(!path.exists(), "the half-written video is gone");
+        let path = dir.join("bad.mp4");
+        assert!(svg_video(&path, &["not an svg".into()], 64, 64, 1.0, |_| true).is_err());
+        assert!(!path.exists());
+        let path = dir.join("whole.mp4");
+        let mut seen = Vec::new();
+        board_video(&path, &short_board(&strokes, None), 64, 64, |p| {
+            seen.push(p);
+            true
+        })
+        .unwrap();
+        assert!(path.exists());
+        assert!(seen.len() >= 5 && seen.windows(2).all(|w| w[0] < w[1]) && *seen.last().unwrap() < 1.0, "{seen:?}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

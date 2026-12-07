@@ -522,6 +522,10 @@ export const drawApi = {
   boardVideo: (board: BoardVideo, width: number, height: number) => invoke<string>("drawing_board_video", { board, width, height }),
   /** A spreadsheet saved as CSV (or TSV): its text. */
   readTable: (path: string) => invoke<string>("drawing_read_table", { path }),
+  /** Stops the drawing being made; it fails with "scenes:stopped" and leaves no file. */
+  stop: () => invoke<void>("drawing_stop"),
+  /** Takes away drawn videos that were never placed. */
+  forget: (paths: string[]) => invoke<void>("drawing_forget", { paths }),
 };
 
 /** A PDF read on this computer: its pages, the words on each, each page's width over height. */

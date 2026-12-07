@@ -289,6 +289,7 @@ export function sceneErrorKey(code: string | null): string | null {
     pdfPage: "nfErrPdf",
     pdfBig: "nfErrPdfBig",
     draw: "nfErrDraw",
+    drawLong: "nfErrDrawLong",
     table: "nfErrTable",
     icon: "nfErrIcon",
   };

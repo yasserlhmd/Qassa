@@ -8,14 +8,62 @@ use qassa_media::VideoDecoder;
 use qassa_timeline::Time;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use tauri::AppHandle;
+use std::sync::atomic::{AtomicBool, Ordering};
+use tauri::{AppHandle, Emitter};
 
 fn code(c: &str) -> String {
     format!("scenes:{c}")
 }
 
-/// The longest a drawn scene can be (seconds).
-const LONGEST: f64 = 120.0;
+/// The longest a drawn scene can be (seconds). The panel checks this before
+/// anything is made (whiteboardMath LONGEST_DRAWN), so it is never reached
+/// after a voice was made.
+const LONGEST: f64 = 300.0;
+
+/// Set by Stop (or closing the panel): the drawing being made ends, and its file is taken away.
+static STOP: AtomicBool = AtomicBool::new(false);
+
+/// How far along a drawing is (0 to 1), for the panel to show.
+#[derive(Clone, Serialize)]
+struct Progress {
+    progress: f32,
+}
+
+/// Hears how far along the drawing is, tells the panel, and says whether to go on.
+fn ticker(app: &AppHandle) -> impl FnMut(f32) -> bool + '_ {
+    STOP.store(false, Ordering::SeqCst);
+    move |progress| {
+        let _ = app.emit("drawing-progress", Progress { progress });
+        !STOP.load(Ordering::SeqCst)
+    }
+}
+
+/// What went wrong, as the panel's words key: stopped, or could not draw.
+fn failed(e: String) -> String {
+    code(if e == drawing::STOPPED { "stopped" } else { "draw" })
+}
+
+/// Stops the drawing being made (if any).
+#[tauri::command]
+pub fn drawing_stop() {
+    STOP.store(true, Ordering::SeqCst);
+}
+
+/// Takes away drawn videos that were never placed (made, then the panel was
+/// closed or placing failed). Only this app's own drawings are touched.
+#[tauri::command(async)]
+pub fn drawing_forget(app: AppHandle, paths: Vec<String>) -> Result<(), String> {
+    let dir = crate::basics::made_dir(&app, "drawings")?;
+    for p in paths {
+        let p = PathBuf::from(p);
+        let ours =
+            p.parent() == Some(dir.as_path()) && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("drawing-") && n.ends_with(".mp4"));
+        if ours {
+            let _ = std::fs::remove_file(&p);
+        }
+    }
+    Ok(())
+}
 /// The most SVG frames one chart sends.
 const MOST_FRAMES: usize = 400;
 
@@ -37,7 +85,7 @@ pub fn drawing_svg_video(app: AppHandle, frames: Vec<String>, width: u32, height
     }
     let (w, h) = size(width, height);
     let path = out_path(&app)?;
-    drawing::svg_video(&path, &frames, w, h, seconds).map_err(|_| code("draw"))?;
+    drawing::svg_video(&path, &frames, w, h, seconds, ticker(&app)).map_err(failed)?;
     Ok(path.to_string_lossy().into_owned())
 }
 
@@ -136,7 +184,7 @@ pub fn drawing_board_video(app: AppHandle, board: BoardSpec, width: u32, height:
         return Err(code("draw"));
     }
     let (w, h) = size(width, height);
-    let a = board.area;
+    let a = within_frame(board.area);
     let photo = match &board.photo {
         Some(p) => {
             let (pw, ph) = (((a.w * w as f32).round() as u32).max(2), ((a.h * h as f32).round() as u32).max(2));
@@ -163,8 +211,16 @@ pub fn drawing_board_video(app: AppHandle, board: BoardSpec, width: u32, height:
         reveal: photo.as_ref(),
     };
     let path = out_path(&app)?;
-    drawing::board_video(&path, &spec, w, h).map_err(|_| code("draw"))?;
+    drawing::board_video(&path, &spec, w, h, ticker(&app)).map_err(failed)?;
     Ok(path.to_string_lossy().into_owned())
+}
+
+/// A box kept inside the frame (and never empty).
+fn within_frame(a: crate::scenes::BoxSpec) -> crate::scenes::BoxSpec {
+    let clean = |v: f32, or: f32| if v.is_finite() { v } else { or };
+    let x = clean(a.x, 0.0).clamp(0.0, 0.98);
+    let y = clean(a.y, 0.0).clamp(0.0, 0.98);
+    crate::scenes::BoxSpec { x, y, w: clean(a.w, 1.0).min(1.0 - x).max(0.02), h: clean(a.h, 1.0).min(1.0 - y).max(0.02) }
 }
 
 /// `w` by `h` of `f` from (`x`, `y`).
@@ -188,6 +244,15 @@ mod tests {
         assert_eq!(table_text(&[0xef, 0xbb, 0xbf, b'x']), "x");
         let utf16: Vec<u8> = [0xff, 0xfe].into_iter().chain("جدة,5".encode_utf16().flat_map(|u| u.to_le_bytes())).collect();
         assert_eq!(table_text(&utf16), "جدة,5");
+    }
+
+    #[test]
+    fn a_board_box_stays_inside_the_frame() {
+        let b = |x, y, w, h| within_frame(crate::scenes::BoxSpec { x, y, w, h });
+        let ok = b(0.1, 0.2, 0.8, 0.6);
+        assert_eq!((ok.x, ok.y, ok.w, ok.h), (0.1, 0.2, 0.8, 0.6));
+        let wild = b(-1.0, 3.0, 9.0, f32::NAN);
+        assert!(wild.x >= 0.0 && wild.x + wild.w <= 1.0 + 1e-6 && wild.y + wild.h <= 1.0 + 1e-6 && wild.w > 0.0 && wild.h > 0.0, "{wild:?}");
     }
 
     #[test]
