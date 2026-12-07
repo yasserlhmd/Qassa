@@ -95,7 +95,8 @@ export function StockPicker(p: { words: string; clips: boolean; picked: StockPic
               <button key={it.id} className={`nf-stock-item${on ? " on" : ""}`} aria-pressed={on} onClick={() => toggle(it)} disabled={busy === it.id} data-testid="nf-stock-item" title={it.credit.title || it.credit.author}>
                 <Thumb item={it} />
                 <span className="nf-stock-credit">
-                  <bdi>{it.credit.author}</bdi> · <bdi dir="ltr">{it.credit.licence}</bdi>
+                  <bdi>{it.credit.author}</bdi>
+                  <bdi dir="ltr">{it.credit.licence}</bdi>
                 </span>
               </button>
             );

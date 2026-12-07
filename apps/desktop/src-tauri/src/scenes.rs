@@ -753,7 +753,10 @@ pub fn plan_ops(engine: &mut Engine, plan: &Plan, ready: &Ready) -> Result<Vec<O
                 ops.push(Op::AddAsset { asset: asset.clone() });
                 added.push(asset.id.clone());
             }
-            let mut clip = Clip::new(engine.new_id("clip"), asset.id.clone(), at, Time::from_seconds(from.max(0.0)), length);
+            let from = Time::from_seconds(from.max(0.0));
+            // Never past the recording's own end (its length as heard can be a hair longer).
+            let shown = if asset.duration > from { length.min(asset.duration - from) } else { length };
+            let mut clip = Clip::new(engine.new_id("clip"), asset.id.clone(), at, from, shown);
             clip.layout = Some(*layout);
             clip.volume = volume.clamp(0.0, 4.0);
             ops.push(Op::InsertClip { track: on, clip });
@@ -1375,7 +1378,7 @@ mod tests {
         let mut engine = Engine::new(qassa_timeline::Timeline::default());
         let framed = Scene {
             clip: Some(ClipSpec { path: "/r/rec.webm".into(), from: 0.0, area: Some(BoxSpec { x: 0.05, y: 0.3, w: 0.9, h: 0.3 }), round: 0.05, volume: 1.0 }),
-            ..scene(6.0)
+            ..scene(8.02)
         };
         let full = Scene { clip: Some(ClipSpec { path: "/r/rec.webm".into(), from: 2.0, area: None, round: 0.0, volume: 0.0 }), ..scene(9.0) };
         let plan = Plan { scenes: vec![framed, full], ..Default::default() };
@@ -1392,6 +1395,7 @@ mod tests {
         let screen = tl.tracks.iter().find(|t| t.name == "Screen").expect("a track for the framed recording");
         assert_eq!(screen.clips.len(), 1);
         assert!(screen.clips[0].layout.is_some());
+        assert_eq!(secs(screen.clips[0].duration), 8.0, "a recording heard a hair longer than it is stops at its end");
         let main = tl.tracks.iter().rev().find(|t| t.kind == TrackKind::Video).unwrap();
         assert_eq!(main.clips.len(), 2);
         // The full one starts 2 s in, is silent, and stops at the file's end.

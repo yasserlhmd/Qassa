@@ -1136,5 +1136,6 @@ button.mini-btn { padding: 4px 8px; font-size: 12px; }
 .nf-stock-item { display: flex; flex-direction: column; gap: 4px; padding: 4px; border-radius: 10px; border: 2px solid transparent; background: var(--surface); cursor: pointer; text-align: start; }
 .nf-stock-item.on { border-color: var(--accent); }
 .nf-stock-item img, .nf-stock-blank { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; background: var(--line); }
-.nf-stock-credit { font-size: 11px; opacity: 0.8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nf-stock-credit { display: flex; flex-direction: column; font-size: 11px; opacity: 0.8; min-width: 0; }
+.nf-stock-credit bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ready-credits { margin: 6px 0 0; padding-inline-start: 18px; font-size: 12px; opacity: 0.85; word-break: break-word; }
