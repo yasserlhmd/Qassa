@@ -39,6 +39,8 @@ qassa-voice = { path = "../../../crates/qassa-voice" }
 qassa-clone = { path = "../../../crates/qassa-clone" }
 # v1.10 Your presenter: lips moved to new words through the optional Presenter pack.
 qassa-presenter = { path = "../../../crates/qassa-presenter" }
+# v1.11 No filming: the optional AI pack (pictures, clips, music from words; depth motion).
+qassa-make = { path = "../../../crates/qassa-make" }
 # Font downloads (the same client the model downloads use).
 ureq = { version = "3", features = ["platform-verifier"] }
 qassa-net = { path = "../../../crates/qassa-net" }

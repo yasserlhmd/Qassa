@@ -93,6 +93,8 @@ before(async () => {
     QASSA_FAKE_PRESENTER: "1",
     // Free stock answers with drawn pictures: the tests run with no network.
     QASSA_FAKE_STOCK: "1",
+    // The AI pack sets up with nothing downloaded; pictures, clips and music are drawn stand-ins (depth motion runs for real on a stand-in depth map).
+    QASSA_FAKE_MAKE: "1",
     ...(matteModel ? { QASSA_MATTE_MODEL: matteModel } : {}),
   };
   driver = spawn("tauri-driver", [], { env, stdio: ["ignore", "ignore", "inherit"] });
@@ -3312,6 +3314,197 @@ test("no filming: a picture drawn line by line on a board", async () => {
   await setInput('[data-testid="nf-board-words"]', "هذه فكرتنا في رسمة واحدة");
   await browser.pause(1500);
   await shot("nf-whiteboard-ar");
+  await browser.$('[data-testid="nf-close"]').click();
+  await browser.$("button=English").click();
+});
+
+// ---- Make new things (the optional AI pack) ----
+
+const aiMarks = (tl, kind) => Object.entries(tl.aiMade ?? {}).filter(([, m]) => m.kind === kind).map(([id]) => id);
+
+test("make new things: off until downloaded, with its size first, then set up", async () => {
+  await toHome();
+  await home("home-ai");
+  await browser.$('[data-testid="make-packs"]').waitForExist({ timeoutMsg: "no Make new things section" });
+  await browser.waitUntil(async () => (await browser.$$('[data-testid="make-part"]')).length === 4, { timeoutMsg: "the four parts are not offered" });
+  const rows = () => browser.execute(() => [...document.querySelectorAll('[data-testid="make-part"]')].map((r) => `${r.dataset.kind}:${r.dataset.installed}`));
+  assert.deepEqual(await rows(), ["picture:no", "clip:no", "depth:no", "music:no"], "nothing set up until asked");
+  // The size and the time come before the download.
+  assert.equal((await browser.$$('[data-testid="make-size"]')).length, 4);
+  assert.match(await text('[data-testid="make-part"][data-kind="depth"] [data-testid="make-size"]'), /MB download · about 1 min/);
+  await browser.$('[data-testid="make-packs"]').scrollIntoView();
+  await browser.pause(300);
+  await shot("make-packs");
+  // No room on the disk: said before anything downloads, in plain words.
+  await testSwitch("QASSA_FAKE_DISK_FULL", "1");
+  await browser.$('[data-testid="make-part"][data-kind="depth"] [data-testid="make-get"]').click();
+  const toast = () => browser.execute(() => [...document.querySelectorAll(".toast-error")].map((t) => t.textContent).join("|"));
+  await browser.waitUntil(async () => /not enough free space/.test(await toast()), { timeoutMsg: "no word about the disk" });
+  assert.doesNotMatch(await toast(), /make:/, "never a raw code");
+  assert.equal(await browser.$('[data-testid="make-part"][data-kind="depth"]').getAttribute("data-installed"), "no");
+  await testSwitch("QASSA_FAKE_DISK_FULL");
+  await browser.waitUntil(async () => !(await toast()), { timeout: 8000, timeoutMsg: "the note stays" });
+  for (const kind of ["picture", "clip", "depth", "music"]) {
+    await browser.$(`[data-testid="make-part"][data-kind="${kind}"] [data-testid="make-get"]`).click();
+    await browser.waitUntil(async () => (await browser.$(`[data-testid="make-part"][data-kind="${kind}"]`).getAttribute("data-installed")) === "yes", { timeout: 30000, timeoutMsg: `${kind} was not set up` });
+  }
+  const state = await invoke("make_state", {});
+  assert.ok(state.parts.every((p) => p.installed && p.licence), JSON.stringify(state.parts.map((p) => [p.kind, p.installed, p.licence])));
+  assert.deepEqual(state.parts.map((p) => p.licence), ["Apache-2.0", "Apache-2.0", "Apache-2.0", "MIT"]);
+  await browser.pause(300);
+  await shot("make-packs-ready");
+  await browser.$('[data-testid="ai-done"]').click();
+});
+
+test("make new things: a scene's background made from words, marked as made with AI", async () => {
+  await toHome();
+  await browser.$('[data-testid="make-no-filming"]').click();
+  await browser.$('[data-testid="nf-have-idea"]').click();
+  await browser.$('[data-testid="nf-kind-kinetic"]').click();
+  await setInput('[data-testid="nf-text"]', "Morning light over a quiet sea");
+  await browser.$('[data-testid="nf-no-voice"]').click();
+  await browser.$('[data-testid="nf-made-picker"]').waitForExist({ timeoutMsg: "no Make a picture for this scene" });
+  assert.ok((await browser.$('[data-testid="nf-make-words"]').getValue()).includes("sea"), "the scene's words are asked for");
+  await browser.$('[data-testid="nf-make-go"]').click();
+  await browser.waitUntil(async () => (await browser.$$('[data-testid="nf-made-item"]')).length === 1, { timeout: 30000, timeoutMsg: "no picture made" });
+  await browser.pause(600);
+  await shot("nf-made-picture");
+  await nfMake();
+  const tl = (await project()).timeline;
+  const made = aiMarks(tl, "madePicture");
+  assert.equal(made.length, 1, JSON.stringify(tl.aiMade));
+  assert.match(tl.assets[made[0]].path, /\.png$/);
+  const main = tl.tracks.find((t) => t.kind === "video" && t.clips.length > 0);
+  assert.ok(main.clips.every((c) => c.asset === made[0]), "the made picture is behind the words");
+  // The same file brought in again (an import) keeps its mark, in the import's own step.
+  const again = await invoke("import_media", { paths: [tl.assets[made[0]].path] });
+  assert.ok(!again.error, again.error);
+  assert.equal(aiMarks(again.timeline, "madePicture").length, 2, JSON.stringify(again.timeline.aiMade));
+  await browser.$('[data-testid="undo"]').click();
+  await browser.waitUntil(async () => aiMarks((await project()).timeline, "madePicture").length === 1, { timeoutMsg: "the import was not undone" });
+  const credit = tl.credits[made[0]];
+  assert.ok(credit && credit.licence === "Apache-2.0" && /Z-Image-Turbo/.test(credit.title) && credit.site === "Made with AI on this computer", JSON.stringify(credit));
+  // The ready-to-post check asks for the AI label.
+  await browser.$("button.primary=Export").click();
+  await browser.$('[data-testid="export-pop"]').waitForExist({ timeout: 5000 });
+  await browser.$('[data-testid="export-go"]').click();
+  await browser.$('[data-testid="ready-check"]').waitForExist({ timeout: 10000, timeoutMsg: "no ready-to-post check" });
+  await browser.waitUntil(async () => /made with AI/.test((await text('[data-testid="ready-check"]')) ?? ""), { timeout: 30000, timeoutMsg: "the AI label is not asked for" });
+  await browser.pause(300);
+  await shot("nf-made-ready-check");
+  await browser.$('[data-testid="ready-check"] .panel-head button').click();
+});
+
+test("make new things: music from words goes on the Music track, marked as AI-made", async () => {
+  // In the editor, on the video just made.
+  await browser.$('[data-testid="music"]').click();
+  await browser.$('[data-testid="music-words"]').waitForExist({ timeoutMsg: "no Music from words" });
+  await setInput('[data-testid="music-words-input"]', "warm, for a calm morning");
+  await browser.$('[data-testid="music-words-warm"]').click();
+  await browser.$('[data-testid="music-words-add"]').click();
+  const music = async () => (await project()).timeline.tracks.find((t) => t.name === "Music");
+  await browser.waitUntil(async () => (await music())?.clips.length === 1, { timeout: 30000, timeoutMsg: "no music made" });
+  const tl = (await project()).timeline;
+  const asset = (await music()).clips[0].asset;
+  assert.deepEqual(aiMarks(tl, "madeMusic"), [asset]);
+  assert.match(tl.assets[asset].path, /qassa-music-words-.*\.wav$/);
+  assert.equal(tl.credits[asset].licence, "MIT");
+  assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo music");
+  await browser.pause(300);
+  await shot("music-words");
+  await browser.$('[data-testid="music"]').click();
+});
+
+test("make new things: a real photo moves in depth, as a clip marked as moved by AI", async () => {
+  const photo = join(work, "depth-photo.jpg");
+  execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=900x600", "-frames:v", "1", photo]);
+  await toHome();
+  await browser.$('[data-testid="make-no-filming"]').click();
+  await browser.$('[data-testid="nf-have-photos"]').click();
+  await browser.waitUntil(async () => (await nfStep()) === "make");
+  await browser.execute((p) => { window.__qassaPickFiles = () => p; }, [photo]);
+  await browser.$('[data-testid="nf-add-photos"]').click();
+  await browser.waitUntil(async () => (await browser.$$('[data-testid="nf-photo"]')).length === 1, { timeoutMsg: "the photo was not added" });
+  await browser.execute(() => { delete window.__qassaPickFiles; });
+  await more("no-filming");
+  await browser.$('[data-testid="nf-music"]').click();
+  await browser.$('[data-testid="nf-depth"]').click();
+  await browser.$('[data-testid="nf-depth-pan"]').click();
+  await browser.execute(() => document.querySelector('[data-testid="nf-depth"]')?.scrollIntoView({ block: "center" }));
+  await browser.pause(300);
+  await shot("nf-depth");
+  await nfMake();
+  const tl = (await project()).timeline;
+  const moved = aiMarks(tl, "depthMotion");
+  assert.equal(moved.length, 1, JSON.stringify(tl.aiMade));
+  const path = tl.assets[moved[0]].path;
+  assert.match(path, /\.mp4$/);
+  const main = tl.tracks.find((t) => t.kind === "video" && t.clips.length > 0);
+  assert.equal(main.clips.length, 1);
+  assert.equal(main.clips[0].asset, moved[0], "the moved copy plays in the scene");
+  assert.ok(videoSeconds(path) >= main.clips[0].duration / TICKS - 0.05, `it lasts the whole scene: ${videoSeconds(path)}`);
+  // It really moves: the first and last frames differ.
+  const frame = (at) => execFileSync("ffmpeg", ["-v", "error", "-ss", String(at), "-i", path, "-frames:v", "1", "-vf", "scale=64:-2,format=gray", "-f", "rawvideo", "-"]);
+  const [f0, f1] = [frame(0), frame(Math.max(0, videoSeconds(path) - 0.1))];
+  assert.ok([...f0].filter((v, i) => Math.abs(v - f1[i]) > 12).length > 50, "the camera moves");
+  assert.equal(tl.credits[moved[0]].licence, "Apache-2.0");
+});
+
+test("make new things: an ad never makes the product, only the place or the mood", async () => {
+  await toHome();
+  await browser.$('[data-testid="make-no-filming"]').click();
+  await browser.$('[data-testid="nf-ad"]').click();
+  await browser.$('[data-testid="nf-have-idea"]').click();
+  await browser.waitUntil(async () => (await nfStep()) === "make");
+  await setInput('[data-testid="nf-product"]', "Najm Coffee: cardamom coffee beans, roasted every week");
+  await browser.$('[data-testid="nf-made-picker"]').waitForExist({ timeoutMsg: "no Make a picture in an ad" });
+  assert.equal(await browser.$('[data-testid="nf-make-words"]').getValue(), "", "an ad starts with no words, so the product is never asked for");
+  for (const words of ["a bag of Najm coffee on a table", "the product in morning light", "علبة على الطاولة"]) {
+    await setInput('[data-testid="nf-make-words"]', words);
+    await browser.$('[data-testid="nf-make-go"]').click();
+    await browser.$('[data-testid="nf-make-refused"]').waitForExist({ timeoutMsg: `"${words}" was not refused` });
+  }
+  assert.equal((await browser.$$('[data-testid="nf-made-item"]')).length, 0, "nothing made");
+  // The app's side refuses it too, whatever the screen sends.
+  const r = await invoke("make_picture", { words: "najm coffee beans", style: "photo", ad: "Najm Coffee", width: 512, height: 512, seed: null }).catch((e) => ({ error: String(e?.message ?? e) }));
+  assert.match(String(r?.error), /make:product/);
+  await browser.pause(300);
+  await shot("nf-make-refused");
+  // A place or a mood is made, and kept as a background.
+  await setInput('[data-testid="nf-make-words"]', "a calm kitchen counter in morning light");
+  await browser.$('[data-testid="nf-make-refused"]').waitForExist({ reverse: true });
+  await browser.$('[data-testid="nf-make-go"]').click();
+  await browser.waitUntil(async () => (await browser.$$('[data-testid="nf-made-item"]')).length === 1, { timeout: 30000, timeoutMsg: "no background made" });
+  await browser.pause(400);
+  await shot("nf-make-ad-background");
+  await browser.$('[data-testid="nf-close"]').click();
+});
+
+test("make new things: the screens in Arabic", async () => {
+  await toHome();
+  await browser.$("button=العربية").click();
+  await home("home-ai");
+  await browser.$('[data-testid="make-packs"]').waitForExist();
+  await browser.$('[data-testid="make-packs"]').scrollIntoView();
+  await browser.pause(300);
+  await shot("make-packs-ar");
+  await browser.$('[data-testid="ai-done"]').click();
+  await browser.$('[data-testid="make-no-filming"]').click();
+  await browser.$('[data-testid="nf-have-idea"]').click();
+  await browser.$('[data-testid="nf-kind-kinetic"]').click();
+  await setInput('[data-testid="nf-text"]', "شروق هادئ فوق البحر");
+  await browser.$('[data-testid="nf-make-go"]').waitForExist();
+  await browser.$('[data-testid="nf-make-go"]').click();
+  await browser.waitUntil(async () => (await browser.$$('[data-testid="nf-made-item"]')).length === 1, { timeout: 30000 });
+  await browser.$('[data-testid="nf-made-picker"]').scrollIntoView();
+  await browser.pause(500);
+  await shot("nf-made-picture-ar");
+  await browser.$('[data-testid="nf-back"]').click();
+  await browser.$('[data-testid="nf-have-photos"]').click();
+  await more("no-filming");
+  await browser.execute(() => document.querySelector('[data-testid="nf-depth"]')?.scrollIntoView({ block: "center" }));
+  await browser.pause(300);
+  await shot("nf-depth-ar");
   await browser.$('[data-testid="nf-close"]').click();
   await browser.$("button=English").click();
 });

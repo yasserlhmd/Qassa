@@ -202,6 +202,8 @@ pub fn export_many(app: AppHandle, engine: Shared, exporting: State<Exporting>, 
         let main = files.first().cloned().unwrap_or(path);
         let done = match result {
             Ok(()) => {
+                // Each file that holds AI-made things gets its note.
+                crate::make::notes_for(&app, &timeline, &files);
                 let place = crate::phone::keep_export(&app, &files).place;
                 Done { path: main, files, error: None, cancelled: false, place }
             }

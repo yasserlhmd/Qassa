@@ -96,6 +96,10 @@ pub struct Scene {
     /// online: kept with the file for the ready-to-post check.
     #[serde(default)]
     pub credit: Option<Credit>,
+    /// The AI mark of a picture or clip made with AI (made from words, or a
+    /// photo moved in depth): kept with the file for the AI label.
+    #[serde(default)]
+    pub made: Option<AiMade>,
 }
 
 /// A video in a scene, from `from` seconds into the file.
@@ -665,6 +669,8 @@ pub struct Ready {
     pub clips: Vec<Option<(Asset, Layout, f64, f32)>>,
     /// Per scene, where its picture (or video) came from.
     pub credits: Vec<Option<Credit>>,
+    /// Per scene, the AI mark of what it shows, when AI made it.
+    pub made: Vec<Option<AiMade>>,
 }
 
 /// The edits that put `plan` on the timeline. Asset ids must be set.
@@ -800,6 +806,16 @@ pub fn plan_ops(engine: &mut Engine, plan: &Plan, ready: &Ready) -> Result<Vec<O
         if let Some(asset) = asset.filter(|a| !credited.contains(a)) {
             ops.push(Op::SetCredit { asset: asset.clone(), credit: Some(credit.clone()) });
             credited.push(asset);
+        }
+    }
+    // AI marks on what AI made (a picture from words, a moved photo).
+    let mut marked: Vec<Id> = Vec::new();
+    for (i, mark) in ready.made.iter().enumerate() {
+        let Some(mark) = mark else { continue };
+        let asset = ready.clips.get(i).and_then(|c| c.as_ref().map(|c| c.0.id.clone())).or_else(|| ready.pictures.get(i).map(|p| p.id.clone()));
+        if let Some(asset) = asset.filter(|a| !marked.contains(a)) {
+            ops.push(Op::SetAiMade { asset: asset.clone(), mark: Some(mark.clone()) });
+            marked.push(asset);
         }
     }
     // Waveforms, in their box on a track on top of the pictures.
@@ -1001,7 +1017,8 @@ fn apply_plan(
         };
     }
     let credits = plan.scenes.iter().map(|s| s.credit.clone()).collect();
-    let ready = Ready { pictures, cutouts, audio, waves, clips, credits };
+    let made = plan.scenes.iter().map(|s| s.made.clone()).collect();
+    let ready = Ready { pictures, cutouts, audio, waves, clips, credits, made };
     let ops = plan_ops(engine, plan, &ready)?;
     // Anything the timeline refuses (an overlap) is said in plain words.
     engine.apply_ops(SCENES_LABEL, ops).map_err(|_| code("place"))?;
@@ -1186,6 +1203,7 @@ mod tests {
             cutout: false,
             clip: None,
             credit: None,
+            made: None,
         }
     }
 
@@ -1541,5 +1559,28 @@ mod tests {
         assert_eq!(tl.credits[&Id::new("stock")].licence, "CC BY 4.0");
         assert!(engine.undo());
         assert!(engine.timeline().credits.is_empty(), "the credit undoes with its scene");
+    }
+
+    #[test]
+    fn a_picture_made_with_ai_keeps_its_mark_and_model() {
+        let mut engine = Engine::new(qassa_timeline::Timeline::default());
+        let mark = qassa_make::record::mark(qassa_make::Kind::Picture);
+        let credit = qassa_make::record::credit(qassa_make::Kind::Picture);
+        let plan = Plan { scenes: vec![Scene { credit: Some(credit.clone()), made: Some(mark.clone()), ..scene(2.0) }, scene(2.0)], ..Default::default() };
+        let ready = Ready {
+            pictures: vec![image("made"), image("plain")],
+            cutouts: vec![None, None],
+            credits: vec![Some(credit), None],
+            made: vec![Some(mark.clone()), None],
+            ..Default::default()
+        };
+        let ops = plan_ops(&mut engine, &plan, &ready).unwrap();
+        engine.apply_ops(SCENES_LABEL, ops).unwrap();
+        let tl = engine.timeline();
+        assert_eq!(tl.ai_made.get(&Id::new("made")), Some(&mark));
+        assert!(tl.credits[&Id::new("made")].title.contains("Z-Image-Turbo"));
+        assert!(!tl.ai_made.contains_key(&Id::new("plain")));
+        assert!(engine.undo());
+        assert!(engine.timeline().ai_made.is_empty(), "the mark undoes with its scene");
     }
 }

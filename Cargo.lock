@@ -5865,6 +5865,7 @@ dependencies = [
  "qassa-director",
  "qassa-engine",
  "qassa-handoff",
+ "qassa-make",
  "qassa-matte",
  "qassa-media",
  "qassa-music",
@@ -5935,6 +5936,25 @@ dependencies = [
  "qassa-timeline",
  "roxmltree",
  "serde_json",
+]
+
+[[package]]
+name = "qassa-make"
+version = "0.1.0-dev"
+dependencies = [
+ "libc",
+ "prost 0.14.6",
+ "qassa-clone",
+ "qassa-engine",
+ "qassa-media",
+ "qassa-timeline",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+ "tract-onnx 0.23.11",
+ "windows-sys 0.60.2",
+ "zip",
 ]
 
 [[package]]
@@ -10490,6 +10510,7 @@ checksum = "07db37dec4a7c468df4723fba4cadb4822d1d0f10dbea367100b6a6881b2a9c9"
 dependencies = [
  "constant_time_eq",
  "crc32fast",
+ "flate2",
  "getrandom 0.4.3",
  "indexmap 2.14.2",
  "libc",
