@@ -543,10 +543,11 @@ button.danger { color: #e5484d; }
   .controls-side:not(.controls-end) .icon-text { padding-inline: 8px; gap: 6px; }
   .controls-end .icon-text:not(.keep-label) > span { display: none; }
   .controls-center { gap: 8px; }
-  /* With More tools open the extra tools on the left are icons only too
-     (names stay as tooltips), so nothing runs under the play button. */
-  .controls-side:not(.controls-end) .tools-extra .icon-text:not(.keep-label) > span { display: none; }
 }
+/* The extra tools that More tools opens are icons only, on every window
+   size (their names stay as tooltips): with names they need more room than
+   any screen has, and ran under the play button and each other. */
+.controls-side .tools-extra .icon-text:not(.keep-label) > span { display: none; }
 /* Ten tools on the left: below 1366 px Vertical and Background show only
    their icons (their names stay as tooltips). */
 @media (max-width: 1366px) {
