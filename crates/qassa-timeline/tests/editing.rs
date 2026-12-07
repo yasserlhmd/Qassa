@@ -650,3 +650,13 @@ fn a_pro_look_round_trips_and_checks_its_values() {
     let off = qassa_timeline::GradeNode { off: true, saturation: 0.5, ..Default::default() };
     assert!(!Look { nodes: vec![off], ..Look::default() }.is_plain());
 }
+
+#[test]
+fn a_silent_clip_does_not_decide_the_language() {
+    // "a" sorts first: a silent B-roll clip's empty transcript must not win.
+    let mut tl = Timeline::default();
+    tl.transcripts.insert("a".into(), Transcript { language: "en".into(), words: vec![] });
+    tl.transcripts.insert("b".into(), Transcript { language: "ar".into(), words: vec![Word::new("مرحبا", s(0.0), s(1.0))] });
+    assert!(tl.is_arabic());
+    assert_eq!(tl.shown_language(), Some("ar"));
+}

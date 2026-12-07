@@ -63,6 +63,30 @@ fn a_file_becomes_timed_words() {
     assert!(matches!(r, Err(SpeechError::Cancelled)));
 }
 
+/// A transcriber that fails if it is ever asked to listen.
+struct NeverCalled;
+impl Transcriber for NeverCalled {
+    fn transcribe(&mut self, _: &[f32], _: Option<&str>, _: &mut dyn FnMut(f32) -> bool) -> SpeechResult<(String, Vec<Word>)> {
+        Err(SpeechError::Model("a silent file was sent to the model".into()))
+    }
+}
+
+#[test]
+fn a_silent_sound_track_has_no_words_and_no_error() {
+    // B-roll and photos made into videos often carry digital silence.
+    let path = std::env::temp_dir().join(format!("qassa-silent-{}.m4a", std::process::id()));
+    assert!(Command::new("ffmpeg")
+        .args(["-y", "-loglevel", "error", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo:d=2", "-c:a", "aac"])
+        .arg(&path)
+        .status()
+        .unwrap()
+        .success());
+    let t = transcribe_file(&path, &mut NeverCalled, Some("ar"), &mut |_| true).unwrap();
+    assert!(t.words.is_empty());
+    assert_eq!(t.language, "ar");
+    let _ = std::fs::remove_file(&path);
+}
+
 /// Serves `data` (honouring Range) for `requests` requests.
 fn serve(data: Vec<u8>, requests: usize) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
