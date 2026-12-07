@@ -51,6 +51,14 @@ jobs:
         with: { node-version: 22, cache: pnpm, cache-dependency-path: apps/desktop/pnpm-lock.yaml }
       - run: pnpm install --frozen-lockfile && pnpm lint && pnpm build && pnpm test
         working-directory: apps/desktop
+      - name: Phone layout and finger gestures (built interface in Chromium, real multi-finger touches)
+        working-directory: apps/desktop
+        env:
+          QASSA_NEED_PLAYWRIGHT: "1"
+        run: |
+          npm install -g playwright@1
+          playwright install --with-deps chromium
+          NODE_PATH="$(npm root -g)" pnpm phone-smoke
       - name: End-to-end tests (real app on a virtual screen)
         working-directory: apps/desktop
         run: |
