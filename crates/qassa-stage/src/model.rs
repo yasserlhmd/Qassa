@@ -93,7 +93,7 @@ impl Model {
                 if normals.is_empty() {
                     flat_normals(&mut out, &idx);
                 }
-                out.tris = idx.chunks_exact(3).filter(|t| t.iter().all(|&i| (i as usize) < out.verts.len())).map(|t| [t[0], t[1], t[2]]).collect();
+                out.tris = idx.as_chunks::<3>().0.iter().filter(|t| t.iter().all(|&i| (i as usize) < out.verts.len())).copied().collect();
                 let pbr = prim.material().pbr_metallic_roughness();
                 let f = pbr.base_color_factor();
                 let mut mat = Material::rgb([(f[0] * 255.0) as u8, (f[1] * 255.0) as u8, (f[2] * 255.0) as u8]);
@@ -127,7 +127,7 @@ impl Model {
 }
 
 fn flat_normals(m: &mut Mesh, idx: &[u32]) {
-    for t in idx.chunks_exact(3) {
+    for t in idx.as_chunks::<3>().0 {
         let (a, b, c) = (t[0] as usize, t[1] as usize, t[2] as usize);
         if a.max(b).max(c) >= m.verts.len() {
             continue;
