@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { SERVICES, isLocal, missing, presetOf } from "../aiServices";
 import { api, type AiModelsState } from "../api";
 import { useT, type Key } from "../i18n";
+import { MakePacks } from "./MakePacks";
 
 const JOBS: { job: string; title: Key; intro: Key }[] = [
   { job: "captions", title: "aiJobCaptions", intro: "aiJobCaptionsIntro" },
@@ -97,6 +98,7 @@ export function AiModels(p: { onClose: () => void; onError: (e: unknown) => void
               </section>
             );
           })}
+        {state && <MakePacks onError={onError} />}
         <div className="modal-row">
           <span className="panel-note">{t("aiUsed", { size: size(used) })}</span>
           <button className="primary" onClick={p.onClose} data-testid="ai-done">

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { pickFiles } from "../pick";
-import { adsApi, api, drawApi, ideaApi, pdfApi, sceneApi, stockApi, WAVE_PER_SECOND, type IdeaReadCard, type LineArt, type PdfDoc, type TtsVoice, type VideoFormat } from "../api";
+import { adsApi, api, drawApi, ideaApi, makeApi, pdfApi, sceneApi, stockApi, WAVE_PER_SECOND, type IdeaReadCard, type LineArt, type PdfDoc, type TtsVoice, type VideoFormat } from "../api";
 import { useLang, useT, type Key } from "../i18n";
 import type { Snapshot } from "../types";
 import { fileName, TICKS_PER_SECOND } from "../types";
@@ -22,6 +22,8 @@ import { iconColour, sceneIcon, type IconMotion } from "../iconMath";
 import { drawnPaths, drawScenes, forgetDrawn } from "../drawRun";
 import { ScreenRecorder, type ScreenTake } from "./ScreenRecorder";
 import { StockPicker, type StockPick } from "./StockPicker";
+import { MadePicker } from "./MadePicker";
+import { adGuard, partReady, pictureWords, withDepth, DEPTH_MOVES, type DepthMove, type MakeState, type Made } from "../makeMath";
 
 const HAVE_KEYS: Record<Have, { name: Key; hint: Key }> = {
   idea: { name: "nfHaveIdea", hint: "nfHaveIdeaHint" },
@@ -122,6 +124,11 @@ export function NoFilming(p: {
   const [stockOn, setStockOn] = useState(false);
   const [stockClips, setStockClips] = useState(false);
   const [stock, setStock] = useState<StockPick[]>([]);
+  // Made with AI on this computer (when its parts are downloaded)
+  const [makeState, setMakeState] = useState<MakeState | null>(null);
+  const [depthOn, setDepthOn] = useState(false);
+  const [depthMove, setDepthMove] = useState<DepthMove>("push");
+  const [depthDone, setDepthDone] = useState<number | null>(null);
   // Numbers
   const [numbers, setNumbers] = useState("");
   const [fromCsv, setFromCsv] = useState(false);
@@ -191,6 +198,7 @@ export function NoFilming(p: {
       },
       () => setStockOn(false),
     );
+    makeApi.state().then(setMakeState, () => setMakeState(null));
   }, [piper]);
   useEffect(() => {
     const un = listen<number>("idea-voice-read", (e) => setReading(e.payload));
@@ -473,6 +481,39 @@ export function NoFilming(p: {
     }
   }
 
+  // Depth motion: each photo moved through in 3D on this computer (photo
+  // stories and product ads, when that part is downloaded).
+  const depthWanted = depthOn && (kind === "photoStory" || kind === "product") && partReady(makeState, "depth");
+  async function moveInDepth(plan: ScenePlan): Promise<ScenePlan> {
+    const long = new Map<string, number>();
+    for (const s of plan.scenes) {
+      const b = s.background;
+      if (!s.clip && (b.kind === "photo" || b.kind === "blur" || b.kind === "framed")) long.set(b.path, Math.max(long.get(b.path) ?? 0, s.seconds));
+    }
+    const moved: Record<string, Made> = {};
+    let i = 0;
+    const un = listen<{ kind: string; stage: string; progress: number }>("make-progress", (e) => {
+      if (e.payload.kind === "depth" && e.payload.stage === "make") setDepthDone((i + e.payload.progress) / Math.max(1, long.size));
+    });
+    try {
+      for (const [path, seconds] of long) {
+        if (!live.current) break;
+        const ph = photos.find((x) => x.path === path);
+        // A story fills the frame; a product shot keeps its own shape and
+        // moves only gently (the real product, never bent). A little longer
+        // than its scene, so it never runs out and starts again.
+        const fit = Math.min(1, 1080 / Math.max(1, ph?.width ?? 1080, ph?.height ?? 1080));
+        const [w, h] = kind === "product" && ph ? [Math.round((ph.width * fit) / 2) * 2, Math.round((ph.height * fit) / 2) * 2] : [frame.w, frame.h];
+        moved[path] = await makeApi.depth(path, depthMove, Math.max(1, seconds) + 0.25, w, h, ph?.face ?? null, kind === "product");
+        i += 1;
+      }
+    } finally {
+      un.then((f) => f());
+      setDepthDone(null);
+    }
+    return withDepth(plan, moved, frame);
+  }
+
   async function make() {
     if (!ready) return;
     setBusy("make");
@@ -484,6 +525,10 @@ export function NoFilming(p: {
       const voicesRead = kind === "photoStory" && !cardTexts.some(Boolean) ? null : await readAloud(toRead);
       if (!live.current) return;
       let plan = buildPlan(voicesRead, broll ? brollPlace(over, 0, null, 0) : NEW_VIDEO);
+      if (depthWanted) {
+        plan = await moveInDepth(plan);
+        if (!live.current) return;
+      }
       if (broll) {
         plan = brollFit(plan, brollPlace(over, broll.playhead / TICKS_PER_SECOND, broll.stretch, planSeconds(plan)), !!broll.stretch);
         // Charts and drawings are drawn now, at their final length.
@@ -846,6 +891,13 @@ export function NoFilming(p: {
             {stockOn && (kind === "kinetic" || kind === "list") && (
               <StockPicker words={stockQuery(isAd ? scriptText : text)} clips={stockClips} picked={stock} onPicked={setStock} onError={onError} />
             )}
+            {partReady(makeState, "picture") && (kind === "kinetic" || kind === "list") && (
+              <MadePicker
+                words={isAd ? "" : (pictureWords(splitLines(text), 1)[0] ?? "")}
+                ad={isAd ? adGuard(product, adPlan?.card.name?.text, adPlan?.card.brand?.text) : null}
+                state={makeState} frame={frame} picked={stock} onPicked={setStock} onError={onError}
+              />
+            )}
 
             {/* Looks, made from what they gave */}
             <div className="ad-q">
@@ -981,6 +1033,24 @@ export function NoFilming(p: {
                 <div className="field-label">{t("nfIcon")}</div>
                 <IconPicker value={icon} onPick={setIcon} motion={iconMotion} onMotion={setIconMotion} allowNone most={12} />
               </div>
+              {(kind === "photoStory" || kind === "product") && partReady(makeState, "depth") && (
+                <div className="ad-q">
+                  <label className="check-row">
+                    <input type="checkbox" checked={depthOn} onChange={(e) => setDepthOn(e.target.checked)} data-testid="nf-depth" />
+                    <span>{t("nfDepth")}</span>
+                  </label>
+                  {depthOn && (
+                    <div className="chips" role="radiogroup" aria-label={t("nfDepth")}>
+                      {DEPTH_MOVES.map((m) => (
+                        <button key={m} role="radio" aria-checked={depthMove === m} className={`chip${depthMove === m ? " on" : ""}`} onClick={() => setDepthMove(m)} data-testid={`nf-depth-${m}`}>
+                          {t(`nfDepthMove_${m}`)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {depthOn && <p className="panel-note">{t("nfDepthNote")}</p>}
+                </div>
+              )}
               {kind === "product" && matteReady && (
                 <label className="check-row">
                   <input type="checkbox" checked={cutout} onChange={(e) => setCutout(e.target.checked)} data-testid="nf-cutout" />
@@ -995,6 +1065,11 @@ export function NoFilming(p: {
               )}
             </MoreOptions>
 
+            {depthDone !== null && (
+              <p className="panel-note" data-testid="nf-depth-making">
+                {t("nfDepthMaking", { n: String(Math.round(depthDone * 100)) })}
+              </p>
+            )}
             {reading !== null && (
               <p className="panel-note" data-testid="nf-reading">
                 {t("ideaReading", { p: String(Math.round(reading * 100)) })}{" "}

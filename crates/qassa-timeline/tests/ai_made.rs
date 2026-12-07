@@ -63,3 +63,17 @@ fn a_mark_from_a_newer_qassa_is_kept_as_ai_and_the_project_is_not_saved() {
     assert!(!old.newer_format());
     assert!(!Timeline::default().newer_format());
 }
+
+#[test]
+fn made_things_are_saved_by_name_and_read_by_older_versions_as_ai() {
+    for (kind, name) in
+        [(AiKind::MadePicture, "madePicture"), (AiKind::MadeClip, "madeClip"), (AiKind::MadeMusic, "madeMusic"), (AiKind::DepthMotion, "depthMotion")]
+    {
+        let json = serde_json::to_string(&AiMade { kind, voice: String::new() }).unwrap();
+        assert!(json.contains(&format!("\"{name}\"")), "{json}");
+        let back: AiMade = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.kind, kind);
+        assert!(kind.is_made() && !kind.is_picture(), "{kind:?}: made, no face changed");
+    }
+    assert!(!AiKind::ClonedVoice.is_made() && !AiKind::Unknown.is_made());
+}
