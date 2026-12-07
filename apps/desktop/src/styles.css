@@ -1199,3 +1199,16 @@ button.mini-btn { padding: 4px 8px; font-size: 12px; }
 .nf-stock-credit { display: flex; flex-direction: column; font-size: 11px; opacity: 0.8; min-width: 0; }
 .nf-stock-credit bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ready-credits { margin: 6px 0 0; padding-inline-start: 18px; font-size: 12px; opacity: 0.85; word-break: break-word; }
+
+/* ---------- Finger gestures ----------
+   The timeline scrolls with a finger but the page never zooms there: two
+   fingers zoom the timeline itself. The ruler scrubs and the trim handles
+   trim straight away; a clip moves after a hold. The preview zooms its
+   picture with two fingers and moves it with one. */
+.timeline { touch-action: pan-x pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.ruler, .handle { touch-action: none; }
+.clip.dragging { box-shadow: 0 8px 24px rgb(0 0 0 / 0.45), inset 0 0 0 3px #fff; }
+.preview { touch-action: none; overflow: hidden; }
+.preview-zoom { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; will-change: transform; }
+.preview.zoomed { cursor: grab; }
+.preview-fit { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); z-index: 5; }

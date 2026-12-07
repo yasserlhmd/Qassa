@@ -33,7 +33,7 @@ pub mod stickers;
 pub mod track;
 pub mod voice;
 
-pub use audio::{to_samples, AudioMixer, DUCK_GAIN};
+pub use audio::{to_samples, AudioMixer, DUCK_GAIN, MUSIC_VOLUME};
 pub use captions::CaptionPainter;
 pub use export::{export, export_to_size, least_megabytes, part_path, resized, size_plan, ExportError, ExportOptions, SizePlan};
 pub use outputs::{export_audio, export_gif, export_still, png as export_png};
@@ -304,7 +304,7 @@ impl Engine {
         let length = length_of(tl);
         let duration = if length > Time::ZERO { asset.duration.min(length) } else { asset.duration };
         let mut clip = Clip::new(clip_id.clone(), asset_id, Time::ZERO, Time::ZERO, duration);
-        clip.volume = 0.35;
+        clip.volume = MUSIC_VOLUME;
         ops.push(Op::InsertClip { track: track_id, clip });
         Ok((ops, clip_id))
     }

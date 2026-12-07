@@ -100,3 +100,12 @@ html.phone .modal-row { flex-wrap: wrap; gap: 8px; }
 
 /* Messages appear at the top, away from the toolbar under the thumb. */
 html.phone .toast { top: calc(max(env(safe-area-inset-top), 24px) + 8px); bottom: auto; width: max-content; max-width: calc(100% - 24px); flex-wrap: wrap; }
+
+/* Fingers: wider trim handles, and the page itself never zooms (the
+   timeline and the preview zoom with two fingers instead). */
+html.phone, html.phone body { touch-action: pan-x pan-y; }
+html.phone .handle { width: 22px; }
+html.phone .clip.selected .handle { background: rgb(255 255 255 / 0.45); }
+/* The transition diamond sits low on the cut, so a finger can still reach
+   both clips' trim handles above it. */
+html.phone .join-chip { min-height: 0; width: 32px; height: 32px; left: -16px; top: auto; bottom: -8px; transform: none; }

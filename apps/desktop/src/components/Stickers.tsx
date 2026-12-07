@@ -62,6 +62,8 @@ export interface Rect {
   top: number;
   width: number;
   height: number;
+  /** How far the preview is zoomed in (1: not zoomed). */
+  scale?: number;
 }
 
 /** Boxes over the preview for the stickers on screen: drag to move, the
@@ -95,11 +97,13 @@ export function StickerOverlay(p: {
     let last = s;
     const onMove = (ev: PointerEvent) => {
       if (mode === "move") {
-        last = moved(s, (ev.clientX - x0) / p.rect.width, (ev.clientY - y0) / p.rect.height);
+        // A zoomed-in preview shows the picture bigger: a finger moves less of it.
+        const k = p.rect.scale ?? 1;
+        last = moved(s, (ev.clientX - x0) / k / p.rect.width, (ev.clientY - y0) / k / p.rect.height);
       } else {
         // Corner drag: the box grows from its middle.
         const half = s.size * short / 2;
-        const grow = Math.max(ev.clientX - x0, ev.clientY - y0);
+        const grow = Math.max(ev.clientX - x0, ev.clientY - y0) / (p.rect.scale ?? 1);
         last = resized(s, ((half + grow) * 2) / short);
       }
       setDraft(last);
