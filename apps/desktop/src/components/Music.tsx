@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { MoreOptions } from "./MoreOptions";
-import { api } from "../api";
+import { listen as onEvent } from "@tauri-apps/api/event";
+import { api, makeApi } from "../api";
+import { MUSIC_MOODS, partReady, type MakeState, type MusicMood } from "../makeMath";
 import { useT, type Key } from "../i18n";
 import type { Snapshot, Time } from "../types";
 import { MusicIcon } from "./Icons";
@@ -173,6 +175,7 @@ export function MusicPanel(p: { snap: Snapshot; playhead: Time; onSnap: (s: Snap
           {busy ? t("musicWriting") : added ? t("musicReplace") : t("musicAdd")}
         </button>
         <p className="panel-note">{t("musicFits")}</p>
+        <MusicFromWords onSnap={p.onSnap} onError={p.onError} />
         <MoreOptions id="music" hint="musicMoreHint">
           <div className="field-label">{t("beatCut")}</div>
           <p className="panel-note">{t("beatCutNote")}</p>
@@ -209,5 +212,66 @@ export function MusicPanel(p: { snap: Snapshot; playhead: Time; onSnap: (s: Snap
         </MoreOptions>
       </div>
     </aside>
+  );
+}
+
+const WORD_MOODS: Record<MusicMood, Key> = { calm: "moodCalm", upbeat: "moodUpbeat", warm: "moodWarm", epic: "moodEpic", lofi: "moodLofi" };
+
+/** "Music from words": shown once that part is downloaded. Music in the
+ * mood picked, made on this computer for the video's length, with no
+ * singing, put on the Music track and marked as AI-made. */
+function MusicFromWords(p: { onSnap: (s: Snapshot) => void; onError: (e: unknown) => void }) {
+  const t = useT();
+  const [state, setState] = useState<MakeState | null>(null);
+  const [words, setWords] = useState("");
+  const [mood, setMood] = useState<MusicMood>("calm");
+  const [progress, setProgress] = useState<number | null>(null);
+  useEffect(() => {
+    makeApi.state().then(setState, () => setState(null));
+    const un = onEvent<{ kind: string; stage: string; progress: number }>("make-progress", (e) => {
+      if (e.payload.kind === "music" && e.payload.stage === "make") setProgress(e.payload.progress);
+    });
+    return () => {
+      un.then((f) => f());
+    };
+  }, []);
+  if (!partReady(state, "music")) return null;
+
+  async function make() {
+    setProgress(0);
+    try {
+      p.onSnap(await makeApi.music(words.trim(), mood, null));
+    } catch (e) {
+      if (String(e) !== "make:cancelled") p.onError(e);
+    } finally {
+      setProgress(null);
+    }
+  }
+
+  return (
+    <div className="ad-q" data-testid="music-words">
+      <div className="field-label strong">{t("musicWords")}</div>
+      <input className="text-input" dir="auto" value={words} onChange={(e) => setWords(e.target.value)} placeholder={t("musicWordsHint")} aria-label={t("musicWords")} data-testid="music-words-input" />
+      <div className="chips" role="radiogroup" aria-label={t("musicWords")}>
+        {MUSIC_MOODS.map((m) => (
+          <button key={m} role="radio" aria-checked={mood === m} className={`chip${mood === m ? " on" : ""}`} onClick={() => setMood(m)} data-testid={`music-words-${m}`}>
+            {t(WORD_MOODS[m])}
+          </button>
+        ))}
+      </div>
+      {progress === null ? (
+        <button className="soft" onClick={make} disabled={!words.trim()} data-testid="music-words-add">
+          {t("musicWordsAdd")}
+        </button>
+      ) : (
+        <>
+          <p className="panel-note" data-testid="music-words-making">{t("musicWordsMaking", { n: String(Math.round(progress * 100)) })}</p>
+          <button className="soft" onClick={() => makeApi.cancel().catch(() => {})} data-testid="music-words-stop">
+            {t("makeStop")}
+          </button>
+        </>
+      )}
+      <p className="panel-note">{t("musicWordsNote")}</p>
+    </div>
   );
 }
