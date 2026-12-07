@@ -7,9 +7,10 @@ import { useDismiss } from "../hooks";
 
 /** "Speed" for the selected clips: faster or slower, voices keep their pitch.
  * One choice is one undo step; later clips move up or back to keep the gaps. */
-export function SpeedControl(p: { clips: Clip[]; onSet: (speed: number) => void }) {
+export function SpeedControl(p: { clips: Clip[]; onSet: (speed: number) => void; onReverse?: () => Promise<void>; canReverse?: boolean }) {
   const t = useT();
   const [open, setOpen] = useState(false);
+  const [reversing, setReversing] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const speeds = new Set(p.clips.map((c) => c.speed ?? 1));
   const current = speeds.size === 1 ? [...speeds][0] : null;
@@ -40,6 +41,24 @@ export function SpeedControl(p: { clips: Clip[]; onSet: (speed: number) => void 
               </button>
             ))}
           </div>
+          {p.onReverse && (
+            <button
+              className="soft"
+              disabled={!p.canReverse || reversing}
+              title={p.canReverse ? t("reverseHint") : t("reverseOne")}
+              onClick={async () => {
+                setReversing(true);
+                try {
+                  await p.onReverse?.();
+                } finally {
+                  setReversing(false);
+                }
+              }}
+              data-testid="reverse"
+            >
+              {reversing ? t("reverseWorking") : t("reverse")}
+            </button>
+          )}
           <p className="panel-note">{t("speedNote")}</p>
         </div>
       )}

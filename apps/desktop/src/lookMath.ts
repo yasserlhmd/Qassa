@@ -14,7 +14,9 @@ export const PRESETS: { id: string; look: Look | null }[] = [
 ];
 
 export const SLIDERS = ["light", "contrast", "colour", "warmth"] as const;
-export type Slider = (typeof SLIDERS)[number];
+/** Every colour slider: the four shown, and pro colour's three. */
+export type Slider = (typeof SLIDERS)[number] | "tint" | "shadows" | "highlights";
+const COLOUR_KEYS = ["light", "contrast", "colour", "warmth", "tint", "shadows", "highlights"] as const;
 
 export const PLAIN: Look = { light: 0, contrast: 0, colour: 0, warmth: 0, fade: 0 };
 
@@ -34,7 +36,7 @@ export function withSlider(look: Look | null | undefined, key: Slider, value: nu
 
 /** True when the colours are left as they are (grain, edges and bars aside). */
 export const colourIsPlain = (look: Look | null | undefined) =>
-  !look || (SLIDERS.every((k) => Math.abs(look[k] ?? 0) < 0.005) && Math.abs(look.fade ?? 0) < 0.005);
+  !look || (COLOUR_KEYS.every((k) => Math.abs(look[k] ?? 0) < 0.005) && Math.abs(look.fade ?? 0) < 0.005 && (!look.lut || (look.lutMix ?? 1) < 0.005));
 
 /** True when the look changes nothing at all. */
 export const isPlain = (look: Look | null | undefined) => colourIsPlain(look) && !hasFinish(look);

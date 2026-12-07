@@ -182,6 +182,12 @@ pub struct Clip {
     /// In a box instead of filling the frame (picture in picture, split screen).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layout: Option<crate::graphics::Layout>,
+    /// Fades, left/right balance, bass and treble, volume over time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sound: Option<crate::mix::Sound>,
+    /// Blend mode and shape mask over what is below.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layer: Option<crate::mix::Layer>,
 }
 
 fn one_f64() -> f64 {
@@ -231,6 +237,8 @@ impl Clip {
             picture: None,
             speed: 1.0,
             layout: None,
+            sound: None,
+            layer: None,
         }
     }
 

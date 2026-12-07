@@ -121,6 +121,14 @@ pub enum Op {
         clip: Id,
         layout: Option<crate::graphics::Layout>,
     },
+    SetClipSound {
+        clip: Id,
+        sound: Option<crate::mix::Sound>,
+    },
+    SetClipLayer {
+        clip: Id,
+        layer: Option<crate::mix::Layer>,
+    },
     SetClipTransition {
         clip: Id,
         transition: Option<crate::graphics::Transition>,
@@ -387,6 +395,29 @@ impl Op {
                 }
                 let old = std::mem::replace(&mut tl.tracks[ti].clips[ci].layout, layout);
                 Ok(Op::SetClipLayout { clip, layout: old })
+            }
+            Op::SetClipSound { clip, sound } => {
+                if let Some(s) = &sound {
+                    s.validate().map_err(EditError::Invalid)?;
+                }
+                let sound = sound.filter(|s| !s.is_plain());
+                let (ti, ci) = tl.find_clip(&clip).ok_or_else(|| EditError::UnknownClip(clip.clone()))?;
+                check_unlocked(&tl.tracks[ti])?;
+                let old = std::mem::replace(&mut tl.tracks[ti].clips[ci].sound, sound);
+                Ok(Op::SetClipSound { clip, sound: old })
+            }
+            Op::SetClipLayer { clip, layer } => {
+                if let Some(l) = &layer {
+                    l.validate().map_err(EditError::Invalid)?;
+                }
+                let layer = layer.filter(|l| !l.is_plain());
+                let (ti, ci) = tl.find_clip(&clip).ok_or_else(|| EditError::UnknownClip(clip.clone()))?;
+                check_unlocked(&tl.tracks[ti])?;
+                if layer.is_some() && tl.tracks[ti].kind != crate::model::TrackKind::Video {
+                    return Err(EditError::Invalid("only pictures can be blended or masked".into()));
+                }
+                let old = std::mem::replace(&mut tl.tracks[ti].clips[ci].layer, layer);
+                Ok(Op::SetClipLayer { clip, layer: old })
             }
             Op::SetClipTransition { clip, transition } => {
                 if let Some(x) = &transition {
