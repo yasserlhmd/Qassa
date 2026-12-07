@@ -1,4 +1,7 @@
 //! The model file and running it on one frame at a time.
+// The browser build has no download code, so some imports go unused there.
+#![cfg_attr(target_arch = "wasm32", allow(unused_imports))]
+
 
 use crate::{MatteError, MatteResult};
 use qassa_media::RgbaFrame;
@@ -37,6 +40,13 @@ impl MatteModel {
 
 /// Downloads `model` from `url` into `dir`, keeping it only if its size and
 /// SHA-256 match. `progress(done, total)` returns false to stop.
+/// The browser fetches models itself (no ureq there).
+#[cfg(target_arch = "wasm32")]
+pub fn download_model(_model: &MatteModel, _url: &str, _dir: &Path, _progress: &mut dyn FnMut(u64, u64) -> bool) -> MatteResult<PathBuf> {
+    Err(MatteError::Network("not in the browser".into()))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 pub fn download_model(model: &MatteModel, url: &str, dir: &Path, progress: &mut dyn FnMut(u64, u64) -> bool) -> MatteResult<PathBuf> {
     fs::create_dir_all(dir)?;
     let target = model.path_in(dir);
@@ -174,6 +184,7 @@ fn inner(h: usize, w: usize) -> (usize, usize) {
 
 /// An HTTP client that also trusts the computer's own certificates, so
 /// downloads work behind company networks and antivirus that check HTTPS.
+#[cfg(not(target_arch = "wasm32"))]
 fn agent() -> ureq::Agent {
     qassa_net::agent()
 }

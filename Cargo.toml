@@ -20,6 +20,12 @@ lto = true
 opt-level = 3
 strip = true
 
+# The browser engine (scripts/build-web.sh): wasm-bindgen reads the WebAssembly
+# feature list, which `strip` would remove; wasm-opt makes it small instead.
+[profile.web]
+inherits = "release"
+strip = false
+
 # Build scripts run optimised: the FFmpeg bindings generator overflows the
 # 1 MB main-thread stack on Windows otherwise.
 [profile.release.build-override]

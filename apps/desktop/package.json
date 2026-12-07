@@ -11,13 +11,17 @@
     "test": "vitest run",
     "lint": "eslint src",
     "e2e": "node --test --test-concurrency=1 e2e/app.e2e.mjs e2e/sync.e2e.mjs",
-    "phone-smoke": "node --test e2e/phone.smoke.mjs"
+    "phone-smoke": "node --test e2e/phone.smoke.mjs",
+    "build:web": "tsc -p tsconfig.web.json && vite build --config vite.web.config.ts && node scripts/web-finish.mjs",
+    "dev:web": "vite --config vite.web.config.ts",
+    "e2e:web": "node --test e2e/web.e2e.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-barcode-scanner": "^2.5.3",
     "@tauri-apps/plugin-dialog": "^2",
     "@tauri-apps/plugin-opener": "^2.7.3",
+    "mp4-muxer": "5.2.2",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },

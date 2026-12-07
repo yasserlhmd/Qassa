@@ -8,9 +8,12 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-ffmpeg-next = "9"
 thiserror.workspace = true
 qassa-timeline = { path = "../qassa-timeline" }
+
+# No FFmpeg in the browser (WebAssembly): see src/web.rs.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ffmpeg-next = "9"
 
 # On Android and iOS, FFmpeg is built for the phone and linked into the app
 # (FFMPEG_DIR, see .github/workflows/android.yml and ios.yml, and
