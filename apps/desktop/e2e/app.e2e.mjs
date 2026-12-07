@@ -2961,10 +2961,12 @@ test("no filming: a picture drawn line by line on a board", async () => {
   assert.equal(main.clips.length, 1);
   const drawn = tl.assets[main.clips[0].asset];
   assert.match(drawn.path, /drawing-.*\.mp4$/);
-  // Drawn bit by bit: the first frame is the bare board, the last has the lines.
-  const frame = (at) => execFileSync("ffmpeg", ["-v", "error", "-ss", String(at), "-i", drawn.path, "-frames:v", "1", "-vf", "scale=54:96,format=gray", "-f", "rawvideo", "-"]);
-  const dark = (buf) => [...buf].filter((v) => v < 128).length;
-  assert.ok(dark(frame(0)) < dark(frame(videoSeconds(drawn.path) - 0.2)), "lines appear as it plays");
+  // Drawn bit by bit: at first only the pen is on the board, later more lines, and the lines stay once the pen has gone.
+  const frame = (at) => execFileSync("ffmpeg", ["-v", "error", "-ss", String(at), "-i", drawn.path, "-frames:v", "1", "-vf", "scale=270:480,format=gray", "-f", "rawvideo", "-"]);
+  const dark = (buf) => [...buf].filter((v) => v < 160).length;
+  const seconds = videoSeconds(drawn.path);
+  assert.ok(dark(frame(0)) < dark(frame(seconds * 0.7)), "lines appear as it plays");
+  assert.ok(dark(frame(seconds - 0.2)) > 300, "the lines stay at the end");
   // Arabic screens, for the record.
   await toHome();
   await browser.$("button=العربية").click();
