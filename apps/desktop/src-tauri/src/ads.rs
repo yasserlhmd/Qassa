@@ -156,7 +156,7 @@ fn check_resolves(url: &url::Url) -> Result<(), String> {
 /// The name lookup used when connecting: private addresses are dropped,
 /// so the request can only go to the public address that was checked.
 #[derive(Debug, Default)]
-struct PublicOnly(ureq::unversioned::resolver::DefaultResolver);
+pub(crate) struct PublicOnly(ureq::unversioned::resolver::DefaultResolver);
 
 impl ureq::unversioned::resolver::Resolver for PublicOnly {
     fn resolve(

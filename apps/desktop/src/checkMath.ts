@@ -2,7 +2,7 @@
 // check (before export): which clips are new, what a fix runs, credits for
 // library items, and "Don't show again for this video".
 import { madeForQassa, noCredit, licenceName } from "./libraryMath";
-import type { ClipFix, Command, Id, LibraryItem, PostItem, Timeline } from "./types";
+import type { ClipFix, Command, Credit, Id, LibraryItem, PostItem, Timeline } from "./types";
 
 /** Video files in the project that have not been checked yet. */
 export function uncheckedVideos(tl: Timeline, known: ReadonlySet<Id>): Id[] {
@@ -65,26 +65,65 @@ export function creditsNeeded(tl: Timeline, items: LibraryItem[]): LibraryItem[]
   );
 }
 
-/** One credit line per item, to paste under the post. */
-export function creditText(items: LibraryItem[], lang: "en" | "ar"): string {
-  return items
-    .map((it) => it.attribution ?? `${it.name[lang]}${lang === "ar" ? " — " : " by "}${it.author} (${licenceName(it.licence)})`)
-    .join("\n");
+/** Free stock in the video (found online): each file's credit, once per source. */
+export function stockUsed(tl: Timeline): Credit[] {
+  const used = new Set(tl.tracks.flatMap((tr) => tr.clips.map((c) => c.asset)));
+  const out: Credit[] = [];
+  for (const [id, c] of Object.entries(tl.credits ?? {})) {
+    if (used.has(id) && !out.some((o) => o.sourceUrl === c.sourceUrl)) out.push(c);
+  }
+  return out;
 }
 
-/** The licences line of the checklist (worked out here: the library is on this side). */
+const licenceKey = (l: string) => l.toLowerCase().replace(/-/g, " ").trim();
+/** The licence asks for the maker to be named: CC BY and CC BY-SA. */
+export const creditAsked = (c: Credit) => licenceKey(c.licence).startsWith("cc by");
+/** Share-alike: what is made with it must carry the same licence. */
+export const shareAlike = (c: Credit) => licenceKey(c.licence).startsWith("cc by sa");
+
+/** One credit line for a file found online: "Title" by Author (licence), site page. */
+export function stockCreditLine(c: Credit, lang: "en" | "ar"): string {
+  const title = c.title ? `“${c.title}”` : "";
+  const author = c.author.trim();
+  // No maker named: left out (never "by Unknown").
+  const who = author ? (lang === "ar" ? `— ${author}` : `by ${author}`) : "";
+  const licence = c.licenceUrl ? `${c.licence} ${c.licenceUrl}` : c.licence;
+  const sep = lang === "ar" ? "، " : ", ";
+  return `${[title, who].filter(Boolean).join(" ")}${title || who ? " " : ""}(${licence})${sep}${c.sourceUrl}`;
+}
+
+/** One credit line per item, to paste under the post: library items, then free stock. */
+export function creditText(items: LibraryItem[], lang: "en" | "ar", stock: Credit[] = []): string {
+  return [
+    ...items.map((it) => it.attribution ?? `${it.name[lang]}${lang === "ar" ? " — " : " by "}${it.author} (${licenceName(it.licence)})`),
+    ...stock.filter(creditAsked).map((c) => stockCreditLine(c, lang)),
+  ].join("\n");
+}
+
+/** The licences line of the checklist (worked out here: the library is on
+ * this side): library items and pictures found online that ask for a credit. */
 export function licenceItem(tl: Timeline, items: LibraryItem[]): PostItem {
   const need = creditsNeeded(tl, items);
+  const stock = stockUsed(tl).filter(creditAsked);
+  const count = need.length + stock.length;
   return {
     code: "licences",
-    ok: need.length === 0,
-    reason: need.length ? "credit" : "fine",
-    count: need.length,
+    ok: count === 0,
+    reason: count ? "credit" : "fine",
+    count,
     value: null,
-    sample: need[0]?.name.en ?? null,
+    sample: need[0]?.name.en ?? (stock[0] ? [stock[0].author, stock[0].licence].filter(Boolean).join(", ") : null),
     at: null,
     fix: null,
   };
+}
+
+/** A warning when a share-alike picture is used: the video should carry the
+ * same licence when it is shared (null when there is none). */
+export function shareAlikeItem(tl: Timeline): PostItem | null {
+  const sa = stockUsed(tl).filter(shareAlike);
+  if (sa.length === 0) return null;
+  return { code: "shareAlike", ok: false, reason: "sa", count: sa.length, value: null, sample: sa[0].licence, at: null, fix: null };
 }
 
 const OFF_KEY = "qassa.readyCheck.off";

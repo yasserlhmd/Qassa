@@ -54,7 +54,8 @@ pub use graphics::{
 pub use group::{group_path, unfold_groups, Group, MAX_DEPTH as MAX_GROUP_DEPTH};
 pub use mix::{Blend, GainKey, Layer, Mask, MaskShape, Sound, MAX_EQ_DB, MAX_FADE};
 pub use model::{
-    AiKind, AiMade, Asset, AssetKind, AudioSetup, Clip, Ears, Id, Settings, Timeline, Track, TrackKind, VoicePreset, FORMAT_VERSION, MAX_SPEED, MIN_SPEED,
+    AiKind, AiMade, Asset, AssetKind, AudioSetup, Clip, Credit, Ears, Id, Settings, Timeline, Track, TrackKind, VoicePreset, FORMAT_VERSION, MAX_SPEED,
+    MIN_SPEED,
 };
 pub use motion::{Ease, Motion, MotionKey, MAX_SCALE, MIN_SCALE};
 pub use ops::{EditError, EditResult, Op};

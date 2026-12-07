@@ -43,8 +43,9 @@ export function isPhone(ua: string = UA(), search: string = typeof location === 
  * program a phone cannot run); and copied voices and moved lips ("Your
  * voice", "Change voice", "Use my voice", "Your presenter", "Match lips"),
  * whose models run in programs (the AI helper, PyTorch) a phone does not
- * have. Ids are the More menu's items and Home's settings. */
-export const COMPUTERS_ONLY: readonly string[] = ["shortcuts", "speak", "changeVoice", "lipSync", "home-voice", "home-presenter", "fix-word-mine"];
+ * have; and recording the screen ("My screen"), which a phone's webview
+ * cannot share. Ids are the More menu's items and Home's settings. */
+export const COMPUTERS_ONLY: readonly string[] = ["shortcuts", "speak", "changeVoice", "lipSync", "home-voice", "home-presenter", "fix-word-mine", "nf-screen"];
 
 /** Whether this device offers `id` (see COMPUTERS_ONLY). */
 export function offered(id: string, phone: boolean = isPhone()): boolean {

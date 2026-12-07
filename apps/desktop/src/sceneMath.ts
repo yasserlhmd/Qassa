@@ -5,20 +5,29 @@
 // so everything stays editable with the usual tools. Pure helpers only.
 import type { AdLang, AdScript, BeatKind } from "./adsMath";
 import { num } from "./adsMath";
-import type { CaptionStyle, Id, Timeline, TitleLook, TitleMotion } from "./types";
+import { chartScenes, chartSeconds, type ChartSpec } from "./chartMath";
+import type { SceneSticker } from "./iconMath";
+import { voiceParts, type BoardLook, type Stroke, type VoicePart } from "./whiteboardMath";
+import type { CaptionStyle, Credit, Id, Timeline, TitleLook, TitleMotion } from "./types";
 import { TICKS_PER_SECOND } from "./types";
 
 /** "What do you have?" */
-export type Have = "idea" | "photos" | "audio" | "product";
-export const HAVES: Have[] = ["idea", "photos", "audio", "product"];
+export type Have = "idea" | "photos" | "screen" | "pdf" | "audio" | "product" | "numbers" | "whiteboard";
+/** The answers shown first; the rest wait under "More ways" (at most six in view). */
+export const HAVES: Have[] = ["idea", "photos", "numbers", "screen", "pdf", "product"];
+export const MORE_HAVES: Have[] = ["audio", "whiteboard"];
 
-export type SceneKind = "photoStory" | "kinetic" | "list" | "audiogram" | "lyrics" | "product";
+export type SceneKind = "photoStory" | "kinetic" | "list" | "audiogram" | "lyrics" | "product" | "screen" | "slides" | "chart" | "whiteboard";
 /** The kinds each answer can make, the usual one first. */
 export const KINDS: Record<Have, SceneKind[]> = {
   idea: ["kinetic", "list"],
   photos: ["photoStory"],
   audio: ["audiogram", "lyrics"],
   product: ["product"],
+  screen: ["screen"],
+  pdf: ["slides"],
+  numbers: ["chart"],
+  whiteboard: ["whiteboard"],
 };
 
 // ---- The plan, as scene_place reads it (seconds from the plan's start) ----
@@ -31,7 +40,21 @@ export type Background =
   | { kind: "art"; path: string; size: number; y: number };
 export interface SceneKey { at: number; scale: number; x: number; y: number; opacity?: number }
 /** `cutout`: a framed photo's own background taken out (needs the background removal model). */
-export interface Scene { seconds: number; background: Background; focus?: [number, number] | null; motion?: SceneKey[]; fade?: boolean; cutout?: boolean }
+/** A video in a scene (a screen recording, a stock clip), from `from` seconds
+ * into the file: over the whole frame, or in `box` on the background. */
+export interface SceneClip { path: string; from?: number; box?: WaveBox | null; round?: number; volume?: number }
+/** A scene drawn on the device just before it is placed (it becomes the
+ * scene's clip): a chart, or a picture drawn on a board. */
+export type SceneDraw =
+  | { kind: "chart"; chart: ChartSpec }
+  | { kind: "board"; strokes: Stroke[]; parts: VoicePart[]; look: BoardLook; box: WaveBox; pen: boolean; photo: string | null; rtl: boolean };
+export interface Scene {
+  seconds: number; background: Background; focus?: [number, number] | null; motion?: SceneKey[]; fade?: boolean; cutout?: boolean;
+  clip?: SceneClip | null;
+  /** Where the picture (or clip) came from, when it was found online. */
+  credit?: Credit | null;
+  draw?: SceneDraw | null;
+}
 export interface SceneTitle { text: string; start: number; seconds: number; look: TitleLook; motion?: TitleMotion }
 export interface AiMark { kind: "clonedVoice" | "convertedVoice"; voice: string }
 export interface SceneAudio {
@@ -41,7 +64,7 @@ export interface WaveBox { x: number; y: number; w: number; h: number }
 export interface SceneWave { audio: string; start: number; seconds: number; box: WaveBox; colour: string; back: string }
 export type PlaceMode = "end" | "overlay" | "replace";
 export interface ScenePlace { mode: PlaceMode; at: number; until: number }
-export interface ScenePlan { place: ScenePlace; scenes: Scene[]; titles: SceneTitle[]; audio: SceneAudio[]; waves: SceneWave[]; captions: CaptionStyle | null }
+export interface ScenePlan { place: ScenePlace; scenes: Scene[]; titles: SceneTitle[]; audio: SceneAudio[]; waves: SceneWave[]; captions: CaptionStyle | null; stickers?: SceneSticker[] }
 
 export const NEW_VIDEO: ScenePlace = { mode: "end", at: 0, until: 0 };
 
@@ -95,8 +118,19 @@ export function looksFor(kind: SceneKind, brand: string[]): SceneLook[] {
       return [look("karaoke", a, "line", "blur"), look("karaokeWhole", b, "line", "whole"), look("karaokePlain", c, "line", "fill")];
     case "product":
       return [look("studio", a, "card", "whole"), look("studioAlt", b, "card", "whole"), look("photoFull", c, "card", "fill")];
+    case "screen":
+      return [look("screenFramed", a, "card", "whole"), look("screenFramedAlt", b, "card", "whole"), look("screenFull", c, "card", "fill")];
+    case "slides":
+      return [look("page", a, "line", "whole"), look("pageAlt", b, "line", "whole"), look("pageFull", c, "line", "fill")];
+    case "chart":
+      return [look("chartDark", a, "card", "fill"), look("chartLight", LIGHT, "card", "fill"), look("chartAlt", b, "card", "fill")];
+    case "whiteboard":
+      return [look("white", { top: "#fbfbf8", bottom: "#fbfbf8" }, "line", "fill"), look("chalk", { top: "#1f3a2e", bottom: "#1f3a2e" }, "line", "fill"), look("paper", { top: "#f6efe1", bottom: "#f6efe1" }, "line", "fill")];
   }
 }
+
+/** A light background (charts read well on it too). */
+export const LIGHT: Colours = { top: "#ffffff", bottom: "#eceff4" };
 
 // ---- Words ----
 
@@ -216,6 +250,7 @@ export function fitPlan(plan: ScenePlan, total: number): ScenePlan {
     ...plan,
     scenes: plan.scenes.map((s) => ({ ...s, seconds: r(s.seconds), motion: s.motion?.map((m) => ({ ...m, at: r(m.at) })) })),
     titles: plan.titles.map((t) => ({ ...t, start: r(t.start), seconds: r(t.seconds) })),
+    ...(plan.stickers ? { stickers: plan.stickers.map((x) => ({ ...x, start: r(x.start), seconds: r(x.seconds) })) } : {}),
   };
 }
 
@@ -248,6 +283,15 @@ export function sceneErrorKey(code: string | null): string | null {
     noMain: "nfErrNoMain",
     noStretch: "nfErrNoStretch",
     place: "nfErrPlace",
+    video: "nfErrVideo",
+    pdf: "nfErrPdf",
+    pdfEmpty: "nfErrPdf",
+    pdfPage: "nfErrPdf",
+    pdfBig: "nfErrPdfBig",
+    draw: "nfErrDraw",
+    drawLong: "nfErrDrawLong",
+    table: "nfErrTable",
+    icon: "nfErrIcon",
   };
   return code ? (keys[code] ?? null) : null;
 }
@@ -496,7 +540,8 @@ export function beatTitles(beats: AdBeat[], seconds: number): SceneTitle[] {
 export function textLang(text: string, fallback: AdLang): AdLang {
   const letters = [...text].filter((c) => /\p{L}/u.test(c));
   if (letters.length === 0) return fallback;
-  const arabic = letters.filter((c) => /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(c)).length;
+  // Arabic letters, and their joined (presentation) forms as some PDFs keep them.
+  const arabic = letters.filter((c) => /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(c)).length;
   return arabic * 2 >= letters.length ? "ar" : "en";
 }
 
@@ -508,3 +553,204 @@ export function brollStretch(tl: Timeline, selected: Id[]): [number, number] | n
   const b = Math.max(...clips.map((c) => c.start + c.duration));
   return [a / TICKS_PER_SECOND, b / TICKS_PER_SECOND];
 }
+
+// ---- My screen (a screen recording) ----
+
+/** The box a recording `shape` wide over high takes on a frame: as wide as
+ * fits with a margin, a little below the middle (room for a title above). */
+export function screenBox(frame: Frame, shape: number): WaveBox {
+  const r = shape > 0 ? shape : 16 / 9;
+  const margin = frame.w > frame.h ? 0.12 : 0.05;
+  let w = 1 - margin * 2;
+  let h = (w * frame.w) / r / frame.h;
+  if (h > 0.7) {
+    h = 0.7;
+    w = (h * frame.h * r) / frame.w;
+  }
+  const y = Math.min(Math.max(0.56 - h / 2, 0.18), 1 - h - 0.04);
+  const round = (x: number) => Math.round(x * 10000) / 10000;
+  return { x: round((1 - w) / 2), y: round(y), w: round(w), h: round(h) };
+}
+
+/** A screen recording as a scene: framed on the video's colours with a title
+ * above (the usual look), or over the whole frame. As B-roll on top of a
+ * filmed video it is silent, so the filmed voice carries on. */
+export function screenPlan(c: Common & { video: Voice; shape: number; look: SceneLook; frame: Frame; title?: string; muted?: boolean }): ScenePlan {
+  const plan = empty(c.place);
+  const seconds = c.video.seconds;
+  const volume = c.muted ? 0 : 1;
+  const framed = c.look.photo !== "fill";
+  plan.scenes.push({
+    seconds,
+    background: { kind: "gradient", ...c.look.colours },
+    motion: [],
+    clip: { path: c.video.path, from: 0, box: framed ? screenBox(c.frame, c.shape) : null, round: framed ? 0.04 : 0, volume },
+  });
+  const title = c.title?.trim();
+  if (title) plan.titles.push({ text: title, start: 0, seconds: framed ? seconds : Math.min(4, seconds), look: framed ? "banner" : "hook", motion: "fade" });
+  return plan;
+}
+
+// ---- A PDF or slides ----
+
+/** The words for a number of pages: Arabic has its own forms for 1, 2,
+ * 3 to 10 and 11 or more. */
+export function pagesKey(n: number): "nfPdfPage1" | "nfPdfPage2" | "nfPdfPages" | "nfPdfPagesMany" {
+  if (n === 1) return "nfPdfPage1";
+  if (n === 2) return "nfPdfPage2";
+  return n >= 3 && n <= 10 ? "nfPdfPages" : "nfPdfPagesMany";
+}
+
+/** The most pages one video takes (the rest are left out, and the panel says so). */
+export const MAX_PDF_PAGES = 60;
+
+/** Page numbers from "2-5, 8" (counted from 1, within `pages`, in order,
+ * each once); every page when nothing usable is typed. */
+export function pageRange(text: string, pages: number, most = MAX_PDF_PAGES): number[] {
+  const out: number[] = [];
+  const add = (n: number) => out.length < most && n >= 1 && n <= pages && !out.includes(n) && out.push(n);
+  const digits = text.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660));
+  for (const part of digits.split(/[,،;\s]+/).filter(Boolean)) {
+    const m = /^(\d+)\s*[-–—]\s*(\d+)$/.exec(part);
+    if (m) {
+      const [a, b] = [Number(m[1]), Number(m[2])];
+      for (let n = Math.min(a, b); n <= Math.max(a, b) && n <= pages && out.length < most; n++) add(n);
+    } else if (/^\d+$/.test(part)) add(Number(part));
+  }
+  return out.length ? out : Array.from({ length: Math.min(pages, most) }, (_, i) => i + 1);
+}
+
+/** What is read aloud for each page: the person's notes (one paragraph per
+ * page, blank lines between) where given, else the page's own words. */
+export function pageScripts(texts: string[], notes: string): string[] {
+  const own = notes.split(/\r?\n\s*\r?\n/).map((p) => p.replace(/\s+/g, " ").trim());
+  return texts.map((t, i) => own[i] || t.replace(/\s+/g, " ").trim());
+}
+
+/** Slides: each page a scene, whole on the video's colours or filling the
+ * frame, with a slow zoom when asked; read aloud page by page. */
+export function slidesPlan(c: Common & { pages: string[]; look: SceneLook; zoom: boolean; voices?: (Voice | null)[]; seconds?: number }): ScenePlan {
+  const plan = empty(c.place);
+  let at = 0;
+  c.pages.forEach((page, i) => {
+    const voice = c.voices?.[i] ?? null;
+    const seconds = voice ? voice.seconds + GAP : (c.seconds ?? 4);
+    const background: Background = c.look.photo === "fill" ? { kind: "photo", path: page } : { kind: "framed", path: page, ...c.look.colours, size: 0.92, y: 0.5 };
+    plan.scenes.push({ seconds, background, motion: c.zoom ? kenBurns(seconds, i) : drift(seconds), fade: i > 0 });
+    if (voice) plan.audio.push({ path: voice.path, start: at, mark: voice.mark ?? null });
+    at += seconds;
+  });
+  return plan;
+}
+
+// ---- Free stock ----
+
+const STOP = new Set(
+  "the a an and or but of to in on at for with from by is are was were be been it this that these those your you my our their his her its as into how what why when who which not no do does can will just than then so very more most about over".split(" ").concat(
+    "في من على إلى عن مع هذا هذه ذلك التي الذي الذين هو هي هم أن إن كان كانت قد لا ما لم لن ثم أو بل كل بعض عند حتى إذا كيف لماذا متى".split(" "),
+  ),
+);
+
+/** Words to search free pictures for: the longest few that say something
+ * (no "the", "في"), in the order written. */
+export function stockQuery(text: string, most = 3): string {
+  const words = text
+    .toLowerCase()
+    .replace(/[\u064B-\u0652\u0670]/g, "")
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((w) => w.length >= 3 && !STOP.has(w) && !/^\d+$/.test(w));
+  const unique = [...new Set(words)];
+  const keep = new Set([...unique].sort((a, b) => b.length - a.length).slice(0, most));
+  return unique.filter((w) => keep.has(w)).join(" ");
+}
+
+/** A picture found online put behind scenes in turn, each with its credit. */
+export function withStock(plan: ScenePlan, pictures: { path: string; credit: Credit; seconds?: number }[], look: SceneLook): ScenePlan {
+  if (pictures.length === 0) return plan;
+  // A clip found online plays on from scene to scene, silent, over the whole frame.
+  const used = new Map<string, number>();
+  return {
+    ...plan,
+    scenes: plan.scenes.map((s, i) => {
+      if (s.clip || s.background.kind !== "gradient") return s;
+      const p = pictures[i % pictures.length];
+      if (p.seconds && p.seconds > 0) {
+        const at = used.get(p.path) ?? 0;
+        const from = at + s.seconds <= p.seconds ? at : 0;
+        used.set(p.path, from + s.seconds);
+        return { ...s, clip: { path: p.path, from: Math.round(from * 1000) / 1000, box: null, volume: 0 }, credit: p.credit };
+      }
+      const background: Background = look.photo === "fill" ? { kind: "photo", path: p.path } : look.photo === "whole" ? { kind: "framed", path: p.path, ...look.colours, size: 0.82, y: 0.45 } : { kind: "blur", path: p.path };
+      return { ...s, background, credit: p.credit };
+    }),
+  };
+}
+
+/** A countdown's numbers: 3, 2, 1. */
+export const countdownSteps = (from: number) => Array.from({ length: Math.max(0, from) }, (_, i) => from - i);
+
+/** A recording's length: what the file says, else the recorder's own clock
+ * (never the sound, which a screen recording may not have); 0 when neither
+ * knows. */
+export function recordingSeconds(fromFile: number, fromClock?: number): number {
+  if (Number.isFinite(fromFile) && fromFile > 0) return fromFile;
+  return fromClock && Number.isFinite(fromClock) && fromClock > 0 ? fromClock : 0;
+}
+
+/** How long a recording has run, "m:ss". */
+export function recordClock(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+// ---- Numbers (charts) ----
+
+/** Charts as scenes: one chart, or one big number per row, each drawn on
+ * the device; the title is part of the chart, so no words go on top. */
+export function chartPlan(c: Common & { chart: ChartSpec; look: SceneLook; seconds?: number }): ScenePlan {
+  const plan = empty(c.place);
+  chartScenes(c.chart).forEach((chart, i) => {
+    const seconds = c.seconds ?? chartSeconds(chart);
+    plan.scenes.push({ seconds, background: { kind: "gradient", ...c.look.colours }, motion: [], fade: i > 0, draw: { kind: "chart", chart } });
+  });
+  return plan;
+}
+
+// ---- Whiteboard ----
+
+/** A picture drawn on a board, line by line. With a voice, its parts are
+ * read one after another and each draws its share while it is said (on a
+ * new video the words are captions too); without, it takes `seconds`. */
+export function boardPlan(c: Common & {
+  strokes: Stroke[]; look: BoardLook; box: WaveBox; pen: boolean; photo: string | null; lines?: string[]; voices?: (Voice | null)[]; own?: Voice | null; seconds: number;
+}): ScenePlan {
+  const plan = empty(c.place);
+  const lines = c.lines ?? [];
+  let parts: VoicePart[] = [];
+  let seconds = c.seconds;
+  if (c.own) {
+    parts = [{ start: 0, end: c.own.seconds, words: Math.max(1, lines.join(" ").split(/\s+/).filter(Boolean).length) }];
+    seconds = c.own.seconds + GAP * 2;
+    plan.audio.push({ path: c.own.path, start: 0, lines: isNew(c) ? lines : [], hear: isNew(c) && lines.length > 0, language: c.lang, mark: c.own.mark ?? null });
+  } else if (c.voices?.some(Boolean)) {
+    parts = voiceParts(lines, c.voices.map((v) => v?.seconds ?? null), GAP);
+    let at = 0;
+    c.voices.forEach((v, i) => {
+      if (!v) return;
+      plan.audio.push({ path: v.path, start: Math.round(at * 1000) / 1000, lines: isNew(c) ? [lines[i]] : [], hear: isNew(c), language: c.lang, mark: v.mark ?? null });
+      at += v.seconds + GAP;
+    });
+    seconds = Math.max(at + GAP, 1);
+  }
+  plan.scenes.push({
+    seconds,
+    background: { kind: "gradient", top: c.look.back, bottom: c.look.back },
+    motion: [],
+    draw: { kind: "board", strokes: c.strokes, parts, look: c.look, box: c.box, pen: c.pen, photo: c.photo, rtl: c.lang === "ar" },
+  });
+  if (isNew(c) && parts.length) plan.captions = { ...sceneCaptions("line", "kinetic", c.font), place: "bottom" };
+  return plan;
+}
+
+/** Icons put on a plan's scenes. */
+export const withIcons = (plan: ScenePlan, stickers: SceneSticker[]): ScenePlan => (stickers.length ? { ...plan, stickers: [...(plan.stickers ?? []), ...stickers] } : plan);

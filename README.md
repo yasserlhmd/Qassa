@@ -99,6 +99,7 @@ Qassa is free software under the **GNU General Public License v3.0 or later**. S
 Bundled third-party pieces:
 - Cairo font (captions), SIL Open Font License 1.1
 - Twemoji stickers, CC-BY 4.0, by Twitter, Inc and contributors
+- Tabler Icons (a curated set of moving line icons), MIT, by Paweł Kuna; licence in `crates/qassa-engine/assets/icons/LICENSE`
 - SeetaFace face model (via rustface), BSD-2-Clause
 - RNNoise model (via nnnoiseless), BSD-3-Clause
 

@@ -223,3 +223,29 @@ export const BulbIcon = (p: { size?: number }) => (
     <path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z" />
   </Svg>
 );
+export const ScreenIcon = (p: { size?: number }) => (
+  <Svg size={p.size ?? 16}>
+    <rect x="2" y="4" width="20" height="13" rx="2" />
+    <path d="M8 21h8M12 17v4" />
+    <circle cx="12" cy="10.5" r="2.5" />
+  </Svg>
+);
+export const PageIcon = (p: { size?: number }) => (
+  <Svg size={p.size ?? 16}>
+    <path d="M6 2h9l5 5v15H6z" />
+    <path d="M15 2v5h5M9 12h8M9 16h8" />
+  </Svg>
+);
+export const ChartIcon = (p: { size?: number }) => (
+  <Svg size={p.size ?? 16}>
+    <path d="M4 20h16" />
+    <path d="M7 16v-5M12 16V6M17 16v-8" />
+  </Svg>
+);
+export const BoardIcon = (p: { size?: number }) => (
+  <Svg size={p.size ?? 16}>
+    <rect x="3" y="4" width="18" height="12" rx="1.5" />
+    <path d="M8 20l4-4 4 4" />
+    <path d="M7 12c2-3 3 1 5-2s3 1 5-1" />
+  </Svg>
+);

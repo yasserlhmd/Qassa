@@ -80,6 +80,7 @@ fn random_command(r: &mut Lcg, tl: &Timeline, n: usize) -> Command {
                 duration: r.secs(3.0),
                 animate: None,
                 pin: Default::default(),
+                colour: None,
             },
         },
         10 => Command::AddOverlay {

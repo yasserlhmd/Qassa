@@ -643,6 +643,7 @@ mod tests {
             duration: secs(2.0),
             animate: None,
             pin: Default::default(),
+            colour: None,
         });
         tl.titles.push(title("t1", "Note", TitleLook::Note));
         let input = PostInput {

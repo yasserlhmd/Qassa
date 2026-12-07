@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { api, checksApi } from "../api";
 import { LangContext, useT, type Key } from "../i18n";
 import { num } from "../adsMath";
-import { creditText, creditsNeeded, fixesCurrent, licenceItem, readyCheckOff, setReadyCheckOff, sortItems } from "../checkMath";
+import { creditText, creditsNeeded, fixesCurrent, licenceItem, readyCheckOff, setReadyCheckOff, shareAlikeItem, sortItems, stockUsed } from "../checkMath";
 import type { LibraryItem, PostItem, PostReport, Snapshot, Time } from "../types";
 import { CheckIcon } from "./Icons";
 
@@ -68,7 +68,8 @@ export function ReadyCheckPanel(p: {
   }, [p.snap.revision, p.whereTo]);
   useEffect(() => () => onReport.current(null), []);
 
-  const items = report ? sortItems([...report.items, licenceItem(p.snap.timeline, library)]) : [];
+  const sa = shareAlikeItem(p.snap.timeline);
+  const items = report ? sortItems([...report.items, licenceItem(p.snap.timeline, library), ...(sa ? [sa] : [])]) : [];
   // Fixes are worked out from the checked version: after an edit they wait
   // for the check to catch up, so they never put older words back.
   const current = report !== null && fixesCurrent(checkedAt, p.snap.revision);
@@ -77,7 +78,7 @@ export function ReadyCheckPanel(p: {
   async function fix(item: PostItem) {
     try {
       if (item.code === "licences") {
-        await navigator.clipboard?.writeText(creditText(creditsNeeded(p.snap.timeline, library), lang));
+        await navigator.clipboard?.writeText(creditText(creditsNeeded(p.snap.timeline, library), lang, stockUsed(p.snap.timeline)));
         setCopied(true);
         return;
       }
@@ -131,6 +132,18 @@ export function ReadyCheckPanel(p: {
                 <div className="ready-text" dir="auto">
                   {text(i)}
                 </div>
+                {i.code === "licences" && !i.ok && (
+                  <ul className="ready-credits">
+                    {creditText(creditsNeeded(p.snap.timeline, library), lang, stockUsed(p.snap.timeline))
+                      .split("\n")
+                      .filter(Boolean)
+                      .map((line) => (
+                        <li key={line} dir="auto" data-testid="ready-credit">
+                          <bdi>{line}</bdi>
+                        </li>
+                      ))}
+                  </ul>
+                )}
                 {!i.ok && (
                   <div className="ready-actions">
                     {(i.fix || i.code === "licences") && (
