@@ -934,16 +934,6 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
               <span>{t("style")}</span>
             </button>
             <button
-              className={panel === "stage3d" ? "soft icon-text wide-label active" : "soft icon-text wide-label"}
-              onClick={() => togglePanel("stage3d")}
-              title={t("scene3dHint")}
-              aria-pressed={panel === "stage3d"}
-              data-testid="scene3d"
-            >
-              <PersonIcon />
-              <span>{t("scene3d")}</span>
-            </button>
-            <button
               className={panel === "shorts" ? "soft icon-text active" : "soft icon-text"}
               onClick={() => togglePanel("shorts")}
               disabled={empty}
@@ -1059,6 +1049,7 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
           onChange={onClipChange}
           marks={marks}
           onRun={run}
+          onPickStage={() => setPanel("stage3d")}
           onPickSticker={(id, at) => {
             setSticker(id);
             seek(at);

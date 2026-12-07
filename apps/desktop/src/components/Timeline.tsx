@@ -30,6 +30,8 @@ interface Props {
   onTransition?: (into: Id, transition: Transition | null, everywhere: boolean) => void;
   /** A sticker mark was clicked: select it and go to where it starts. */
   onPickSticker?: (id: Id, at: Time) => void;
+  /** A 3D scene's mark was pressed: open its panel. */
+  onPickStage?: (at: Time) => void;
   /** Rename or remove markers. */
   onRun?: (c: Command) => void;
 }
@@ -172,7 +174,10 @@ export function Timeline(p: Props) {
                   className="stage-mark"
                   style={{ left: px(st.start), width: Math.max(18, px(st.duration)) }}
                   onPointerDown={(e) => e.stopPropagation()}
-                  onClick={() => p.onSeek(st.start)}
+                  onClick={() => {
+                    p.onSeek(st.start);
+                    p.onPickStage?.(st.start);
+                  }}
                   data-testid="stage-mark"
                 >
                   3D
