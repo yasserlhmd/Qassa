@@ -7,13 +7,49 @@ import { pickFile } from "../pick";
 import { PARTICLE_KINDS, groupOf, type Asset, type Clip, type Command, type Id, type Particles, type PluginInfo, type PluginUse, type Snapshot, type Time } from "../types";
 import { MoreOptions } from "./MoreOptions";
 
-/** "Particles": confetti, snow, sparkles over the picture from the
- * playhead, or the ones showing there changed. Each change is one undo step. */
-export function ParticlesControl(p: { particles: Particles[]; playhead: Time; end: Time; onRun: (c: Command) => Promise<void> | void }) {
+type ParticlesProps = { particles: Particles[]; playhead: Time; end: Time; onRun: (c: Command) => Promise<void> | void };
+type PluginsProps = { clip: Clip | null; asset: Asset | undefined; onRun: (c: Command) => Promise<void> | void; onError: (e: unknown) => void };
+type GroupProps = { selected: Clip[]; snap: Snapshot; update: (s: Snapshot) => void; onError: (e: unknown) => void; onPicked: (ids: Id[]) => void };
+
+/** "Effects": one button for the rarer picture tools, so the tool bar stays
+ * one row on small windows. Particles and Plugins are tabs; Group or
+ * Ungroup acts on the clips picked on the timeline. */
+export function EffectsControl(p: { particles: ParticlesProps; plugins: PluginsProps; group: GroupProps }) {
   const t = useT();
   const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState<"particles" | "plugins">("particles");
   const box = useRef<HTMLDivElement>(null);
   useDismiss(open, box, () => setOpen(false));
+  const shown = tab === "plugins" && !p.plugins.clip ? "particles" : tab;
+  const busy = !!particlesAt(p.particles.particles, p.particles.playhead) || !!p.plugins.clip?.plugins?.length;
+  return (
+    <div className="volume" ref={box}>
+      <button className={open || busy ? "soft icon-text active" : "soft icon-text"} onClick={() => setOpen((o) => !o)} title={t("effectsHint")} aria-expanded={open} data-testid="effects">
+        <b className="glyph" aria-hidden>✦</b>
+        <span>{t("effects")}</span>
+      </button>
+      {open && (
+        <div className="volume-pop effects-pop" role="dialog" aria-label={t("effects")} data-testid="effects-pop">
+          <div className="tabs" role="tablist">
+            <button role="tab" aria-selected={shown === "particles"} className={shown === "particles" ? "on" : ""} onClick={() => setTab("particles")} title={t("particlesHint")} data-testid="particles">
+              {t("particles")}
+            </button>
+            <button role="tab" aria-selected={shown === "plugins"} className={shown === "plugins" ? "on" : ""} onClick={() => setTab("plugins")} disabled={!p.plugins.clip} title={t("pluginsHint")} data-testid="plugins">
+              {t("plugins")}
+            </button>
+          </div>
+          {shown === "particles" ? <ParticlesBody {...p.particles} /> : <PluginsBody {...p.plugins} />}
+          <GroupButton {...p.group} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Particles: confetti, snow, sparkles over the picture from the playhead,
+ * or the ones showing there changed. Each change is one undo step. */
+function ParticlesBody(p: ParticlesProps) {
+  const t = useT();
   const here = particlesAt(p.particles, p.playhead);
   const [amount, setAmount] = useState<number | null>(null);
   const [wind, setWind] = useState<number | null>(null);
@@ -23,13 +59,7 @@ export function ParticlesControl(p: { particles: Particles[]; playhead: Time; en
   }, [here?.id, here?.amount, here?.wind]);
   const edit = (change: Partial<Particles>) => here && p.onRun({ command: "editParticles", particles: { ...here, ...change } });
   return (
-    <div className="volume" ref={box}>
-      <button className={open || here ? "soft icon-text active" : "soft icon-text"} onClick={() => setOpen((o) => !o)} title={t("particlesHint")} aria-expanded={open} data-testid="particles">
-        <b className="glyph" aria-hidden>✦</b>
-        <span>{t("particles")}</span>
-      </button>
-      {open && (
-        <div className="volume-pop particles-pop" role="dialog" aria-label={t("particles")} data-testid="particles-pop">
+        <div className="effects-body" data-testid="particles-pop">
           <div className="field-label">{here ? t("particlesHere") : t("particlesAdd")}</div>
           <div className="chips">
             {PARTICLE_KINDS.map((k) => (
@@ -65,29 +95,21 @@ export function ParticlesControl(p: { particles: Particles[]; playhead: Time; en
           )}
           <p className="panel-note">{t("particlesNote")}</p>
         </div>
-      )}
-    </div>
   );
 }
 
-/** "Plugins" for one clip: effects made by anyone, run sealed off from the
+/** Plugins for one clip: effects made by anyone, run sealed off from the
  * rest of the computer. Sound ones for clips with sound, picture ones for
  * clips with a picture. Each change is one undo step. */
-export function PluginsControl(p: { clip: Clip | null; asset: Asset | undefined; onRun: (c: Command) => Promise<void> | void; onError: (e: unknown) => void }) {
+function PluginsBody(p: PluginsProps) {
   const t = useT();
-  const [open, setOpen] = useState(false);
   const [all, setAll] = useState<PluginInfo[]>([]);
   const [draft, setDraft] = useState<Record<string, number>>({});
   const [installed, setInstalled] = useState<string | null>(null);
-  const box = useRef<HTMLDivElement>(null);
-  useDismiss(open, box, () => setOpen(false));
   const { onError } = p;
   useEffect(() => {
-    if (open) api.listPlugins().then(setAll).catch(onError);
-  }, [open, onError]);
-  useEffect(() => {
-    if (!p.clip) setOpen(false);
-  }, [p.clip]);
+    api.listPlugins().then(setAll).catch(onError);
+  }, [onError]);
   const used = p.clip?.plugins ?? [];
   const key = JSON.stringify(used);
   useEffect(() => setDraft({}), [key]);
@@ -110,13 +132,7 @@ export function PluginsControl(p: { clip: Clip | null; asset: Asset | undefined;
   }
 
   return (
-    <div className="volume" ref={box}>
-      <button className={open || used.length ? "soft icon-text active" : "soft icon-text"} onClick={() => setOpen((o) => !o)} disabled={!p.clip} title={t("pluginsHint")} aria-expanded={open} data-testid="plugins">
-        <b className="glyph" aria-hidden>⧉</b>
-        <span>{t("plugins")}</span>
-      </button>
-      {open && p.clip && (
-        <div className="volume-pop plugins-pop" role="dialog" aria-label={t("plugins")} data-testid="plugins-pop">
+        <div className="effects-body" data-testid="plugins-pop">
           {used.map((u, i) => {
             const m = info(u.id);
             if (!m) return (
@@ -168,14 +184,12 @@ export function PluginsControl(p: { clip: Clip | null; asset: Asset | undefined;
             <p className="panel-note">{t("pluginSafe")}</p>
           </MoreOptions>
         </div>
-      )}
-    </div>
   );
 }
 
 /** "Group" folds the selected clips into one nested clip (coloured, moved
  * and trimmed as one); on a group, "Ungroup" opens it back out. */
-export function GroupControl(p: { selected: Clip[]; snap: Snapshot; update: (s: Snapshot) => void; onError: (e: unknown) => void; onPicked: (ids: Id[]) => void }) {
+function GroupButton(p: GroupProps) {
   const t = useT();
   const one = p.selected.length === 1 ? p.selected[0] : null;
   const isGroup = !!one && !!groupOf(p.snap.timeline.assets[one.asset]);
@@ -201,7 +215,7 @@ export function GroupControl(p: { selected: Clip[]; snap: Snapshot; update: (s: 
     }
   }
   return (
-    <button className="soft icon-text" disabled={busy || p.selected.length === 0} onClick={go} title={isGroup ? t("ungroupHint") : t("groupHint")} data-testid={isGroup ? "ungroup" : "group"}>
+    <button className="soft icon-text keep-label effects-group" disabled={busy || p.selected.length === 0} onClick={go} title={isGroup ? t("ungroupHint") : t("groupHint")} data-testid={isGroup ? "ungroup" : "group"}>
       <b className="glyph" aria-hidden>{isGroup ? "⊟" : "⊞"}</b>
       <span>{isGroup ? t("ungroup") : t("group")}</span>
     </button>

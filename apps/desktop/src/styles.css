@@ -543,6 +543,9 @@ button.danger { color: #e5484d; }
   .controls-side:not(.controls-end) .icon-text { padding-inline: 8px; gap: 6px; }
   .controls-end .icon-text:not(.keep-label) > span { display: none; }
   .controls-center { gap: 8px; }
+  /* With More tools open the extra tools on the left are icons only too
+     (names stay as tooltips), so nothing runs under the play button. */
+  .controls-side:not(.controls-end) .tools-extra .icon-text:not(.keep-label) > span { display: none; }
 }
 /* Ten tools on the left: below 1366 px Vertical and Background show only
    their icons (their names stay as tooltips). */
@@ -1143,13 +1146,12 @@ button.mini-btn { padding: 4px 8px; font-size: 12px; }
 .colour-step-name { flex: 1; font-size: 13px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .colour-step-head button { padding: 4px 8px; font-size: 12px; }
 .colour-step input[type="range"] { width: 100%; accent-color: var(--accent); }
-.particles-pop, .plugins-pop { flex-direction: column; align-items: stretch; width: 320px; gap: 10px; box-sizing: border-box; }
+.effects-pop { flex-direction: column; align-items: stretch; width: 320px; gap: 10px; box-sizing: border-box; }
+.effects-body { display: flex; flex-direction: column; gap: 10px; }
+.effects-group { align-self: flex-start; }
 .chip-note { font-size: 11px; color: var(--muted); margin-inline-start: 4px; }
 .pin-pick-layer { position: absolute; z-index: 6; cursor: crosshair; background: rgb(0 0 0 / 0.15); display: flex; align-items: flex-start; justify-content: center; }
 .pin-pick-note { margin-top: 12px; padding: 6px 12px; border-radius: 999px; background: var(--surface-2); color: var(--text); font-size: 13px; box-shadow: 0 6px 18px rgb(0 0 0 / 0.4); pointer-events: none; }
-/* With More tools open the right-hand tools may need two rows on smaller
-   windows: they wrap instead of running under the play button. */
-.controls-end { flex-wrap: wrap; row-gap: 6px; }
 .icon-text .glyph { font-weight: 400; font-size: 17px; line-height: 1; width: 18px; text-align: center; }
 /* No filming */
 .nf-haves { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }

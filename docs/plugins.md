@@ -1,6 +1,6 @@
 # Plugins
 
-A plugin is a small sound or picture effect that anyone can write and share. Qassa comes with four (Echo, Bit crusher, Poster and Old TV), and you can add more from **More tools → Plugins → More options → Add a plugin**, or ask Qassa: "add an echo", "old TV look", "use the plugin Glow".
+A plugin is a small sound or picture effect that anyone can write and share. Qassa comes with four (Echo, Bit crusher, Poster and Old TV), and you can add more from **More tools → Effects → Plugins → Install plugins**, or ask Qassa: "add an echo", "old TV look", "use the plugin Glow".
 
 Plugins are safe to try. Each one runs in a sealed box: it can't read your files, use the network or reach anything else on your computer, and if it is too slow or breaks, Qassa stops it and plays the clip without it. The same plugin works on Linux, Windows, macOS, Android and iPhone.
 

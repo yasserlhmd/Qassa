@@ -2849,7 +2849,8 @@ test("seven pro tools by hand and by asking: speed curve, 3D, colour steps, part
   await browser.waitUntil(async () => !((await all()).find((c) => c.id === main.id)?.look?.nodes ?? []).length, { timeoutMsg: "steps not removed" });
   await browser.keys("Escape");
 
-  // 4. Particles from the playhead, then changed and removed.
+  // 4. Particles from the playhead, then changed and removed (under Effects).
+  await browser.$('[data-testid="effects"]').click();
   await browser.$('[data-testid="particles"]').click();
   await browser.$('[data-particles="confetti"]').click();
   await browser.waitUntil(async () => ((await project()).timeline.particles ?? []).length === 1, { timeoutMsg: "no particles" });
@@ -2863,6 +2864,7 @@ test("seven pro tools by hand and by asking: speed curve, 3D, colour steps, part
 
   // 5. Plugins: Old TV on the picture, Echo on the sound.
   await browser.$(`[data-clip-id="${main.id}"]`).click();
+  await browser.$('[data-testid="effects"]').click();
   await browser.$('[data-testid="plugins"]').click();
   await browser.$('[data-plugin-add="qassa.scanlines"]').click();
   await browser.waitUntil(async () => ((await all()).find((c) => c.id === main.id)?.plugins ?? []).some((u) => u.id === "qassa.scanlines"), { timeoutMsg: "no Old TV" });
@@ -2884,6 +2886,7 @@ test("seven pro tools by hand and by asking: speed curve, 3D, colour steps, part
     el.dispatchEvent(new PointerEvent("pointerdown", at));
     window.dispatchEvent(new PointerEvent("pointerup", at));
   }, top.id);
+  await browser.$('[data-testid="effects"]').click();
   await browser.$('[data-testid="group"]').click();
   await browser.waitUntil(async () => Object.keys((await project()).timeline.groups ?? {}).length === 1 && (await all()).length === 1, { timeoutMsg: "the clips did not group" });
   assert.equal(await undoText(), "Undo group");

@@ -22,7 +22,7 @@ import { Tips } from "./Tips";
 import { PlayClock } from "../playClock";
 import { VolumeControl } from "./Volume";
 import { SpeedControl } from "./Speed";
-import { GroupControl, ParticlesControl, PluginsControl } from "./Advanced";
+import { EffectsControl } from "./Advanced";
 import { MotionControl } from "./Motion";
 import { CropControl } from "./Crop";
 import { LayoutControl } from "./Layout";
@@ -1017,9 +1017,11 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
               onError={onError}
             />
             <MotionControl clip={motionClip} hasWords={Object.keys(tl.transcripts ?? {}).length > 0} playhead={playhead} onRun={run} onSeek={seek} />
-            <ParticlesControl particles={tl.particles ?? []} playhead={playhead} end={timelineEnd(tl)} onRun={run} />
-            <PluginsControl clip={pluginClip} asset={pluginClip ? tl.assets[pluginClip.asset] : undefined} onRun={run} onError={onError} />
-            <GroupControl selected={pickedClips} snap={snap} update={update} onError={onError} onPicked={setSelected} />
+            <EffectsControl
+              particles={{ particles: tl.particles ?? [], playhead, end: timelineEnd(tl), onRun: run }}
+              plugins={{ clip: pluginClip, asset: pluginClip ? tl.assets[pluginClip.asset] : undefined, onRun: run, onError }}
+              group={{ selected: pickedClips, snap, update, onError, onPicked: setSelected }}
+            />
           </span>
           <SpeedControl
             clips={speedClips}
