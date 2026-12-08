@@ -21,5 +21,7 @@
     "noFallthroughCasesInSwitch": true
   },
   "include": ["src"],
+  /* The browser version is checked on its own (tsconfig.web.json): it needs the engine built for the browser first. */
+  "exclude": ["src/web"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

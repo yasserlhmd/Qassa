@@ -1,5 +1,6 @@
 # The GitHub Pages site https://yasserlhmd.github.io/Qassa/ :
 #   /          the download page (site/)
+#   /app/      Qassa in the browser (put there by web.yml, kept here)
 #   /flatpak/  QASSA'S OWN FLATPAK REPOSITORY (not Flathub), built here from
 #              packaging/flatpak/io.github.yasserlhmd.Qassa.yml and signed with our GPG key.
 #
@@ -120,6 +121,11 @@ jobs:
             git archive FETCH_HEAD flatpak | tar -x -C out
           else
             echo "No Flatpak repository yet (publish a release or run with 'flatpak' ticked)."
+          fi
+      - name: Keep the browser version (web.yml puts it in app/)
+        run: |
+          if git fetch --depth 1 origin gh-pages 2>/dev/null && git cat-file -e FETCH_HEAD:app 2>/dev/null; then
+            git archive FETCH_HEAD app | tar -x -C out
           fi
       - name: Push to gh-pages as one fresh commit
         env:

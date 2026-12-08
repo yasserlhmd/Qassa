@@ -199,15 +199,41 @@
     },
     {
       "order": 16,
-      "id": "Web",
-      "name": "Qassa in the browser",
-      "name_ar": "قصّة في المتصفح",
-      "phase": "Web and beyond",
+      "id": "web-1",
+      "name": "Qassa in the browser (preview)",
+      "name_ar": "قصّة في المتصفح (نسخة تجريبية)",
+      "phase": "Web",
+      "platform": "web",
+      "weight": 3,
+      "status": "building",
+      "percent": 70,
+      "summary": "Same screens and same Rust engine (WebAssembly) in the browser, files stay on the device: new video, add clips, preview, playback, cuts, text, colour, checks, MP4 export (WebCodecs), videos kept in the browser. Link on GitHub Pages /Qassa/app/",
+      "waiting_on": ""
+    },
+    {
+      "order": 17,
+      "id": "web-2",
+      "name": "Web editor: the everyday tools",
+      "name_ar": "محرر الويب: الأدوات اليومية",
+      "phase": "Web",
+      "platform": "web",
+      "weight": 3,
+      "status": "next",
+      "percent": 0,
+      "summary": "Captions from speech in the browser (Whisper on WebGPU), Ask Qassa with your own key, No filming scenes, voice-over from the microphone, faster export, install as an app (PWA) and work offline",
+      "waiting_on": ""
+    },
+    {
+      "order": 18,
+      "id": "web-3",
+      "name": "Full Qassa on the web",
+      "name_ar": "قصّة كاملة على الويب",
+      "phase": "Web",
       "platform": "web",
       "weight": 4,
       "status": "later",
       "percent": 0,
-      "summary": "The app in the browser, no server; B-roll, direct posting, plugins",
+      "summary": "On-device AI on WebGPU (clean voice, background, shorts, AI pack where it fits), Your devices sync in the browser, direct posting, plugins, phone browsers, then the web becomes a full Qassa next to desktop and mobile. Still no server: files never leave the device",
       "waiting_on": ""
     }
   ]

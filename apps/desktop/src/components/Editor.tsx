@@ -8,7 +8,7 @@ import { api, type Cleanup, type ExportDone, type ExportPlan, type Span } from "
 import { ExportButton } from "./ExportChoices";
 import { nextStep, type Step, type StepKind } from "../nextStep";
 import { shortSeconds } from "../textMath";
-import { exportNote, isAndroid, isIos } from "../platform";
+import { exportNote, isAndroid, isIos, offered } from "../platform";
 import { LangContext, undoText, useT } from "../i18n";
 import { splitTargets } from "../timelineMath";
 import type { Command, Id, Snapshot, Time } from "../types";
@@ -711,13 +711,15 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
               <span className="empty-title">{busy ? t("importing") : t("dropTitle")}</span>
               <span className="empty-sub">{t("dropSub")}</span>
             </button>
-            <button className="empty-3d soft" onClick={() => setPanel("stage3d")} disabled={busy} data-testid="empty-3d">
-              <PersonIcon />
-              <span className="empty-3d-text">
-                <span className="empty-title">{t("scene3dEmpty")}</span>
-                <span className="empty-sub">{t("scene3dEmptySub")}</span>
-              </span>
-            </button>
+            {offered("stage3d") && (
+              <button className="empty-3d soft" onClick={() => setPanel("stage3d")} disabled={busy} data-testid="empty-3d">
+                <PersonIcon />
+                <span className="empty-3d-text">
+                  <span className="empty-title">{t("scene3dEmpty")}</span>
+                  <span className="empty-sub">{t("scene3dEmptySub")}</span>
+                </span>
+              </button>
+            )}
           </div>
         ) : (
           <Preview
@@ -1102,7 +1104,7 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
           onChange={onClipChange}
           marks={marks}
           onRun={run}
-          onPickStage={() => setPanel("stage3d")}
+          onPickStage={offered("stage3d") ? () => setPanel("stage3d") : undefined}
           onPickSticker={(id, at) => {
             setSticker(id);
             seek(at);

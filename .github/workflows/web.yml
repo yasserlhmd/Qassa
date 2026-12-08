@@ -1,0 +1,98 @@
+# Qassa in the browser (a preview): builds the Rust engine for WebAssembly
+# and the web app, tests both, and on main publishes it to GitHub Pages at
+# https://yasserlhmd.github.io/Qassa/app/ (the app/ folder of the gh-pages
+# branch; pages.yml keeps that folder when it publishes the download site).
+name: Web
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: wasm32-unknown-unknown }
+      - uses: Swatinem/rust-cache@v2
+        with: { key: web }
+      - name: wasm-bindgen at the version in Cargo.lock
+        id: wb
+        run: echo "v=$(awk '/^name = "wasm-bindgen"$/{getline; gsub(/version = |"/,""); print; exit}' Cargo.lock)" >> "$GITHUB_OUTPUT"
+      - uses: taiki-e/install-action@v2
+        with: { tool: "wasm-bindgen@${{ steps.wb.outputs.v }}" }
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      # The engine's browser side, tested in WebAssembly (Node runs it).
+      - run: cargo test -p qassa-web --target wasm32-unknown-unknown
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm, cache-dependency-path: apps/desktop/pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile
+        working-directory: apps/desktop
+      - run: scripts/build-web.sh
+      - name: End-to-end test in Chromium (make, edit, export, reopen)
+        working-directory: apps/desktop
+        run: |
+          mkdir -p /tmp/pw && (cd /tmp/pw && npm init -y >/dev/null && npm install --no-save playwright@1 >/dev/null)
+          (cd /tmp/pw && npx playwright install --with-deps chromium)
+          NODE_PATH=/tmp/pw/node_modules pnpm e2e:web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qassa-web
+          path: apps/desktop/dist-web
+          retention-days: 7
+
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: qassa-web, path: app }
+      - name: Put the browser version in app/ on gh-pages, keeping the rest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir out
+          git init -q tmp && cd tmp
+          if git fetch -q --depth 1 "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages 2>/dev/null; then
+            git archive FETCH_HEAD | tar -x -C ../out
+          fi
+          cd ..
+          rm -rf out/app && cp -r app out/app
+          touch out/.nojekyll
+          cd out
+          git init -q -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Browser version from $GITHUB_SHA"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
+      - name: Is it live?
+        run: |
+          for i in $(seq 1 20); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' https://yasserlhmd.github.io/Qassa/app/ || true)
+            echo "try $i: $code"
+            [ "$code" = "200" ] && exit 0
+            sleep 30
+          done
+          echo "::warning::Not live yet. If it stays that way: Settings > Pages > Deploy from a branch > gh-pages / (root)."
