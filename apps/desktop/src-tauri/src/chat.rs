@@ -4,10 +4,11 @@
 //! with the same list of steps to choose from. Only the request's words
 //! are sent, never the video.
 
-use qassa_director::chat::{rules_plan, Plan};
+use qassa_director::chat::{rules_plan_with, Plan};
 use qassa_director::diagnose::{all_topics, rules_topics, Topics};
 use qassa_director::Thinker;
 use tauri::AppHandle;
+use tauri::Manager;
 
 #[tauri::command]
 pub async fn chat_plan(app: AppHandle, request: String) -> Result<Plan, String> {
@@ -44,7 +45,10 @@ fn thinker(app: &AppHandle) -> Option<Thinker> {
 }
 
 fn plan(app: &AppHandle, request: &str) -> Plan {
-    let rules = rules_plan(request);
+    let has_scene = app
+        .try_state::<std::sync::Mutex<qassa_engine::Engine>>()
+        .is_some_and(|e| !e.lock().unwrap_or_else(std::sync::PoisonError::into_inner).timeline().stages.is_empty());
+    let rules = rules_plan_with(request, has_scene);
     if rules.unknown.is_empty() || crate::shorts::fake() {
         return rules;
     }

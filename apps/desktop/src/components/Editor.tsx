@@ -13,8 +13,9 @@ import { LangContext, undoText, useT } from "../i18n";
 import { splitTargets } from "../timelineMath";
 import type { Command, Id, Snapshot, Time } from "../types";
 import { TICKS_PER_SECOND, fileName, formatClock, frameTicks, timelineEnd } from "../types";
-import { BackIcon, CaptionsIcon, CheckIcon, FolderIcon, PauseIcon, PlayIcon, PlusIcon, RedoIcon, ScissorsIcon, SparkIcon, TextIcon, TrashIcon, UndoIcon, TitleIcon, MusicIcon, ChatIcon, LibraryIcon, StyleIcon } from "./Icons";
+import { BackIcon, CaptionsIcon, CheckIcon, FolderIcon, PauseIcon, PlayIcon, PlusIcon, RedoIcon, ScissorsIcon, SparkIcon, TextIcon, TrashIcon, UndoIcon, TitleIcon, MusicIcon, ChatIcon, LibraryIcon, StyleIcon, PersonIcon } from "./Icons";
 import { StylePanel } from "./StylePanel";
+import { StagePanel } from "./StagePanel";
 import { ChatPanel } from "./Chat";
 import { Preview } from "./Preview";
 import { Timeline, type ClipChange } from "./Timeline";
@@ -86,7 +87,7 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
   const [dropping, setDropping] = useState(false);
   /** Export progress from 0 to 1, or null when no export is running. */
   const [exportProgress, setExportProgress] = useState<number | null>(null);
-  const [panel, setPanel] = useState<"captions" | "text" | "shorts" | "titles" | "music" | "library" | "style" | "chat" | "ready" | null>(null);
+  const [panel, setPanel] = useState<"captions" | "text" | "shorts" | "titles" | "music" | "library" | "style" | "chat" | "ready" | "stage3d" | null>(null);
   // v1.7: the ready-to-post check waits with the export it was opened for.
   const [pendingExport, setPendingExport] = useState<{ plan?: Omit<ExportPlan, "at"> } | null>(null);
   const [whereTo, setWhereTo] = useState("any");
@@ -103,7 +104,7 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
   // Suggestions belong to the video they were found in.
   useEffect(() => setShortsFound(null), [snap.projectPath]);
   const captionsOpen = panel === "captions";
-  const togglePanel = (which: "captions" | "text" | "shorts" | "titles" | "music" | "library" | "style" | "chat") => setPanel((o) => (o === which ? null : which));
+  const togglePanel = (which: "captions" | "text" | "shorts" | "titles" | "music" | "library" | "style" | "chat" | "stage3d") => setPanel((o) => (o === which ? null : which));
   const [exported, setExported] = useState<string | null>(null);
   const [exportedOnce, setExportedOnce] = useState(false);
   const [exportedFiles, setExportedFiles] = useState<string[]>([]);
@@ -560,7 +561,8 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
   }
   const stepMarks = step?.kind === "takes" ? cleanup?.takesAt : step?.kind === "pauses" ? cleanup?.pausesAt : step?.kind === "fillers" ? cleanup?.fillersAt : undefined;
 
-  const empty = tl.tracks.every((tr) => tr.clips.length === 0);
+  // A project of only 3D scenes is not empty: it plays and exports.
+  const empty = tl.tracks.every((tr) => tr.clips.length === 0) && !(tl.stages ?? []).length;
   const canCut = splitTargets(tl, playhead, selected).length > 0;
   // Clips the volume control acts on: selected ones that make sound.
   const selectedClips = tl.tracks
@@ -641,7 +643,6 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
         <button
           className={panel === "chat" ? "soft icon-text ask-qassa active" : "soft icon-text ask-qassa"}
           onClick={() => togglePanel("chat")}
-          disabled={empty}
           title={t("chatHint")}
           aria-pressed={panel === "chat"}
           data-testid="ask-qassa"
@@ -696,13 +697,22 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
 
       <main className="stage">
         {empty ? (
-          <button className="empty" onClick={() => chooseFiles()} disabled={busy}>
-            <span className="empty-plus">
-              <PlusIcon size={40} />
-            </span>
-            <span className="empty-title">{busy ? t("importing") : t("dropTitle")}</span>
-            <span className="empty-sub">{t("dropSub")}</span>
-          </button>
+          <div className="empty-wrap">
+            <button className="empty" onClick={() => chooseFiles()} disabled={busy}>
+              <span className="empty-plus">
+                <PlusIcon size={40} />
+              </span>
+              <span className="empty-title">{busy ? t("importing") : t("dropTitle")}</span>
+              <span className="empty-sub">{t("dropSub")}</span>
+            </button>
+            <button className="empty-3d soft" onClick={() => setPanel("stage3d")} disabled={busy} data-testid="empty-3d">
+              <PersonIcon />
+              <span className="empty-3d-text">
+                <span className="empty-title">{t("scene3dEmpty")}</span>
+                <span className="empty-sub">{t("scene3dEmptySub")}</span>
+              </span>
+            </button>
+          </div>
         ) : (
           <Preview
             time={playhead}
@@ -781,8 +791,11 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
         {panel === "library" && !empty && (
           <LibraryPanel snap={snap} playhead={playhead} onRun={run} onSnap={update} onError={onError} onClose={() => setPanel(null)} />
         )}
+        {panel === "stage3d" && (
+          <StagePanel snap={snap} playhead={playhead} onRun={run} onSeek={seek} onError={onError} onClose={() => setPanel(null)} />
+        )}
         {panel === "style" && !empty && <StylePanel onSnap={update} onError={onError} onClose={() => setPanel(null)} />}
-        {!empty && (
+        {(
           <ChatPanel
             hidden={panel !== "chat"}
             snap={snap}
@@ -1056,6 +1069,7 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
           onChange={onClipChange}
           marks={marks}
           onRun={run}
+          onPickStage={() => setPanel("stage3d")}
           onPickSticker={(id, at) => {
             setSticker(id);
             seek(at);

@@ -26,6 +26,7 @@ mod outputs;
 pub mod overlays;
 pub mod palette;
 pub mod proxy;
+pub mod stages;
 pub mod steady;
 pub mod stickers;
 pub mod voice;
@@ -889,6 +890,7 @@ pub struct Renderer {
     backdrops: HashMap<(String, u32, u32), Option<RgbaFrame>>,
     stickers: stickers::StickerPainter,
     overlays: overlays::OverlayPainter,
+    stages: stages::StagePainter,
     /// Play smooth preview copies where they are made (never for export).
     pub proxies: bool,
 }
@@ -967,6 +969,10 @@ impl Renderer {
         let font = timeline.captions.font.as_deref();
         for o in timeline.overlays.iter().filter(|o| o.shows_at(t)) {
             self.overlays.paint(&mut canvas, o, t, accent, font);
+        }
+        // 3D scenes: under the captions and titles, so words stay on top.
+        for st in timeline.stages.iter().filter(|s| s.shows_at(t)) {
+            self.stages.paint(&mut canvas, timeline, st, t);
         }
         if let Some(painter) = self.captions.as_mut() {
             painter.set_font(font);

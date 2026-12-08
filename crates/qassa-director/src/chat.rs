@@ -72,6 +72,11 @@ pub const TOOLS: &[(&str, &str, &str)] = &[
     ("freeze", "", "hold the picture at the playhead for 2 seconds"),
     ("marker", "", "add a marker at the playhead"),
     ("export", "", "export the video as an MP4"),
+    (
+        "scene3d",
+        "the words",
+        "make or change a 3D scene with no filming: characters (woman, man, kids, robot; hijab, ghutra, colours) that talk and wave, objects, a place (office, majlis, desert...), a style (cartoon, clay, neon...)",
+    ),
 ];
 
 pub fn is_tool(name: &str) -> bool {
@@ -532,6 +537,51 @@ pub fn rules_plan(text: &str) -> Plan {
     plan
 }
 
+/// Like [`rules_plan`], and 3D scenes too: words that ask for a scene or a
+/// character (or, when the video already has a scene, words about what is
+/// in it: "make her hijab red") become one "scene3d" step with those words.
+/// Anything else in the request is read as usual.
+pub fn rules_plan_with(text: &str, has_scene: bool) -> Plan {
+    use qassa_stage::words::{asks_for_scene, is_scene_words};
+    if !(asks_for_scene(text) || (has_scene && is_scene_words(text))) {
+        return rules_plan(text);
+    }
+    let mut plan = Plan { by: "rules".into(), ..Plan::default() };
+    let mut scene: Vec<String> = Vec::new();
+    for c in clauses(text) {
+        if is_scene_words(&c) {
+            // Words the character says are read aloud first, so the lips can follow them.
+            let says =
+                has(&c, &["saying", "says", "say ", "speaks", "talking about", "يقول", "تقول", "يتكلم", "تتكلم", "يحكي", "تحكي"]) || quoted(&c).is_some();
+            if (says || rule(&c, text).iter().any(|s| s.tool == "speak")) && !plan.steps.iter().any(|s| s.tool == "speak") {
+                if let Some(words) = quoted(text).or_else(|| after_marker(text)) {
+                    plan.steps.push(Step::new("speak", Some(&words)));
+                }
+            }
+            scene.push(c);
+            continue;
+        }
+        let found = rule(&c, text);
+        if found.is_empty() {
+            if c.split_whitespace().any(|w| w.chars().count() > 3 && !FILLER_WORDS.contains(&w)) {
+                plan.unknown.push(c);
+            }
+            continue;
+        }
+        for s in found {
+            if !plan.steps.contains(&s) {
+                plan.steps.push(s);
+            }
+        }
+    }
+    if !scene.is_empty() {
+        plan.steps.push(Step::new("scene3d", Some(&scene.join(", "))));
+    }
+    plan.steps.dedup();
+    order(&mut plan.steps);
+    plan
+}
+
 const FILLER_WORDS: &[&str] = &["please", "thanks", "thank", "could", "would", "video", "this", "that", "لو", "سمحت", "ممكن", "الفيديو", "شكرا", "رجاء"];
 
 /// Steps in a sensible order: cutting before captions (so captions match),
@@ -553,6 +603,8 @@ pub fn order(steps: &mut [Step]) {
         "captionStyle" => 11,
         "title" => 12,
         "sfx" | "music" | "speak" => 13,
+        // After the voice it lip-syncs to.
+        "scene3d" => 14,
         "duck" => 14,
         "beatCut" => 14,
         "shorts" => 14,
@@ -713,6 +765,16 @@ mod tests {
         assert_eq!(tools("quick zoom here"), vec![t("punchIn", None)]);
         assert_eq!(tools("make the captions animated"), vec![t("captionStyle", Some("animated"))]);
         assert_eq!(tools("خل الترجمة كلمة كلمة"), vec![t("captionStyle", Some("animated"))]);
+        let scene = rules_plan_with("make a 3D cartoon woman in a blue hijab saying \"welcome\", and add arabic captions", false);
+        let tools: Vec<&str> = scene.steps.iter().map(|s| s.tool.as_str()).collect();
+        assert!(tools.contains(&"scene3d") && tools.contains(&"speak") && tools.contains(&"captions"), "{tools:?}");
+        assert!(tools.iter().position(|t| *t == "speak") < tools.iter().position(|t| *t == "scene3d"), "voice first: {tools:?}");
+        let v = scene.steps.iter().find(|s| s.tool == "scene3d").and_then(|s| s.value.clone()).unwrap();
+        assert!(v.contains("hijab"), "{v}");
+        let edit = rules_plan_with("خليها بحجاب احمر", true);
+        assert_eq!(edit.steps.iter().map(|s| s.tool.as_str()).collect::<Vec<_>>(), vec!["scene3d"]);
+        assert!(rules_plan_with("خليها بحجاب احمر", false).steps.iter().all(|s| s.tool != "scene3d"), "no scene yet, no 3D words");
+        assert_eq!(rules_plan_with("remove the pauses", true).steps[0].tool, "pauses");
         let ready: Vec<String> = rules_plan("make it ready to post").steps.into_iter().map(|s| s.tool).collect();
         assert_eq!(ready, ["takes", "pauses", "fillers", "vertical", "autoZoom", "captions", "title", "music", "progressBar"]);
         assert_eq!(rules_plan("جهزه للنشر").steps.len(), 9);
