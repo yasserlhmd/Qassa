@@ -14,7 +14,7 @@
     "phone-smoke": "node --test --test-concurrency=1 e2e/phone.smoke.mjs e2e/gestures.e2e.mjs",
     "build:web": "tsc -p tsconfig.web.json && vite build --config vite.web.config.ts && node scripts/web-finish.mjs",
     "dev:web": "vite --config vite.web.config.ts",
-    "e2e:web": "node --test e2e/web.e2e.mjs"
+    "e2e:web": "node --test --test-concurrency=1 e2e/web.e2e.mjs e2e/web.sizes.e2e.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",

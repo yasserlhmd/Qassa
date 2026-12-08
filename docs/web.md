@@ -53,6 +53,10 @@ engine's browser side, in Node) and `pnpm e2e:web` (make, edit, export and
 reopen a video in Chromium). `.github/workflows/web.yml` runs both and, on
 main, publishes to the `app/` folder of the gh-pages branch.
 
+## Screen sizes
+
+A window narrower than 820 px (or a short, sideways phone) gets the phone layout, also on a computer. `e2e/web.sizes.e2e.mjs` checks 15 sizes (phones upright and sideways, folded phone, tablets, laptops, a big screen, and Arabic): from a new video to "Your video is ready", the buttons that move forward must be on screen and not covered.
+
 ## Next (roadmap: web-2, then web-3)
 
 1. **web-2, the everyday tools:** captions from speech in the browser
