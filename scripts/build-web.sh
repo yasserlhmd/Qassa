@@ -14,9 +14,11 @@ if [ "$want" != "$have" ]; then
   exit 1
 fi
 wasm-bindgen --target web --out-dir apps/desktop/src/web/pkg target/wasm32-unknown-unknown/web/qassa_web.wasm
-# Smaller download where wasm-opt (binaryen) is installed.
-if command -v wasm-opt >/dev/null; then
-  wasm-opt -Oz --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals \
+# wasm-opt (binaryen) can make the download smaller, but older versions
+# break the reference-types tables that newer Rust emits ("Table.set():
+# Argument 1 is invalid"), so it runs only when asked: QASSA_WASM_OPT=1.
+if [ "${QASSA_WASM_OPT:-0}" = 1 ] && command -v wasm-opt >/dev/null; then
+  wasm-opt -Oz --all-features \
     apps/desktop/src/web/pkg/qassa_web_bg.wasm -o apps/desktop/src/web/pkg/qassa_web_bg.wasm
 fi
 cd apps/desktop

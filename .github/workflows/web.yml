@@ -34,7 +34,7 @@ jobs:
         run: echo "v=$(awk '/^name = "wasm-bindgen"$/{getline; gsub(/version = |"/,""); print; exit}' Cargo.lock)" >> "$GITHUB_OUTPUT"
       - uses: taiki-e/install-action@v2
         with: { tool: "wasm-bindgen@${{ steps.wb.outputs.v }}" }
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg binaryen
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       # The engine's browser side, tested in WebAssembly (Node runs it).
       - run: cargo test -p qassa-web --target wasm32-unknown-unknown
       - uses: pnpm/action-setup@v4

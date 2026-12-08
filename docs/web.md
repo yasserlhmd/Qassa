@@ -45,7 +45,7 @@ weakest. Long or 4K videos are slow: the engine draws on the processor.
 
 Build it: `scripts/build-web.sh` (needs `rustup target add
 wasm32-unknown-unknown` and `wasm-bindgen-cli` at the version in
-`Cargo.lock`; `wasm-opt` makes the download smaller when installed). Try it:
+`Cargo.lock`; `QASSA_WASM_OPT=1` also runs `wasm-opt` for a smaller download, with a recent binaryen only). Try it:
 `cd apps/desktop && pnpm dev:web`, or serve `apps/desktop/dist-web`.
 
 Tests: `cargo test -p qassa-web --target wasm32-unknown-unknown` (the
