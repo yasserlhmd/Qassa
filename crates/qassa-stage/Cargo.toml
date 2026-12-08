@@ -1,0 +1,18 @@
+[package]
+name = "qassa-stage"
+description = "Qassa's 3D scenes: characters that talk and move, everyday objects and places, drawn in one style on the computer's own processor (phones too)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+qassa-timeline = { path = "../qassa-timeline" }
+# Reads 3D files (glTF, GLB, VRM) made in Blender or elsewhere. MIT/Apache-2.0.
+gltf = { version = "1", default-features = false, features = ["import", "utils", "names"] }
+
+[lints]
+workspace = true

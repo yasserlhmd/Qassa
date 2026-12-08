@@ -28,6 +28,7 @@ pub mod overlays;
 pub mod palette;
 mod particles;
 pub mod proxy;
+pub mod stages;
 pub mod steady;
 pub mod stickers;
 pub mod track;
@@ -961,6 +962,7 @@ pub struct Renderer {
     backdrops: HashMap<(String, u32, u32), Option<RgbaFrame>>,
     stickers: stickers::StickerPainter,
     overlays: overlays::OverlayPainter,
+    stages: stages::StagePainter,
     /// Play smooth preview copies where they are made (never for export).
     pub proxies: bool,
     /// How many groups deep the drawing is.
@@ -998,6 +1000,10 @@ impl Renderer {
         }
         for p in timeline.particles.iter().filter(|p| p.shows_at(t)) {
             particles::paint(&mut canvas, p, t, accent);
+        }
+        // 3D scenes: under the captions and titles, so words stay on top.
+        for st in timeline.stages.iter().filter(|s| s.shows_at(t)) {
+            self.stages.paint(&mut canvas, timeline, st, t);
         }
         if let Some(painter) = self.captions.as_mut() {
             painter.set_font(font);

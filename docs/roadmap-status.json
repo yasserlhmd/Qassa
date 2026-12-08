@@ -1,6 +1,6 @@
 {
   "about": "Live data for the Qassa roadmap dashboard (https://claude.ai/artifact/SQTxqHFbkBP9mu5evxyF8g). Update a milestone's status, percent and summary when it changes; the dashboard picks it up within a few hours. status is one of: done, testing, building, next, planned, later. percent is 0-100. weight is the rough size of the milestone (used for the overall percentage). platform is desktop, mobile, web or all.",
-  "updated": "2026-12-07T20:46:00Z",
+  "updated": "2026-12-08T00:10:00Z",
   "milestones": [
     {
       "order": 1,
@@ -190,11 +190,11 @@
       "name": "No filming",
       "name_ar": "بدون تصوير",
       "phase": "No filming",
-      "platform": "desktop",
+      "platform": "all",
       "weight": 5,
       "status": "testing",
       "percent": 90,
-      "summary": "Make a whole video with no footage, as a full video, B-roll in a filmed video, or an ad: photo stories, moving text, lists and quotes, audio videos, lyrics and recitation, product ads from photos, screen recordings, PDFs and slides, free stock (off until turned on), charts, whiteboard drawings, moving icons, and an optional on-device AI pack for pictures, short clips and depth motion. Talking characters and 3D scenes come next.",
+      "summary": "Make a whole video with no footage, as a full video, B-roll in a filmed video, or an ad: photo stories, moving text, lists and quotes, audio videos, lyrics and recitation, product ads from photos, screen recordings, PDFs and slides, free stock (off until turned on), charts, whiteboard drawings, moving icons, and an optional on-device AI pack for pictures, short clips and depth motion. Talking characters and 3D scenes come next. 3D scenes for every device incl. phones: 16 ready characters, 13 places, 41 objects, 6 styles, lip-sync, gestures, character from a photo, 3D file import, Open in Blender on desktop, by asking Qassa or with the 3D panel.",
       "waiting_on": "Home test"
     },
     {

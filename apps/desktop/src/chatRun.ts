@@ -7,6 +7,7 @@ import { MOVES_3D, PICKS, RAMP_PRESETS, findPlugin, move3d, newParticles, newSte
 import { newTitle } from "./titlesMath";
 import { looksArabic } from "./speakMath";
 import { allJoinClips } from "./transitionMath";
+import { coverClip, giveVoice, newestVoiceClip, newSceneSpan, stageAt, voiceClipAt } from "./stageMath";
 import { TICKS_PER_SECOND, timelineEnd, type CaptionLook, type Clip, type Command, type ParticleKind, type PickPreset, type RampPreset, type Snapshot, type Time } from "./types";
 
 /** Chat with Qassa: running the steps a request became, one at a time, with
@@ -80,6 +81,9 @@ function clipHere(s: Snapshot, at: Time): Clip | undefined {
   const pics = pictureClips(s);
   return pics.find((c) => c.start <= at && at < c.start + c.duration) ?? pics[0];
 }
+
+/** The clip the last "read aloud" step made, so a 3D character can speak it. */
+let lastSpoken: string | undefined;
 
 export async function runStep(step: ChatStep, ctx: RunContext): Promise<StepResult> {
   const s = ctx.snap();
@@ -157,7 +161,9 @@ export async function runStep(step: ChatStep, ctx: RunContext): Promise<StepResu
         const r = await waitFor("tts-done", () => api.ttsSpeak(text, voice.id, 1, ctx.playhead()));
         if (r.error) return { ok: false, error: r.error };
         if (r.cancelled) return { ok: false, error: "stopped" };
-        ctx.update(await api.getProject());
+        const after = await api.getProject();
+        lastSpoken = newestVoiceClip(s, after);
+        ctx.update(after);
         return done();
       }
       case "captionStyle": {
@@ -386,6 +392,20 @@ export async function runStep(step: ChatStep, ctx: RunContext): Promise<StepResu
       case "marker":
         await ctx.marker();
         return done();
+      case "scene3d": {
+        // Edit the scene under the playhead, or make a new one there.
+        const tl = s.timeline;
+        const here = stageAt(tl, ctx.playhead());
+        const span = newSceneSpan(tl, ctx.playhead());
+        const id = here?.id ?? (await api.newId("stage"));
+        const r = await api.stageUnderstand(v, here ?? null, id, span.at, span.seconds);
+        const voice = lastSpoken ?? voiceClipAt(tl, r.stage.start);
+        lastSpoken = undefined;
+        const stage = coverClip(giveVoice(r.stage, voice), tl, voice);
+        if (here && !r.changed && stage === r.stage) return done(false, r.unknown.length ? `unknown:${r.unknown.join(", ")}` : "alreadyThere");
+        await exec(ctx, here ? { command: "editStage", stage } : { command: "addStage", stage });
+        return done(true, r.unknown.length ? `unknown:${r.unknown.join(", ")}` : here ? "sceneChanged" : "sceneMade");
+      }
       case "export":
         await ctx.exportVideo();
         return done(false);

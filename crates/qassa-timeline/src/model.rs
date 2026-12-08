@@ -348,6 +348,9 @@ pub struct Timeline {
     /// for the platforms' AI label when one is used.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub ai_made: BTreeMap<Id, AiMade>,
+    /// 3D scenes (characters, objects, a place) on the picture, in time order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stages: Vec<crate::stage::Stage>,
     /// Pictures and clips found online (free stock), by asset id: where each
     /// came from, who made it and its licence. The ready-to-post check lists
     /// the credits they ask for and warns about share-alike licences.
@@ -477,6 +480,7 @@ impl Default for Timeline {
             progress: None,
             episode: None,
             ai_made: BTreeMap::new(),
+            stages: Vec::new(),
             credits: BTreeMap::new(),
         }
     }
@@ -495,7 +499,9 @@ impl Timeline {
     }
 
     pub fn duration(&self) -> Time {
-        self.tracks.iter().map(Track::end).max().unwrap_or(Time::ZERO)
+        let tracks = self.tracks.iter().map(Track::end).max().unwrap_or(Time::ZERO);
+        // A 3D scene can make a video on its own, with nothing filmed.
+        self.stages.iter().map(|s| s.end()).fold(tracks, |a, b| a.max(b))
     }
 
     pub fn track(&self, id: &Id) -> Option<&Track> {
