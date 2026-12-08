@@ -148,6 +148,19 @@ button.soft { background: var(--surface-2); }
   background: var(--surface); border: 2px dashed var(--surface-3); border-radius: 18px;
 }
 .empty:hover:not(:disabled) { border-color: var(--accent); background: var(--surface); }
+.empty-wrap { flex: 1; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.empty-3d { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-radius: 14px; text-align: start; }
+.empty-3d-text { display: flex; flex-direction: column; gap: 2px; }
+.empty-3d .empty-title { font-size: 15px; }
+.swatches { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
+.swatch { width: 26px; height: 26px; min-width: 26px; padding: 0; border-radius: 50%; border: 2px solid var(--surface-3); }
+.swatch.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.swatch-custom { width: 30px; height: 28px; padding: 0; border: none; background: none; }
+.stage-ask { display: flex; flex-direction: column; gap: 6px; }
+.stage-ask textarea { width: 100%; resize: vertical; }
+.stage-ready { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.stage-card, .stage-figure, .stage-photo { display: flex; flex-direction: column; gap: 6px; }
+.stage-photo { padding: 10px; border-radius: 12px; background: var(--surface-2, var(--surface)); }
 .empty-plus { width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
 .empty-title { font-size: 18px; font-weight: 600; }
 .empty-sub { color: var(--muted); }
@@ -697,6 +710,8 @@ button.danger { color: #e5484d; }
 .lib-slider input[type="range"] { flex: 1; accent-color: var(--accent); }
 
 /* Markers on the ruler */
+.track-stage .lane { position: relative; height: 26px; }
+.stage-mark { position: absolute; top: 3px; height: 20px; padding: 0 6px; border-radius: 6px; font-size: 11px; text-align: start; background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent); overflow: hidden; }
 .marker { position: absolute; top: 0; z-index: 5; width: 0; height: 24px; }
 .marker-flag {
   position: absolute; left: -6px; top: 3px; width: 12px; height: 16px; padding: 0; border-radius: 2px 2px 6px 6px;

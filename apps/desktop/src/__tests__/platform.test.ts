@@ -103,7 +103,7 @@ describe("what a phone offers", () => {
 
 describe("what the browser preview offers", () => {
   it("leaves heavy AI and recorders to the desktop app, and keeps editing", () => {
-    for (const id of ["home-voice", "home-presenter", "home-ai", "changeVoice", "lipSync", "speak", "voice"]) {
+    for (const id of ["home-voice", "home-presenter", "home-ai", "changeVoice", "lipSync", "speak", "voice", "stage3d"]) {
       expect(offered(id, false, true)).toBe(false);
       expect(offered(id, false, false)).toBe(true);
     }

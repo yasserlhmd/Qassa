@@ -2,12 +2,14 @@
 // right-to-left; the timeline itself always runs left to right.
 import { createContext, useCallback, useContext } from "react";
 import { arChat, enChat } from "./i18nChat";
+import { arStage, enStage } from "./i18nStage";
 import { arPro, enPro } from "./i18nPro";
 
 export type Lang = "en" | "ar";
 
 const en = {
   ...enChat,
+  ...enStage,
   ...enPro,
   appTagline: "Make videos people want to watch",
   myVideos: "My videos",
@@ -1949,6 +1951,7 @@ export type Key = keyof typeof en;
 
 const ar: Record<Key, string> = {
   ...arChat,
+  ...arStage,
   ...arPro,
   appTagline: "اصنع فيديوهات يحب الناس مشاهدتها",
   myVideos: "فيديوهاتي",

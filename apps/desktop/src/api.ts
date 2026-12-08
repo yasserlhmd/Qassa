@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { AudioSetup, Brand, BrandProfiles, Palette, CaptionStyle, Command, Id, Library, Look, Snapshot, Time } from "./types";
-import type { ClipReport, Credit, PostReport } from "./types";
+import type { ClipReport, Credit, FigureKind, FigureLook, PostReport, Stage, StageStyle } from "./types";
 import type { Moment } from "./shortsMath";
 import type { Outline } from "./outlineMath";
 import type { ChatPlan } from "./chatRun";
@@ -106,7 +106,28 @@ export interface SyncView {
 export interface SyncApplied { changed: string[]; conflicts: string[]; waiting: string[] }
 export interface SyncJoinRequest { id: string; name: string; platform: string }
 
+/** What the 3D panel offers (stage_catalogue). */
+export interface StageNamed { id: string; en: string; ar: string }
+export interface StageCatalogue {
+  scenes: (StageNamed & { useEn: string; useAr: string })[];
+  figures: (StageNamed & { look: FigureLook })[];
+  places: StageNamed[];
+  props: StageNamed[];
+  styles: StageStyle[];
+  skins: string[]; hairs: string[]; cloths: string[];
+  blender: string | null;
+}
+export interface StageUnderstood { stage: Stage; unknown: string[]; changed: boolean }
+
 export const api = {
+  // 3D scenes
+  stageCatalogue: () => invoke<StageCatalogue>("stage_catalogue"),
+  stageReadyScene: (readyId: string, id: string, at: Time, seconds: number) => invoke<Stage>("stage_ready_scene", { readyId, id, at, seconds }),
+  stageUnderstand: (text: string, stage: Stage | null, id: string, at: Time, seconds: number) =>
+    invoke<StageUnderstood>("stage_understand", { text, stage, id, at, seconds }),
+  stageFromPhoto: (path: string, kind: FigureKind, seconds: number | null) => invoke<FigureLook>("stage_from_photo", { path, kind, seconds }),
+  stageCheckModel: (path: string) => invoke<void>("stage_check_model", { path }),
+  stageOpenInBlender: (id: string, at: Time) => invoke<string>("stage_open_in_blender", { id, at }),
   // Updates (only where Qassa updates itself)
   updateCheck: () => invoke<{ version: string; current: string; notes: string | null } | null>("update_check"),
   updateInstall: () => invoke<void>("update_install"),

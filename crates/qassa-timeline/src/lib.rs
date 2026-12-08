@@ -20,6 +20,7 @@ mod model;
 mod ops;
 pub mod search;
 mod series;
+pub mod stage;
 mod story;
 mod takes;
 mod time;
@@ -36,6 +37,7 @@ pub use cuts::{
     find_fillers, find_pauses, is_filler, keep_after_cuts, merge_ranges, word_cut, words_cut, AssetCuts, CutEffect, CutReason, MIN_PIECE, PAUSE_MIN, PAUSE_PAD,
 };
 pub use editor::{Editor, Transaction};
+pub use stage::{hex_rgb, CameraMove, Figure, FigureKind, FigureLook, Gesture, HairStyle, HeadCover, Move, Prop, Shot, Stage, StageStyle};
 pub use takes::{find_takes, Take};
 mod mix;
 mod motion;

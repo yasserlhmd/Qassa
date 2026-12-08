@@ -72,6 +72,7 @@ export function resultText(t: T, r: StepResult): string {
   if (!r.ok) return ERRORS.includes(r.error) ? t(`chatErr:${r.error}` as Key) : r.error;
   if (!r.note) return "";
   if (r.note.startsWith("found:")) return t("chatFound", { n: Number(r.note.slice(6)) });
+  if (r.note.startsWith("unknown:")) return t("chatNote:sceneUnknown", { words: r.note.slice(8) });
   if (r.note.startsWith("bpm:")) return t("chatBeat", { n: Number(r.note.slice(4)) });
   const key = `chatNote:${r.note}` as Key;
   return t(key) === key ? "" : t(key);
