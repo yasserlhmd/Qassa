@@ -2878,14 +2878,16 @@ test("seven pro tools by hand and by asking: speed curve, 3D, colour steps, part
 
   // 6. Group the two clips into one, then open it back out.
   await browser.$(`[data-clip-id="${main.id}"]`).click();
+  await browser.waitUntil(async () => (await browser.$$(".clip.selected").length) === 1 && (await browser.$(`[data-clip-id="${main.id}"]`).getAttribute("class")).includes("selected"), { timeoutMsg: "the main clip was not picked" });
   // Shift-click adds the clip on top to the pick.
   await browser.execute((id) => {
     const el = document.querySelector(`[data-clip-id="${id}"]`);
     const r = el.getBoundingClientRect();
-    const at = { bubbles: true, shiftKey: true, button: 0, clientX: r.left + 5, clientY: r.top + 5 };
+    const at = { bubbles: true, shiftKey: true, button: 0, pointerType: "mouse", clientX: r.left + 5, clientY: r.top + 5 };
     el.dispatchEvent(new PointerEvent("pointerdown", at));
     window.dispatchEvent(new PointerEvent("pointerup", at));
   }, top.id);
+  await browser.waitUntil(async () => (await browser.$$(".clip.selected").length) === 2, { timeoutMsg: "both clips were not picked" });
   await browser.$('[data-testid="effects"]').click();
   await browser.$('[data-testid="group"]').click();
   await browser.waitUntil(async () => Object.keys((await project()).timeline.groups ?? {}).length === 1 && (await all()).length === 1, { timeoutMsg: "the clips did not group" });
