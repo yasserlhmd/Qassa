@@ -13,6 +13,8 @@ export default function App() {
   const [lang, setLangState] = useState<Lang>(initialLang);
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [startAt, setStartAt] = useState(0);
+  /** A panel the editor opens right away, chosen on Home. */
+  const [startPanel, setStartPanel] = useState<"stage3d" | undefined>(undefined);
   const [loaded, setLoaded] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -71,11 +73,12 @@ export default function App() {
       {!loaded ? (
         <div className="loading" aria-label="Qassa"><Mark size={72} /></div>
       ) : snap ? (
-        <Editor snap={snap} startAt={startAt} onSnap={setSnap} onClose={close} onError={fail} />
+        <Editor snap={snap} startAt={startAt} startPanel={startPanel} onSnap={setSnap} onClose={close} onError={fail} />
       ) : (
         <Home
-          onOpen={(s, at) => {
+          onOpen={(s, at, panel) => {
             setStartAt(at ?? 0);
+            setStartPanel(panel);
             setSnap(s);
           }}
           onError={fail}

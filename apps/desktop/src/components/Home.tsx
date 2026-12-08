@@ -38,7 +38,7 @@ import { SparkIcon } from "./Icons";
 
 interface Props {
   /** `at`: where to put the playhead, when opened from a search. */
-  onOpen: (snap: Snapshot, at?: number) => void;
+  onOpen: (snap: Snapshot, at?: number, panel?: "stage3d") => void;
   onError: (e: unknown) => void;
 }
 
@@ -351,6 +351,12 @@ export function Home({ onOpen, onError }: Props) {
             setNoFilming(false);
             setIdeaTopic(undefined);
             setIdeaMaker(true);
+          }}
+          onStage3d={(format) => {
+            setNoFilming(false);
+            api
+              .createProject(format, t("untitled"))
+              .then((snap) => onOpen(snap, 0, "stage3d"), onError);
           }}
         />
       )}

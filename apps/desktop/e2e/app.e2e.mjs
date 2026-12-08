@@ -2974,7 +2974,7 @@ test("no filming: a photo story from two photos, faces kept in view, music on th
   await browser.$('[data-testid="no-filming"]').waitForExist();
   assert.equal(await nfStep(), "have");
   // Only choices that work today: no dead buttons.
-  assert.deepEqual(await browser.execute(() => [...document.querySelectorAll('[data-testid^="nf-have-"]')].map((b) => b.dataset.testid)), ["nf-have-idea", "nf-have-photos", "nf-have-numbers", "nf-have-screen", "nf-have-pdf", "nf-have-product", "nf-have-audio", "nf-have-whiteboard"]);
+  assert.deepEqual(await browser.execute(() => [...document.querySelectorAll('[data-testid^="nf-have-"]')].map((b) => b.dataset.testid)), ["nf-have-idea", "nf-have-photos", "nf-have-numbers", "nf-have-screen", "nf-have-pdf", "nf-have-product", "nf-have-audio", "nf-have-whiteboard", "nf-have-stage3d"]);
   // Six in view; the rest wait under More ways.
   assert.equal(await browser.$('[data-testid="more-nf-more-ways"]').getProperty("open"), false);
   await browser.pause(300);
@@ -3535,6 +3535,31 @@ test("moving icons: found by a word in the editor and added as a sticker that dr
   await browser.waitUntil(async () => ((await project()).timeline.stickers ?? []).some((s) => s.emoji === "icon-rocket"), { timeoutMsg: "the icon was not added" });
   const s = (await project()).timeline.stickers.find((x) => x.emoji === "icon-rocket");
   assert.equal(s.animate, "draw");
+});
+
+test("no filming: a talking character opens the 3D panel, from Home and from the editor", async () => {
+  // From Home: a new video in the chosen shape, straight into the 3D panel.
+  await toHome();
+  await browser.$('[data-testid="make-no-filming"]').click();
+  await more("nf-more-ways");
+  await browser.$('[data-testid="nf-have-stage3d"]').click();
+  await browser.$('[data-testid="stage-panel"]').waitForExist({ timeout: 15000, timeoutMsg: "Home's answer did not open the 3D panel" });
+  const fresh = await project();
+  assert.equal(fresh.timeline.settings.height > fresh.timeline.settings.width, true, "a vertical video by default");
+  await shot("nf-stage3d-home");
+  // From the editor: the same answer in the scenes chooser opens the panel on this video.
+  const imported = await invoke("import_media", { paths: [join(work, "red.mp4")] });
+  assert.ok(!imported.error, imported.error);
+  await browser.$('[data-testid="back"]').click();
+  await browser.$(`.project-card[title="${imported.projectPath}"]`).click();
+  await browser.waitUntil(async () => (await clips()).length === 1, { timeout: 15000, timeoutMsg: "the video never opened" });
+  assert.equal(await browser.$('[data-testid="stage-panel"]').isExisting(), false, "an opened project starts without the panel");
+  if ((await browser.$('[data-testid="more-tools"]').getAttribute("aria-expanded")) !== "true") await browser.$('[data-testid="more-tools"]').click();
+  await browser.$('[data-testid="add-scenes"]').click();
+  await more("nf-more-ways");
+  await browser.$('[data-testid="nf-have-stage3d"]').click();
+  await browser.$('[data-testid="stage-panel"]').waitForExist({ timeoutMsg: "the editor's answer did not open the 3D panel" });
+  assert.equal((await clips()).length, 1, "the video is unchanged");
 });
 
 test("a project from a newer Qassa opens read-only and is never saved over", async () => {

@@ -616,18 +616,8 @@ fn rule(c: &str, original: &str) -> Vec<Step> {
 }
 
 fn quoted(text: &str) -> Option<String> {
-    for (open, close) in [('"', '"'), ('“', '”'), ('«', '»'), ('\'', '\'')] {
-        if let Some(a) = text.find(open) {
-            let rest = &text[a + open.len_utf8()..];
-            if let Some(b) = rest.find(close) {
-                let w = rest[..b].trim();
-                if !w.is_empty() {
-                    return Some(w.to_owned());
-                }
-            }
-        }
-    }
-    None
+    // Shared with the 3D scene words: apostrophes ("Lina's") stay in the line.
+    qassa_stage::words::quoted(text)
 }
 
 fn after_marker(text: &str) -> Option<String> {
@@ -679,13 +669,14 @@ pub fn rules_plan_with(text: &str, has_scene: bool) -> Plan {
     }
     let mut plan = Plan { by: "rules".into(), ..Plan::default() };
     let mut scene: Vec<String> = Vec::new();
-    for c in clauses(text) {
+    // The spoken line is kept whole (commas, apostrophes) and out of the scene words.
+    let line = quoted(text);
+    for c in clauses(&qassa_stage::words::without_quoted(text)) {
         if is_scene_words(&c) {
             // Words the character says are read aloud first, so the lips can follow them.
-            let says =
-                has(&c, &["saying", "says", "say ", "speaks", "talking about", "يقول", "تقول", "يتكلم", "تتكلم", "يحكي", "تحكي"]) || quoted(&c).is_some();
+            let says = has(&c, &["saying", "says", "say ", "speaks", "talking about", "يقول", "تقول", "يتكلم", "تتكلم", "يحكي", "تحكي"]) || line.is_some();
             if (says || rule(&c, text).iter().any(|s| s.tool == "speak")) && !plan.steps.iter().any(|s| s.tool == "speak") {
-                if let Some(words) = quoted(text).or_else(|| after_marker(text)) {
+                if let Some(words) = line.clone().or_else(|| after_marker(text)) {
                     plan.steps.push(Step::new("speak", Some(&words)));
                 }
             }
@@ -970,5 +961,20 @@ mod tests {
         assert_eq!(p.unknown, ["dub it"]);
         assert_eq!(p.by, "ai");
         assert!(grammar().contains("\\\"vertical\\\""));
+    }
+
+    #[test]
+    fn an_apostrophe_stays_in_a_line_in_single_quotes() {
+        let plan = rules_plan_with("a cartoon woman in a cafe saying 'Welcome to Lina's coffee'", false);
+        let speak = plan.steps.iter().find(|s| s.tool == "speak").and_then(|s| s.value.clone());
+        assert_eq!(speak.as_deref(), Some("Welcome to Lina's coffee"));
+        let scene = plan.steps.iter().find(|s| s.tool == "scene3d").and_then(|s| s.value.clone()).unwrap();
+        assert!(!scene.contains("lina"), "the line is not scene words: {scene}");
+        // Curly quotes and a comma inside the line too.
+        let plan = rules_plan_with("a 3D man saying ‘Hi, it’s Omar’s shop’", false);
+        let speak = plan.steps.iter().find(|s| s.tool == "speak").and_then(|s| s.value.clone());
+        assert_eq!(speak.as_deref(), Some("Hi, it’s Omar’s shop"));
+        // Titles read the same way.
+        assert_eq!(tools("add a title 'Lina's coffee'"), vec![t("title", Some("Lina's coffee"))]);
     }
 }
