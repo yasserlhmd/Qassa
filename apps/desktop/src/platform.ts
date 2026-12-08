@@ -45,11 +45,21 @@ export function isPhone(ua: string = UA(), search: string = typeof location === 
  * whose models run in programs (the AI helper, PyTorch) a phone does not
  * have; and recording the screen ("My screen"), which a phone's webview
  * cannot share. Ids are the More menu's items and Home's settings. */
-export const COMPUTERS_ONLY: readonly string[] = ["shortcuts", "speak", "changeVoice", "lipSync", "home-voice", "home-presenter", "fix-word-mine", "nf-screen"];
+export const COMPUTERS_ONLY: readonly string[] = ["shortcuts", "speak", "changeVoice", "lipSync", "home-voice", "home-presenter", "fix-word-mine", "nf-screen", "stage3d"];
 
-/** Whether this device offers `id` (see COMPUTERS_ONLY). */
-export function offered(id: string, phone: boolean = isPhone()): boolean {
-  return !(phone && COMPUTERS_ONLY.includes(id));
+/** True in the browser version (set by src/web/boot.ts before the app starts). */
+export function isWeb(): boolean {
+  return typeof window !== "undefined" && !!(window as { __QASSA_WEB__?: boolean }).__QASSA_WEB__;
+}
+
+/** What the browser preview leaves to the desktop app for now: the heavy
+ * on-device AI (copied voices, moved lips, read aloud, the AI pack), the
+ * microphone and screen recorders (desktop programs), sync and stock. */
+export const DESKTOP_FOR_NOW: readonly string[] = ["voice", "speak", "changeVoice", "lipSync", "home-voice", "home-presenter", "home-ai", "home-sync", "home-stock", "fix-word-mine", "nf-screen", "stage3d"];
+
+/** Whether this device offers `id` (see COMPUTERS_ONLY and DESKTOP_FOR_NOW). */
+export function offered(id: string, phone: boolean = isPhone(), web: boolean = isWeb()): boolean {
+  return !(phone && COMPUTERS_ONLY.includes(id)) && !(web && DESKTOP_FOR_NOW.includes(id));
 }
 
 /** Shows a file in its folder on a computer. A phone has no folders to

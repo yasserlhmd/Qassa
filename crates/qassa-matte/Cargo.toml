@@ -13,9 +13,12 @@ qassa-media = { path = "../qassa-media" }
 thiserror = { workspace = true }
 tract-onnx = "0.23"
 miniz_oxide = "0.8"
+sha2 = "0.10"
+
+# Downloads use the browser's own fetch in the web version.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 ureq = { version = "3", features = ["platform-verifier"] }
 qassa-net = { path = "../qassa-net" }
-sha2 = "0.10"
 
 [lints]
 workspace = true

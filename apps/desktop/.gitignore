@@ -23,3 +23,7 @@ dist-ssr
 *.sln
 *.sw?
 src-tauri/ffmpeg/
+
+# The browser version: the engine built for the browser, and its build.
+src/web/pkg/
+dist-web/

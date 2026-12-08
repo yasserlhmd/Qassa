@@ -9,3 +9,7 @@ GGML_AVX2 = "ON"
 GGML_FMA = "ON"
 GGML_F16C = "ON"
 GGML_AVX512 = "OFF"
+
+# The web engine's tests (crates/qassa-web) run in WebAssembly under Node.
+[target.wasm32-unknown-unknown]
+runner = "wasm-bindgen-test-runner"

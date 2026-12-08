@@ -1,0 +1,32 @@
+[package]
+name = "qassa-web"
+description = "Qassa in the browser: the engine compiled to WebAssembly, called by the web app's platform layer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# The crate is empty off the web, so every dependency is web-only.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+serde.workspace = true
+serde_json.workspace = true
+qassa-timeline = { path = "../qassa-timeline" }
+qassa-media = { path = "../qassa-media" }
+qassa-engine = { path = "../qassa-engine" }
+qassa-matte = { path = "../qassa-matte" }
+qassa-checks = { path = "../qassa-checks" }
+wasm-bindgen = "0.2"
+# Random numbers come from the browser (crypto.getRandomValues).
+getrandom02 = { package = "getrandom", version = "0.2", features = ["js"] }
+getrandom04 = { package = "getrandom", version = "0.4", features = ["wasm_js"] }
+
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen-test = "0.3"
+
+[lints]
+workspace = true
