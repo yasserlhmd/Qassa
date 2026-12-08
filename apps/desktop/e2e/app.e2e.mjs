@@ -2807,7 +2807,7 @@ test("no filming: a photo story from two photos, faces kept in view, music on th
   await browser.$('[data-testid="no-filming"]').waitForExist();
   assert.equal(await nfStep(), "have");
   // Only choices that work today: no dead buttons.
-  assert.deepEqual(await browser.execute(() => [...document.querySelectorAll('[data-testid^="nf-have-"]')].map((b) => b.dataset.testid)), ["nf-have-idea", "nf-have-photos", "nf-have-numbers", "nf-have-screen", "nf-have-pdf", "nf-have-product", "nf-have-audio", "nf-have-whiteboard"]);
+  assert.deepEqual(await browser.execute(() => [...document.querySelectorAll('[data-testid^="nf-have-"]')].map((b) => b.dataset.testid)), ["nf-have-idea", "nf-have-photos", "nf-have-numbers", "nf-have-screen", "nf-have-pdf", "nf-have-product", "nf-have-audio", "nf-have-whiteboard", "nf-have-stage3d"]);
   // Six in view; the rest wait under More ways.
   assert.equal(await browser.$('[data-testid="more-nf-more-ways"]').getProperty("open"), false);
   await browser.pause(300);
