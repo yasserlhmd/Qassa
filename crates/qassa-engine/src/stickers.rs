@@ -294,6 +294,7 @@ mod tests {
             duration: Time::from_seconds(4.0),
             animate: Some(qassa_timeline::Animate::Draw),
             colour: Some("#00ff00".into()),
+            pin: Default::default(),
         };
         let ink = |secs: f64| {
             let mut c = RgbaFrame { width: 100, height: 100, data: vec![0; 100 * 100 * 4], time: Time::ZERO };
@@ -318,6 +319,7 @@ mod tests {
             start: Time::from_seconds(1.0),
             duration: Time::from_seconds(2.0),
             animate: None,
+            pin: Default::default(),
             colour: None,
         };
         assert!(!shows_at(&s, Time::from_seconds(0.7)) && shows_at(&s, Time::from_seconds(0.8)));
@@ -342,6 +344,7 @@ mod tests {
             start: Time::ZERO,
             duration: Time::from_seconds(5.0),
             animate: Some(qassa_timeline::Animate::Spin),
+            pin: Default::default(),
             colour: None,
         };
         let draw = |s: &Sticker, secs: f64| {

@@ -859,6 +859,7 @@ pub fn plan_ops(engine: &mut Engine, plan: &Plan, ready: &Ready) -> Result<Vec<O
                 duration: Time::from_seconds(t.seconds.max(0.3)),
                 look: t.look,
                 motion: t.motion,
+                pin: Default::default(),
             });
         }
         titles.sort_by_key(|t| t.start);
@@ -880,6 +881,7 @@ pub fn plan_ops(engine: &mut Engine, plan: &Plan, ready: &Ready) -> Result<Vec<O
                 duration: Time::from_seconds(spec.seconds.max(0.5)),
                 animate: spec.animate,
                 colour: spec.colour.clone(),
+                pin: Default::default(),
             };
             sticker.validate().map_err(|_| code("icon"))?;
             stickers.push(sticker);

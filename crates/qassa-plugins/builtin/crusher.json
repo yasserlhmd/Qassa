@@ -1,0 +1,4 @@
+{"id":"qassa.crusher","name":"Bit crusher","kind":"audio","version":"1.0","author":"Qassa","licence":"GPL-3.0-or-later",
+ "description":"Rough, old-game sound: fewer steps and a lower sample rate.",
+ "params":[{"id":"bits","name":"Bits","min":2,"max":16,"default":6},
+           {"id":"hold","name":"Roughness","min":1,"max":32,"default":6}]}

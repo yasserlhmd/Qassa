@@ -69,6 +69,22 @@ pub const TOOLS: &[(&str, &str, &str)] = &[
     ("shorts", "", "find short clips worth posting in a long video"),
     ("postKit", "", "write a title, a description, YouTube chapters and hashtags for posting the video"),
     ("cover", "", "make a cover picture (thumbnail) from the best frame with big words"),
+    (
+        "speedCurve",
+        "slowMiddle|slowEnd|speedUp|bullet|off",
+        "a smooth speed curve (speed ramp) on the clip at the playhead: slow motion in the middle, slow at the end, speeding up, or a fast-slow-fast bullet dip; off takes it away",
+    ),
+    ("move3d", "flip|swing|tiltBack|float", "move the clip at the playhead in 3D like a card: flip in, swing in, tilt back, or float"),
+    (
+        "colourStep",
+        "sky|skin|greens|reds|shadows|highlights",
+        "change the colour of one part of the picture only: bluer sky, warmer skin, richer plants, richer reds, lighter shadows, calmer bright parts",
+    ),
+    ("particles", "confetti|snow|sparkles|bubbles|rain|hearts|dust|embers", "particles over the video at the playhead for 3 seconds"),
+    ("pin", "face|moving", "make the title at the playhead follow the face, or the moving thing under it"),
+    ("group", "", "group the clips at the playhead into one clip (nested), to move or colour them together"),
+    ("ungroup", "", "open a grouped clip back out into its clips"),
+    ("plugin", "the plugin's name", "put an added effect (plugin) on the clip at the playhead, like Echo, Bit crusher, Poster or Old TV"),
     ("freeze", "", "hold the picture at the playhead for 2 seconds"),
     ("marker", "", "add a marker at the playhead"),
     ("export", "", "export the video as an MP4"),
@@ -209,6 +225,9 @@ fn rule(c: &str, original: &str) -> Vec<Step> {
     // "Write a description and hashtags": the post kit, not a title on screen.
     let post_kit = has(c, &["description", "hashtag", "chapters", "post kit", "youtube title", "وصف", "هاشتاق", "هاشتاج", "هشتاق", "وسوم", "فصول"]);
     let neg = has(c, &["remove", "delete", "cut", "get rid", "drop", "شيل", "احذف", "امسح", "زيل", "ازل", "قص"]);
+    let pinned = has(c, &["follow", "pin the", "pin it", "pin title", "stick to", "track the", "tracking", "يتبع", "يلحق", "تتبع", "يمشي مع", "يتحرك مع"])
+        && has(c, &["title", "text", "words", "label", "sticker", "face", "moving", "عنوان", "نص", "الكلام", "ملصق", "وجه", "يتحرك", "متحرك"])
+        && !has(c, &["vertical", "طولي", "عمودي"]);
 
     if has(c, &["make it ready", "get it ready", "ready to post", "ready for posting", "finish it", "جهز", "جاهز للنشر"]) {
         out.extend(ready_steps());
@@ -365,10 +384,118 @@ fn rule(c: &str, original: &str) -> Vec<Step> {
     if speak {
         let words = quoted(original).or_else(|| after_marker(original));
         push("speak", words.as_deref());
-    } else if has(c, &["title", "hook", "headline", "text on", "عنوان", "هوك", "اكتب"]) && !(post_kit && quoted(original).is_none()) {
+    } else if has(c, &["title", "hook", "headline", "text on", "عنوان", "هوك", "اكتب"])
+        && !(post_kit && quoted(original).is_none())
+        && !(pinned && quoted(original).is_none() && after_marker(original).is_none())
+    {
         // The words after "saying"/":" or in quotes, else let the app write one.
         let words = quoted(original).or_else(|| after_marker(original));
         push("title", words.as_deref());
+    }
+    // A speed curve: slow motion in part of the clip, not the whole clip.
+    let curve = has(
+        c,
+        &[
+            "speed ramp",
+            "speed curve",
+            "ramp",
+            "bullet time",
+            "in the middle",
+            "at the end",
+            "gradually faster",
+            "منحني السرعه",
+            "منحني سرعه",
+            "تسارع تدريجي",
+            "في النص",
+            "بالنص",
+            "في الوسط",
+            "في النهايه",
+            "بالنهايه",
+            "في الاخير",
+        ],
+    ) && has(c, &["speed", "slow", "fast", "ramp", "bullet", "سرع", "ابطا", "بطي", "منحني", "تسارع"])
+        && (!has(c, &["fade", "تلاشي", "zoom", "زوم"]) || has(c, &["curve", "ramp", "منحني"]));
+    if curve {
+        let v = if neg && has(c, &["curve", "ramp", "منحني"]) {
+            "off"
+        } else if has(c, &["bullet", "fast-slow", "ramp"]) && !has(c, &["at the end", "in the middle", "النهايه", "الاخير", "النص", "الوسط"])
+        {
+            "bullet"
+        } else if has(c, &["at the end", "في النهايه", "بالنهايه", "في الاخير"]) {
+            "slowEnd"
+        } else if has(c, &["gradually faster", "speeds up", "speed up", "تسارع", "يسرع"]) && !has(c, &["slow", "بطي", "ابطا"]) {
+            "speedUp"
+        } else if has(c, &["slow", "بطي", "ابطا", "in the middle", "النص", "الوسط"]) {
+            "slowMiddle"
+        } else {
+            "bullet"
+        };
+        push("speedCurve", Some(v));
+    }
+    if has(c, &["3d", "3 d", "flip in", "swing in", "tilt back", "tilt it", "like a card", "ثلاثي الابعاد", "ثري دي", "كالبطاقه", "مثل البطاقه"])
+    {
+        let v = if has(c, &["flip", "قلب", "يقلب"]) {
+            "flip"
+        } else if has(c, &["swing", "يدخل", "تأرجح"]) {
+            "swing"
+        } else if has(c, &["tilt", "lean back", "مايل", "ميل"]) {
+            "tiltBack"
+        } else {
+            "float"
+        };
+        push("move3d", Some(v));
+    }
+    let parts = [
+        ("sky", &[" sky", "السما"][..]),
+        ("skin", &["skin", "face colour", "face color", "بشره", "لون الوجه"][..]),
+        ("greens", &["green plants", "plants", "grass", "trees", "greenery", "الزرع", "العشب", "الشجر", "النباتات", "الاخضر"][..]),
+        ("reds", &["the reds", "red things", "reds", "الاحمر", "الحمرا"][..]),
+        ("shadows", &["shadows", "dark parts", "darks", "الظلال", "الاماكن المظلمه", "الغامق"][..]),
+        ("highlights", &["bright parts", "too bright", "الاماكن الساطعه", "الفاتح", "اللمعه"][..]),
+    ];
+    let part = parts.iter().find(|(_, w)| has(&format!(" {c}"), w)).map(|(p, _)| *p);
+    let screen_words = has(c, &["green screen", "greenscreen", "chroma", "كروما", "شاشه خضرا"]);
+    if let Some(p) = part.filter(|_| !screen_words && !has(c, &["caption", "ترجم", "background", "خلفيه"])) {
+        push("colourStep", Some(p));
+    }
+    let kinds = [
+        ("confetti", &["confetti", "كونفيتي", "قصاصات ملونه", "احتفال"][..]),
+        ("snow", &["snow", "ثلج"][..]),
+        ("sparkles", &["sparkle", "glitter", "twinkle", "لمعان", "بريق", "نجوم لامعه"][..]),
+        ("bubbles", &["bubble", "فقاع"][..]),
+        ("rain", &[" rain", "مطر"][..]),
+        ("hearts", &["hearts", "قلوب"][..]),
+        ("dust", &[" dust", "floating specks", "غبار"][..]),
+        ("embers", &["embers", "sparks", "fire particles", "جمر", "شرار"][..]),
+    ];
+    if let Some((k, _)) = kinds.iter().find(|(_, w)| has(&format!(" {c}"), w)) {
+        push("particles", Some(k));
+    } else if has(c, &["particle", "جزيئات", "جسيمات"]) {
+        push("particles", Some("sparkles"));
+    }
+    if pinned {
+        push("pin", Some(if has(c, &["face", "وجه"]) { "face" } else { "moving" }));
+    }
+    if has(c, &["ungroup", "open the group", "unnest", "فك المجموعه", "فك التجميع", "فك الدمج"]) {
+        push("ungroup", None);
+    } else if has(
+        &format!(" {c}"),
+        &["group", " nest", "combine the clips", "combine clips", "جمع المقاطع", "اجمع المقاطع", "مجموعه واحده", "دمج المقاطع", "ادمج المقاطع"],
+    ) {
+        push("group", None);
+    }
+    let effects = [
+        ("Echo", &["echo", "صدي"][..]),
+        ("Bit crusher", &["bit crusher", "bitcrush", "crusher", "robot sound", "8-bit", "8 bit", "صوت روبوت", "صوت الي"][..]),
+        ("Poster", &["poster", "posteriz", "comic", "بوستر", "كرتوني"][..]),
+        ("Old TV", &["old tv", "scanline", "retro tv", "vhs", "تلفزيون قديم", "تلفاز قديم"][..]),
+    ];
+    let effect = effects.iter().find(|(_, w)| has(c, w)).map(|(n, _)| *n);
+    if let Some(name) = effect {
+        push("plugin", Some(name));
+    } else if has(c, &["plugin", "بلقن", "بلجن", "الاضافه البرمجيه"]) {
+        let words = quoted(original).or_else(|| after_marker(original));
+        push("plugin", words.as_deref());
     }
     if has(
         c,
@@ -392,6 +519,8 @@ fn rule(c: &str, original: &str) -> Vec<Step> {
             "سينمائي",
         ],
     ) && !has(c, &["caption", "ترجم"])
+        && part.is_none()
+        && effect.is_none()
     {
         let looks = [
             ("warm", &["warm", "دافي", "دافئ"][..]),
@@ -407,7 +536,9 @@ fn rule(c: &str, original: &str) -> Vec<Step> {
             push("look", Some(v));
         }
     }
-    if has(c, &["faster", "speed up", "slower", "slow down", "slow motion", "سرع", "اسرع", "ابطا", "بطئ", "بطيء", "حركه بطيئه"]) && !has(c, &["zoom", "قرب"])
+    if has(c, &["faster", "speed up", "slower", "slow down", "slow motion", "سرع", "اسرع", "ابطا", "بطئ", "بطيء", "حركه بطيئه"])
+        && !has(c, &["zoom", "قرب"])
+        && !curve
     {
         let v = number(c).map(|n| n.to_string());
         let v = v.as_deref().unwrap_or(if has(c, &["slow", "ابطا", "بطئ", "بطيء"]) { "0.5" } else { "1.5" });
@@ -582,17 +713,22 @@ pub fn order(steps: &mut [Step]) {
         "takes" => 0,
         "pauses" => 1,
         "fillers" => 2,
-        "speed" => 3,
+        "speed" | "speedCurve" => 3,
         "cleanVoice" => 4,
         "vertical" => 5,
         "background" | "greenScreen" | "steady" => 6,
         "look" => 7,
+        "colourStep" | "plugin" => 8,
+        "move3d" => 9,
         "transitions" => 8,
         "zoomIn" | "punchIn" | "autoZoom" | "fadeIn" | "fadeOut" | "freeze" | "marker" => 9,
         "captions" => 10,
         "translate" => 11,
         "captionStyle" => 11,
         "title" => 12,
+        "particles" => 12,
+        "pin" => 13,
+        "group" | "ungroup" => 16,
         "sfx" | "music" | "speak" => 13,
         // After the voice it lip-syncs to.
         "scene3d" => 14,
@@ -778,6 +914,44 @@ mod tests {
                 .collect::<Vec<_>>()
         );
         assert_eq!(p.unknown.len(), 1);
+    }
+
+    #[test]
+    fn the_pro_tools_are_understood() {
+        assert_eq!(tools("slow motion in the middle of this clip"), vec![t("speedCurve", Some("slowMiddle"))]);
+        assert_eq!(tools("add a speed ramp"), vec![t("speedCurve", Some("bullet"))]);
+        assert_eq!(tools("slow it down at the end"), vec![t("speedCurve", Some("slowEnd"))]);
+        assert_eq!(tools("remove the speed curve"), vec![t("speedCurve", Some("off"))]);
+        assert_eq!(tools("play it slower"), vec![t("speed", Some("0.5"))]);
+        assert_eq!(tools("حركة بطيئة في النص"), vec![t("speedCurve", Some("slowMiddle"))]);
+        assert_eq!(tools("flip it in 3D"), vec![t("move3d", Some("flip"))]);
+        assert_eq!(tools("tilt back like a card"), vec![t("move3d", Some("tiltBack"))]);
+        assert_eq!(tools("حرك المقطع ثلاثي الأبعاد"), vec![t("move3d", Some("float"))]);
+        assert_eq!(tools("make the sky bluer"), vec![t("colourStep", Some("sky"))]);
+        assert_eq!(tools("warmer skin colour"), vec![t("colourStep", Some("skin"))]);
+        assert_eq!(tools("lighten the shadows"), vec![t("colourStep", Some("shadows"))]);
+        assert_eq!(tools("خل السماء أزرق"), vec![t("colourStep", Some("sky"))]);
+        assert_eq!(tools("warm colours"), vec![t("look", Some("warm"))]);
+        assert_eq!(tools("add confetti"), vec![t("particles", Some("confetti"))]);
+        assert_eq!(tools("أضف ثلج"), vec![t("particles", Some("snow"))]);
+        assert_eq!(tools("adjust the volume"), vec![]);
+        assert_eq!(tools("make the title follow my face"), vec![t("pin", Some("face"))]);
+        assert_eq!(tools("pin the text to the moving car"), vec![t("pin", Some("moving"))]);
+        assert_eq!(tools("خل العنوان يتبع الوجه"), vec![t("pin", Some("face"))]);
+        assert_eq!(tools("group these clips"), vec![t("group", None)]);
+        assert_eq!(tools("ungroup it"), vec![t("ungroup", None)]);
+        assert_eq!(tools("an honest review"), vec![]);
+        assert_eq!(tools("add an echo to my voice"), vec![t("plugin", Some("Echo"))]);
+        assert_eq!(tools("old tv look"), vec![t("plugin", Some("Old TV"))]);
+        assert_eq!(tools("use the plugin \"Glow\""), vec![t("plugin", Some("Glow"))]);
+        let mut all: Vec<String> =
+            tools("add slow motion in the middle, make the sky bluer, add confetti, add an echo and make the title follow the moving square")
+                .into_iter()
+                .map(|(t, _)| t)
+                .collect();
+        all.sort();
+        assert_eq!(all, ["colourStep", "particles", "pin", "plugin", "speedCurve"]);
+        assert_eq!(tools("add a title saying Hello and make it follow the moving ball").last(), Some(&t("pin", Some("moving"))));
     }
 
     #[test]

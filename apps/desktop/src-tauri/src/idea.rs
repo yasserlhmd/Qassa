@@ -149,6 +149,7 @@ pub fn text_video_ops(engine: &mut Engine, video: &TextVideo, background: &Asset
                 duration: length,
                 look,
                 motion: if i == 0 { TitleMotion::Pop } else { TitleMotion::Slide },
+                pin: Default::default(),
             });
         }
         let note: String = card.spoken.trim().chars().take(200).collect();

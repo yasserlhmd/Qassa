@@ -1,0 +1,28 @@
+(module
+  (memory (export "memory") 1)
+  (global $heap (mut i32) (i32.const 1024))
+  (func (export "qassa_alloc") (param $n i32) (result i32) (local $p i32)
+    (local.set $p (global.get $heap))
+    (global.set $heap (i32.add (global.get $heap) (local.get $n)))
+    (block $done (loop $more
+      (br_if $done (i32.le_u (global.get $heap) (i32.shl (memory.size) (i32.const 16))))
+      (drop (memory.grow (i32.const 1)))
+      (br $more)))
+    (local.get $p))
+  (func (export "qassa_video") (param $ptr i32) (param $w i32) (param $h i32) (param $ms i32) (param $params i32) (param $n i32)
+    (local $levels i32) (local $end i32) (local $p i32) (local $v i32)
+    (local.set $levels (i32.trunc_f32_u (f32.load (local.get $params))))
+    (if (i32.lt_u (local.get $levels) (i32.const 2)) (then (local.set $levels (i32.const 2))))
+    (local.set $end (i32.add (local.get $ptr) (i32.shl (i32.mul (local.get $w) (local.get $h)) (i32.const 2))))
+    (local.set $p (local.get $ptr))
+    (block $done (loop $more
+      (br_if $done (i32.ge_u (local.get $p) (local.get $end)))
+      ;; red, green, blue; alpha stays
+      (local.set $v (i32.load8_u (local.get $p)))
+      (i32.store8 (local.get $p) (i32.div_u (i32.mul (i32.shr_u (i32.mul (local.get $v) (local.get $levels)) (i32.const 8)) (i32.const 255)) (i32.sub (local.get $levels) (i32.const 1))))
+      (local.set $v (i32.load8_u offset=1 (local.get $p)))
+      (i32.store8 offset=1 (local.get $p) (i32.div_u (i32.mul (i32.shr_u (i32.mul (local.get $v) (local.get $levels)) (i32.const 8)) (i32.const 255)) (i32.sub (local.get $levels) (i32.const 1))))
+      (local.set $v (i32.load8_u offset=2 (local.get $p)))
+      (i32.store8 offset=2 (local.get $p) (i32.div_u (i32.mul (i32.shr_u (i32.mul (local.get $v) (local.get $levels)) (i32.const 8)) (i32.const 255)) (i32.sub (local.get $levels) (i32.const 1))))
+      (local.set $p (i32.add (local.get $p) (i32.const 4)))
+      (br $more)))))

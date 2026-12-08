@@ -557,6 +557,10 @@ button.danger { color: #e5484d; }
   .controls-end .icon-text:not(.keep-label) > span { display: none; }
   .controls-center { gap: 8px; }
 }
+/* The extra tools that More tools opens are icons only, on every window
+   size (their names stay as tooltips): with names they need more room than
+   any screen has, and ran under the play button and each other. */
+.controls-side .tools-extra .icon-text:not(.keep-label) > span { display: none; }
 /* Ten tools on the left: below 1366 px Vertical and Background show only
    their icons (their names stay as tooltips). */
 @media (max-width: 1366px) {
@@ -1146,6 +1150,25 @@ button.mini-btn { padding: 4px 8px; font-size: 12px; }
 .mix-row input[type="range"] { width: 100%; accent-color: var(--accent); }
 .mix-value { font-variant-numeric: tabular-nums; font-size: 12px; opacity: 0.8; text-align: end; }
 .sound-pop { max-height: calc(100vh - 130px); overflow-y: auto; }
+
+/* Pro tools: speed curve, colour steps, particles, plugins, pinning. */
+.ramp-graph { width: 100%; height: 56px; background: var(--surface); border-radius: 10px; }
+.ramp-normal { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.ramp-line { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.colour-steps { display: flex; flex-direction: column; gap: 8px; }
+.colour-step { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.colour-step.off { opacity: 0.55; }
+.colour-step-head { display: flex; align-items: center; gap: 6px; }
+.colour-step-name { flex: 1; font-size: 13px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.colour-step-head button { padding: 4px 8px; font-size: 12px; }
+.colour-step input[type="range"] { width: 100%; accent-color: var(--accent); }
+.effects-pop { flex-direction: column; align-items: stretch; width: 320px; gap: 10px; box-sizing: border-box; }
+.effects-body { display: flex; flex-direction: column; gap: 10px; }
+.effects-group { align-self: flex-start; }
+.chip-note { font-size: 11px; color: var(--muted); margin-inline-start: 4px; }
+.pin-pick-layer { position: absolute; z-index: 6; cursor: crosshair; background: rgb(0 0 0 / 0.15); display: flex; align-items: flex-start; justify-content: center; }
+.pin-pick-note { margin-top: 12px; padding: 6px 12px; border-radius: 999px; background: var(--surface-2); color: var(--text); font-size: 13px; box-shadow: 0 6px 18px rgb(0 0 0 / 0.4); pointer-events: none; }
+.icon-text .glyph { font-weight: 400; font-size: 17px; line-height: 1; width: 18px; text-align: center; }
 /* No filming */
 .nf-haves { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
 .nf-have { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 16px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); text-align: start; cursor: pointer; min-height: 120px; }

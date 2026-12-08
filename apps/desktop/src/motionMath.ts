@@ -1,3 +1,4 @@
+import { clipSource, clipTimeline } from "./advancedMath";
 import { TICKS_PER_SECOND, type Clip, type Motion, type MotionKey, type Time } from "./types";
 
 /** Keyframes: presets that set a clip's whole motion in one click, and
@@ -14,8 +15,8 @@ export function ease(kind: MotionKey["ease"], p: number): number {
 }
 const S = TICKS_PER_SECOND;
 
-export const toSource = (c: Clip, t: Time): Time => Math.round(c.sourceIn + (t - c.start) * (c.speed ?? 1));
-export const toTimeline = (c: Clip, src: Time): Time => Math.round(c.start + (src - c.sourceIn) / (c.speed ?? 1));
+export const toSource = (c: Clip, t: Time): Time => clipSource(c, t);
+export const toTimeline = (c: Clip, src: Time): Time => clipTimeline(c, src);
 const srcEnd = (c: Clip) => toSource(c, c.start + c.duration);
 
 const key = (at: Time, k: Partial<MotionKey> = {}): MotionKey => ({ at: Math.max(0, Math.round(at)), ...REST, ...k });
@@ -35,6 +36,10 @@ export function motionAt(m: Motion | null | undefined, src: Time): Omit<MotionKe
       const out: Omit<MotionKey, "at"> = { scale: Math.exp(mix(Math.log(a.scale), Math.log(b.scale))), x: mix(a.x, b.x), y: mix(a.y, b.y), opacity: mix(a.opacity, b.opacity) };
       const turn = mix(a.rotate ?? 0, b.rotate ?? 0);
       if (turn) out.rotate = turn;
+      for (const f of ["tiltX", "tiltY", "depth"] as const) {
+        const v = mix(a[f] ?? 0, b[f] ?? 0);
+        if (v) out[f] = v;
+      }
       return out;
     }
   }
@@ -43,6 +48,9 @@ export function motionAt(m: Motion | null | undefined, src: Time): Omit<MotionKe
 const pick = (k: MotionKey): Omit<MotionKey, "at"> => {
   const out: Omit<MotionKey, "at"> = { scale: k.scale, x: k.x, y: k.y, opacity: k.opacity };
   if (k.rotate) out.rotate = k.rotate;
+  if (k.tiltX) out.tiltX = k.tiltX;
+  if (k.tiltY) out.tiltY = k.tiltY;
+  if (k.depth) out.depth = k.depth;
   return out;
 };
 
@@ -126,11 +134,12 @@ export const keyHere = (m: Motion | null | undefined, c: Clip, playhead: Time) =
   m?.keys.find((k) => Math.abs(k.at - toSource(c, playhead)) <= NEAR) ?? null;
 
 export const isStill = (m: Motion | null | undefined) =>
-  !m || m.keys.every((k) => Math.abs(k.scale - 1) < 1e-4 && Math.abs(k.x) < 1e-4 && Math.abs(k.y) < 1e-4 && Math.abs(k.opacity - 1) < 1e-4 && Math.abs(k.rotate ?? 0) < 1e-3);
+  !m || m.keys.every((k) => Math.abs(k.scale - 1) < 1e-4 && Math.abs(k.x) < 1e-4 && Math.abs(k.y) < 1e-4 && Math.abs(k.opacity - 1) < 1e-4 && Math.abs(k.rotate ?? 0) < 1e-3 && !k.tiltX && !k.tiltY && !k.depth);
 
 /** Where the keys sit on the timeline, for the diamonds on a clip (0..1). */
 export const keySpots = (c: Clip) =>
   (c.motion?.keys ?? []).map((k) => (toTimeline(c, k.at) - c.start) / c.duration).filter((f) => f >= -0.001 && f <= 1.001);
 
 /** CSS for the preview so a change shows before the engine draws it. */
-export const cssOf = (k: Omit<MotionKey, "at">) => `translate(${k.x * 100}%, ${k.y * 100}%) scale(${k.scale})${k.rotate ? ` rotate(${k.rotate}deg)` : ""}`;
+export const cssOf = (k: Omit<MotionKey, "at">) =>
+  `${k.tiltX || k.tiltY ? "perspective(1400px) " : ""}translate(${k.x * 100}%, ${k.y * 100}%) scale(${k.scale / (1 + (k.depth ?? 0))})${k.rotate ? ` rotate(${k.rotate}deg)` : ""}${k.tiltY ? ` rotateY(${k.tiltY}deg)` : ""}${k.tiltX ? ` rotateX(${k.tiltX}deg)` : ""}`;

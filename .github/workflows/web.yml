@@ -36,7 +36,10 @@ jobs:
         with: { tool: "wasm-bindgen@${{ steps.wb.outputs.v }}" }
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       # The engine's browser side, tested in WebAssembly (Node runs it).
+      # Without debug info: with it the test module is ~850 MB (the engine now
+      # carries the plugin runtime) and wasm-bindgen's runner needs >14 GB.
       - run: cargo test -p qassa-web --target wasm32-unknown-unknown
+        env: { CARGO_PROFILE_DEV_DEBUG: "0" }
       - uses: pnpm/action-setup@v4
         with: { version: 10 }
       - uses: actions/setup-node@v4

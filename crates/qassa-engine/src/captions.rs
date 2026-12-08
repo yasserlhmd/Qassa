@@ -192,8 +192,16 @@ impl CaptionPainter {
                 (*w, if key { accent } else { colour }, if i < shown { 255 } else { 0 })
             })
             .collect();
+        // Pinned: the words ride on the thing they follow.
+        let (x, center_y, wrap_w) = match &title.pin {
+            Some(pin) => {
+                let (px, py) = pin.at(t);
+                (XPos::Mid(px * fw), py * fh, fw * 0.6)
+            }
+            None => (XPos::Center, center_y, fw * 0.84),
+        };
         let center_y = center_y + on.rise * m;
-        self.block(frame, &Block { spans, font_px: font_px * on.scale, wrap_w: fw * 0.84, x: XPos::Center, center_y, outline, boxed, alpha });
+        self.block(frame, &Block { spans, font_px: font_px * on.scale, wrap_w, x, center_y, outline, boxed, alpha });
     }
 
     /// Draws the brand handle in a corner, beside a logo `logo_w` wide.
@@ -271,7 +279,7 @@ impl CaptionPainter {
         // drawing below recognises and skips, so the line keeps its layout.
         let spans: Vec<(&str, Attrs)> = b.spans.iter().map(|(t, c, a)| (*t, base.clone().color(rgb(if *a == 0 { HIDDEN } else { *c })))).collect();
         let align = match b.x {
-            XPos::Center => Align::Center,
+            XPos::Center | XPos::Mid(_) => Align::Center,
             XPos::Left(_) => Align::Left,
             XPos::Right(_) => Align::Right,
         };
@@ -317,6 +325,7 @@ impl CaptionPainter {
 
         let ox = match b.x {
             XPos::Center => (fw - b.wrap_w) / 2.0 - pad,
+            XPos::Mid(x) => x - b.wrap_w / 2.0 - pad,
             XPos::Left(x) => x - ink_x0 - pad,
             XPos::Right(x) => x - ink_x1 - pad,
         }
@@ -463,6 +472,8 @@ pub fn paint_progress(frame: &mut RgbaFrame, done: f32, top: bool, colour: [u8; 
 /// Where a block of text goes across the frame.
 enum XPos {
     Center,
+    /// The ink is centred on this x.
+    Mid(f32),
     /// The ink starts at this x.
     Left(f32),
     /// The ink ends at this x.

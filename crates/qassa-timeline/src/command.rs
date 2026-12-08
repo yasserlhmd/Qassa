@@ -130,6 +130,12 @@ pub enum Command {
         clips: Vec<Id>,
         speed: f64,
     },
+    /// Give a clip a speed curve (slow motion on one moment, fast elsewhere),
+    /// or take it away. Same part of the file, so the clip's length changes.
+    SetRamp {
+        clip: Id,
+        ramp: Option<crate::ramp::Ramp>,
+    },
     /// Set how each of `clips` comes in from the clip before it (None: a plain cut).
     SetTransition {
         clips: Vec<Id>,
@@ -264,6 +270,27 @@ pub enum Command {
     RemoveTitle {
         id: Id,
     },
+    /// Set the plugins on these clips (an empty list takes them off).
+    SetPlugins {
+        clips: Vec<Id>,
+        plugins: Vec<crate::plugin::PluginUse>,
+    },
+    /// Make a title or sticker (by id) follow something moving, or stop.
+    Pin {
+        id: Id,
+        pin: Option<crate::pin::Pin>,
+    },
+    /// Confetti, snow, sparkles over the picture.
+    AddParticles {
+        particles: crate::particles::Particles,
+    },
+    /// Change particles (matched by id).
+    EditParticles {
+        particles: crate::particles::Particles,
+    },
+    RemoveParticles {
+        id: Id,
+    },
     /// Set the brand kit for this video, or take it off.
     SetBrand {
         brand: Option<Brand>,
@@ -312,6 +339,8 @@ impl Command {
             Command::SetSteady { steady: true, .. } => "Steady",
             Command::SetSteady { .. } => "Leave shake",
             Command::SetSpeed { .. } => "Change speed",
+            Command::SetRamp { ramp: Some(_), .. } => "Speed curve",
+            Command::SetRamp { ramp: None, .. } => "Remove speed curve",
             Command::AddSticker { .. } => "Add sticker",
             Command::SetPicture { picture: None, .. } => "Reset picture",
             Command::SetPicture { .. } => "Crop and turn",
@@ -343,6 +372,13 @@ impl Command {
             Command::AddTitle { .. } => "Add title",
             Command::EditTitle { .. } => "Edit title",
             Command::RemoveTitle { .. } => "Remove title",
+            Command::SetPlugins { plugins, .. } if plugins.is_empty() => "Remove plugins",
+            Command::SetPlugins { .. } => "Plugins",
+            Command::Pin { pin: Some(_), .. } => "Pin to moving object",
+            Command::Pin { pin: None, .. } => "Unpin",
+            Command::AddParticles { .. } => "Add particles",
+            Command::EditParticles { .. } => "Change particles",
+            Command::RemoveParticles { .. } => "Remove particles",
             Command::SetBrand { .. } => "Brand kit",
             Command::SetProgressBar { .. } => "Progress bar",
         }
@@ -451,6 +487,7 @@ impl Command {
                 clips.iter().map(|c| get_clip(tl, c).map(|_| Op::SetClipSteady { clip: c.clone(), steady: *steady })).collect()
             }
             Command::SetSpeed { clips, speed } => speed_ops(tl, clips, *speed),
+            Command::SetRamp { clip, ramp } => ramp_ops(tl, clip, ramp),
             Command::SetPicture { clips, picture } => {
                 clips.iter().map(|c| get_clip(tl, c).map(|_| Op::SetClipPicture { clip: c.clone(), picture: picture.clone() })).collect()
             }
@@ -580,6 +617,39 @@ impl Command {
                 }
                 Ok(vec![Op::SetTitles { titles: tl.titles.iter().filter(|t| &t.id != id).cloned().collect() }])
             }
+            Command::SetPlugins { clips, plugins } => {
+                clips.iter().map(|c| get_clip(tl, c).map(|_| Op::SetClipPlugins { clip: c.clone(), plugins: plugins.clone() })).collect()
+            }
+            Command::Pin { id, pin } => {
+                if let Some(i) = tl.titles.iter().position(|t| &t.id == id) {
+                    let mut titles = tl.titles.clone();
+                    titles[i].pin = pin.clone();
+                    Ok(vec![Op::SetTitles { titles }])
+                } else if let Some(i) = tl.stickers.iter().position(|t| &t.id == id) {
+                    let mut stickers = tl.stickers.clone();
+                    stickers[i].pin = pin.clone();
+                    Ok(vec![Op::SetStickers { stickers }])
+                } else {
+                    Err(EditError::Invalid(format!("no title or sticker {id} to pin")))
+                }
+            }
+            Command::AddParticles { particles } => {
+                let mut all = tl.particles.clone();
+                all.push(particles.clone());
+                Ok(vec![Op::SetParticles { particles: all }])
+            }
+            Command::EditParticles { particles } => {
+                let mut all = tl.particles.clone();
+                let slot = all.iter_mut().find(|p| p.id == particles.id).ok_or_else(|| EditError::Invalid(format!("unknown particles {}", particles.id)))?;
+                *slot = particles.clone();
+                Ok(vec![Op::SetParticles { particles: all }])
+            }
+            Command::RemoveParticles { id } => {
+                if !tl.particles.iter().any(|p| &p.id == id) {
+                    return Err(EditError::Invalid(format!("unknown particles {id}")));
+                }
+                Ok(vec![Op::SetParticles { particles: tl.particles.iter().filter(|p| &p.id != id).cloned().collect() }])
+            }
             Command::SetBrand { brand } => Ok(vec![Op::SetBrand { brand: brand.clone() }]),
             Command::SetProgressBar { bar } => Ok(if *bar == tl.progress { vec![] } else { vec![Op::SetProgressBar { bar: *bar }] }),
             Command::RemoveCaptions => Ok(tl
@@ -645,6 +715,52 @@ fn speed_ops(tl: &Timeline, ids: &[Id], speed: f64) -> EditResult<Vec<Op>> {
     if !speed.is_finite() || !(crate::model::MIN_SPEED..=crate::model::MAX_SPEED).contains(&speed) {
         return Err(EditError::Invalid(format!("speed goes from {} to {} times", crate::model::MIN_SPEED, crate::model::MAX_SPEED)));
     }
+    if ids.iter().any(|id| tl.find_clip(id).is_some_and(|(ti, ci)| is_group(tl, &tl.tracks[ti].clips[ci]))) {
+        return Err(EditError::Invalid("a group plays at its own speed: change the speed of the clips inside it".into()));
+    }
+    restretch_ops(tl, ids, |c| {
+        (c.speed != speed || c.ramp.is_some()).then(|| {
+            let source = c.scaled(c.duration);
+            let mut n = Clip { speed, ramp: None, ..c.clone() };
+            n.duration = n.unscaled(source);
+            n
+        })
+    })
+}
+
+/// A speed curve for `clip` (or none: back to its plain speed), keeping the
+/// same part of the file, so the clip gets longer or shorter.
+fn ramp_ops(tl: &Timeline, clip: &Id, ramp: &Option<crate::ramp::Ramp>) -> EditResult<Vec<Op>> {
+    if let Some(r) = ramp {
+        r.validate().map_err(EditError::Invalid)?;
+    }
+    let c = get_clip(tl, clip)?;
+    if tl.assets.get(&c.asset).is_some_and(|a| a.kind == crate::AssetKind::Image) {
+        return Err(EditError::Invalid("a picture has no speed to change".into()));
+    }
+    if is_group(tl, c) {
+        return Err(EditError::Invalid("a group plays at its own speed: change the speed of the clips inside it".into()));
+    }
+    let ids = [clip.clone()];
+    restretch_ops(tl, &ids, |c| {
+        let source = c.scaled(c.duration);
+        let mut n = Clip { ramp: ramp.clone(), ..c.clone() };
+        if ramp.is_some() {
+            n.speed = 1.0;
+        }
+        n.duration = n.unscaled(source).max(Time(1));
+        Some(n)
+    })
+}
+
+fn is_group(tl: &Timeline, c: &Clip) -> bool {
+    tl.assets.get(&c.asset).is_some_and(|a| a.group_id().is_some())
+}
+
+/// Clips in `ids` changed by `change` (None: left alone): each changed
+/// track has its clips from the first changed one onwards taken out and put
+/// back, longer or shorter and moved.
+fn restretch_ops(tl: &Timeline, ids: &[Id], change: impl Fn(&Clip) -> Option<Clip>) -> EditResult<Vec<Op>> {
     for id in ids {
         get_clip(tl, id)?;
     }
@@ -653,16 +769,18 @@ fn speed_ops(tl: &Timeline, ids: &[Id], speed: f64) -> EditResult<Vec<Op>> {
     for track in &tl.tracks {
         let mut clips: Vec<&Clip> = track.clips.iter().collect();
         clips.sort_by_key(|c| c.start);
-        let Some(first) = clips.iter().position(|c| ids.contains(&c.id) && c.speed != speed) else { continue };
+        let changed: Vec<Option<Clip>> = clips.iter().map(|c| if ids.contains(&c.id) { change(c) } else { None }).collect();
+        let Some(first) = changed.iter().position(Option::is_some) else { continue };
         let mut shift = Time::ZERO;
-        for c in &clips[first..] {
-            let mut n = Clip { start: c.start + shift, ..(*c).clone() };
-            if ids.contains(&c.id) && c.speed != speed {
-                let source = c.scaled(c.duration);
-                n.speed = speed;
-                n.duration = n.unscaled(source);
-                shift = shift + (n.duration - c.duration);
-            }
+        for (c, n) in clips[first..].iter().zip(&changed[first..]) {
+            let n = match n {
+                Some(n) => {
+                    let n = Clip { start: c.start + shift, ..n.clone() };
+                    shift = shift + (n.duration - c.duration);
+                    n
+                }
+                None => Clip { start: c.start + shift, ..(*c).clone() },
+            };
             removes.push(Op::RemoveClip { clip: c.id.clone() });
             inserts.push(Op::InsertClip { track: track.id.clone(), clip: n });
         }

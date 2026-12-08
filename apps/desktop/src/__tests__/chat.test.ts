@@ -57,3 +57,20 @@ describe("add captions in a language when some are there already", () => {
     expect(captionsNeed(tl({ ...both, captions: style(true, true) }), "ar")).toBe("ok");
   });
 });
+
+describe("the pro tools in Ask Qassa", () => {
+  it("names them with their values in both languages", () => {
+    expect(stepName(en, { tool: "speedCurve", value: "slowMiddle" })).toBe("Speed curve: Slow middle");
+    expect(stepName(en, { tool: "speedCurve", value: "off" })).toBe("Remove the speed curve");
+    expect(stepName(en, { tool: "move3d", value: "flip" })).toBe("3D move: Card flip in");
+    expect(stepName(en, { tool: "colourStep", value: "sky" })).toBe("Colour step on Sky");
+    expect(stepName(en, { tool: "particles", value: "snow" })).toBe("Add Snow");
+    expect(stepName(en, { tool: "pin", value: "face" })).toBe("Make the title follow the face");
+    expect(stepName(en, { tool: "plugin", value: "Echo" })).toBe("Add the effect Echo");
+    expect(stepName(en, { tool: "group" })).toBe("Group the clips at the playhead");
+    expect(stepName(ar, { tool: "colourStep", value: "skin" })).toMatch(/^خطوة لون على/);
+    expect(stepName(ar, { tool: "ungroup" })).toBe("فك المجموعة");
+    expect(resultText(en, { ok: false, error: "needTitle" })).toBe("Add a title first");
+    expect(resultText(ar, { ok: false, error: "noPlugin" })).toMatch(/مؤثر/);
+  });
+});

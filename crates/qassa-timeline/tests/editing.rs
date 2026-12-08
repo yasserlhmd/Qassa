@@ -258,7 +258,7 @@ fn a_part_moves_earlier_or_later_and_nothing_is_lost() {
 }
 
 fn title(id: &str, text: &str, start: f64) -> Title {
-    Title { id: id.into(), text: text.into(), start: s(start), duration: s(2.0), look: TitleLook::Hook, motion: Default::default() }
+    Title { id: id.into(), text: text.into(), start: s(start), duration: s(2.0), look: TitleLook::Hook, motion: Default::default(), pin: Default::default() }
 }
 
 #[test]
@@ -374,7 +374,18 @@ fn speed_shortens_or_lengthens_a_clip_and_moves_the_ones_after() {
 }
 
 fn sticker(id: &str, start: f64) -> Sticker {
-    Sticker { id: id.into(), emoji: "1f525".into(), x: 0.5, y: 0.4, size: 0.2, start: s(start), duration: s(3.0), animate: None, colour: None }
+    Sticker {
+        id: id.into(),
+        emoji: "1f525".into(),
+        x: 0.5,
+        y: 0.4,
+        size: 0.2,
+        start: s(start),
+        duration: s(3.0),
+        animate: None,
+        pin: Default::default(),
+        colour: None,
+    }
 }
 
 #[test]
@@ -634,4 +645,18 @@ fn a_pro_look_round_trips_and_checks_its_values() {
     assert!(Look { shadows: 1.5, ..Look::default() }.validate().is_err());
     // A .cube grade at strength 0 changes nothing.
     assert!(Look { lut: Some("/x.cube".into()), lut_mix: Some(0.0), ..Look::default() }.colour_is_plain());
+    // ...but kept, like a colour step turned off.
+    assert!(!Look { lut: Some("/x.cube".into()), lut_mix: Some(0.0), ..Look::default() }.is_plain());
+    let off = qassa_timeline::GradeNode { off: true, saturation: 0.5, ..Default::default() };
+    assert!(!Look { nodes: vec![off], ..Look::default() }.is_plain());
+}
+
+#[test]
+fn a_silent_clip_does_not_decide_the_language() {
+    // "a" sorts first: a silent B-roll clip's empty transcript must not win.
+    let mut tl = Timeline::default();
+    tl.transcripts.insert("a".into(), Transcript { language: "en".into(), words: vec![] });
+    tl.transcripts.insert("b".into(), Transcript { language: "ar".into(), words: vec![Word::new("مرحبا", s(0.0), s(1.0))] });
+    assert!(tl.is_arabic());
+    assert_eq!(tl.shown_language(), Some("ar"));
 }

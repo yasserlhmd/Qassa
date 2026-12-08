@@ -347,6 +347,7 @@ fn episode_timeline(app: &AppHandle, s: &Series, number: u32, title: &str) -> Re
             duration: Time(TITLE_SECONDS * TICKS_PER_SECOND),
             look: TitleLook::Banner,
             motion: Default::default(),
+            pin: Default::default(),
         });
     }
     tl.episode = Some(Episode { series: s.name.clone(), number, look: s.look.clone().filter(|l| !l.is_plain()), outro });

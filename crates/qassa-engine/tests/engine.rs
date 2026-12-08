@@ -257,7 +257,13 @@ fn titles_and_the_brand_mark_are_drawn_on_the_picture() {
     engine
         .execute(&Command::AddTitle {
             title: Title {
-                id: "t1".into(), text: "لن تصدق ما حدث".into(), start: s(0.0), duration: s(1.0), look: TitleLook::Hook, motion: Default::default()
+                id: "t1".into(),
+                text: "لن تصدق ما حدث".into(),
+                start: s(0.0),
+                duration: s(1.0),
+                look: TitleLook::Hook,
+                motion: Default::default(),
+                pin: Default::default(),
             },
         })
         .unwrap();
@@ -276,7 +282,15 @@ fn titles_and_the_brand_mark_are_drawn_on_the_picture() {
     assert_eq!(count(&engine.render_frame(s(1.2), 540, 960).unwrap(), top, white), 0);
 
     // A banner fills a box with the brand's accent colour.
-    let banner = Title { id: "t2".into(), text: "Part 2".into(), start: s(1.0), duration: s(1.0), look: TitleLook::Banner, motion: Default::default() };
+    let banner = Title {
+        id: "t2".into(),
+        text: "Part 2".into(),
+        start: s(1.0),
+        duration: s(1.0),
+        look: TitleLook::Banner,
+        motion: Default::default(),
+        pin: Default::default(),
+    };
     engine.execute(&Command::AddTitle { title: banner }).unwrap();
     let logo = std::env::temp_dir().join("qassa-engine-tests").join("logo.png");
     assert!(Proc::new("ffmpeg")
@@ -329,7 +343,7 @@ fn hook_titles_move_in_and_a_progress_bar_fills_in_the_accent_colour() {
     let orange = |p: [u8; 4]| p[0] > 230 && p[1] > 90 && p[1] < 150 && p[2] < 100;
     let top = (0, 100, 540, 340);
     let add = |engine: &mut Engine, motion: TitleMotion, text: &str| {
-        let title = Title { id: "t".into(), text: text.into(), start: s(0.5), duration: s(1.2), look: TitleLook::Hook, motion };
+        let title = Title { id: "t".into(), text: text.into(), start: s(0.5), duration: s(1.2), look: TitleLook::Hook, motion, pin: Default::default() };
         engine.execute(&Command::AddTitle { title }).unwrap();
     };
     // Pop: smaller just after it starts, full size a moment later.

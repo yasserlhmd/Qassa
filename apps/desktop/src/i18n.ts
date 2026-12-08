@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext } from "react";
 import { arChat, enChat } from "./i18nChat";
 import { arStage, enStage } from "./i18nStage";
 import { arPro, enPro } from "./i18nPro";
+import { arAdvanced, enAdvanced } from "./i18nAdvanced";
 
 export type Lang = "en" | "ar";
 
@@ -11,6 +12,7 @@ const en = {
   ...enChat,
   ...enStage,
   ...enPro,
+  ...enAdvanced,
   appTagline: "Make videos people want to watch",
   myVideos: "My videos",
   newVideo: "New video",
@@ -1953,6 +1955,7 @@ const ar: Record<Key, string> = {
   ...arChat,
   ...arStage,
   ...arPro,
+  ...arAdvanced,
   appTagline: "اصنع فيديوهات يحب الناس مشاهدتها",
   myVideos: "فيديوهاتي",
   newVideo: "فيديو جديد",

@@ -142,6 +142,18 @@ pub enum Op {
         titles: Vec<Title>,
     },
     /// Replace every sticker (kept in time order).
+    SetParticles {
+        particles: Vec<crate::particles::Particles>,
+    },
+    SetClipPlugins {
+        clip: Id,
+        plugins: Vec<crate::plugin::PluginUse>,
+    },
+    /// Put in, change or (None) take out a group's clips.
+    SetGroup {
+        id: Id,
+        group: Option<crate::group::Group>,
+    },
     SetStickers {
         stickers: Vec<crate::graphics::Sticker>,
     },
@@ -225,7 +237,7 @@ impl Op {
                 Ok(Op::RemoveAsset { asset: id })
             }
             Op::RemoveAsset { asset } => {
-                if let Some(c) = tl.tracks.iter().flat_map(|t| &t.clips).find(|c| c.asset == asset) {
+                if let Some(c) = tl.tracks.iter().chain(tl.groups.values().flat_map(|g| &g.tracks)).flat_map(|t| &t.clips).find(|c| c.asset == asset) {
                     return Err(EditError::AssetInUse(asset, c.id.clone()));
                 }
                 let removed = tl.assets.remove(&asset).ok_or(EditError::UnknownAsset(asset))?;
@@ -511,6 +523,34 @@ impl Op {
                 markers.sort_by_key(|m| m.at);
                 let old = std::mem::replace(&mut tl.markers, markers);
                 Ok(Op::SetMarkers { markers: old })
+            }
+            Op::SetClipPlugins { clip, plugins } => {
+                crate::plugin::validate_plugins(&plugins).map_err(EditError::Invalid)?;
+                let (ti, ci) = tl.find_clip(&clip).ok_or_else(|| EditError::UnknownClip(clip.clone()))?;
+                check_unlocked(&tl.tracks[ti])?;
+                let old = std::mem::replace(&mut tl.tracks[ti].clips[ci].plugins, plugins);
+                Ok(Op::SetClipPlugins { clip, plugins: old })
+            }
+            Op::SetGroup { id, group } => {
+                if let Some(g) = &group {
+                    g.validate().map_err(EditError::Invalid)?;
+                }
+                let old = match group {
+                    Some(g) => tl.groups.insert(id.clone(), g),
+                    None => tl.groups.remove(&id),
+                };
+                Ok(Op::SetGroup { id, group: old })
+            }
+            Op::SetParticles { mut particles } => {
+                for (i, p) in particles.iter().enumerate() {
+                    p.validate().map_err(EditError::Invalid)?;
+                    if particles[..i].iter().any(|o| o.id == p.id) {
+                        return Err(EditError::Invalid(format!("two particle effects share the id {}", p.id)));
+                    }
+                }
+                particles.sort_by_key(|p| p.start);
+                let old = std::mem::replace(&mut tl.particles, particles);
+                Ok(Op::SetParticles { particles: old })
             }
             Op::SetStickers { mut stickers } => {
                 for (i, s) in stickers.iter().enumerate() {

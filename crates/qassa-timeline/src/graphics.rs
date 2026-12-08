@@ -70,6 +70,9 @@ pub struct Title {
     pub look: TitleLook,
     #[serde(default, skip_serializing_if = "TitleMotion::is_fade")]
     pub motion: TitleMotion,
+    /// Follows something moving in the video.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin: Option<crate::pin::Pin>,
 }
 
 impl Title {
@@ -94,6 +97,9 @@ impl Title {
         }
         if self.duration <= Time::ZERO {
             return Err("a title must last some time".into());
+        }
+        if let Some(p) = &self.pin {
+            p.validate()?;
         }
         Ok(())
     }
@@ -186,6 +192,9 @@ pub struct Sticker {
     /// Keeps moving while it is on screen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub animate: Option<Animate>,
+    /// Follows something moving in the video.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin: Option<crate::pin::Pin>,
     /// A line icon's colour ("#rrggbb"); emoji keep their own colours.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub colour: Option<String>,
@@ -223,6 +232,9 @@ impl Sticker {
         }
         if self.duration.0 <= 0 || self.start.is_negative() {
             return Err("a sticker must last some time".into());
+        }
+        if let Some(p) = &self.pin {
+            p.validate()?;
         }
         Ok(())
     }
@@ -449,6 +461,9 @@ pub struct Look {
     /// How much of the .cube grade shows (0 to 1; unset is all of it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lut_mix: Option<f32>,
+    /// Colour steps after the main look, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub nodes: Vec<crate::grade::GradeNode>,
 }
 
 fn is_zero(v: &f32) -> bool {
@@ -470,18 +485,26 @@ impl Look {
         if self.lut.as_deref().is_some_and(|p| p.trim().is_empty()) {
             return Err("pick a .cube file".into());
         }
+        if self.nodes.len() > crate::grade::MAX_NODES {
+            return Err(format!("a clip can have at most {} colour steps", crate::grade::MAX_NODES));
+        }
+        for n in &self.nodes {
+            n.validate()?;
+        }
         Ok(())
     }
 
-    /// True when it changes nothing.
+    /// True when it changes nothing and holds nothing to keep: a colour step
+    /// turned off, or a .cube grade turned all the way down, is kept for later.
     pub fn is_plain(&self) -> bool {
-        self.colour_is_plain() && !self.has_finish()
+        self.colour_is_plain() && !self.has_finish() && self.nodes.is_empty() && self.lut.is_none()
     }
 
     /// True when it leaves the colours alone (grain, edges and bars aside).
     pub fn colour_is_plain(&self) -> bool {
         [self.light, self.contrast, self.colour, self.warmth, self.fade, self.tint, self.shadows, self.highlights].iter().all(|v| v.abs() < 1e-4)
             && self.lut_strength() < 1e-4
+            && self.nodes.iter().all(|n| n.is_plain())
     }
 
     /// How much of the .cube grade shows (0 without one).

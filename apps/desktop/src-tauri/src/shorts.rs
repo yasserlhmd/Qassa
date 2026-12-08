@@ -241,6 +241,7 @@ pub fn make_short(app: AppHandle, engine: Shared, player: State<crate::player::A
             duration: HOOK_TIME.min(length),
             look: TitleLook::Hook,
             motion: qassa_timeline::TitleMotion::Pop,
+            pin: Default::default(),
         };
         if title.duration > Time::ZERO {
             created.execute(&Command::AddTitle { title }).map_err(|e| e.to_string())?;

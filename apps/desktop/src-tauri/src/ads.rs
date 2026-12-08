@@ -555,6 +555,7 @@ pub fn draft_ops(engine: &mut Engine, draft: &Draft, assets: Vec<Option<Asset>>)
             duration: Time::from_seconds(HOOK_SECONDS),
             look: TitleLook::Hook,
             motion: TitleMotion::Pop,
+            pin: Default::default(),
         });
         ops.push(Op::SetTitles { titles });
     }

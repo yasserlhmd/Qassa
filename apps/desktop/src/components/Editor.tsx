@@ -12,7 +12,7 @@ import { exportNote, isAndroid, isIos, offered } from "../platform";
 import { LangContext, undoText, useT } from "../i18n";
 import { splitTargets } from "../timelineMath";
 import type { Command, Id, Snapshot, Time } from "../types";
-import { TICKS_PER_SECOND, fileName, formatClock, frameTicks, timelineEnd } from "../types";
+import { TICKS_PER_SECOND, fileName, formatClock, frameTicks, groupOf, timelineEnd } from "../types";
 import { BackIcon, CaptionsIcon, CheckIcon, FolderIcon, PauseIcon, PlayIcon, PlusIcon, RedoIcon, ScissorsIcon, SparkIcon, TextIcon, TrashIcon, UndoIcon, TitleIcon, MusicIcon, ChatIcon, LibraryIcon, StyleIcon, PersonIcon } from "./Icons";
 import { StylePanel } from "./StylePanel";
 import { StagePanel } from "./StagePanel";
@@ -24,6 +24,7 @@ import { Tips } from "./Tips";
 import { PlayClock } from "../playClock";
 import { VolumeControl } from "./Volume";
 import { SpeedControl } from "./Speed";
+import { EffectsControl } from "./Advanced";
 import { MotionControl } from "./Motion";
 import { CropControl } from "./Crop";
 import { LayoutControl } from "./Layout";
@@ -83,6 +84,8 @@ export function Editor({ snap, startAt, startPanel, onSnap, onClose, onError }: 
   const [playhead, setPlayhead] = useState<Time>(startAt ?? 0);
   const [playing, setPlaying] = useState(false);
   const [selected, setSelected] = useState<Id[]>([]);
+  // A title waiting for a click on the thing it should follow.
+  const [pinPick, setPinPick] = useState<Id | null>(null);
   const [sticker, setSticker] = useState<Id | null>(null);
   const [pxPerSecond, setPxPerSecond] = useState(80);
   const [busy, setBusy] = useState(false);
@@ -587,6 +590,9 @@ export function Editor({ snap, startAt, startPanel, onSnap, onClose, onError }: 
             (c) => c.start <= playhead && playhead < c.start + c.duration,
           ) ?? null)
         : null;
+  // Group, plugins: any selected clips (a plugin goes on one, else the one showing).
+  const pickedClips = tl.tracks.flatMap((tr) => tr.clips).filter((c) => selected.includes(c.id));
+  const pluginClip = pickedClips.length === 1 ? pickedClips[0] : pickedClips.length === 0 ? motionClip : null;
   // Background removal acts on the selected video clips, or all of them.
   const videoClips = tl.tracks.filter((tr) => tr.kind === "video").flatMap((tr) => tr.clips);
   const pickedVideo = videoClips.filter((c) => selected.includes(c.id) && tl.assets[c.asset]?.kind === "video");
@@ -726,6 +732,25 @@ export function Editor({ snap, startAt, startPanel, onSnap, onClose, onError }: 
             playing={playing}
             overlay={(rect) => (
               <>
+                {pinPick && (
+                  <div
+                    className="pin-pick-layer"
+                    style={{ top: rect.top, left: rect.left, width: rect.width, height: rect.height }}
+                    onClick={async (e) => {
+                      const r = e.currentTarget.getBoundingClientRect();
+                      const id = pinPick;
+                      setPinPick(null);
+                      try {
+                        update(await api.pinTo(id, [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]));
+                      } catch (err) {
+                        onError(err);
+                      }
+                    }}
+                    data-testid="pin-pick-layer"
+                  >
+                    <span className="pin-pick-note">{t("pinPickNote")}</span>
+                  </div>
+                )}
                 {(tl.stickers?.length ?? 0) > 0 && (
                   <StickerOverlay stickers={tl.stickers ?? []} playhead={playhead} rect={rect} selected={sticker} onSelect={setSticker} onRun={run} />
                 )}
@@ -789,6 +814,7 @@ export function Editor({ snap, startAt, startPanel, onSnap, onClose, onError }: 
             onError={onError}
             onClose={() => setPanel(null)}
             onPickSticker={setSticker}
+            onPinPick={setPinPick}
           />
         )}
         {panel === "music" && !empty && <MusicPanel snap={snap} playhead={playhead} onSnap={update} onError={onError} onClose={() => setPanel(null)} />}
@@ -1003,11 +1029,18 @@ export function Editor({ snap, startAt, startPanel, onSnap, onClose, onError }: 
               onError={onError}
             />
             <MotionControl clip={motionClip} hasWords={Object.keys(tl.transcripts ?? {}).length > 0} playhead={playhead} onRun={run} onSeek={seek} />
+            <EffectsControl
+              particles={{ particles: tl.particles ?? [], playhead, end: timelineEnd(tl), onRun: run }}
+              plugins={{ clip: pluginClip, asset: pluginClip ? tl.assets[pluginClip.asset] : undefined, onRun: run, onError }}
+              group={{ selected: pickedClips, snap, update, onError, onPicked: setSelected }}
+            />
           </span>
           <SpeedControl
             clips={speedClips}
             onSet={(speed) => run({ command: "setSpeed", clips: speedClips.map((c) => c.id), speed })}
             canReverse={speedClips.length === 1 && tl.assets[speedClips[0].asset]?.kind === "video"}
+            canRamp={speedClips.length === 1 && !groupOf(tl.assets[speedClips[0].asset])}
+            onRamp={(ramp) => speedClips.length === 1 && run({ command: "setRamp", clip: speedClips[0].id, ramp })}
             onReverse={async () => {
               try {
                 setPlaying(false);

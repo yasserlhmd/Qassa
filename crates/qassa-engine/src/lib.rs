@@ -22,13 +22,16 @@ pub mod fonts;
 mod key;
 pub mod loudness;
 pub mod lut;
+mod nest;
 mod outputs;
 pub mod overlays;
 pub mod palette;
+mod particles;
 pub mod proxy;
 pub mod stages;
 pub mod steady;
 pub mod stickers;
+pub mod track;
 pub mod voice;
 
 pub use audio::{to_samples, AudioMixer, DUCK_GAIN, MUSIC_VOLUME};
@@ -138,7 +141,7 @@ impl Engine {
 
     /// Asset files that no longer exist on disk.
     pub fn missing_media(&self) -> Vec<String> {
-        self.timeline().assets.values().filter(|a| !Path::new(&a.path).exists()).map(|a| a.path.clone()).collect()
+        self.timeline().assets.values().filter(|a| a.group_id().is_none() && !Path::new(&a.path).exists()).map(|a| a.path.clone()).collect()
     }
 
     pub fn editor(&self) -> &Editor {
@@ -815,6 +818,14 @@ impl Engine {
         n.id = self.new_id("clip");
         n.asset = asset_id;
         n.source_in = Time::ZERO;
+        if let Some(r) = n.ramp.as_mut() {
+            let mut keys: Vec<qassa_timeline::SpeedKey> = r.keys.iter().rev().map(|k| qassa_timeline::SpeedKey { at: flip(k.at), ..*k }).collect();
+            keys.dedup_by_key(|k| k.at);
+            r.keys = keys;
+            if r.keys.len() < 2 {
+                n.ramp = None;
+            }
+        }
         n.duration = c.duration.min(n.unscaled(new_asset.duration));
         if let Some(m) = n.motion.as_mut() {
             m.keys = m.keys.iter().rev().map(|k| qassa_timeline::MotionKey { at: flip(k.at), ..*k }).collect();
@@ -831,6 +842,67 @@ impl Engine {
         let ops = vec![Op::AddAsset { asset: new_asset }, Op::RemoveClip { clip: c.id.clone() }, Op::InsertClip { track, clip: n.clone() }];
         self.editor.apply("Play backwards", ops)?;
         Ok(n.id)
+    }
+
+    /// Pins a title or sticker (by id) to something moving in the video under
+    /// it: the face, the point given (fractions of the frame, where the
+    /// person clicked), or else whatever moves most. Follows it for as long
+    /// as the words show and saves the path as one undoable step.
+    pub fn pin_to(&mut self, id: &Id, point: Option<(f32, f32)>, face: bool, progress: &mut dyn FnMut(f32) -> bool) -> EngineResult<qassa_timeline::Pin> {
+        let tl = self.timeline().clone();
+        let (start, end, dy) = if let Some(t) = tl.titles.iter().find(|t| &t.id == id) {
+            (t.start, t.end(), -0.07)
+        } else if let Some(s) = tl.stickers.iter().find(|s| &s.id == id) {
+            (s.start, s.end(), 0.0)
+        } else {
+            return Err(EngineError::Invalid("pick a title or a sticker to pin".into()));
+        };
+        // The top video under the words; a small box on top (picture in
+        // picture) only when no full-frame video is under it.
+        let under: Vec<&Clip> = tl
+            .tracks
+            .iter()
+            .filter(|tr| tr.kind == TrackKind::Video && !tr.hidden)
+            .filter_map(|tr| {
+                tr.clips
+                    .iter()
+                    .find(|c| c.start <= start && start < c.end() && tl.assets.get(&c.asset).is_some_and(|a| a.kind == qassa_timeline::AssetKind::Video))
+            })
+            .collect();
+        let clip = under
+            .iter()
+            .find(|c| c.layout.is_none_or(|l| l.is_full()))
+            .or(under.first())
+            .copied()
+            .ok_or_else(|| EngineError::Invalid("there is no video under the words to follow".into()))?;
+        let asset = tl.assets.get(&clip.asset).expect("checked above");
+        let (from, to) = (clip.source_at(start.max(clip.start)), clip.source_at(end.min(clip.end())));
+        let points = if face {
+            let found = faces::FaceFinder::new().track(&asset.path, from, to, progress)?;
+            let mut last = found.iter().find_map(|(_, p)| *p).ok_or_else(|| EngineError::Invalid("no face to follow under the words".into()))?;
+            found
+                .into_iter()
+                .map(|(t, p)| {
+                    last = p.unwrap_or(last);
+                    (t, last.0, last.1)
+                })
+                .collect()
+        } else {
+            let start_point = match point {
+                Some((x, y)) => {
+                    let (ax, bx, ay, by) = track::picture_to_frame(&tl, clip, from);
+                    (((x - ax) / bx.max(1e-6)).clamp(0.0, 1.0), ((y - ay) / by.max(1e-6)).clamp(0.0, 1.0))
+                }
+                None => track::moving_spot(&asset.path, from)?,
+            };
+            track::track_point(&asset.path, from, to, start_point, progress)?
+        };
+        let pin = track::pin_from_track(&tl, clip, &points, dy);
+        if pin.keys.is_empty() {
+            return Err(EngineError::Invalid("nothing to follow there".into()));
+        }
+        self.execute(&Command::Pin { id: id.clone(), pin: Some(pin.clone()) })?;
+        Ok(pin)
     }
 
     /// A gentle "Auto fix" look for a clip, measured on its middle frame
@@ -893,6 +965,11 @@ pub struct Renderer {
     stages: stages::StagePainter,
     /// Play smooth preview copies where they are made (never for export).
     pub proxies: bool,
+    /// How many groups deep the drawing is.
+    depth: usize,
+    /// Running picture plugins by (clip, place in its list, plugin); None
+    /// once one failed (it is left out rather than stopping the video).
+    plugins: HashMap<(Id, usize, String), Option<qassa_plugins::Running>>,
 }
 
 impl Renderer {
@@ -915,60 +992,14 @@ impl Renderer {
         for px in canvas.data.as_chunks_mut::<4>().0.iter_mut() {
             px[3] = 255;
         }
-        let tracks: Vec<&qassa_timeline::Track> = timeline.tracks.iter().rev().filter(|tr| tr.kind == TrackKind::Video && !tr.hidden).collect();
-        for (i, track) in tracks.into_iter().enumerate() {
-            if let Some(x) = qassa_timeline::crossing_at(track, t).filter(|x| x.kind.is_effect()) {
-                // A cut in the middle, with the effect over it.
-                let p = x.progress(t);
-                let clip = if p < 0.5 { x.out } else { x.into };
-                if i == 0 {
-                    // The bottom track: the effect takes the whole frame.
-                    let mut picture = canvas.clone();
-                    self.draw_placed(&mut picture, timeline, clip, t)?;
-                    canvas = effects::over_cut(&picture, x.kind, p, timeline.is_arabic());
-                    for px in canvas.data.as_chunks_mut::<4>().0.iter_mut() {
-                        px[3] = 255;
-                    }
-                } else {
-                    // A track on top: only its own picture shakes or spins,
-                    // over the tracks below.
-                    let mut layer = RgbaFrame { width: w, height: h, data: vec![0; canvas.data.len()], time: t };
-                    if clip.layout.is_none_or(|l| l.is_full()) && !see_through(clip) {
-                        for px in layer.data.as_chunks_mut::<4>().0.iter_mut() {
-                            px[3] = 255;
-                        }
-                    }
-                    self.draw_placed(&mut layer, timeline, clip, t)?;
-                    let layer = effects::over_cut(&layer, x.kind, p, timeline.is_arabic());
-                    blit_transformed(&mut canvas, &layer, 1.0, 0.0, 0.0, 1.0);
-                }
-            } else if let Some(x) = qassa_timeline::crossing_at(track, t) {
-                let (wa, wb) = x.weights(x.progress(t));
-                let mut a = canvas.clone();
-                self.draw_placed(&mut a, timeline, x.out, t)?;
-                let mut b = canvas.clone();
-                self.draw_placed(&mut b, timeline, x.into, t)?;
-                // A fade blends the two pictures; a dip goes through black.
-                let (wa, wb) = match x.kind {
-                    qassa_timeline::TransitionKind::Fade => {
-                        let p = x.progress(t);
-                        (1.0 - p, p)
-                    }
-                    _ => (wa, wb),
-                };
-                for ((o, pa), pb) in canvas.data.as_chunks_mut::<4>().0.iter_mut().zip(a.data.as_chunks::<4>().0.iter()).zip(b.data.as_chunks::<4>().0.iter()) {
-                    for c in 0..3 {
-                        o[c] = (pa[c] as f32 * wa + pb[c] as f32 * wb).round().min(255.0) as u8;
-                    }
-                }
-            } else if let Some(clip) = track.clips.iter().find(|c| c.start <= t && t < c.end()) {
-                self.draw_placed(&mut canvas, timeline, clip, t)?;
-            }
-        }
+        self.draw_tracks(&mut canvas, timeline, &timeline.tracks, t)?;
         let accent = timeline.brand.as_ref().and_then(|b| b.accent_rgb());
         let font = timeline.captions.font.as_deref();
         for o in timeline.overlays.iter().filter(|o| o.shows_at(t)) {
             self.overlays.paint(&mut canvas, o, t, accent, font);
+        }
+        for p in timeline.particles.iter().filter(|p| p.shows_at(t)) {
+            particles::paint(&mut canvas, p, t, accent);
         }
         // 3D scenes: under the captions and titles, so words stay on top.
         for st in timeline.stages.iter().filter(|s| s.shows_at(t)) {
@@ -998,6 +1029,7 @@ impl Renderer {
                             start: page.start + Time::from_seconds(stickers::POP as f64),
                             duration: page.end - page.start - Time::from_seconds(stickers::POP as f64),
                             animate: None,
+                            pin: None,
                             colour: None,
                         };
                         if sticker.duration.0 > 0 && stickers::shows_at(&sticker, t) {
@@ -1011,7 +1043,14 @@ impl Renderer {
             self.captions.get_or_insert_with(|| painter_with(font)).paint_title(&mut canvas, title, t, captions_at, accent);
         }
         for s in timeline.stickers.iter().filter(|s| stickers::shows_at(s, t)) {
-            self.stickers.paint(&mut canvas, s, t);
+            match &s.pin {
+                Some(pin) => {
+                    let (x, y) = pin.at(t);
+                    let moved = qassa_timeline::Sticker { x: x.clamp(0.0, 1.0), y: y.clamp(0.0, 1.0), ..s.clone() };
+                    self.stickers.paint(&mut canvas, &moved, t);
+                }
+                None => self.stickers.paint(&mut canvas, s, t),
+            }
         }
         if let Some(bar) = timeline.progress {
             let length = timeline.duration();
@@ -1025,6 +1064,76 @@ impl Renderer {
             self.paint_mark(&mut canvas, brand);
         }
         Ok(canvas)
+    }
+
+    /// Draws the video tracks (bottom first) onto the canvas at time `t`:
+    /// the timeline's own, or a group's inside it.
+    fn draw_tracks(&mut self, canvas: &mut RgbaFrame, timeline: &Timeline, tracks: &[qassa_timeline::Track], t: Time) -> EngineResult<()> {
+        let (w, h) = (canvas.width, canvas.height);
+        let shown: Vec<&qassa_timeline::Track> = tracks.iter().rev().filter(|tr| tr.kind == TrackKind::Video && !tr.hidden).collect();
+        for (i, track) in shown.into_iter().enumerate() {
+            if let Some(x) = qassa_timeline::crossing_at(track, t).filter(|x| x.kind.is_effect()) {
+                // A cut in the middle, with the effect over it.
+                let p = x.progress(t);
+                let clip = if p < 0.5 { x.out } else { x.into };
+                if i == 0 {
+                    // The bottom track: the effect takes the whole frame.
+                    let mut picture = canvas.clone();
+                    self.draw_placed(&mut picture, timeline, clip, t)?;
+                    *canvas = effects::over_cut(&picture, x.kind, p, timeline.is_arabic());
+                    for px in canvas.data.as_chunks_mut::<4>().0.iter_mut() {
+                        px[3] = 255;
+                    }
+                } else {
+                    // A track on top: only its own picture shakes or spins,
+                    // over the tracks below.
+                    let mut layer = RgbaFrame { width: w, height: h, data: vec![0; canvas.data.len()], time: t };
+                    if clip.layout.is_none_or(|l| l.is_full()) && !see_through(clip) {
+                        for px in layer.data.as_chunks_mut::<4>().0.iter_mut() {
+                            px[3] = 255;
+                        }
+                    }
+                    self.draw_placed(&mut layer, timeline, clip, t)?;
+                    let layer = effects::over_cut(&layer, x.kind, p, timeline.is_arabic());
+                    blit_transformed(canvas, &layer, 1.0, 0.0, 0.0, 1.0);
+                }
+            } else if let Some(x) = qassa_timeline::crossing_at(track, t) {
+                let (wa, wb) = x.weights(x.progress(t));
+                let mut a = canvas.clone();
+                self.draw_placed(&mut a, timeline, x.out, t)?;
+                let mut b = canvas.clone();
+                self.draw_placed(&mut b, timeline, x.into, t)?;
+                // A fade blends the two pictures; a dip goes through black.
+                let (wa, wb) = match x.kind {
+                    qassa_timeline::TransitionKind::Fade => {
+                        let p = x.progress(t);
+                        (1.0 - p, p)
+                    }
+                    _ => (wa, wb),
+                };
+                for ((o, pa), pb) in canvas.data.as_chunks_mut::<4>().0.iter_mut().zip(a.data.as_chunks::<4>().0.iter()).zip(b.data.as_chunks::<4>().0.iter()) {
+                    for c in 0..3 {
+                        o[c] = (pa[c] as f32 * wa + pb[c] as f32 * wb).round().min(255.0) as u8;
+                    }
+                }
+            } else if let Some(clip) = track.clips.iter().find(|c| c.start <= t && t < c.end()) {
+                self.draw_placed(canvas, timeline, clip, t)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// A group's picture at group time `t`, `w` by `h`: its tracks drawn on black.
+    fn group_frame(&mut self, timeline: &Timeline, group: &qassa_timeline::Group, t: Time, w: u32, h: u32) -> EngineResult<RgbaFrame> {
+        let mut frame = RgbaFrame { width: w, height: h, data: [0, 0, 0, 255].repeat((w * h) as usize), time: t };
+        if self.depth >= qassa_timeline::MAX_GROUP_DEPTH {
+            return Ok(frame);
+        }
+        self.depth += 1;
+        let drawn = self.draw_tracks(&mut frame, timeline, &group.tracks, t);
+        self.depth -= 1;
+        drawn?;
+        Ok(frame)
     }
 
     /// Draws a clip filling the frame, or in its box (picture in picture,
@@ -1059,7 +1168,7 @@ impl Renderer {
     fn draw_clip(&mut self, canvas: &mut RgbaFrame, timeline: &Timeline, clip: &qassa_timeline::Clip, t: Time) -> EngineResult<()> {
         let key = clip.motion.as_ref().map(|m| m.at(clip.source_at(t).max(Time::ZERO)));
         let layer = clip.layer.as_ref().filter(|l| !l.is_plain());
-        let turned = key.is_some_and(|k| k.rotate.abs() >= 1e-3);
+        let turned = key.is_some_and(|k| k.rotate.abs() >= 1e-3 || k.is_3d());
         if layer.is_some() || turned {
             // The picture on its own layer: masked (the mask moves with the
             // picture), moved, turned, then laid over what is below.
@@ -1075,7 +1184,22 @@ impl Renderer {
                 apply_mask(&mut pic, m);
             }
             let k = key.unwrap_or(qassa_timeline::MotionKey::REST);
-            let pic = if k.is_rest() { pic } else { effects::transform(&pic, k.scale, k.rotate.to_radians(), k.x * w as f32, k.y * h as f32) };
+            let pic = if k.is_rest() {
+                pic
+            } else if k.is_3d() {
+                effects::transform3d(
+                    &pic,
+                    k.scale,
+                    k.rotate.to_radians(),
+                    k.tilt_x.to_radians(),
+                    k.tilt_y.to_radians(),
+                    k.depth,
+                    k.x * w as f32,
+                    k.y * h as f32,
+                )
+            } else {
+                effects::transform(&pic, k.scale, k.rotate.to_radians(), k.x * w as f32, k.y * h as f32)
+            };
             let blend = layer.map_or(qassa_timeline::Blend::Normal, |l| l.blend);
             blend_onto(canvas, &pic, k.opacity, blend);
             return Ok(());
@@ -1098,6 +1222,23 @@ impl Renderer {
 
     fn draw_picture(&mut self, canvas: &mut RgbaFrame, timeline: &Timeline, clip: &qassa_timeline::Clip, t: Time) -> EngineResult<()> {
         let Some(asset) = timeline.assets.get(&clip.asset) else { return Ok(()) };
+        if let Some(gid) = asset.group_id() {
+            // A nested clip: its own tracks drawn as one picture, then
+            // coloured like any other clip's.
+            let Some(group) = timeline.groups.get(&gid) else { return Ok(()) };
+            let src_t = clip.source_at(t).clamp(Time::ZERO, Time((asset.duration.0 - 1).max(0)));
+            let mut frame = self.group_frame(timeline, group, src_t, canvas.width, canvas.height)?;
+            if let Some(l) = clip.look.as_ref().filter(|l| !l.colour_is_plain()) {
+                colour::apply_colour(&mut frame, l);
+            }
+            self.run_plugins(&mut frame, clip, t);
+            if let Some(l) = clip.look.as_ref().filter(|l| l.has_finish()) {
+                frame.time = t;
+                colour::finish(&mut frame, l);
+            }
+            blit_centered(canvas, &frame, see_through(clip));
+            return Ok(());
+        }
         let (w, h) = (canvas.width, canvas.height);
         let decoder = match self.decoders.entry(clip.asset.clone()) {
             std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
@@ -1130,6 +1271,7 @@ impl Renderer {
                 if let Some(l) = look.filter(|l| !l.colour_is_plain()) {
                     colour::apply_colour(&mut frame, l);
                 }
+                self.run_plugins(&mut frame, clip, t);
                 self.behind(&mut frame, clip, asset, src_t);
                 let (_, _, x, y) = cover_crop(frame.width, frame.height, w, h, framing.focus_at(src_t));
                 match look.filter(|l| l.has_finish()) {
@@ -1147,7 +1289,8 @@ impl Renderer {
             _ => {
                 let mut frame = match picture {
                     Some(p) => edited_frame(decoder, src_t, w, h, p, false)?,
-                    None => decoder.frame_at(src_t, w, h)?,
+                    // Fills the frame's width or height, smaller files made bigger too.
+                    None => decoder.frame_sized(src_t, |fw, fh| fit_any(fw, fh, w, h))?,
                 };
                 if clip.steady {
                     self.steady(&mut frame, asset, src_t);
@@ -1155,6 +1298,7 @@ impl Renderer {
                 if let Some(l) = clip.look.as_ref().filter(|l| !l.colour_is_plain()) {
                     colour::apply_colour(&mut frame, l);
                 }
+                self.run_plugins(&mut frame, clip, t);
                 self.behind(&mut frame, clip, asset, src_t);
                 if let Some(l) = clip.look.as_ref().filter(|l| l.has_finish()) {
                     frame.time = t;
@@ -1164,6 +1308,22 @@ impl Renderer {
             }
         }
         Ok(())
+    }
+
+    /// The clip's picture plugins, in order. One that fails is left out.
+    fn run_plugins(&mut self, frame: &mut RgbaFrame, clip: &qassa_timeline::Clip, t: Time) {
+        for (i, u) in clip.plugins.iter().enumerate().filter(|(_, u)| !u.off) {
+            if qassa_plugins::manifest(&u.id).is_none_or(|m| m.kind != qassa_plugins::PluginKind::Video) {
+                continue;
+            }
+            let slot = self.plugins.entry((clip.id.clone(), i, u.id.clone())).or_insert_with(|| qassa_plugins::Running::start(&u.id).ok());
+            if let Some(p) = slot {
+                let ms = (t.as_seconds() * 1000.0) as i64;
+                if p.video(&mut frame.data, frame.width, frame.height, ms, &u.values).is_err() {
+                    *slot = None;
+                }
+            }
+        }
     }
 
     /// What is behind the person: the green screen taken out (see-through,
@@ -1445,6 +1605,17 @@ fn blit_crop(dst: &mut RgbaFrame, src: &RgbaFrame, x: u32, y: u32, over: bool) {
 }
 
 /// Copies `src` into the middle of `dst` (both RGBA, `src` no larger).
+/// `w` x `h` scaled to fit inside `max_w` x `max_h`, up or down, aspect
+/// kept, in even sizes (like [`fit`], which never makes a picture bigger).
+pub fn fit_any(w: u32, h: u32, max_w: u32, max_h: u32) -> (u32, u32) {
+    if w == 0 || h == 0 {
+        return (2, 2);
+    }
+    let k = (max_w as f64 / w as f64).min(max_h as f64 / h as f64);
+    let even = |v: f64| ((v.round() as u32) / 2 * 2).clamp(2, 8192);
+    (even(w as f64 * k).min(max_w.max(2)), even(h as f64 * k).min(max_h.max(2)))
+}
+
 fn blit_centered(dst: &mut RgbaFrame, src: &RgbaFrame, over: bool) {
     let x0 = (dst.width.saturating_sub(src.width) / 2) as usize;
     let y0 = (dst.height.saturating_sub(src.height) / 2) as usize;

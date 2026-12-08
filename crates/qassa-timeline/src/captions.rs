@@ -177,11 +177,17 @@ const PAUSE: Time = Time(TICKS_PER_SECOND * 7 / 10);
 /// A caption stays up through gaps shorter than this, so it doesn't flicker.
 const HOLD: Time = Time(TICKS_PER_SECOND * 4 / 10);
 
+/// The first transcript with words in it, else the first one: a silent
+/// clip's empty transcript says nothing about the video's language.
+fn first_heard(transcripts: &BTreeMap<Id, Transcript>) -> Option<&Transcript> {
+    transcripts.values().find(|t| !t.words.is_empty()).or_else(|| transcripts.values().next())
+}
+
 impl Timeline {
     /// True when the video speaks Arabic (or, with no words yet, its titles
     /// are Arabic): things that fill or move across follow right to left.
     pub fn is_arabic(&self) -> bool {
-        if let Some(t) = self.transcripts.values().next() {
+        if let Some(t) = first_heard(&self.transcripts) {
             return t.language == "ar";
         }
         let text: String = self.titles.iter().map(|t| t.text.as_str()).collect();
@@ -213,7 +219,7 @@ impl Timeline {
     /// The language of the captions shown, if known.
     pub fn shown_language(&self) -> Option<&str> {
         let from = if self.shows_translation() { &self.translations } else { &self.transcripts };
-        from.values().next().map(|t| t.language.as_str())
+        first_heard(from).map(|t| t.language.as_str())
     }
 
     fn words_through_clips(&self, transcripts: &BTreeMap<Id, Transcript>) -> Vec<TimedWord> {

@@ -59,6 +59,15 @@ const META: Record<string, Meta> = {
   punchIn: { agent: "picture", reads: ["cuts"], writes: ["motion"] },
   autoZoom: { agent: "picture", reads: ["cuts", "words"], writes: ["motion"], words: true },
   progressBar: { agent: "picture", reads: [], writes: ["progress"] },
+  speedCurve: { agent: "cut", reads: ["cuts"], writes: ["cuts"] },
+  move3d: { agent: "picture", reads: ["cuts"], writes: ["motion"] },
+  colourStep: { agent: "picture", reads: ["cuts"], writes: ["picture"] },
+  particles: { agent: "picture", reads: [], writes: ["titles"] },
+  pin: { agent: "words", reads: ["titles", "cuts", "frame", "motion"], writes: ["titles"], heavy: true },
+  // Grouping takes clips off the timeline: everything after waits for it.
+  group: { agent: "cut", reads: ["all"], writes: ["all"] },
+  ungroup: { agent: "cut", reads: ["all"], writes: ["all"] },
+  plugin: { agent: "picture", reads: ["cuts"], writes: ["picture", "voice"] },
   cleanVoice: { agent: "sound", reads: ["cuts"], writes: ["voice"] },
   music: { agent: "sound", reads: ["cuts"], writes: ["music"] },
   duck: { agent: "sound", reads: ["music"], writes: ["music"] },
@@ -159,9 +168,10 @@ export function merge(bp: Blueprint, steps: ChatStep[], snap: Snapshot | null, u
 
 /** The order a plan runs in (the same as the engine's `order`). */
 const ORDER = [
-  "takes", "pauses", "fillers", "speed", "cleanVoice", "vertical", "background", "greenScreen", "steady", "look", "transitions",
-  "zoomIn", "punchIn", "autoZoom", "fadeIn", "fadeOut", "freeze", "marker", "captions", "translate", "captionStyle", "title",
-  "sfx", "music", "speak", "duck", "beatCut", "shorts", "postKit", "cover", "export",
+  "takes", "pauses", "fillers", "speed", "speedCurve", "cleanVoice", "vertical", "background", "greenScreen", "steady", "look",
+  "colourStep", "plugin", "transitions", "zoomIn", "punchIn", "autoZoom", "fadeIn", "fadeOut", "freeze", "marker", "move3d",
+  "captions", "translate", "captionStyle", "title", "particles", "pin", "sfx", "music", "speak", "duck", "beatCut", "shorts",
+  "group", "ungroup", "postKit", "cover", "export",
 ];
 
 /** The tasks that will run: those not taken out, and not waiting on one taken out
@@ -230,6 +240,7 @@ export interface Check {
 
 const videoTracks = (tl: Timeline) => tl.tracks.filter((t) => t.kind === "video");
 const mainEnd = (tl: Timeline) => Math.max(0, ...(videoTracks(tl)[0]?.clips ?? []).map((c) => c.start + c.duration));
+const clipsIn = (tl: Timeline) => tl.tracks.reduce((n, t) => n + t.clips.length, 0);
 const pictureClips = (tl: Timeline) => videoTracks(tl).flatMap((t) => t.clips);
 
 /** Looks at the project after a step to see that it did what it says.
@@ -296,6 +307,24 @@ export function inspect(step: ChatStep, before: Snapshot, after: Snapshot, r: St
       return { ok: pictureClips(tl).some((c) => !!c.greenScreen), key: "checkGreenScreen" };
     case "progressBar":
       return { ok: tl.progress?.place === (v === "top" ? "top" : "bottom"), key: "checkProgress" };
+    case "speedCurve": {
+      const ramps = pictureClips(tl).filter((c) => !!c.ramp).length;
+      return v === "off" ? { ok: ramps < pictureClips(before.timeline).filter((c) => !!c.ramp).length, key: "checkNoRamp" } : { ok: ramps > 0, key: "checkRamp" };
+    }
+    case "move3d":
+      return { ok: pictureClips(tl).some((c) => c.motion?.keys.some((k) => !!k.tiltX || !!k.tiltY || !!k.depth)), key: "checkMotion" };
+    case "colourStep":
+      return { ok: pictureClips(tl).length > 0 && pictureClips(tl).every((c) => (c.look?.nodes?.length ?? 0) > 0), key: "checkStep" };
+    case "particles":
+      return { ok: (tl.particles?.length ?? 0) > (before.timeline.particles?.length ?? 0), key: "checkParticles" };
+    case "pin":
+      return { ok: [...(tl.titles ?? []), ...(tl.stickers ?? [])].some((x) => (x.pin?.keys.length ?? 0) > 0), key: "checkPin" };
+    case "group":
+      return { ok: Object.keys(tl.groups ?? {}).length > Object.keys(before.timeline.groups ?? {}).length || clipsIn(tl) < clipsIn(before.timeline), key: "checkGroup" };
+    case "ungroup":
+      return { ok: clipsIn(tl) > clipsIn(before.timeline), key: "checkUngroup" };
+    case "plugin":
+      return { ok: tl.tracks.flatMap((t) => t.clips).some((c) => (c.plugins?.length ?? 0) > 0), key: "checkPlugin" };
     case "sfx": {
       const count = (s: Snapshot) => s.timeline.tracks.reduce((n, t) => n + t.clips.length, 0);
       return { ok: count(after) > count(before), key: "checkSfx" };

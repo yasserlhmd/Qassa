@@ -1,0 +1,48 @@
+(module
+  ;; 2 s of stereo at 48 kHz: 96000 frames, f32, from byte 65536.
+  (memory (export "memory") 80)
+  (global $heap (mut i32) (i32.const 1048576))
+  (global $w (mut i32) (i32.const 0))
+  (func (export "qassa_alloc") (param $n i32) (result i32) (local $p i32)
+    (local.set $p (global.get $heap))
+    (global.set $heap (i32.add (global.get $heap) (local.get $n)))
+    (block $done (loop $more
+      (br_if $done (i32.le_u (global.get $heap) (i32.shl (memory.size) (i32.const 16))))
+      (drop (memory.grow (i32.const 1)))
+      (br $more)))
+    (local.get $p))
+  (func (export "qassa_reset") (local $i i32)
+    (global.set $w (i32.const 0))
+    (local.set $i (i32.const 0))
+    (block $done (loop $more
+      (br_if $done (i32.ge_u (local.get $i) (i32.const 768000)))
+      (f32.store (i32.add (i32.const 65536) (local.get $i)) (f32.const 0))
+      (local.set $i (i32.add (local.get $i) (i32.const 4)))
+      (br $more))))
+  (func (export "qassa_audio") (param $ptr i32) (param $frames i32) (param $rate i32) (param $params i32) (param $n i32)
+    (local $d i32) (local $fb f32) (local $mix f32) (local $i i32) (local $c i32) (local $x f32) (local $old f32) (local $at i32) (local $r i32)
+    ;; delay in frames, 1 to 95999
+    (local.set $d (i32.trunc_f32_u (f32.div (f32.mul (f32.load (local.get $params)) (f32.convert_i32_u (local.get $rate))) (f32.const 1000))))
+    (if (i32.lt_u (local.get $d) (i32.const 1)) (then (local.set $d (i32.const 1))))
+    (if (i32.gt_u (local.get $d) (i32.const 95999)) (then (local.set $d (i32.const 95999))))
+    (local.set $fb (f32.load (i32.add (local.get $params) (i32.const 4))))
+    (local.set $mix (f32.load (i32.add (local.get $params) (i32.const 8))))
+    (local.set $i (i32.const 0))
+    (block $done (loop $more
+      (br_if $done (i32.ge_u (local.get $i) (local.get $frames)))
+      ;; where the delayed frame is
+      (local.set $r (i32.rem_u (i32.sub (i32.add (global.get $w) (i32.const 96000)) (local.get $d)) (i32.const 96000)))
+      (local.set $c (i32.const 0))
+      (block $cdone (loop $cmore
+        (br_if $cdone (i32.ge_u (local.get $c) (i32.const 2)))
+        (local.set $at (i32.add (local.get $ptr) (i32.shl (i32.add (i32.shl (local.get $i) (i32.const 1)) (local.get $c)) (i32.const 2))))
+        (local.set $x (f32.load (local.get $at)))
+        (local.set $old (f32.load (i32.add (i32.const 65536) (i32.shl (i32.add (i32.shl (local.get $r) (i32.const 1)) (local.get $c)) (i32.const 2)))))
+        (f32.store (i32.add (i32.const 65536) (i32.shl (i32.add (i32.shl (global.get $w) (i32.const 1)) (local.get $c)) (i32.const 2)))
+          (f32.add (local.get $x) (f32.mul (local.get $old) (local.get $fb))))
+        (f32.store (local.get $at) (f32.add (local.get $x) (f32.mul (local.get $old) (local.get $mix))))
+        (local.set $c (i32.add (local.get $c) (i32.const 1)))
+        (br $cmore)))
+      (global.set $w (i32.rem_u (i32.add (global.get $w) (i32.const 1)) (i32.const 96000)))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $more)))))

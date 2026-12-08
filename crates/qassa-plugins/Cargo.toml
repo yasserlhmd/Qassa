@@ -1,0 +1,16 @@
+[package]
+name = "qassa-plugins"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+thiserror.workspace = true
+wasmi = "2.0.5"
+
+[lints]
+workspace = true

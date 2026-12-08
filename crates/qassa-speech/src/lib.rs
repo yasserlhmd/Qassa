@@ -146,6 +146,11 @@ pub fn transcribe_file_with(
     if !progress(0.0) {
         return Err(SpeechError::Cancelled);
     }
+    // A clip with a silent sound track (B-roll, a photo made into a video)
+    // has nothing to hear: no words, instead of failing every caption run.
+    if pcm.len() < SAMPLE_RATE as usize / 10 {
+        return Ok(Transcript { language: language.unwrap_or_default().to_owned(), words: Vec::new() });
+    }
     let (language, words) = transcriber.transcribe(&pcm, language, progress)?;
     let words = tidy(words);
     // Whisper's word times drift off the voice, closing the pauses between

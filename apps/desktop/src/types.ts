@@ -28,7 +28,35 @@ export interface Look {
   tint?: number; shadows?: number; highlights?: number;
   /** A .cube colour grade from another app, and how much of it shows (0 to 1, unset = all). */
   lut?: string | null; lutMix?: number | null;
+  /** Colour steps ("nodes") after the main look, in order. */
+  nodes?: GradeNode[];
 }
+/** Which part of the picture a colour step changes, by colour: hue band (degrees), how colourful, how bright (0 to 1). */
+export interface Pick { hue: number; width: number; satMin: number; lumaMin: number; lumaMax: number; soft: number }
+export type PickPreset = "skin" | "sky" | "greens" | "reds" | "shadows" | "highlights";
+/** One colour step: only a colour (pick) and/or a shape (mask), then exposure in stops, contrast, saturation, warmth, tint (-1 to 1), hue turn in degrees. */
+export interface GradeNode {
+  off?: boolean; pick?: Pick | null; mask?: Mask | null;
+  exposure: number; contrast: number; saturation: number; warmth: number; tint: number; hue: number;
+}
+/** Speed at a moment of the file (source time): 1 normal, 0.25 slow motion. */
+export interface SpeedKey { at: Time; speed: number }
+export interface Ramp { keys: SpeedKey[] }
+export type RampPreset = "slowMiddle" | "slowEnd" | "speedUp" | "bullet";
+/** A plugin on a clip, with its settings in the plugin's order. */
+export interface PluginUse { id: string; values?: number[]; off?: boolean }
+export interface PluginParam { id: string; name: string; min: number; max: number; default: number }
+export interface PluginInfo { id: string; name: string; kind: "audio" | "video"; version: string; author: string; licence: string; description: string; params: PluginParam[]; builtin: boolean }
+export interface PathKey { at: Time; x: number; y: number }
+/** Follows something moving: its path (timeline time, parts of the frame) and where the words sit from it. */
+export interface Pin { keys: PathKey[]; dx: number; dy: number }
+export type ParticleKind = "confetti" | "snow" | "sparkles" | "bubbles" | "rain" | "hearts" | "dust" | "embers";
+export const PARTICLE_KINDS: ParticleKind[] = ["confetti", "snow", "sparkles", "bubbles", "rain", "hearts", "dust", "embers"];
+export interface Particles {
+  id: Id; kind: ParticleKind; start: Time; duration: Time; amount: number; size: number;
+  colour?: string | null; wind?: number; area?: [number, number, number, number] | null; seed?: number;
+}
+export interface Group { name: string; tracks: Track[] }
 /** A clip's volume at one moment (source time). */
 export interface GainKey { at: Time; gain: number }
 /** How a clip's sound is mixed: fades (ticks), balance (-1 left to 1 right), bass and treble (dB), volume over time. */
@@ -47,10 +75,12 @@ export interface Clip {
   framing?: { keys: FocusKey[] } | null; cleanVoice?: boolean; voice?: VoicePreset; backdrop?: Backdrop | null; greenScreen?: GreenScreen | null; steady?: boolean; look?: Look | null;
   transition?: Transition | null; speed?: number; motion?: Motion | null; picture?: Picture | null; layout?: Layout | null;
   sound?: Sound | null; layer?: Layer | null;
+  ramp?: Ramp | null; plugins?: PluginUse[];
 }
 export interface Picture { rotate: number; flipX: boolean; flipY: boolean; crop: [number, number, number, number] }
 export type Ease = "smooth" | "linear" | "hold";
-export interface MotionKey { at: Time; scale: number; x: number; y: number; opacity: number; rotate?: number; ease?: Ease }
+/** tiltX/tiltY: 3D tip and turn in degrees; depth: pushed away (1 = twice as far). */
+export interface MotionKey { at: Time; scale: number; x: number; y: number; opacity: number; rotate?: number; tiltX?: number; tiltY?: number; depth?: number; ease?: Ease }
 export interface Motion { keys: MotionKey[] }
 /** A clip's box in the frame, in parts of the frame (picture in picture, split screen). */
 export interface Layout { x: number; y: number; w: number; h: number; round?: number; border?: boolean }
@@ -75,7 +105,7 @@ export interface CaptionStyle {
 export type CaptionAnimation = "none" | "pop" | "words";
 export type TitleLook = "hook" | "banner" | "note";
 export type TitleMotion = "fade" | "pop" | "slide" | "type";
-export interface Title { id: Id; text: string; start: Time; duration: Time; look: TitleLook; motion?: TitleMotion }
+export interface Title { id: Id; text: string; start: Time; duration: Time; look: TitleLook; motion?: TitleMotion; pin?: Pin | null }
 export interface ProgressBar { place: "top" | "bottom" }
 export interface Marker { id: Id; at: Time; label: string }
 /** A loop a sticker or a small library item keeps doing while it shows. */
@@ -83,7 +113,7 @@ export interface Marker { id: Id; at: Time; label: string }
 export type Animate = "bounce" | "pulse" | "wiggle" | "spin" | "float" | "draw";
 export const ANIMATES: Animate[] = ["bounce", "pulse", "wiggle", "spin", "float"];
 /** `emoji`: an emoji's code points ("1f525") or a line icon ("icon-heart", drawn in `colour`). */
-export interface Sticker { id: Id; emoji: string; x: number; y: number; size: number; start: Time; duration: Time; animate?: Animate; colour?: string }
+export interface Sticker { id: Id; emoji: string; x: number; y: number; size: number; start: Time; duration: Time; animate?: Animate; colour?: string; pin?: Pin | null }
 export type Corner = "topLeft" | "topRight" | "bottomLeft" | "bottomRight";
 export interface Brand { logo: string | null; handle: string; corner: Corner; accent: string; show: boolean; colours?: string[] }
 export interface BrandProfile { id: string; name: string; brand: Brand }
@@ -103,6 +133,8 @@ export interface Timeline {
   brand?: Brand | null;
   progress?: ProgressBar | null;
   overlays?: Overlay[];
+  particles?: Particles[];
+  groups?: Record<Id, Group>;
   episode?: Episode | null;
   /** Files made by AI from a person's voice, by asset id (v1.9). */
   aiMade?: Record<Id, { kind: "clonedVoice" | "convertedVoice" | "lipSync" | "talkingPhoto" | "unknown"; voice: string }>;
@@ -204,6 +236,12 @@ export type Command =
   | { command: "addOverlay"; overlay: Overlay }
   | { command: "editOverlay"; overlay: Overlay }
   | { command: "removeOverlay"; id: Id }
+  | { command: "setRamp"; clip: Id; ramp: Ramp | null }
+  | { command: "setPlugins"; clips: Id[]; plugins: PluginUse[] }
+  | { command: "pin"; id: Id; pin: Pin | null }
+  | { command: "addParticles"; particles: Particles }
+  | { command: "editParticles"; particles: Particles }
+  | { command: "removeParticles"; id: Id }
   | { command: "addStage"; stage: Stage }
   | { command: "editStage"; stage: Stage }
   | { command: "removeStage"; id: Id };
@@ -223,6 +261,9 @@ export function formatTime(t: Time, s?: Settings): string {
   const f = Math.floor((total - Math.floor(total)) * fps + 1e-6);
   return `${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}:${String(f).padStart(2, "0")}`;
 }
+
+/** The group a stand-in file stands for (nested clips), if it is one. */
+export const groupOf = (a: Asset | undefined): Id | null => (a?.path.startsWith("group:") ? a.path.slice(6) : null);
 
 export function fileName(path: string): string {
   return path.split(/[\\/]/).pop() ?? path;

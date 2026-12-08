@@ -20,6 +20,15 @@ pub struct MotionKey {
     /// Turned clockwise, in degrees (-360 to 360).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub rotate: f32,
+    /// 3D: tipped back (positive) or forward, in degrees (-85 to 85).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub tilt_x: f32,
+    /// 3D: turned to the right (positive) or left, in degrees (-180 to 180).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub tilt_y: f32,
+    /// 3D: pushed away from the camera (1 = twice as far, -0.5 = closer).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub depth: f32,
     /// How the picture travels from this key to the next.
     #[serde(default, skip_serializing_if = "Ease::is_smooth")]
     pub ease: Ease,
@@ -58,14 +67,25 @@ impl Ease {
 }
 
 impl MotionKey {
-    pub const REST: MotionKey = MotionKey { at: Time::ZERO, scale: 1.0, x: 0.0, y: 0.0, opacity: 1.0, rotate: 0.0, ease: Ease::Smooth };
+    pub const REST: MotionKey =
+        MotionKey { at: Time::ZERO, scale: 1.0, x: 0.0, y: 0.0, opacity: 1.0, rotate: 0.0, tilt_x: 0.0, tilt_y: 0.0, depth: 0.0, ease: Ease::Smooth };
 
     pub fn at(at: Time) -> MotionKey {
         MotionKey { at, ..MotionKey::REST }
     }
 
+    /// True when the picture leaves the flat screen (tipped, turned or pushed away).
+    pub fn is_3d(&self) -> bool {
+        self.tilt_x.abs() >= 1e-3 || self.tilt_y.abs() >= 1e-3 || self.depth.abs() >= 1e-4
+    }
+
     pub fn is_rest(&self) -> bool {
-        (self.scale - 1.0).abs() < 1e-4 && self.x.abs() < 1e-4 && self.y.abs() < 1e-4 && (self.opacity - 1.0).abs() < 1e-4 && self.rotate.abs() < 1e-3
+        (self.scale - 1.0).abs() < 1e-4
+            && self.x.abs() < 1e-4
+            && self.y.abs() < 1e-4
+            && (self.opacity - 1.0).abs() < 1e-4
+            && self.rotate.abs() < 1e-3
+            && !self.is_3d()
     }
 }
 
@@ -90,6 +110,9 @@ impl Motion {
                 || !(-1.0..=1.0).contains(&k.y)
                 || !(0.0..=1.0).contains(&k.opacity)
                 || !(-360.0..=360.0).contains(&k.rotate)
+                || !(-85.0..=85.0).contains(&k.tilt_x)
+                || !(-180.0..=180.0).contains(&k.tilt_y)
+                || !(-0.5..=5.0).contains(&k.depth)
             {
                 return Err("a keyframe is out of range".into());
             }
@@ -130,6 +153,9 @@ impl Motion {
                     y: mix(a.y, b.y),
                     opacity: mix(a.opacity, b.opacity),
                     rotate: mix(a.rotate, b.rotate),
+                    tilt_x: mix(a.tilt_x, b.tilt_x),
+                    tilt_y: mix(a.tilt_y, b.tilt_y),
+                    depth: mix(a.depth, b.depth),
                     ease: a.ease,
                 };
             }

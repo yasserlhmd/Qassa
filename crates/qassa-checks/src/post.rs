@@ -610,7 +610,7 @@ mod tests {
     }
 
     fn title(id: &str, text: &str, look: TitleLook) -> Title {
-        Title { id: id.into(), text: text.into(), start: secs(0.0), duration: secs(3.0), look, motion: Default::default() }
+        Title { id: id.into(), text: text.into(), start: secs(0.0), duration: secs(3.0), look, motion: Default::default(), pin: Default::default() }
     }
 
     /// Runs a fix's commands as the app would: one step.
@@ -649,6 +649,7 @@ mod tests {
             start: secs(0.0),
             duration: secs(2.0),
             animate: None,
+            pin: Default::default(),
             colour: None,
         });
         tl.titles.push(title("t1", "Note", TitleLook::Note));

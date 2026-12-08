@@ -127,6 +127,7 @@ mod tests {
             duration: Time::from_seconds(2.0),
             look: TitleLook::Banner,
             motion: TitleMotion::Pop,
+            pin: Default::default(),
         }]
     }
 
