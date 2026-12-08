@@ -69,7 +69,8 @@ async function seconds(path: string): Promise<number> {
 export function NoFilming(p: {
   onClose: () => void; onOpen: (snap: Snapshot) => void; onError: (e: unknown) => void; broll?: Broll; onIdea?: () => void;
   /** A talking character or 3D scene: given by a screen that can open the 3D panel (new video from Home, or as B-roll in the editor). */
-  onStage3d?: () => void;
+  /** Open the 3D scene panel (a talking character or a 3D scene), in this frame shape. */
+  onStage3d?: (format: VideoFormat) => void;
 }) {
   const t = useT();
   const { lang } = useLang();
@@ -696,7 +697,7 @@ export function NoFilming(p: {
               <div className="nf-haves">
                 {MORE_HAVES.map(haveButton)}
                 {p.onStage3d && (
-                  <button className="nf-have" onClick={p.onStage3d} data-testid="nf-have-stage3d">
+                  <button className="nf-have" onClick={() => p.onStage3d?.(format)} data-testid="nf-have-stage3d">
                     <span className="nf-have-icon"><FilmIcon size={30} /></span>
                     <span className="nf-have-name">{t("nfHaveStage3d")}</span>
                     <span className="panel-note">{t("nfHaveStage3dHint")}</span>
