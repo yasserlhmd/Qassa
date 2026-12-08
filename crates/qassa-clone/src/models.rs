@@ -199,11 +199,22 @@ fn fetch(url: &str, f: &ModelFile, dir: &Path, progress: &mut dyn FnMut(u64) -> 
     part.push(".download");
     let part = PathBuf::from(part);
     let mut have = fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
+    // All of it may be here already (stopped just before it was checked):
+    // asking for more would only get "416 Range Not Satisfiable".
+    if have >= f.approx_bytes && matches(&part, f.digest)? {
+        return finish(&part, f, dir);
+    }
     let mut req = agent().get(url);
     if have > 0 {
         req = req.header("Range", &format!("bytes={have}-"));
     }
-    let mut resp = req.call().map_err(|e| CloneError::Network(e.to_string()))?;
+    let mut resp = match req.call() {
+        Ok(r) => r,
+        // Nothing past what is here: it is whole (checked), or it is wrong
+        // and goes, so the next try starts again instead of stopping here.
+        Err(ureq::Error::StatusCode(416)) if have > 0 => return finish(&part, f, dir),
+        Err(e) => return Err(CloneError::Network(e.to_string())),
+    };
     let header = |name: &str| resp.headers().get(name).and_then(|v| v.to_str().ok()).map(str::to_owned);
     if have > 0 && (resp.status().as_u16() != 206 || range_start(header("content-range").as_deref()) != Some(have)) {
         have = 0;
@@ -251,6 +262,27 @@ fn finish(part: &Path, f: &ModelFile, dir: &Path) -> CloneResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_whole_part_file_is_checked_and_kept_or_thrown_away() {
+        use sha2::Digest as _;
+        let dir = temp("whole-part");
+        let body = b"all of the model".to_vec();
+        let sum: String = sha2::Sha256::digest(&body).iter().map(|b| format!("{b:02x}")).collect();
+        let sum: &'static str = Box::leak(sum.into_boxed_str());
+        let f = ModelFile { file: "m.bin", url: "https://127.0.0.1:9/never", approx_bytes: body.len() as u64, digest: Digest::Sha256(sum) };
+        let part = dir.join("m.bin.download");
+        // Whole and right: put in place without asking the server for more.
+        fs::write(&part, &body).unwrap();
+        fetch(f.url, &f, &dir, &mut |_| true).unwrap();
+        assert!(f.is_ready_in(&dir) && !part.exists());
+        // Whole but wrong (416 from the server): thrown away, so the next try starts again.
+        let _ = fs::remove_file(f.path_in(&dir));
+        fs::write(&part, b"something else, as long").unwrap();
+        assert!(matches!(finish(&part, &f, &dir), Err(CloneError::Damaged)));
+        assert!(!part.exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     fn temp(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("qassa-clone-models-{name}-{}", std::process::id()));

@@ -192,10 +192,10 @@
       "phase": "No filming",
       "platform": "desktop",
       "weight": 5,
-      "status": "building",
-      "percent": 25,
-      "summary": "Make a whole video with no footage, as a full video, B-roll in a filmed video, or an ad. Wave 1 is in: photo stories, moving text, lists and quotes, audio videos, lyrics and recitation, product ads from photos. Next: screen recording, PDF, free stock, charts, whiteboard, optional AI pack.",
-      "waiting_on": ""
+      "status": "testing",
+      "percent": 90,
+      "summary": "Make a whole video with no footage, as a full video, B-roll in a filmed video, or an ad: photo stories, moving text, lists and quotes, audio videos, lyrics and recitation, product ads from photos, screen recordings, PDFs and slides, free stock (off until turned on), charts, whiteboard drawings, moving icons, and an optional on-device AI pack for pictures, short clips and depth motion. Talking characters and 3D scenes come next.",
+      "waiting_on": "Home test"
     },
     {
       "order": 16,

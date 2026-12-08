@@ -53,10 +53,12 @@ export interface Scene {
   clip?: SceneClip | null;
   /** Where the picture (or clip) came from, when it was found online. */
   credit?: Credit | null;
+  /** The AI mark of a picture or clip AI made (from words, or a photo moved in depth). */
+  made?: AiMark | null;
   draw?: SceneDraw | null;
 }
 export interface SceneTitle { text: string; start: number; seconds: number; look: TitleLook; motion?: TitleMotion }
-export interface AiMark { kind: "clonedVoice" | "convertedVoice"; voice: string }
+export interface AiMark { kind: "clonedVoice" | "convertedVoice" | "madePicture" | "madeClip" | "madeMusic" | "depthMotion"; voice: string }
 export interface SceneAudio {
   path: string; start: number; lines?: string[]; hear?: boolean; language?: string; holdLines?: boolean; mark?: AiMark | null; track?: "Voice-over" | "Audio";
 }
@@ -665,7 +667,7 @@ export function stockQuery(text: string, most = 3): string {
 }
 
 /** A picture found online put behind scenes in turn, each with its credit. */
-export function withStock(plan: ScenePlan, pictures: { path: string; credit: Credit; seconds?: number }[], look: SceneLook): ScenePlan {
+export function withStock(plan: ScenePlan, pictures: { path: string; credit: Credit; seconds?: number; made?: AiMark | null }[], look: SceneLook): ScenePlan {
   if (pictures.length === 0) return plan;
   // A clip found online plays on from scene to scene, silent, over the whole frame.
   const used = new Map<string, number>();
@@ -678,10 +680,10 @@ export function withStock(plan: ScenePlan, pictures: { path: string; credit: Cre
         const at = used.get(p.path) ?? 0;
         const from = at + s.seconds <= p.seconds ? at : 0;
         used.set(p.path, from + s.seconds);
-        return { ...s, clip: { path: p.path, from: Math.round(from * 1000) / 1000, box: null, volume: 0 }, credit: p.credit };
+        return { ...s, clip: { path: p.path, from: Math.round(from * 1000) / 1000, box: null, volume: 0 }, credit: p.credit, ...(p.made ? { made: p.made } : {}) };
       }
       const background: Background = look.photo === "fill" ? { kind: "photo", path: p.path } : look.photo === "whole" ? { kind: "framed", path: p.path, ...look.colours, size: 0.82, y: 0.45 } : { kind: "blur", path: p.path };
-      return { ...s, background, credit: p.credit };
+      return { ...s, background, credit: p.credit, ...(p.made ? { made: p.made } : {}) };
     }),
   };
 }

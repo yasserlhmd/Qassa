@@ -647,6 +647,15 @@ button.danger { color: #e5484d; }
 .ai-tag { font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
 .ai-note { font-size: 13px; color: var(--muted); }
 .ai-file { font-size: 12px; color: var(--muted); padding-inline-start: 26px; display: flex; gap: 8px; align-items: center; }
+.ai-pick.static { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: start; }
+[data-testid="make-packs"] .ai-file { padding-inline-start: 0; flex-wrap: wrap; }
+.make-bar { display: inline-block; width: 90px; height: 6px; border-radius: 3px; background: var(--surface-3, rgba(127,127,127,0.25)); overflow: hidden; }
+.make-bar > span { display: block; height: 100%; background: var(--accent); }
+.nf-made { display: flex; flex-wrap: wrap; gap: 6px; }
+.nf-made-item { position: relative; border-radius: 8px; overflow: hidden; line-height: 0; }
+.nf-made-item canvas { width: 64px; height: auto; display: block; }
+.nf-made-badge { position: absolute; inset-block-start: 3px; inset-inline-start: 3px; font-size: 10px; line-height: 1.4; padding: 0 5px; border-radius: 6px; background: rgba(0,0,0,0.65); color: #fff; }
+.nf-made-item button { position: absolute; inset-block-start: 2px; inset-inline-end: 2px; }
 .ai-delete { padding: 2px 8px; font-size: 12px; margin-inline-start: auto; }
 .ai-own-form { display: flex; flex-direction: column; gap: 8px; padding: 8px 0 2px 26px; }
 .ai-own-form label.field-label { display: flex; flex-direction: column; gap: 4px; }
@@ -1167,3 +1176,16 @@ button.mini-btn { padding: 4px 8px; font-size: 12px; }
 .nf-stock-credit { display: flex; flex-direction: column; font-size: 11px; opacity: 0.8; min-width: 0; }
 .nf-stock-credit bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ready-credits { margin: 6px 0 0; padding-inline-start: 18px; font-size: 12px; opacity: 0.85; word-break: break-word; }
+
+/* ---------- Finger gestures ----------
+   The timeline scrolls with a finger but the page never zooms there: two
+   fingers zoom the timeline itself. The ruler scrubs and the trim handles
+   trim straight away; a clip moves after a hold. The preview zooms its
+   picture with two fingers and moves it with one. */
+.timeline { touch-action: pan-x pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.ruler, .handle { touch-action: none; }
+.clip.dragging { box-shadow: 0 8px 24px rgb(0 0 0 / 0.45), inset 0 0 0 3px #fff; }
+.preview { touch-action: none; overflow: hidden; }
+.preview-zoom { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; will-change: transform; }
+.preview.zoomed { cursor: grab; }
+.preview-fit { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); z-index: 5; }

@@ -40,6 +40,10 @@ opt-level = 2
 opt-level = 3
 [profile.dev.package.nnnoiseless]
 opt-level = 3
+# Depth motion moves every pixel of every frame: keep it quick in the
+# debug builds the end-to-end tests run.
+[profile.dev.package.qassa-make]
+opt-level = 3
 
 # Pixel and channel loops read better indexed; long tuple types are local.
 [workspace.lints.clippy]

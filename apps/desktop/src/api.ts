@@ -558,3 +558,27 @@ export const stockApi = {
    * computer with the credit kept when it was found. */
   fetch: (id: string) => invoke<{ path: string; credit: Credit; seconds: number }>("stock_fetch", { id }),
 };
+
+import type { DepthMove, Made, MakeKind, MakeState, MusicMood, PictureStyle } from "./makeMath";
+
+/** "Make new things": the optional AI pack, set up from the AI models screen. */
+export const makeApi = {
+  state: () => invoke<MakeState>("make_state"),
+  /** Sets a part up in the background ("make-progress", then "make-installed"). */
+  install: (kind: MakeKind) => invoke<void>("make_install", { kind }),
+  /** Stops a set-up or something being made. */
+  cancel: () => invoke<void>("make_cancel"),
+  remove: (kind: MakeKind) => invoke<MakeState>("make_remove", { kind }),
+  /** A picture for a scene from its words; `ad` (what is sold) makes a background only. */
+  picture: (words: string, style: PictureStyle, ad: string | null, width: number, height: number) =>
+    invoke<Made>("make_picture", { words, style, ad, width, height, seed: null }),
+  /** A short clip (about two seconds) from words. */
+  clip: (words: string, style: PictureStyle, ad: string | null, width: number, height: number) =>
+    invoke<Made>("make_clip", { words, style, ad, width, height, seed: null }),
+  /** A real photo moved in depth, `seconds` long, at `width` x `height`;
+   * `gentle` for a product shot in an ad (it barely moves, so the real product is never bent). */
+  depth: (path: string, motion: DepthMove, seconds: number, width: number, height: number, focus: [number, number] | null, gentle = false) =>
+    invoke<Made>("make_depth", { path, motion, seconds, width, height, focus, gentle }),
+  /** Music from words, put on the Music track (one undo step). */
+  music: (words: string, mood: MusicMood, seconds: number | null) => invoke<Snapshot>("make_music", { words, mood, seconds }),
+};
