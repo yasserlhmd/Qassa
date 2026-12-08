@@ -226,9 +226,54 @@ pub fn spread(stage: &mut Stage) {
 }
 
 /// Changes `stage` as the words ask.
+/// The words in quotes: "…", “…”, «…», or '…' and ‘…’. A single quote
+/// between two letters is an apostrophe ("Lina's", "don’t"), not the end of
+/// the line, and opens a line only at the start of a word.
+pub fn quoted(text: &str) -> Option<String> {
+    quoted_span(text).map(|(a, b)| text[a..b].trim().to_owned()).filter(|w| !w.is_empty())
+}
+
+/// The text with the quoted words taken out, so a spoken line ("welcome to
+/// the desert") does not change the scene.
+pub fn without_quoted(text: &str) -> String {
+    match quoted_span(text) {
+        Some((a, b)) => {
+            let open = text[..a].chars().next_back().map_or(0, char::len_utf8);
+            let close = text[b..].chars().next().map_or(0, char::len_utf8);
+            format!("{} {}", &text[..a - open], &text[b + close..])
+        }
+        None => text.to_owned(),
+    }
+}
+
+/// Byte range of the quoted words (inside the marks).
+fn quoted_span(text: &str) -> Option<(usize, usize)> {
+    for (open, close) in [('"', '"'), ('“', '”'), ('«', '»')] {
+        if let Some(a) = text.find(open) {
+            let start = a + open.len_utf8();
+            if let Some(b) = text[start..].find(close) {
+                if !text[start..start + b].trim().is_empty() {
+                    return Some((start, start + b));
+                }
+            }
+        }
+    }
+    // Single quotes: an apostrophe sits between two letters.
+    let chars: Vec<(usize, char)> = text.char_indices().collect();
+    let is_word = |i: usize| chars.get(i).is_some_and(|(_, c)| c.is_alphanumeric());
+    let is_mark = |c: char| c == '\'' || c == '‘' || c == '’';
+    let open = (0..chars.len()).find(|&i| (chars[i].1 == '\'' || chars[i].1 == '‘') && (i == 0 || !is_word(i - 1)) && is_word(i + 1))?;
+    let close = (open + 1..chars.len()).find(|&i| is_mark(chars[i].1) && !is_word(i + 1) && !chars[i - 1].1.is_whitespace())?;
+    let start = chars[open].0 + chars[open].1.len_utf8();
+    let end = chars[close].0;
+    (!text[start..end].trim().is_empty()).then_some((start, end))
+}
+
 pub fn understand(text: &str, stage: &Stage) -> Understood {
     let mut st = stage.clone();
     let mut unknown = Vec::new();
+    // What a character says is read aloud, not read as scene words.
+    let text = &without_quoted(text);
     let c_all = fold(text);
     // Whole-scene words.
     if let Some((s, _)) = STYLES.iter().find(|(_, w)| has(&c_all, w)) {
@@ -678,5 +723,18 @@ mod tests {
         let u = understand("a robot waving, no background", &start());
         assert!(u.stage.place.is_empty());
         assert!(!u.stage.is_full());
+    }
+
+    #[test]
+    fn quotes_keep_apostrophes_and_stay_out_of_the_scene() {
+        assert_eq!(quoted("saying 'Welcome to Lina's coffee'").as_deref(), Some("Welcome to Lina's coffee"));
+        assert_eq!(quoted("saying \"Welcome to Lina's coffee\"").as_deref(), Some("Welcome to Lina's coffee"));
+        assert_eq!(quoted("يقول «هلا والله»").as_deref(), Some("هلا والله"));
+        assert_eq!(quoted("it's Lina's coffee"), None, "apostrophes alone are not quotes");
+        assert_eq!(quoted("say ‘don’t stop’ now").as_deref(), Some("don’t stop"));
+        // "welcome to the desert" is spoken, so the place stays the office.
+        let u = understand("a man in an office saying 'welcome to the desert, it's hot'", &start());
+        assert_eq!(u.stage.place, "office");
+        assert!(u.unknown.iter().all(|w| !w.contains("desert")), "{:?}", u.unknown);
     }
 }
