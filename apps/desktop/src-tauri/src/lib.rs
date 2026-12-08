@@ -20,6 +20,8 @@ mod fonts;
 mod idea;
 mod legacy;
 mod library;
+// v1.11 No filming: the optional AI pack (pictures, clips, music from words; depth motion).
+mod make;
 mod matte;
 mod models;
 mod music;
@@ -118,7 +120,10 @@ fn get_project(engine: Shared) -> Snapshot {
 fn import_media(app: AppHandle, engine: Shared, paths: Vec<String>) -> Result<Snapshot, String> {
     let paths = phone_files::local_copies(&app, &paths)?;
     let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
-    engine.import(&paths).map_err(|e| e.to_string())?;
+    // A file made with AI (from the pack's folder, or already marked in this
+    // project, like a scene's picture) keeps its mark, in the import's step.
+    let marks = make::import_marks(&app, engine.timeline());
+    engine.import_with(&paths, &marks).map_err(|e| e.to_string())?;
     Ok(snapshot(&engine))
 }
 
@@ -511,6 +516,8 @@ fn export_video(app: AppHandle, engine: Shared, exporting: State<Exporting>, pat
         running.store(false, Ordering::SeqCst);
         let done = match result {
             Ok(Ok(())) => {
+                // What AI made in it is said in a note beside the video.
+                make::notes_for(&app, &timeline, std::slice::from_ref(&path));
                 let place = phone::keep_export(&app, std::slice::from_ref(&path)).place;
                 ExportDone { path, error: None, cancelled: false, place }
             }
@@ -641,6 +648,7 @@ pub fn run() {
         .manage(basics::Recorder::default())
         .manage(myvoice::YourVoice::default())
         .manage(presenter::Presenting::default())
+        .manage(make::Making::default())
         .manage(sync::SyncState::default())
         .invoke_handler(tauri::generate_handler![
             get_project,
@@ -666,6 +674,8 @@ pub fn run() {
             textedit::remove_fillers,
             textedit::remove_takes,
             basics::freeze_frame,
+            basics::reverse_clip,
+            basics::import_lut,
             basics::voice_start,
             basics::voice_level,
             basics::voice_stop,
@@ -769,6 +779,14 @@ pub fn run() {
             myvoice::voice_change_clip,
             myvoice::fix_word_record,
             myvoice::fix_word_voice,
+            make::make_state,
+            make::make_install,
+            make::make_cancel,
+            make::make_remove,
+            make::make_picture,
+            make::make_clip,
+            make::make_depth,
+            make::make_music,
             presenter::presenter_state,
             presenter::presenter_install,
             presenter::presenter_cancel,
@@ -877,8 +895,15 @@ pub fn run() {
             checks::safe_area,
             checks::execute_all
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Qassa");
+        .build(tauri::generate_context!())
+        .expect("error while running Qassa")
+        .run(|_, event| {
+            // A picture, clip or music still being made stops with the app:
+            // its program must not keep the graphics card busy after Qassa.
+            if matches!(event, tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit) {
+                qassa_make::child::stop_all(std::time::Duration::from_secs(3));
+            }
+        });
 }
 
 #[cfg(test)]

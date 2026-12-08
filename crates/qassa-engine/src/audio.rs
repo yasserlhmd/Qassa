@@ -25,7 +25,84 @@ pub struct AudioMixer {
     duck: Ducker,
     /// Where the last mix ended, to tell playing on from a jump.
     next_start: Option<i64>,
+    /// Bass and treble filters per clip, carried from block to block.
+    eq: HashMap<qassa_timeline::Id, Eq>,
 }
+
+/// A biquad filter (RBJ cookbook), one per channel.
+#[derive(Clone, Copy, Default)]
+struct Biquad {
+    b: [f32; 3],
+    a: [f32; 2],
+    z: [[f32; 2]; 2],
+}
+
+impl Biquad {
+    /// A low (`high` false) or high shelf at `freq` Hz, `db` up or down.
+    fn shelf(high: bool, freq: f32, db: f32, rate: u32) -> Biquad {
+        let a = 10f32.powf(db / 40.0);
+        let w = 2.0 * std::f32::consts::PI * freq / rate as f32;
+        let (sin, cos) = w.sin_cos();
+        // Shelf slope 1.
+        let alpha = sin / 2.0 * 2f32.sqrt();
+        let sq = 2.0 * a.sqrt() * alpha;
+        let s = if high { -1.0 } else { 1.0 };
+        let b0 = a * ((a + 1.0) - s * (a - 1.0) * cos + sq);
+        let b1 = 2.0 * s * a * ((a - 1.0) - s * (a + 1.0) * cos);
+        let b2 = a * ((a + 1.0) - s * (a - 1.0) * cos - sq);
+        let a0 = (a + 1.0) + s * (a - 1.0) * cos + sq;
+        let a1 = -2.0 * s * ((a - 1.0) + s * (a + 1.0) * cos);
+        let a2 = (a + 1.0) + s * (a - 1.0) * cos - sq;
+        Biquad { b: [b0 / a0, b1 / a0, b2 / a0], a: [a1 / a0, a2 / a0], z: [[0.0; 2]; 2] }
+    }
+
+    fn run(&mut self, ch: usize, x: f32) -> f32 {
+        let z = &mut self.z[ch];
+        let y = self.b[0] * x + z[0];
+        z[0] = self.b[1] * x - self.a[0] * y + z[1];
+        z[1] = self.b[2] * x - self.a[1] * y;
+        y
+    }
+}
+
+/// Where bass and treble sit.
+pub const BASS_HZ: f32 = 150.0;
+pub const TREBLE_HZ: f32 = 5000.0;
+
+#[derive(Clone, Copy)]
+struct Eq {
+    bass: f32,
+    treble: f32,
+    low: Biquad,
+    high: Biquad,
+}
+
+impl Eq {
+    fn new(bass: f32, treble: f32, rate: u32) -> Eq {
+        Eq { bass, treble, low: Biquad::shelf(false, BASS_HZ, bass, rate), high: Biquad::shelf(true, TREBLE_HZ, treble, rate) }
+    }
+
+    /// Filters interleaved stereo in place.
+    fn run(&mut self, buf: &mut [f32]) {
+        for fr in buf.as_chunks_mut::<2>().0.iter_mut() {
+            for (ch, v) in fr.iter_mut().enumerate() {
+                let mut x = *v;
+                if self.bass != 0.0 {
+                    x = self.low.run(ch, x);
+                }
+                if self.treble != 0.0 {
+                    x = self.high.run(ch, x);
+                }
+                *v = x;
+            }
+        }
+    }
+}
+
+/// How loud made music starts (about -6 dB). It was 0.35 (-9 dB): with
+/// ducking on top, music under a voice was too quiet to hear on laptop
+/// and phone speakers.
+pub const MUSIC_VOLUME: f32 = 0.5;
 
 /// How quiet ducked music gets while someone talks (about -10 dB).
 pub const DUCK_GAIN: f32 = 0.3;
@@ -84,6 +161,7 @@ impl AudioMixer {
             ducked: Vec::new(),
             duck: Ducker::default(),
             next_start: None,
+            eq: HashMap::new(),
         }
     }
 
@@ -100,6 +178,10 @@ impl AudioMixer {
     /// Files that cannot be decoded are silent rather than stopping playback.
     pub fn mix(&mut self, start: i64, out: &mut [f32]) {
         out.fill(0.0);
+        if self.next_start != Some(start) {
+            // A jump: filters start again from silence.
+            self.eq.clear();
+        }
         let frames = (out.len() / 2) as i64;
         let rate = self.rate;
         let any_duck = self.timeline.tracks.iter().any(|t| t.duck && !t.muted && !t.clips.is_empty());
@@ -158,6 +240,16 @@ impl AudioMixer {
                 }
                 let offset = ((lo - start) * 2) as usize;
                 let gain = clip.volume;
+                let sound = clip.sound.as_ref().filter(|s| !s.is_plain());
+                if let Some(s) = sound.filter(|s| s.has_eq()) {
+                    let rate = self.rate;
+                    let eq = self.eq.entry(clip.id.clone()).or_insert_with(|| Eq::new(s.bass, s.treble, rate));
+                    if eq.bass != s.bass || eq.treble != s.treble {
+                        *eq = Eq::new(s.bass, s.treble, rate);
+                    }
+                    eq.run(&mut self.scratch[..n]);
+                }
+                let (pan_l, pan_r) = sound.map_or((1.0, 1.0), |s| s.pan_gains());
                 let window = |x: &qassa_timeline::Crossing| (to_samples(x.start, rate), to_samples(x.end(), rate));
                 let (h0, h1) = head.map_or((0, 0), window);
                 let (t0, t1) = tail.map_or((0, 0), window);
@@ -179,6 +271,15 @@ impl AudioMixer {
                         g *= x.weights((at - t0) as f32 / (t1 - t0).max(1) as f32).0;
                     }
                     g *= edge_gain(at, clip_start, clip_end, fade_in, fade_out, edge);
+                    if let Some(snd) = sound {
+                        let tl_t = Time((at as i128 * TICKS_PER_SECOND as i128 / rate as i128) as i64);
+                        g *= snd.fade_gain(tl_t, clip.start, clip.end());
+                        if !snd.keys.is_empty() {
+                            let src = clip.source_in + Time(((tl_t - clip.start).0 as f64 * speed).round() as i64);
+                            g *= snd.key_gain(src);
+                        }
+                        g *= if k % 2 == 0 { pan_l } else { pan_r };
+                    }
                     *o += s * g;
                 }
             }

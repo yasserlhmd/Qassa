@@ -39,17 +39,19 @@ pub use cuts::{
 pub use editor::{Editor, Transaction};
 pub use stage::{hex_rgb, CameraMove, Figure, FigureKind, FigureLook, Gesture, HairStyle, HeadCover, Move, Prop, Shot, Stage, StageStyle};
 pub use takes::{find_takes, Take};
+mod mix;
 mod motion;
 pub use framing::{cover_crop, steady_framing, FocusKey, Framing, DEAD_ZONE};
 pub use graphics::{
     is_library_path, Animate, Backdrop, BarPlace, Brand, Corner, GreenScreen, Layout, Look, Marker, Overlay, OverlayField, Picture, Place, ProgressBar,
     Sticker, Title, TitleLook, TitleMotion, Transition, TransitionKind, DEFAULT_ACCENT, MAX_TRANSITION,
 };
+pub use mix::{Blend, GainKey, Layer, Mask, MaskShape, Sound, MAX_EQ_DB, MAX_FADE};
 pub use model::{
     AiKind, AiMade, Asset, AssetKind, AudioSetup, Clip, Credit, Ears, Id, Settings, Timeline, Track, TrackKind, VoicePreset, FORMAT_VERSION, MAX_SPEED,
     MIN_SPEED,
 };
-pub use motion::{Motion, MotionKey, MAX_SCALE, MIN_SCALE};
+pub use motion::{Ease, Motion, MotionKey, MAX_SCALE, MIN_SCALE};
 pub use ops::{EditError, EditResult, Op};
 pub use series::{arabic_digits, episode_title, Episode};
 pub use time::{Rational, Time, TICKS_PER_SECOND};

@@ -182,6 +182,12 @@ pub struct Clip {
     /// In a box instead of filling the frame (picture in picture, split screen).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layout: Option<crate::graphics::Layout>,
+    /// Fades, left/right balance, bass and treble, volume over time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sound: Option<crate::mix::Sound>,
+    /// Blend mode and shape mask over what is below.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layer: Option<crate::mix::Layer>,
 }
 
 fn one_f64() -> f64 {
@@ -231,6 +237,8 @@ impl Clip {
             picture: None,
             speed: 1.0,
             layout: None,
+            sound: None,
+            layer: None,
         }
     }
 
@@ -394,6 +402,15 @@ pub enum AiKind {
     LipSync,
     /// A still photo of a (consenting) person made to talk.
     TalkingPhoto,
+    /// A picture made from words (v1.11): no real camera took it.
+    MadePicture,
+    /// A short video made from words.
+    MadeClip,
+    /// Music made from words.
+    MadeMusic,
+    /// A real photo moved in depth (2.5D): the photo is real, its movement
+    /// and the parts it reveals are made up.
+    DepthMotion,
     /// Made with AI in a way this version doesn't know (written by a newer
     /// Qassa). Still counted as AI, so the label is never dropped.
     #[serde(other)]
@@ -406,6 +423,11 @@ impl AiKind {
     /// label is the safe side.
     pub fn is_picture(self) -> bool {
         matches!(self, AiKind::LipSync | AiKind::TalkingPhoto | AiKind::Unknown)
+    }
+
+    /// Made from words or moved by AI (no person's voice or face copied).
+    pub fn is_made(self) -> bool {
+        matches!(self, AiKind::MadePicture | AiKind::MadeClip | AiKind::MadeMusic | AiKind::DepthMotion)
     }
 }
 

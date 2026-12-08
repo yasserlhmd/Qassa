@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { useT } from "../i18n";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { FINISH_DEFAULT, PRESETS, SLIDERS, barsFit, colourIsPlain, finishOf, keepFinish, presetOf, sliderValue, withFinish, withSlider, type Slider } from "../lookMath";
+import { FINISH_DEFAULT, PRESETS, SLIDERS, barsFit, colourIsPlain, isPlain, finishOf, keepFinish, presetOf, sliderValue, withFinish, withSlider, type Slider } from "../lookMath";
 import { MoreOptions } from "./MoreOptions";
 import type { Clip, Command, Look, Time } from "../types";
 import { LookIcon } from "./Icons";
 import { useDismiss } from "../hooks";
+import { PRO_SLIDERS, lutName, scopes, withLut, type Scopes } from "../proMath";
+import { pickFile } from "../pick";
 
 const TILE = 72;
 
@@ -192,6 +194,84 @@ export function LookButton(p: {
               <span>{t("lookLetterbox")}</span>
             </label>
             {!barsFit(p.size[0], p.size[1]) && <p className="panel-note">{t("lookLetterboxWideOnly")}</p>}
+            <MoreOptions id="look-pro" label="lookPro" hint="lookProHint">
+              {PRO_SLIDERS.map((k) => (
+                <label className="look-slider" key={k}>
+                  <span>{t(`look_${k}`)}</span>
+                  <input
+                    type="range"
+                    min={-100}
+                    max={100}
+                    step={1}
+                    value={sliderValue(draft, k)}
+                    onChange={(e) => setDraft(withSlider(draft, k, Number(e.target.value)))}
+                    onPointerUp={() => commit(draft)}
+                    onKeyUp={() => commit(draft)}
+                    onDoubleClick={() => {
+                      const next = withSlider(draft, k, 0);
+                      setDraft(next);
+                      commit(next);
+                    }}
+                    data-slider={k}
+                    dir="ltr"
+                  />
+                </label>
+              ))}
+              <div className="field-label">{t("lookLut")}</div>
+              {draft?.lut ? (
+                <div className="look-lut" data-testid="look-lut">
+                  <span className="look-lut-name" dir="auto">{lutName(draft.lut)}</span>
+                  <button
+                    className="ghost"
+                    onClick={() => {
+                      const next = withLut(draft, null);
+                      const plain = isPlain(next) ? null : next;
+                      setDraft(plain);
+                      commit(plain);
+                    }}
+                    data-testid="look-lut-remove"
+                  >
+                    {t("lookLutRemove")}
+                  </button>
+                  <label className="look-slider">
+                    <span>{t("lookLutStrength")}</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={1}
+                      value={Math.round((draft.lutMix ?? 1) * 100)}
+                      onChange={(e) => setDraft(withLut(draft, draft.lut ?? null, Number(e.target.value) / 100))}
+                      onPointerUp={() => commit(draft)}
+                      onKeyUp={() => commit(draft)}
+                      data-slider="lutMix"
+                      dir="ltr"
+                    />
+                  </label>
+                </div>
+              ) : (
+                <button
+                  className="soft"
+                  data-testid="look-lut-pick"
+                  onClick={async () => {
+                    try {
+                      const picked = await pickFile({ filters: [{ name: "LUT", extensions: ["cube", "CUBE"] }] });
+                      if (!picked) return;
+                      const kept = await api.importLut(picked);
+                      const next = withLut(draft, kept);
+                      setDraft(next);
+                      commit(next);
+                    } catch (e) {
+                      onError(e);
+                    }
+                  }}
+                >
+                  {t("lookLutPick")}
+                </button>
+              )}
+              <p className="panel-note">{t("lookLutNote")}</p>
+              <ScopesView clip={p.clips.find((c) => c.start <= p.time && p.time < c.start + c.duration) ?? p.clips[0]} time={p.time} look={draft} />
+            </MoreOptions>
             <div className="field-label">{t("lookOtherApps")}</div>
             <button className="soft" onClick={saveCube} disabled={colourIsPlain(current)} data-testid="look-save-cube" title={t("lookSaveCubeHint")}>
               {t("lookSaveCube")}
@@ -222,4 +302,83 @@ function Tile(p: { image?: ImageData }) {
     c.getContext("2d")?.putImageData(p.image, 0, 0);
   }, [p.image]);
   return <canvas ref={ref} className={p.image ? "look-pic" : "look-pic loading"} />;
+}
+
+/** Histogram and waveform of the frame under the playhead with the look as
+ * it is being set, plus a plain-words warning about lost detail. */
+function ScopesView(p: { clip?: Clip; time: Time; look: Look | null }) {
+  const t = useT();
+  const [s, setS] = useState<Scopes | null>(null);
+  const hist = useRef<HTMLCanvasElement>(null);
+  const wave = useRef<HTMLCanvasElement>(null);
+  const lookKey = JSON.stringify(p.look);
+  useEffect(() => {
+    const c = p.clip;
+    if (!c) return;
+    let live = true;
+    const at = c.start <= p.time && p.time < c.start + c.duration ? p.time : c.start + c.duration / 2;
+    const timer = setTimeout(async () => {
+      try {
+        const [img] = await api.lookPreviews(at, 192, [c.id], [p.look]);
+        if (live && img) setS(scopes(img.data, img.width, img.height));
+      } catch {
+        /* scopes are a help, never an error */
+      }
+    }, 120);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.clip?.id, p.time, lookKey]);
+  useEffect(() => {
+    if (!s) return;
+    const h = hist.current?.getContext("2d");
+    if (h) {
+      const { width: w, height: hh } = h.canvas;
+      h.clearRect(0, 0, w, hh);
+      h.globalCompositeOperation = "lighter";
+      ["#ff5a5a", "#4cd964", "#4a90ff"].forEach((colour, ch) => {
+        h.fillStyle = colour;
+        h.globalAlpha = 0.55;
+        s.histogram[ch].forEach((v, i) => h.fillRect((i * w) / 64, hh - v * hh, w / 64 + 0.5, v * hh));
+      });
+      h.globalCompositeOperation = "source-over";
+      h.globalAlpha = 1;
+    }
+    const g = wave.current?.getContext("2d");
+    if (g) {
+      const { width: w, height: hh } = g.canvas;
+      g.fillStyle = "#0d0f12";
+      g.fillRect(0, 0, w, hh);
+      s.waveform.forEach((col, x) =>
+        col.forEach((v, y) => {
+          if (v <= 0) return;
+          g.fillStyle = `rgba(140, 255, 160, ${Math.min(1, 0.15 + v)})`;
+          g.fillRect((x * w) / s.waveform.length, (y * hh) / col.length, w / s.waveform.length + 0.5, hh / col.length + 0.5);
+        }),
+      );
+    }
+  }, [s]);
+  const pct = (v: number) => Math.round(v * 100);
+  return (
+    <div className="scopes" data-testid="scopes" title={t("scopesHint")}>
+      <div className="field-label">{t("scopes")}</div>
+      <div className="scopes-row">
+        <figure>
+          <canvas ref={hist} width={160} height={70} aria-label={t("scopesHistogram")} />
+          <figcaption>{t("scopesHistogram")}</figcaption>
+        </figure>
+        <figure>
+          <canvas ref={wave} width={160} height={70} aria-label={t("scopesWaveform")} />
+          <figcaption>{t("scopesWaveform")}</figcaption>
+        </figure>
+      </div>
+      {s && (
+        <p className="panel-note" data-testid="scopes-verdict">
+          {s.clipped > 0.02 ? t("scopesClipped", { n: pct(s.clipped) }) : s.crushed > 0.02 ? t("scopesCrushed", { n: pct(s.crushed) }) : t("scopesFine")}
+        </p>
+      )}
+    </div>
+  );
 }

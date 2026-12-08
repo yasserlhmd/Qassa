@@ -1,3 +1,4 @@
+import { BlendOptions } from "./Blend";
 import { useEffect, useRef, useState } from "react";
 import { pickFile } from "../pick";
 import { useT, type Key } from "../i18n";
@@ -190,6 +191,17 @@ export function LayoutControl(p: {
               </div>
               {pair.length !== 2 && <p className="panel-note">{t("splitNeedsTwo")}</p>}
             </>
+          )}
+          {p.clips.length > 0 && (
+            <BlendOptions
+              clips={p.clips}
+              onTop={p.clips.some((c) => {
+                const vt = p.tracks.filter((tr) => tr.kind === "video");
+                const i = vt.findIndex((tr) => tr.clips.some((x) => x.id === c.id));
+                return i >= 0 && i < vt.length - 1;
+              })}
+              onRun={p.onRun}
+            />
           )}
         </div>
       )}
