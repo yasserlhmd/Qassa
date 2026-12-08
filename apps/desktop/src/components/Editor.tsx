@@ -69,12 +69,14 @@ interface Props {
   snap: Snapshot;
   /** Where the playhead starts (a place found by searching). */
   startAt?: Time;
+  /** A panel to open right away (Home's "talking character" answer opens the 3D panel). */
+  startPanel?: "stage3d";
   onSnap: (s: Snapshot) => void;
   onClose: () => void;
   onError: (e: unknown) => void;
 }
 
-export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
+export function Editor({ snap, startAt, startPanel, onSnap, onClose, onError }: Props) {
   const t = useT();
   const { lang } = useContext(LangContext);
   const ios = isIos();
@@ -87,7 +89,7 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
   const [dropping, setDropping] = useState(false);
   /** Export progress from 0 to 1, or null when no export is running. */
   const [exportProgress, setExportProgress] = useState<number | null>(null);
-  const [panel, setPanel] = useState<"captions" | "text" | "shorts" | "titles" | "music" | "library" | "style" | "chat" | "ready" | "stage3d" | null>(null);
+  const [panel, setPanel] = useState<"captions" | "text" | "shorts" | "titles" | "music" | "library" | "style" | "chat" | "ready" | "stage3d" | null>(startPanel ?? null);
   // v1.7: the ready-to-post check waits with the export it was opened for.
   const [pendingExport, setPendingExport] = useState<{ plan?: Omit<ExportPlan, "at"> } | null>(null);
   const [whereTo, setWhereTo] = useState("any");
@@ -1134,6 +1136,10 @@ export function Editor({ snap, startAt, onSnap, onClose, onError }: Props) {
             update(s);
           }}
           onError={onError}
+          onStage3d={() => {
+            setNoFilming(false);
+            setPanel("stage3d");
+          }}
         />
       )}
       {slideOffer && !receipt && (
