@@ -5,6 +5,7 @@ import { emit, install } from "./bridge";
 import { handlers, missing } from "./commands";
 import { dropFiles } from "./dialog";
 import { engine } from "./engine";
+import { isPhone } from "../platform";
 import { keepStorage } from "./store";
 import "./web.css";
 
@@ -21,6 +22,23 @@ function badge(): void {
     : `<span>Browser preview</span><a href="${DOWNLOAD}" target="_blank" rel="noopener">Get the desktop app</a><button aria-label="Hide">✕</button>`;
   el.querySelector("button")!.addEventListener("click", () => el.remove());
   document.body.appendChild(el);
+  // On a small screen the note would sit over the bottom toolbar, so it
+  // goes away by itself after a few seconds.
+  if (document.documentElement.classList.contains("phone")) setTimeout(() => el.remove(), 5000);
+}
+
+/** A phone-sized window gets the phone layout (bottom toolbar, panels as
+ * sheets, big touch targets), like the phone app, even on a computer whose
+ * window was made narrow. Checked again whenever the window changes size or
+ * the phone is turned. */
+export function wantsPhoneLayout(width: number, height: number, phone: boolean = isPhone()): boolean {
+  return phone || width < 820 || (height < 520 && width < 1000);
+}
+
+function fitLayout(): void {
+  const apply = () => document.documentElement.classList.toggle("phone", wantsPhoneLayout(innerWidth, innerHeight));
+  apply();
+  addEventListener("resize", apply);
 }
 
 function unsupported(why: string): void {
@@ -43,6 +61,7 @@ async function start(): Promise<void> {
   // Start downloading the engine right away, while the screens load.
   engine().catch((e) => console.error("Qassa engine failed to load", e));
   await import("../main");
+  fitLayout();
   badge();
 }
 

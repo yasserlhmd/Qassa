@@ -109,3 +109,54 @@ html.phone .clip.selected .handle { background: rgb(255 255 255 / 0.45); }
 /* The transition diamond sits low on the cut, so a finger can still reach
    both clips' trim handles above it. */
 html.phone .join-chip { min-height: 0; width: 32px; height: 32px; left: -16px; top: auto; bottom: -8px; transform: none; }
+
+/* ---------- Every phone size, upright and sideways ----------
+   The top bar never scrolls its buttons away: Back, the title, Ask Qassa,
+   Undo, Redo and Export always fit (Ask Qassa and Undo as icons), and the
+   "Next:" step gets its own full-width row under them, so the way forward
+   is always in sight. */
+html.phone .toolbar { flex-wrap: wrap; overflow: visible; flex-shrink: 0; row-gap: 6px; }
+html.phone .toolbar .ask-qassa > span,
+html.phone .toolbar [data-testid="undo"] > span { display: none; }
+html.phone .toolbar .ask-qassa, html.phone .toolbar [data-testid="undo"] { min-width: 44px; justify-content: center; }
+html.phone .project-title { min-width: 0; }
+html.phone .toolbar .next-step { order: 10; flex: 1 0 100%; display: flex; min-width: 0; }
+html.phone .toolbar .next-step-go { flex: 1; min-width: 0; justify-content: flex-start; text-align: start; }
+html.phone .toolbar .next-step-go > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.phone .controls-side, html.phone .controls-end, html.phone .controls-center { flex-shrink: 0; }
+html.phone .stage { min-height: 96px; }
+html.phone .timeline-wrap { height: clamp(88px, 17vh, 136px); }
+/* The narrowest phones (iPhone SE, small Androids): Redo gives its room to
+   Export, so Export stays on the top row (Undo is still there). */
+@media (max-width: 400px) {
+  html.phone .toolbar [data-testid="undo"] + .icon-only { display: none; }
+  html.phone .toolbar { gap: 2px; padding-inline: 4px; }
+  html.phone .project-title { max-width: 30vw; }
+  html.phone .toolbar .ask-qassa, html.phone .toolbar [data-testid="undo"], html.phone .toolbar [data-testid="back"] { min-width: 40px; padding-inline: 6px; }
+}
+
+/* A phone on its side: the picture on the left, the timeline and the tools
+   on the right, the top bar across both. */
+@media (orientation: landscape) and (max-height: 540px) {
+  html.phone .app {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 46%);
+    grid-template-rows: auto minmax(0, 1fr) auto auto auto; grid-auto-flow: row dense;
+    padding-top: env(safe-area-inset-top);
+    padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right);
+  }
+  html.phone .app > * { grid-column: 1 / -1; }
+  html.phone .app > .toolbar { grid-row: 1; }
+  html.phone .app > .stage { grid-column: 1; grid-row: 2 / 4; min-height: 0; }
+  html.phone .controls-center { grid-column: 1; grid-row: 4 / 6; align-self: center; padding: 2px 0; }
+  html.phone .timeline-wrap { grid-column: 2; grid-row: 2; height: auto; min-height: 96px; }
+  html.phone .controls-side { grid-column: 2; grid-row: 3; }
+  html.phone .controls-end { grid-column: 2; grid-row: 4; }
+  html.phone .controls-side .icon-text { min-height: 44px; }
+  html.phone .toolbar .next-step { order: 0; flex: 0 1 auto; }
+  html.phone .play { width: 40px; height: 40px; }
+  html.phone .side-panel, html.phone .volume-pop, html.phone .modal-backdrop .modal { max-height: 88vh; }
+}
+html.phone .toolbar .next-step { margin-inline-start: 0; }
+html.phone .toolbar .next-step .next-step-label { display: inline; }
+/* The clip check note leaves most of a small picture in view. */
+html.phone .clip-check { top: 6px; inset-inline-start: 8px; width: min(320px, calc(100% - 16px)); max-height: 55%; }
