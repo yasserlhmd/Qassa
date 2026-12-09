@@ -227,11 +227,27 @@ test("the clip check flags the dark clip, brightens it in one click, and undoes"
   assert.equal(await (await card()).isExisting(), false);
 });
 
-test("first-use tips walk through play, cut and delete, then go away", async () => {
+test("first-use tips teach the layout, then a first edit is one click away", async () => {
   const tip = () => browser.$('[data-testid="tip"]');
   await (await tip()).waitForExist();
-  for (let i = 0; i < 3; i++) await (await tip()).$("button.primary").click();
+  // Watch, pick a job, change a clip, or let Qassa do it.
+  for (const target of ["play", "rail", "clip-tools", "for-me"]) {
+    assert.ok(await browser.$(`[data-tip="${target}"].tip-target`).isExisting(), `the tip points at ${target}`);
+    await (await tip()).$("button.primary").click();
+  }
   assert.equal(await (await tip()).isExisting(), false);
+  // A beginner's first video: one click asks Qassa for a whole first edit, as a plan.
+  const offer = await browser.$('[data-testid="first-edit"]');
+  if (await offer.isExisting()) {
+    await shot("first-edit-offer");
+    const before = (await project()).revision;
+    await browser.$('[data-testid="first-edit-go"]').click();
+    await browser.$('[data-testid="chat-step"]').waitForExist({ timeout: 15000, timeoutMsg: "no first-edit plan" });
+    await shot("first-edit-plan");
+    assert.equal((await project()).revision, before, "the plan changes nothing until Do it");
+    assert.equal(await browser.$('[data-testid="first-edit"]').isExisting(), false, "offered once");
+    await browser.$('[data-testid="ask-qassa"]').click();
+  }
 });
 
 test("every tool has one place: jobs on the rail, clip tools beside Play", async () => {

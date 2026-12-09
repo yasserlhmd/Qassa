@@ -108,6 +108,17 @@ in the order a video is made (`src/toolsMath.ts`, tested in `__tests__/tools.tes
   quote, podcast clip, product promo, event or wedding film), each setting size and
   captions; plain sizes come after.
 
+### Beginners (people who know nothing about editing)
+
+- **First edit in one click.** On a first video, once the tips are done and nothing has
+  been added yet (no words, titles or music), a card above the picture offers "Make a
+  first edit": Qassa plans cuts, captions, a hook title and music, the person sees the
+  plan and presses Do it, then fine-tunes by hand. Shown until used or turned down once.
+- **Tips teach the layout, not keys:** watch (Play), pick a job (rail), change a clip
+  (clip tools, Undo brings anything back), or "Do it for me".
+- **Clip tools say why they wait:** "Pick a clip to change it" beside them on wide screens.
+- The **Next step** chip stays the guide through the rest (words, pauses, export).
+
 ## Ask Qassa's modes
 
 - **Plan** (where it starts, marked "Start here") lists the smallest steps and changes

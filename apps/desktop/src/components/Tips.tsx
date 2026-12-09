@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { useT, type Key } from "../i18n";
 
-/** Three short first-use tips, each pointing at the real control. Shown once. */
+/** Four short first-use tips, each pointing at the real control, teaching
+ * the whole layout: watch, pick a job, change a clip, or let Qassa do it. Shown once. */
 const STEPS: { text: Key; target: string }[] = [
   { text: "tip1", target: "play" },
-  { text: "tip2", target: "cut" },
-  { text: "tip3", target: "delete" },
+  { text: "tipRail", target: "rail" },
+  { text: "tipClip", target: "clip-tools" },
+  { text: "tipForMe", target: "for-me" },
 ];
 const STORAGE_KEY = "qassa.tips.done";
 
@@ -17,7 +19,7 @@ function alreadySeen(): boolean {
   }
 }
 
-export function Tips() {
+export function Tips({ onDone }: { onDone?: () => void } = {}) {
   const t = useT();
   const [step, setStep] = useState(() => (alreadySeen() ? -1 : 0));
 
@@ -38,6 +40,7 @@ export function Tips() {
       /* storage unavailable: tips may show again next time */
     }
     setStep(-1);
+    onDone?.();
   };
   return (
     <div className="tip" role="dialog" data-testid="tip">

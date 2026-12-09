@@ -149,3 +149,28 @@ html.phone .job-tools .tool-group .icon-text > span { display: inline; }
   .format-picker .template-frame { transform: scale(0.8); margin-block: -6px; }
   .format-picker .formats-small .format-card { padding: 10px; }
 }
+
+/* ---------- Beginners ---------- */
+/* One click to a whole first edit, above the picture on a first video. */
+.first-edit {
+  display: flex; align-items: center; gap: 12px; margin: 4px 16px 6px; padding: 10px 14px;
+  border-radius: 14px; background: linear-gradient(135deg, rgb(255 154 92 / 0.16), rgb(240 80 46 / 0.10));
+  box-shadow: inset 0 0 0 1px rgb(255 154 92 / 0.3);
+}
+.first-edit > svg { flex: none; color: var(--brand-a); }
+.first-edit-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.first-edit-text span { color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+.first-edit button { flex: none; }
+/* Clip tools wait for a clip: say so where they are. */
+.clip-hint { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; align-self: center; color: var(--muted); font-size: 12px; white-space: nowrap; margin-inline-end: 4px; }
+.controls-end > :not(.clip-hint) { flex-shrink: 0; }
+:root[dir="rtl"] .clip-hint { unicode-bidi: plaintext; }
+@media (max-width: 1499px) { .clip-hint { display: none; } }
+html.phone .clip-hint { display: none; }
+html.phone .first-edit { order: 0; flex-wrap: wrap; margin: 4px 8px; }
+html.phone .first-edit-text span { display: none; }
+html.phone .first-edit button { flex: 1 1 auto; }
+@media (orientation: landscape) and (max-height: 540px) { html.phone .first-edit { display: none; } }
+html.phone .first-edit { padding: 8px 10px; gap: 8px; }
+html.phone .first-edit-text { flex: 1 1 calc(100% - 40px); }
+html.phone .first-edit button { flex: 1 1 40%; }

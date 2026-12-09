@@ -134,6 +134,18 @@ export function Editor({ snap, startAt, startPanel, onSnap, onClose, onError }: 
   }, [panel]);
   // "Do it for me": a request handed to Ask Qassa, shown as a plan first.
   const [ask, setAsk] = useState<{ text: string; n: number } | null>(null);
+  // A beginner's first video: once the tips are done, one click offers a whole
+  // first edit (as a plan), shown until it is used or turned down once.
+  const [tipsDone, setTipsDone] = useState(() => stored("qassa.tips.done"));
+  const [firstEditDone, setFirstEditDone] = useState(() => stored(FIRST_EDIT_KEY));
+  const endFirstEdit = () => {
+    setFirstEditDone(true);
+    try {
+      localStorage.setItem(FIRST_EDIT_KEY, "1");
+    } catch {
+      /* storage unavailable */
+    }
+  };
   const [voiceAt, setVoiceAt] = useState<Time | null>(null);
   const [speakAt, setSpeakAt] = useState<Time | null>(null);
   // "Change voice": the clip it works on (null: none with sound selected).
@@ -739,7 +751,7 @@ export function Editor({ snap, startAt, startPanel, onSnap, onClose, onError }: 
       )}
 
       <div className="workspace">
-      <nav className="rail" aria-label={t("jobs")} data-testid="rail">
+      <nav className="rail" aria-label={t("jobs")} data-testid="rail" data-tip="rail">
         {JOBS.map((j) => (
           <button
             key={j.id}
@@ -757,6 +769,7 @@ export function Editor({ snap, startAt, startPanel, onSnap, onClose, onError }: 
         ))}
         <button
           className="rail-item do-for-me"
+          data-tip="for-me"
           onClick={() => {
             const def = JOBS.find((j) => j.id === job);
             if (!def) return;
@@ -772,6 +785,29 @@ export function Editor({ snap, startAt, startPanel, onSnap, onClose, onError }: 
         </button>
       </nav>
       <div className="work-main">
+      {!empty && tipsDone && !firstEditDone && !hasWords && !(tl.titles?.length) && !tl.tracks.some((tr) => tr.kind === "audio" && tr.clips.length) && (
+        <div className="first-edit" role="region" aria-label={t("firstEditTitle")} data-testid="first-edit">
+          <SparkIcon />
+          <div className="first-edit-text">
+            <strong>{t("firstEditTitle")}</strong>
+            <span>{t("firstEditText")}</span>
+          </div>
+          <button
+            className="primary"
+            onClick={() => {
+              endFirstEdit();
+              setAsk((a) => ({ text: t("askFirstEdit"), n: (a?.n ?? 0) + 1 }));
+              setPanel("chat");
+            }}
+            data-testid="first-edit-go"
+          >
+            {t("firstEditGo")}
+          </button>
+          <button className="ghost" onClick={endFirstEdit} data-testid="first-edit-skip">
+            {t("firstEditSkip")}
+          </button>
+        </div>
+      )}
       <main className="stage">
         {empty ? (
           <div className="empty-wrap">
@@ -1061,7 +1097,12 @@ export function Editor({ snap, startAt, startPanel, onSnap, onClose, onError }: 
             {formatClock(playhead)} / {formatClock(end)}
           </span>
         </div>
-        <div className="controls-side controls-end" role="group" aria-label={t("clipTools")} title={t("clipToolsHint")}>
+        <div className="controls-side controls-end" role="group" aria-label={t("clipTools")} title={t("clipToolsHint")} data-tip="clip-tools">
+          {!empty && selected.length === 0 && (
+            <span className="clip-hint" aria-hidden data-testid="pick-clip-hint">
+              {t("pickClipHint")}
+            </span>
+          )}
           <LayoutControl clips={pickedPictures} tracks={tl.tracks} assets={tl.assets} playhead={playhead} onRun={run} onSnap={pickAdded} onCut={update} addOnTop={api.addOnTop} onError={onError} />
           <CropControl
             clips={pickedPictures.length ? pickedPictures : motionClip ? [motionClip] : []}
@@ -1156,7 +1197,7 @@ export function Editor({ snap, startAt, startPanel, onSnap, onClose, onError }: 
         />
       </div>
 
-      {!empty && <Tips />}
+      {!empty && <Tips onDone={() => setTipsDone(true)} />}
       {shortcutsOpen && <Shortcuts onClose={() => setShortcutsOpen(false)} />}
       {coverOpen && <Cover start={snap.timeline.titles?.find((x) => x.look === "hook")?.text ?? ""} onError={onError} onClose={() => setCoverOpen(false)} />}
       {postKitOpen && <PostKit onError={onError} onClose={() => setPostKitOpen(false)} />}
@@ -1349,6 +1390,15 @@ function ProjectName({ name, onRename }: { name: string; onRename: (n: string) =
       }}
     />
   );
+}
+
+const FIRST_EDIT_KEY = "qassa.firstEdit.done";
+function stored(key: string): boolean {
+  try {
+    return localStorage.getItem(key) === "1";
+  } catch {
+    return false;
+  }
 }
 
 /** Short names in the jobs bar (the full name is the tooltip). */
