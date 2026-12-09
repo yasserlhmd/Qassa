@@ -1,0 +1,151 @@
+/* ---------- The 2026-12 layout (docs/UX.md, "Where things live") ----------
+   Editor: a jobs rail on the start side (Media, Edit, Text, Audio, Look,
+   Publish, and "Do it for me"), the chosen job's tools on the start of the
+   bar, Play in the middle, and the clip tools on the end side.
+   Home: two ways in ("I have footage" / "No footage yet"), then your videos. */
+
+/* ---------- Editor ---------- */
+.workspace { flex: 1; min-height: 0; display: flex; }
+.work-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+
+.rail {
+  flex: 0 0 78px; display: flex; flex-direction: column; gap: 2px;
+  padding: 8px 0 8px; padding-inline-start: 10px; min-height: 0; overflow-y: auto; scrollbar-width: none;
+}
+.rail::-webkit-scrollbar { display: none; }
+.rail-item {
+  position: relative;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  min-height: 56px; padding: 8px 2px; border-radius: 12px;
+  background: transparent; color: var(--muted); font-size: 11.5px; line-height: 1.15; text-align: center;
+}
+:root[lang="ar"] .rail-item { font-size: 12.5px; }
+.rail-item:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+.rail-item.active { background: var(--accent-soft); color: var(--accent); }
+.rail-item.active::before {
+  content: ""; position: absolute; inset-inline-start: -10px; top: 14px; bottom: 14px; width: 3px;
+  border-radius: 0 3px 3px 0; background: var(--accent);
+}
+:root[dir="rtl"] .rail-item.active::before { border-radius: 3px 0 0 3px; }
+.rail-item span { overflow-wrap: anywhere; }
+/* "Do it for me" closes the rail: the same job, done by Qassa (a plan first). */
+.rail-item.do-for-me {
+  margin-top: 10px; color: var(--brand-a);
+  background: linear-gradient(160deg, rgb(255 154 92 / 0.16), rgb(240 80 46 / 0.10));
+  box-shadow: inset 0 0 0 1px rgb(255 154 92 / 0.25);
+}
+.rail-item.do-for-me:hover:not(:disabled) { background: linear-gradient(160deg, rgb(255 154 92 / 0.26), rgb(240 80 46 / 0.18)); color: var(--cream); }
+@media (max-height: 720px) {
+  .rail-item { min-height: 44px; padding: 5px 2px; gap: 2px; }
+}
+@media (max-height: 600px) {
+  .rail-item:not(.do-for-me) > span { display: none; }
+  .rail-item { min-height: 40px; }
+}
+
+/* The bar: Add clips, then the chosen job's tools. */
+.controls-side .tool-group { display: contents; }
+.controls-side .tool-group[hidden] { display: none; }
+.tool-sep { flex: 0 0 1px; align-self: stretch; margin: 6px 2px; background: var(--line); }
+.controls .add-clips { flex: 0 0 auto; }
+.controls .add-clips:disabled { opacity: 0.6; }
+/* Pop-ups of the start-side tools open towards the middle of the window. */
+.controls-side:not(.controls-end) .volume-pop { inset-inline-end: auto; inset-inline-start: 0; }
+/* A job has at most five tools, so their names fit next to Play. */
+.job-tools .wide-label > span { display: inline; }
+@media (max-width: 1366px) {
+  .job-tools .icon-text > span { font-size: 13px; }
+}
+/* "Add clips" keeps its name wherever there is room (it is the bar's main action). */
+@media (min-width: 1181px) {
+  .controls .add-clips:not(:disabled) > span { display: inline; }
+}
+/* Small windows: the job's tools are icons (their names stay as tooltips). */
+@media (max-width: 1180px) {
+  .job-tools .tool-group .icon-text > span, .job-tools .tool-group .wide-label > span { display: none; }
+  .rail { flex-basis: 66px; padding-inline-start: 6px; }
+  .rail-item { font-size: 10.5px; }
+}
+/* The clip tools: a group of their own, quietly marked. */
+.controls-end { position: relative; }
+
+/* A small spark on tools that Qassa's AI does. */
+.ai-mark {
+  display: inline-block; width: 6px; height: 6px; border-radius: 50%; flex: none;
+  background: linear-gradient(135deg, var(--brand-a), var(--brand-b));
+  box-shadow: 0 0 6px rgb(255 122 69 / 0.7); margin-inline-start: -2px; align-self: flex-start; margin-top: 2px;
+}
+
+/* ---------- Home ---------- */
+.home-top { gap: 20px; align-items: center; }
+.home-top .home-search { margin: 0; flex: 1; max-width: 520px; }
+.home-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.start { margin: 0 0 28px; }
+.start-groups { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 4fr); gap: 18px; }
+.start-group { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.start-group-name { color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; }
+:root[lang="ar"] .start-group-name { text-transform: none; letter-spacing: 0; font-size: 13px; }
+.start-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.start-group:first-child .start-cards { grid-template-columns: 1fr; }
+.start-card {
+  display: flex; align-items: center; gap: 12px; padding: 14px; min-height: 76px;
+  background: var(--surface); border-radius: 14px; text-align: start;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.start-card:hover:not(:disabled) { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--surface-3); }
+.start-icon { flex: none; width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+.start-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.start-name { font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+.start-hint { color: var(--muted); font-size: 12px; line-height: 1.35; }
+.start-card.primary-start { background: linear-gradient(135deg, var(--brand-a), var(--brand-b)); box-shadow: 0 8px 26px rgb(240 80 46 / 0.28); }
+.start-card.primary-start:hover:not(:disabled) { background: linear-gradient(135deg, #ffa86f, #f3613f); }
+.start-card.primary-start .start-icon { background: rgb(255 255 255 / 0.22); color: #fff; }
+.start-card.primary-start .start-name { color: #1b0d05; font-size: 16px; }
+.start-card.primary-start .start-hint { color: rgb(27 13 5 / 0.75); }
+@media (max-width: 900px) {
+  .start-groups { grid-template-columns: 1fr; }
+  .start-group:first-child .start-cards { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+}
+
+/* What is it for? Jobs first (each sets size and captions), sizes after. */
+.format-picker .templates { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+
+/* ---------- Phone ---------- */
+html.phone .home-top { align-items: stretch; }
+html.phone .home-top .home-search { max-width: none; order: 3; }
+html.phone .start-groups { grid-template-columns: 1fr; gap: 12px; }
+html.phone .start-cards, html.phone .start-group:first-child .start-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+html.phone .start-card { flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px; }
+html.phone .start-icon { width: 38px; height: 38px; }
+html.phone .start-hint { display: none; }
+
+/* The editor on a phone: the same parts in one column. The jobs become a
+   row of tabs above their tools, and the clip tools stay at the bottom. */
+html.phone .workspace, html.phone .work-main { display: contents; }
+html.phone .rail {
+  order: 4; flex: 0 0 auto; flex-direction: row; gap: 4px; padding: 6px 8px 0;
+  overflow-x: auto; overflow-y: hidden; background: var(--surface);
+}
+html.phone .rail-item { flex: 0 0 auto; flex-direction: row; min-height: 40px; padding: 4px 12px; border-radius: 999px; font-size: 13px; }
+html.phone .rail-item > svg { width: 16px; height: 16px; }
+html.phone .rail-item.active::before { display: none; }
+html.phone .rail-item.do-for-me { margin: 0; margin-inline-start: auto; }
+html.phone .rail-item:not(.do-for-me) > span { display: inline; }
+html.phone .controls-side.job-tools { order: 5; }
+html.phone .controls-end { order: 6; }
+html.phone .tool-sep { margin: 8px 2px; }
+html.phone .job-tools .tool-group .icon-text > span { display: inline; }
+@media (orientation: landscape) and (max-height: 540px) {
+  html.phone .app .stage { grid-column: 1; grid-row: 2 / 4; min-height: 0; }
+  html.phone .rail { grid-column: 2; grid-row: 3; padding-top: 4px; }
+  html.phone .controls-side.job-tools { grid-column: 2; grid-row: 4; }
+  html.phone .controls-end { grid-column: 2; grid-row: 5; }
+  html.phone .controls-center { grid-column: 1; grid-row: 4 / 6; }
+}
+.home .coming { margin-top: 32px; }
+/* The picker scrolls on short screens, so every choice stays reachable. */
+.modal.format-picker { max-height: calc(100vh - 24px); overflow-y: auto; }
+@media (max-height: 760px) {
+  .format-picker .template-frame { transform: scale(0.8); margin-block: -6px; }
+  .format-picker .formats-small .format-card { padding: 10px; }
+}

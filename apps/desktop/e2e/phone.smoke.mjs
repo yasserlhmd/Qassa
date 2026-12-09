@@ -79,11 +79,15 @@ for (const lang of ["en", "ar"]) {
     const tools = await box(".controls-side:not(.controls-end)");
     const actions = await box(".controls-end");
     assert.ok(stage.bottom <= timeline.top + 1 && timeline.bottom <= tools.top + 1, "picture, then timeline, then tools");
+    const jobs = await box(".rail");
+    assert.ok(timeline.bottom <= jobs.top + 1 && jobs.bottom <= tools.top + 1, "the jobs sit between the timeline and their tools");
     assert.ok(actions.bottom >= height - 60 && actions.bottom <= height + 1, "clip actions at the bottom of the screen");
     // The timeline scrolls sideways inside its own box.
     const tl = await page.locator(".timeline").evaluate((e) => ({ w: e.clientWidth, s: e.scrollWidth }));
     assert.ok(tl.s > tl.w, "a long video scrolls in the timeline");
     // A panel opens as a bottom sheet.
+    // The jobs are tabs above their tools; Captions is under Text.
+    await page.getByTestId("job-words").click();
     await page.getByTestId("captions").click();
     const sheet = await box(".side-panel:not([hidden])");
     assert.ok(Math.abs(sheet.bottom - height) <= 2 && sheet.top > height * 0.3, `captions open as a bottom sheet (${JSON.stringify(sheet)})`);

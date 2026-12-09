@@ -249,3 +249,85 @@ export const BoardIcon = (p: { size?: number }) => (
     <path d="M7 12c2-3 3 1 5-2s3 1 5-1" />
   </Svg>
 );
+
+// 2026-12 layout: the jobs rail and the tools that left the More menu.
+export const MediaIcon = (p: { size?: number }) => (
+  <Svg size={p.size}>
+    <rect x="3" y="5" width="13" height="14" rx="2.5" />
+    <path d="M16 10l5-3v10l-5-3" />
+  </Svg>
+);
+export const MicIcon = (p: { size?: number }) => (
+  <Svg size={p.size}>
+    <rect x="9" y="3" width="6" height="11" rx="3" />
+    <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" />
+  </Svg>
+);
+export const SpeakIcon = (p: { size?: number }) => (
+  <Svg size={p.size}>
+    <path d="M4 5h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9l-4 4v-4H4z" />
+    <path d="M20 8.5a4 4 0 0 1 0 5" />
+  </Svg>
+);
+export const WaveIcon = (p: { size?: number }) => (
+  <Svg size={p.size}>
+    <path d="M3 12h2M7 8v8M11 5v14M15 9v6M19 7v10M21 12h0" />
+  </Svg>
+);
+export const LipsIcon = (p: { size?: number }) => (
+  <Svg size={p.size}>
+    <path d="M3 12c3-4 6-4 9-2 3-2 6-2 9 2-3 4-6 6-9 6s-6-2-9-6z" />
+    <path d="M3 12h18" />
+  </Svg>
+);
+export const FreezeIcon = (p: { size?: number }) => (
+  <Svg size={p.size}>
+    <path d="M12 2v20M3.5 7l17 10M20.5 7l-17 10" />
+    <path d="M9.5 3.5L12 6l2.5-2.5M9.5 20.5L12 18l2.5 2.5" />
+  </Svg>
+);
+export const FlagIcon = (p: { size?: number }) => (
+  <Svg size={p.size}>
+    <path d="M5 21V4M5 4h11l-2 4 2 4H5" />
+  </Svg>
+);
+export const ImageIcon = (p: { size?: number }) => (
+  <Svg size={p.size}>
+    <rect x="3" y="4" width="18" height="16" rx="3" />
+    <circle cx="9" cy="10" r="2" />
+    <path d="M21 16l-5-5-9 9" />
+  </Svg>
+);
+export const NoteIcon = (p: { size?: number }) => (
+  <Svg size={p.size}>
+    <path d="M6 3h9l4 4v14H6z" />
+    <path d="M9 11h7M9 15h7M9 7h3" />
+  </Svg>
+);
+export const ShieldIcon = (p: { size?: number }) => (
+  <Svg size={p.size}>
+    <path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" />
+    <path d="M8.5 12l2.5 2.5 4.5-5" />
+  </Svg>
+);
+export const CubeIcon = (p: { size?: number }) => (
+  <Svg size={p.size}>
+    <path d="M12 2.5l8.5 4.75v9.5L12 21.5l-8.5-4.75v-9.5z" />
+    <path d="M3.5 7.25L12 12l8.5-4.75M12 12v9.5" />
+  </Svg>
+);
+export const PublishIcon = (p: { size?: number }) => (
+  <Svg size={p.size}>
+    <path d="M12 15V3M7 8l5-5 5 5" />
+    <path d="M4 14v4a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-4" />
+  </Svg>
+);
+export const EffectsIcon = (p: { size?: number }) => (
+  <Svg size={p.size}>
+    <circle cx="6" cy="7" r="1.5" />
+    <circle cx="16" cy="5" r="1" />
+    <circle cx="18" cy="14" r="1.5" />
+    <circle cx="8" cy="17" r="1" />
+    <circle cx="12" cy="11" r="2" />
+  </Svg>
+);

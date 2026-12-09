@@ -119,7 +119,7 @@ for (const [size, spec] of SIZES) {
     await note.waitFor();
     await note.click();
 
-    const newVideo = page.getByText(w.newVideo, { exact: true }).first();
+    const newVideo = page.getByTestId("new-video");
     await reachable(page, newVideo, "New video", size);
     await noSideScroll(page, size, "home screen");
     await newVideo.click();

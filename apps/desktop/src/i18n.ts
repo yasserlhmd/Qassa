@@ -5,6 +5,7 @@ import { arChat, enChat } from "./i18nChat";
 import { arStage, enStage } from "./i18nStage";
 import { arPro, enPro } from "./i18nPro";
 import { arAdvanced, enAdvanced } from "./i18nAdvanced";
+import { arWorkspace, enWorkspace } from "./i18nWorkspace";
 
 export type Lang = "en" | "ar";
 
@@ -13,6 +14,7 @@ const en = {
   ...enStage,
   ...enPro,
   ...enAdvanced,
+  ...enWorkspace,
   appTagline: "Make videos people want to watch",
   myVideos: "My videos",
   newVideo: "New video",
@@ -79,7 +81,7 @@ const en = {
   earsRightHint: "Play the right side of the recording in both ears",
   earsLeftNote: "The left side of the recording plays in both ears.",
   earsRightNote: "The right side of the recording plays in both ears.",
-  text: "Text",
+  text: "Edit by words",
   textHint: "Edit the video by editing what is said",
   textIntro: "Qassa writes down what is said, so you can cut the video like a document. Everything stays on your computer.",
   writeWords: "Write down the words",
@@ -481,7 +483,7 @@ const en = {
   tr_long: "Long",
   trAllFade: "Fade on every cut",
   trAllSame: "Use on every cut",
-  look: "Look",
+  look: "Colour",
   lookHint: "Change the colours: warmer, brighter, black and white…",
   lookFine: "Fine-tune",
   lookNote: "Double-click a slider to set it back.",
@@ -1956,6 +1958,7 @@ const ar: Record<Key, string> = {
   ...arStage,
   ...arPro,
   ...arAdvanced,
+  ...arWorkspace,
   appTagline: "اصنع فيديوهات يحب الناس مشاهدتها",
   myVideos: "فيديوهاتي",
   newVideo: "فيديو جديد",
@@ -2022,7 +2025,7 @@ const ar: Record<Key, string> = {
   earsRightHint: "شغّل الجهة اليمنى من التسجيل في الأذنين",
   earsLeftNote: "الجهة اليسرى من التسجيل تُسمع في الأذنين.",
   earsRightNote: "الجهة اليمنى من التسجيل تُسمع في الأذنين.",
-  text: "النص",
+  text: "التحرير بالكلام",
   textHint: "عدّل الفيديو بتعديل الكلام",
   textIntro: "تكتب قصّة ما يُقال، فتقص الفيديو كأنه مستند. كل شيء يبقى على جهازك.",
   writeWords: "اكتب الكلام",

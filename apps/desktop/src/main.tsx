@@ -4,6 +4,7 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import "./styles.css";
 import "./phone.css";
+import "./workspace.css";
 import { markPhone } from "./platform";
 import { keepPopsOnScreen } from "./popFit";
 

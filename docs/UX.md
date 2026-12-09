@@ -63,12 +63,11 @@ editors (CapCut, InShot) became the default for beginners. Sources are at the en
     three to five controls: the ones most videos need. Everything else sits in a
     closed **More options** section (`components/MoreOptions.tsx`) with a short hint of
     what is inside, and its defaults are good enough that most people never open it.
-    Open or closed is remembered per panel. In the editor, the main row shows Add clips,
-    Captions, Text, Titles and Music, plus Volume, Speed, Cut and Delete; Library, Copy a
-    style, Shorts, Vertical, Look, Background, Scenes (no filming), Motion, Crop and Layout
-    wait behind **More tools**. (Training wheels and progressive disclosure, see the Nielsen Norman
-    Group sources below: beginners are faster and learn more, and later become faster
-    experts than people who saw everything from day one.)
+    Open or closed is remembered per panel. In the editor the same idea is the jobs
+    rail (see "Where things live"): one job's tools at a time, never more than five.
+    (Training wheels and progressive disclosure, see the Nielsen Norman Group sources
+    below: beginners are faster and learn more, and later become faster experts than
+    people who saw everything from day one.)
 13. **Set up once, out of the way.** Things set once (brand kit, AI models, your devices,
     what this computer can do) live under **Settings**, not on the screens where videos
     are made. The language switch stays visible, so someone who can't read the current
@@ -76,6 +75,38 @@ editors (CapCut, InShot) became the default for beginners. Sources are at the en
 14. **New features follow 12 and 13.** A new panel names its essential controls in its
     first lines, puts the rest in More options, and adds a plain-words hint. A new
     one-time setting goes in Settings. No technical words in the visible layer.
+
+## Where things live (2026-12 layout)
+
+Every tool has exactly one place, chosen by the job an editor is doing for a client,
+in the order a video is made (`src/toolsMath.ts`, tested in `__tests__/tools.test.ts`):
+
+| Rail job | Tools | Typical client ask |
+| --- | --- | --- |
+| **Media** | Library, Scenes (no filming), 3D scene | "Add B-roll", "I have no footage of that" |
+| **Edit** | Edit by words, Shorts, Vertical, Freeze, Marker | "Tighten it", "Cut me three Reels from the podcast" |
+| **Text** | Captions, Titles (and stickers) | "Captions in Arabic", "a hook in the first 2 s" |
+| **Audio** | Music, Voice-over, Read aloud, New voice, Match lips | "Music under my voice", "fix my mic" |
+| **Look** | Colour, Background, Style, Effects | "Make it warm", "remove the background" |
+| **Publish** | Ready check, Cover, Post text, Check clips | "Ready for Instagram today" |
+
+- **Clip tools** (Layout, Crop, Motion, Speed, Volume, Cut, Delete) change the clip
+  picked on the timeline, so they always sit together on the other side of Play, with
+  their keys. They are not in any job.
+- **Add clips** is the bar's main button in every job.
+- **Three ways to work, side by side.** By hand: pick a job, use its tools. With Qassa:
+  **Do it for me** at the end of the rail hands the current job to Ask Qassa as a
+  *plan* (nothing changes until "Do it"). Both: run the plan, then fine-tune by hand;
+  every step is one Undo. Tools Qassa's AI does are marked with a small spark.
+- Opening a panel from anywhere (Next step, Ask Qassa) switches the rail to its job, so
+  people learn where a tool lives by using it. The ⋯ menu keeps only view tools
+  (full screen, keyboard shortcuts).
+- **Home** asks what people have, not which feature they want: "I have footage" (Edit
+  my clips, Film with a teleprompter) or "No footage yet" (From an idea, No filming,
+  Make an ad, New episode). Then their videos, then Coming up. Search sits in the top
+  bar. "What is it for?" offers seven client jobs (talking short, YouTube lesson, vlog,
+  quote, podcast clip, product promo, event or wedding film), each setting size and
+  captions; plain sizes come after.
 
 ## Ask Qassa's modes
 

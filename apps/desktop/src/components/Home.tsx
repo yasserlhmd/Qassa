@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useDismiss } from "../hooks";
 import { api, type FoundVideo, type ProjectSummary, type VideoFormat } from "../api";
 import { LangContext, ago, useT } from "../i18n";
@@ -159,15 +159,21 @@ export function Home({ onOpen, onError }: Props) {
           <Logo size={44} />
           <div className="tagline">{t("appTagline")}</div>
         </div>
+        <input
+          className="home-search"
+          type="search"
+          dir="auto"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={t("searchSaid")}
+          aria-label={t("searchSaid")}
+          data-testid="library-search"
+        />
         <span className="home-actions">
-          <button className="soft" onClick={() => setPrompter(true)} data-testid="home-prompter">
-            {t("prompterButton")}
-          </button>
           <SettingsMenu
             synced={syncedWith}
             items={[
               { id: "home-brand", label: t("yourBrand"), go: openBrand },
-              { id: "home-series", label: t("yourSeries"), go: () => setSeries(true) },
               { id: "home-voice", label: t("yourVoice"), go: () => setVoice(true) },
               { id: "home-presenter", label: t("yourPresenter"), go: () => setPresenter(true) },
               { id: "home-ai", label: t("aiModels"), go: () => setModels(true) },
@@ -203,16 +209,6 @@ export function Home({ onOpen, onError }: Props) {
         </p>
       )}
 
-      <input
-        className="home-search"
-        type="search"
-        dir="auto"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder={t("searchSaid")}
-        aria-label={t("searchSaid")}
-        data-testid="library-search"
-      />
       {found && (
         <div className="search-results" data-testid="search-results">
           {found.length === 0 && <p className="home-empty">{t("searchNothing", { q: query.trim() })}</p>}
@@ -234,57 +230,33 @@ export function Home({ onOpen, onError }: Props) {
         </div>
       )}
 
-      <ComingUp
-        onMake={(topic) => {
-          setIdeaTopic(topic);
-          setIdeaMaker(true);
-        }}
-        onError={onError}
-      />
+      <section className="start" aria-labelledby="start-title">
+        <h2 className="home-title" id="start-title">{t("startTitle")}</h2>
+        <div className="start-groups">
+          <div className="start-group">
+            <div className="start-group-name">{t("startHave")}</div>
+            <div className="start-cards">
+              <StartCard primary icon={<PlusIcon size={26} />} title={t("startEditClips")} hint={t("startEditClipsHint")} onClick={() => setPicking(true)} testid="new-video" />
+              <StartCard icon={<ScriptIcon />} title={t("startPrompter")} hint={t("startPrompterHint")} onClick={() => setPrompter(true)} testid="home-prompter" />
+            </div>
+          </div>
+          <div className="start-group">
+            <div className="start-group-name">{t("startMake")}</div>
+            <div className="start-cards">
+              <StartCard ai icon={<BulbIcon size={26} />} title={t("ideaMake")} hint={t("ideaMakeHint")} onClick={() => {
+                  setIdeaTopic(undefined);
+                  setIdeaMaker(true);
+                }} testid="make-from-idea" />
+              <StartCard ai icon={<SparkIcon size={26} />} title={t("nfMake")} hint={t("nfMakeHint")} onClick={() => setNoFilming(true)} testid="make-no-filming" />
+              <StartCard ai icon={<MegaphoneIcon size={26} />} title={t("adMake")} hint={t("adMakeHint")} onClick={() => setAdMaker(true)} testid="make-ad" />
+              <StartCard icon={<FilmIcon size={26} />} title={t("newEpisode")} hint={t("newEpisodeHint")} onClick={() => setSeries(true)} testid="new-episode" />
+            </div>
+          </div>
+        </div>
+      </section>
 
       <h2 className="home-title">{t("myVideos")}</h2>
       <div className="project-grid">
-        <button className="project-card new-card" onClick={() => setPicking(true)} data-testid="new-video">
-          <span className="new-plus">
-            <PlusIcon size={36} />
-          </span>
-          <span className="project-name">{t("newVideo")}</span>
-        </button>
-        <button className="project-card new-card make-ad-card" onClick={() => setAdMaker(true)} data-testid="make-ad">
-          <span className="new-plus">
-            <MegaphoneIcon size={36} />
-          </span>
-          <span className="project-name">{t("adMake")}</span>
-          <span className="project-meta">{t("adMakeHint")}</span>
-        </button>
-        {/* Make a video from an idea */}
-        <button className="project-card new-card make-idea-card" onClick={() => {
-            setIdeaTopic(undefined);
-            setIdeaMaker(true);
-          }}
-          data-testid="make-from-idea">
-          <span className="new-plus">
-            <BulbIcon size={36} />
-          </span>
-          <span className="project-name">{t("ideaMake")}</span>
-          <span className="project-meta">{t("ideaMakeHint")}</span>
-        </button>
-        {/* No filming */}
-        <button className="project-card new-card no-filming-card" onClick={() => setNoFilming(true)} data-testid="make-no-filming">
-          <span className="new-plus">
-            <SparkIcon size={36} />
-          </span>
-          <span className="project-name">{t("nfMake")}</span>
-          <span className="project-meta">{t("nfMakeHint")}</span>
-        </button>
-        {/* Series */}
-        <button className="project-card new-card new-episode-card" onClick={() => setSeries(true)} data-testid="new-episode">
-          <span className="new-plus">
-            <FilmIcon size={36} />
-          </span>
-          <span className="project-name">{t("newEpisode")}</span>
-          <span className="project-meta">{t("newEpisodeHint")}</span>
-        </button>
         {projects?.map((p) => (
           <button key={p.path} className="project-card" onClick={() => open(p)} title={p.path}>
             <Thumbnail project={p} />
@@ -296,12 +268,21 @@ export function Home({ onOpen, onError }: Props) {
         ))}
       </div>
       {projects?.length === 0 && <p className="home-empty">{t("noVideosYet")}</p>}
+
       {/* Android deletes an app's own folder with the app: say so (exports are safe in Movies). */}
       {isAndroid() && !!projects?.length && (
         <p className="panel-note" data-testid="home-android-keep">
           {t("androidKeepNote")}
         </p>
       )}
+
+      <ComingUp
+        onMake={(topic) => {
+          setIdeaTopic(topic);
+          setIdeaMaker(true);
+        }}
+        onError={onError}
+      />
 
       {voice && <YourVoice onClose={() => setVoice(false)} onError={onError} />}
       {presenter && <YourPresenter onClose={() => setPresenter(false)} onError={onError} />}
@@ -382,7 +363,7 @@ export function Home({ onOpen, onError }: Props) {
         <div className="modal-backdrop" onClick={() => setPicking(false)}>
           <div className="modal format-picker" onClick={(e) => e.stopPropagation()}>
             <div className="modal-title">{t("whatMaking")}</div>
-            <div className="field-label">{t("startFromLook")}</div>
+            <div className="field-label">{t("pickJob")}</div>
             <div className="templates">
               {TEMPLATES.map((tpl) => (
                 <button key={tpl.id} className="template-card" onClick={() => create(tpl.format, tpl)} data-template={tpl.id}>
@@ -396,7 +377,7 @@ export function Home({ onOpen, onError }: Props) {
                 </button>
               ))}
             </div>
-            <div className="field-label">{t("orBlank")}</div>
+            <div className="field-label">{t("pickShape")}</div>
             <div className="formats formats-small">
               <FormatCard shape="vertical" title={t("vertical")} hint={t("verticalHint")} onPick={create} />
               <FormatCard shape="landscape" title={t("landscape")} hint={t("landscapeHint")} onPick={create} />
@@ -409,6 +390,32 @@ export function Home({ onOpen, onError }: Props) {
         </div>
       )}
     </div>
+  );
+}
+
+function StartCard(p: { icon: ReactNode; title: string; hint: string; onClick: () => void; testid: string; primary?: boolean; ai?: boolean }) {
+  const t = useT();
+  return (
+    <button className={p.primary ? "start-card primary-start" : "start-card"} onClick={p.onClick} data-testid={p.testid}>
+      <span className="start-icon">{p.icon}</span>
+      <span className="start-text">
+        <span className="start-name">
+          {p.title}
+          {p.ai && <i className="ai-mark" title={t("aiMarkHint")} aria-label={t("aiMark")} />}
+        </span>
+        <span className="start-hint">{p.hint}</span>
+      </span>
+    </button>
+  );
+}
+
+/** A sheet of paper with lines: reading a script. */
+function ScriptIcon() {
+  return (
+    <svg width={26} height={26} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="5" y="3" width="14" height="18" rx="2" />
+      <path d="M8.5 8h7M8.5 12h7M8.5 16h4" />
+    </svg>
   );
 }
 
