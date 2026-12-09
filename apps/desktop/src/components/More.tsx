@@ -20,7 +20,7 @@ export function MoreMenu(p: { disabled: boolean; onPick: (what: MoreItem) => voi
       </button>
       {open && (
         <div className="volume-pop more-pop" role="menu" data-testid="more-pop">
-          {MORE.filter((m) => offered(m.what)).map((m) => (
+          {MORE_TOOLS.filter((m) => MENU.includes(m.what) && offered(m.what)).map((m) => (
             <button
               key={m.what}
               role="menuitem"
@@ -46,7 +46,9 @@ export function MoreMenu(p: { disabled: boolean; onPick: (what: MoreItem) => voi
 // v1.9: "changeVoice" turns the selected clip's speech into another consented voice.
 // v1.10: "lipSync" moves the lips of the selected talking clip to new words.
 export type MoreItem = "freeze" | "marker" | "voice" | "speak" | "changeVoice" | "lipSync" | "postKit" | "cover" | "fullscreen" | "shortcuts" | "checkClips";
-const MORE: { what: MoreItem; name: Key; key: string }[] = [
+/** Every one of these tools, its name and key; the jobs bar shows most of them
+ * (docs/UX.md, "Where things live"), and the ⋯ menu keeps only the view tools. */
+export const MORE_TOOLS: { what: MoreItem; name: Key; key: string }[] = [
   { what: "voice", name: "voiceOver", key: "R" },
   { what: "speak", name: "speakTitle", key: "T" },
   { what: "changeVoice", name: "changeVoiceTitle", key: "" },
@@ -59,6 +61,7 @@ const MORE: { what: MoreItem; name: Key; key: string }[] = [
   { what: "fullscreen", name: "fullScreen", key: "F" },
   { what: "shortcuts", name: "shortcuts", key: "?" },
 ];
+const MENU: MoreItem[] = ["fullscreen", "shortcuts"];
 
 
 /** Every key, in plain words. */

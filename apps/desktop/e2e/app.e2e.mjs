@@ -142,6 +142,21 @@ async function more(id) {
   if (!(await box.getProperty("open"))) await box.$("summary").click();
   await browser.waitUntil(async () => box.getProperty("open"), { timeoutMsg: `More options for ${id} did not open` });
 }
+// Project tools live under their job on the rail (docs/UX.md, "Where things
+// live"); pick the job first when another one is showing, as a person would.
+async function tool(id) {
+  const sel = `[data-testid="${id}"], [data-more="${id}"]`;
+  let el = await browser.$(sel);
+  if (!(await el.isDisplayed().catch(() => false))) {
+    const job = await browser.$(`.rail-item[data-tools~="${id}"]`);
+    if (await job.isExisting()) {
+      await job.click();
+      el = await browser.$(sel);
+      await el.waitForDisplayed({ timeout: 5000, timeoutMsg: `${id} did not show under its job` });
+    }
+  }
+  await el.click();
+}
 // Home's settings live in one menu.
 async function home(id) {
   await browser.$('[data-testid="home-settings"]').click();
@@ -212,25 +227,66 @@ test("the clip check flags the dark clip, brightens it in one click, and undoes"
   assert.equal(await (await card()).isExisting(), false);
 });
 
-test("first-use tips walk through play, cut and delete, then go away", async () => {
+test("first-use tips teach the layout, then a first edit is one click away", async () => {
   const tip = () => browser.$('[data-testid="tip"]');
   await (await tip()).waitForExist();
-  for (let i = 0; i < 3; i++) await (await tip()).$("button.primary").click();
+  // Watch, pick a job, change a clip, or let Qassa do it.
+  for (const target of ["play", "rail", "clip-tools", "for-me"]) {
+    assert.ok(await browser.$(`[data-tip="${target}"].tip-target`).isExisting(), `the tip points at ${target}`);
+    await (await tip()).$("button.primary").click();
+  }
   assert.equal(await (await tip()).isExisting(), false);
+  // A beginner's first video: one click asks Qassa for a whole first edit, as a plan.
+  const offer = await browser.$('[data-testid="first-edit"]');
+  if (await offer.isExisting()) {
+    await shot("first-edit-offer");
+    const before = (await project()).revision;
+    await browser.$('[data-testid="first-edit-go"]').click();
+    await browser.$('[data-testid="chat-step"]').waitForExist({ timeout: 15000, timeoutMsg: "no first-edit plan" });
+    await shot("first-edit-plan");
+    assert.equal((await project()).revision, before, "the plan changes nothing until Do it");
+    assert.equal(await browser.$('[data-testid="first-edit"]').isExisting(), false, "offered once");
+    await browser.$('[data-testid="ask-qassa"]').click();
+  }
 });
 
-test("the editor shows the main tools first, and the rest under More tools", async () => {
-  // Training wheels: a first look shows the few tools most videos need.
-  for (const id of ["captions", "text", "titles", "music", "volume", "speed", "cut", "delete"])
-    assert.ok(await browser.$(`[data-testid="${id}"]`).isDisplayed(), `${id} shows from the start`);
-  for (const id of ["library", "style", "shorts", "look", "background", "motion", "crop", "layout"])
-    assert.equal(await browser.$(`[data-testid="${id}"]`).isDisplayed(), false, `${id} waits under More tools`);
-  await shot("tools-simple");
-  await browser.$('[data-testid="more-tools"]').click();
-  for (const id of ["library", "style", "shorts", "look", "background", "motion", "crop", "layout"])
-    assert.ok(await browser.$(`[data-testid="${id}"]`).isDisplayed(), `${id} shows under More tools`);
-  assert.equal(await browser.$('[data-testid="more-tools"]').getAttribute("aria-expanded"), "true");
-  await shot("tools-all");
+test("every tool has one place: jobs on the rail, clip tools beside Play", async () => {
+  // One place for everything: the rail picks a job, the bar shows only that
+  // job's tools, and the clip tools always sit on the other side of Play.
+  const jobs = await browser.$$(".rail-item[data-tools]");
+  assert.equal(jobs.length, 6, "six jobs on the rail");
+  for (const id of ["layout", "crop", "motion", "speed", "volume", "cut", "delete"])
+    assert.ok(await browser.$(`[data-testid="${id}"]`).isDisplayed(), `${id} (a clip tool) always shows`);
+  const shown = {
+    "job-media": ["library", "add-scenes"],
+    "job-edit": ["text", "shorts", "make-vertical"],
+    "job-words": ["captions", "titles"],
+    "job-audio": ["music", "tool-voice"],
+    "job-look": ["look", "background", "style", "effects"],
+    "job-publish": ["finish-check", "tool-cover", "tool-postKit"],
+  };
+  for (const [job, ids] of Object.entries(shown)) {
+    await browser.$(`[data-testid="${job}"]`).click();
+    assert.equal(await browser.$(`[data-testid="${job}"]`).getAttribute("aria-pressed"), "true");
+    for (const id of ids) assert.ok(await browser.$(`[data-testid="${id}"]`).isDisplayed(), `${id} shows under ${job}`);
+    for (const [other, theirs] of Object.entries(shown))
+      if (other !== job) for (const id of theirs) assert.equal(await browser.$(`[data-testid="${id}"]`).isDisplayed(), false, `${id} waits under ${other}`);
+    await shot(`tools-${job}`);
+  }
+  // Opening a panel from elsewhere (here: its key-less path, the Next step or
+  // Ask Qassa) shows its job: captions belong to Text.
+  await browser.$('[data-testid="job-edit"]').click();
+  await tool("captions");
+  assert.equal(await browser.$('[data-testid="job-words"]').getAttribute("aria-pressed"), "true");
+  await tool("captions");
+  // "Do it for me" hands the job to Ask Qassa as a plan that changes nothing yet.
+  const before = (await project()).revision;
+  await browser.$('[data-testid="do-for-me"]').click();
+  await browser.$('[data-testid="chat-step"]').waitForExist({ timeout: 15000, timeoutMsg: "no plan from Do it for me" });
+  await shot("do-for-me-plan");
+  assert.equal((await project()).revision, before, "a plan changes nothing until Do it");
+  await browser.$('[data-testid="ask-qassa"]').click();
+  await browser.$('[data-testid="job-edit"]').click();
 });
 
 test("cut, delete, undo and redo with the keyboard", async () => {
@@ -294,7 +350,7 @@ test("sound on one side plays in both ears, and undoes", async () => {
 });
 
 test("captions are made, shown, fixed and restyled", async () => {
-  await browser.$('[data-testid="captions"]').click();
+  await tool("captions");
   await browser.$("button=English").click();
   await shot("captions-start");
   await browser.$('[data-testid="add-captions"]').click();
@@ -396,7 +452,7 @@ test("captions are made, shown, fixed and restyled", async () => {
   await browser.execute(() => { delete window.__qassaPickFile; });
   await browser.$('[data-testid="undo"]').click();
   await browser.waitUntil(async () => !Object.values((await project()).timeline.transcripts).some((tr) => tr.words[0]?.text === "Imported"), { timeoutMsg: "import not undone" });
-  await browser.$('[data-testid="captions"]').click();
+  await tool("captions");
   // The post kit (P): words to paste under the video, by rules, then by the AI.
   await browser.keys("p");
   await browser.$('[data-testid="postkit-title"]').waitForExist({ timeoutMsg: "no post kit" });
@@ -434,7 +490,7 @@ test("text editing cuts words, pauses and fillers", async () => {
   const undoText = () => browser.$('[data-testid="undo"]').getText();
   assert.ok(await near(4)());
 
-  await browser.$('[data-testid="text"]').click();
+  await tool("text");
   const words = () => browser.$$('[data-testid="text-doc"] .tw');
   await browser.waitUntil(async () => (await words()).length === 8, { timeoutMsg: "words never showed" });
   // The fake listener says "um" every fourth word: one is on the timeline.
@@ -497,12 +553,12 @@ test("text editing cuts words, pauses and fillers", async () => {
 
   for (let i = 0; i < 3; i++) await browser.keys(["Control", "z"]);
   await browser.waitUntil(near(4), { timeoutMsg: "undo did not bring everything back" });
-  await browser.$('[data-testid="text"]').click();
+  await tool("text");
 });
 
 test("vertical and voice clean-up are one click and one undo each", async () => {
   const undoText = () => browser.$('[data-testid="undo"]').getText();
-  await browser.$('[data-testid="make-vertical"]').click();
+  await tool("make-vertical");
   await browser.waitUntil(async () => (await undoText()) === "Undo vertical", { timeout: 20000, timeoutMsg: "vertical never finished" });
   const tl = (await project()).timeline;
   assert.deepEqual([tl.settings.width, tl.settings.height], [1080, 1920]);
@@ -678,7 +734,7 @@ test("podcast cameras: cut to whoever is talking", async () => {
 });
 
 test("the library puts a time card and a sound on the video", async () => {
-  await browser.$('[data-testid="library"]').click();
+  await tool("library");
   await browser.$('[data-testid="library-panel"]').waitForExist();
   // Search finds the time cards in either language; a click puts one at the playhead.
   await browser.$('[data-testid="library-search"]').setValue("later");
@@ -856,7 +912,7 @@ test("the AI director finds shorts and makes one into its own vertical video", a
   await browser.$(".project-card*=Trip to Muscat").click();
   await browser.waitUntil(async () => (await clips()).length === 1, { timeout: 15000, timeoutMsg: "talk never imported" });
 
-  await browser.$('[data-testid="shorts"]').click();
+  await tool("shorts");
   await browser.$('[data-testid="shorts-listen"]').click();
   const find = browser.$('[data-testid="find-shorts"]');
   await find.waitForExist({ timeout: 30000, timeoutMsg: "never listened" });
@@ -880,7 +936,7 @@ test("the AI director finds shorts and makes one into its own vertical video", a
   await shot("shorts-found");
 
   // The story outline: the talk in parts, reordered like paragraphs.
-  await browser.$('[data-testid="text"]').click();
+  await tool("text");
   await browser.$('[data-testid="tab-story"]').click();
   const parts = () => browser.$$('[data-testid="story-part"]');
   await browser.waitUntil(async () => (await parts()).length >= 3, { timeout: 10000, timeoutMsg: "no story parts" });
@@ -898,7 +954,7 @@ test("the AI director finds shorts and makes one into its own vertical video", a
   await shot("story-moved");
   await browser.$('[data-testid="receipt-undo"]').click();
   await browser.waitUntil(async () => (await titles())[0] === before[0], { timeout: 10000, timeoutMsg: "undo did not put it back" });
-  await browser.$('[data-testid="shorts"]').click();
+  await tool("shorts");
 
   // Clicking a suggestion goes there; "Make this short" opens it as its own video.
   await (await browser.$$('[data-testid="make-short"]'))[0].click();
@@ -975,7 +1031,7 @@ test("your own AI service is set up, tested, and picks shorts from the words onl
 
 test("titles and the brand kit go on the video, and templates start new ones", async () => {
   // The short is open. Add a banner at the playhead from the Titles panel.
-  await browser.$('[data-testid="titles"]').click();
+  await tool("titles");
   await browser.$('[data-testid="title-text"]').setValue("Wait for the end");
   await browser.$('[data-title-look="banner"]').click();
   await browser.$('[data-testid="title-add"]').click();
@@ -1109,7 +1165,7 @@ test("background removal keeps the person and changes what is behind", async (t)
     });
   assert.ok((await blueShare()) < 0.01);
 
-  await browser.$('[data-testid="background"]').click();
+  await tool("background");
   await browser.$('[data-testid="background-pop"]').waitForExist();
   assert.match(await text('[data-testid="background-pop"]'), /whole video/);
   await browser.$('[data-backdrop-color="#1fa2ff"]').click();
@@ -1156,7 +1212,7 @@ test("a look colours the video, shown on your own frame first", async (t) => {
       return (r - b) / (d.length / 4);
     });
   const before = await redness();
-  await browser.$('[data-testid="look"]').click();
+  await tool("look");
   await browser.$('[data-testid="look-pop"]').waitForExist();
   // Every ready-made look is drawn on the frame under the playhead.
   await browser.waitUntil(async () => (await browser.$$(".look-pic:not(.loading)")).length === 8, { timeout: 20000, timeoutMsg: "the look pictures never came" });
@@ -1196,7 +1252,7 @@ test("look extras: film grain, dark edges and cinema bars, and the colours saved
       return s / (d.length / 4);
     });
   const before = await light();
-  await browser.$('[data-testid="look"]').click();
+  await tool("look");
   await browser.$('[data-testid="look-pop"]').waitForExist();
   await more("look");
   // Colours untouched: nothing to save for other apps yet.
@@ -1302,7 +1358,7 @@ test("a transition between two clips, and a faster clip", async (t) => {
 test("a sticker goes on the video, moves and comes off", async (t) => {
   if (!player) return t.skip("no photo clip");
   const stickers = async () => (await project()).timeline.stickers ?? [];
-  await browser.$('[data-testid="titles"]').click();
+  await tool("titles");
   await browser.$('[data-testid="sticker-picker"]').waitForExist();
   await browser.$('[data-sticker="1f525"]').click();
   await browser.waitUntil(async () => (await stickers()).length === 1, { timeout: 5000, timeoutMsg: "sticker not added" });
@@ -1329,13 +1385,13 @@ test("a sticker goes on the video, moves and comes off", async (t) => {
   assert.equal((await project()).timeline.tracks[0].clips.length, 2, "the clips stay");
   await browser.$('[data-testid="undo"]').click();
   await browser.waitUntil(async () => (await stickers()).length === 1);
-  await browser.$('[data-testid="titles"]').click();
+  await tool("titles");
 });
 
 test("music is written for the video's length and goes under it", async () => {
   const wav = await invoke("music_preview", { mood: "arabic", seed: 1 });
   assert.ok(!wav.error, String(wav.error));
-  await browser.$('[data-testid="music"]').click();
+  await tool("music");
   await browser.$('[data-testid="music-panel"]').waitForExist();
   await browser.$('[data-mood="arabic"] .mood-pick').click();
   await browser.$('[data-mood="arabic"] [data-testid="mood-again"]').waitForExist();
@@ -1385,14 +1441,14 @@ test("music is written for the video's length and goes under it", async () => {
   }
   await browser.pause(300);
   await shot("music");
-  await browser.$('[data-testid="music"]').click();
+  await tool("music");
 });
 
 test("Copy a style: a ready-made style applies in one undo step", async () => {
   const cards = await invoke("style_presets", { lang: "en" });
   assert.ok(!cards.error && cards.length === 12, "twelve ready-made styles");
   const before = JSON.stringify((await project()).timeline.tracks);
-  await browser.$('[data-testid="style"]').click();
+  await tool("style");
   await browser.$('[data-testid="style-panel"]').waitForExist();
   await browser.$('[data-style="calm-vlog"]').click();
   await more("style");
@@ -1413,7 +1469,7 @@ test("Copy a style: a ready-made style applies in one undo step", async () => {
   } else {
     assert.match(note, /already matches/, note);
   }
-  await browser.$('[data-testid="style"]').click();
+  await tool("style");
 });
 
 test("motion zooms a clip in one click and adds a moment at the playhead", async () => {
@@ -1499,11 +1555,14 @@ test("the basics: crop, freeze frame, markers, shortcuts, voice-over and a slide
   await browser.pause(200);
   await shot("shortcuts");
   await browser.keys("Escape");
-  // The More menu shows the keys.
+  // The ⋯ menu keeps the view tools; Record voice-over sits under Audio, its key in the tooltip.
   await browser.$('[data-testid="more"]').click();
   await browser.$('[data-testid="more-pop"]').waitForExist();
+  assert.equal(await browser.$('[data-testid="more-pop"] [data-more="voice"]').isExisting(), false, "voice-over left the ⋯ menu");
   await shot("more-menu");
-  await browser.$('[data-more="voice"]').click();
+  await browser.$('[data-testid="more"]').click();
+  assert.match(await browser.$('[data-testid="tool-voice"]').getAttribute("title"), /\(R\)/);
+  await tool("voice");
   // Voice-over: 3-2-1, record about a second, stop.
   await browser.$('[data-testid="voice-modal"]').waitForExist({ timeoutMsg: "no voice-over window" });
   await browser.$('[data-testid="voice-button"]').click();
@@ -1665,7 +1724,7 @@ test("Arabic switches the whole interface to right-to-left", async () => {
   await browser.$('[data-testid="back"]').click();
   await browser.$("button=العربية").click();
   assert.equal(await browser.execute(() => document.documentElement.dir), "rtl");
-  assert.equal(await text(".home-title"), "فيديوهاتي");
+  assert.equal(await text("#start-title"), "ابدأ فيديو");
   await browser.pause(800);
   await shot("home-arabic");
   await browser.$("button=English").click();
@@ -1678,9 +1737,10 @@ test("the first-click test records where people click and scores it", async () =
   await browser.$('[data-testid="ct-start"]').click();
   const tasks = [
     ["text", "next-step-go"],
-    ["captions"],
-    ["make-vertical"],
-    ["shorts"],
+    // A first click on the right job counts too: the tool is one click further.
+    ["captions", "job-words"],
+    ["make-vertical", "job-edit"],
+    ["shorts", "job-edit"],
     ["cut"],
     ["undo"],
     ["export"],
@@ -1725,7 +1785,7 @@ test("the first-click test records where people click and scores it", async () =
   const result = JSON.parse(readFileSync(join(library, "click-tests", saved[0]), "utf8"));
   assert.equal(result.clicks.length, 8);
   assert.equal(result.clicks[5].right, false);
-  assert.equal(result.clicks[2].target, "make-vertical");
+  assert.ok(["make-vertical", "job-edit"].includes(result.clicks[2].target), result.clicks[2].target);
   // Nothing in the video changed during the test: the clicks were only noted.
   assert.equal((await project()).canUndo, false);
   await browser.$('[data-testid="ct-close"]').click();
@@ -1875,7 +1935,7 @@ test("script-true captions: the script's words, a skipped line found, a new take
   await browser.$('[data-testid="back"]').click();
   await browser.$(`.project-card*=${name}`).click();
   await browser.waitUntil(async () => (await clips()).length === 1, { timeout: 15000, timeoutMsg: "the take never opened" });
-  await browser.$('[data-testid="captions"]').click();
+  await tool("captions");
   await browser.$("button=English").click();
   await browser.$('[data-testid="add-captions"]').click();
   await browser.$('[data-testid="add-captions"]').waitForExist({ reverse: true, timeout: 20000, timeoutMsg: "captions never came" });
@@ -2094,10 +2154,7 @@ test("video from an idea: questions, a plan from the person's points, and a text
 test("a series: a new episode has the opening, ending, look, captions and the next number", async () => {
   const tl = async () => (await project()).timeline;
   await browser.$('[data-testid="back"]').click();
-  // Setting a series up lives in Settings too; "New episode" is on Home.
-  await home("home-series");
-  await browser.$('[data-testid="series-modal"]').waitForExist();
-  await browser.$('[data-testid="series-close"]').click();
+  // A series is set up and continued from one place: "New episode" on Home.
   await browser.$('[data-testid="new-episode"]').click();
   await browser.$('[data-testid="series-add"]').click();
   await setInput('[data-testid="series-name"]', "Kitchen stories");
@@ -2341,7 +2398,7 @@ test("fix one word: say it again, or use my voice, each one undo step", async ()
   await card.waitForExist({ timeout: 10000 });
   await card.click();
   await browser.waitUntil(async () => (await clips()).length >= 2, { timeout: 10000 });
-  await browser.$('[data-testid="text"]').click();
+  await tool("text");
   const words = () => browser.$$('[data-testid="text-doc"] .tw');
   await browser.waitUntil(async () => (await words()).length > 2, { timeout: 10000, timeoutMsg: "no words to fix" });
   const press = (i) =>
@@ -2375,7 +2432,7 @@ test("fix one word: say it again, or use my voice, each one undo step", async ()
   await browser.waitUntil(async () => (await fixes()) === 1, { timeoutMsg: "undo did not take my voice's fix away" });
   await browser.keys(["Control", "z"]);
   await browser.waitUntil(async () => (await fixes()) === 0, { timeoutMsg: "undo did not take the fix away" });
-  await browser.$('[data-testid="text"]').click();
+  await tool("text");
 });
 
 test("change voice: my reading in another person's consented voice, and deleting a voice", async () => {
@@ -2391,8 +2448,7 @@ test("change voice: my reading in another person's consented voice, and deleting
   await card.click();
   await browser.waitUntil(async () => (await clips()).length >= 2, { timeout: 10000 });
   await (await clips())[0].click();
-  await browser.$('[data-testid="more"]').click();
-  await browser.$('[data-more="changeVoice"]').click();
+  await tool("changeVoice");
   await browser.$('[data-testid="change-voice"]').waitForExist({ timeoutMsg: "no Change voice window" });
   // Only the voice someone agreed to share is offered, not my own.
   assert.equal((await browser.$$('[data-testid="change-voice-pick"]')).length, 1);
@@ -2458,8 +2514,7 @@ async function openRed() {
 }
 async function lipSyncOn(clipId) {
   await browser.$(`[data-clip-id="${clipId}"]`).click();
-  await browser.$('[data-testid="more"]').click();
-  await browser.$('[data-more="lipSync"]').click();
+  await tool("lipSync");
   await browser.$('[data-testid="lip-sync"]').waitForExist({ timeoutMsg: "no Match lips window" });
 }
 const lipMarks = async () => Object.values((await project()).timeline.aiMade ?? {}).filter((m) => m.kind === "lipSync" || m.kind === "talkingPhoto");
@@ -2625,7 +2680,6 @@ test("pro tools: blend and mask, turning, the sound mix, pro colour with scopes 
       return Array.from(c.getContext("2d").getImageData(Math.floor(c.width / 2), Math.floor(c.height / 2), 1, 1).data);
     });
   await browser.keys("Home");
-  if ((await browser.$('[data-testid="more-tools"]').getAttribute("aria-expanded")) !== "true") await browser.$('[data-testid="more-tools"]').click();
   if (await browser.$('[data-testid="tip"]').isExisting()) await browser.$('[data-testid="tip"] .ghost').click();
 
   // Blend: the blue box over red, made full frame, then mixed by Screen into magenta.
@@ -2697,7 +2751,7 @@ test("pro tools: blend and mask, turning, the sound mix, pro colour with scopes 
 
   // Pro colour: tint and shadows, the scopes, and a .cube grade copied in with Qassa's files.
   await browser.$(`[data-clip-id="${redClip.id}"]`).click();
-  await browser.$('[data-testid="look"]').click();
+  await tool("look");
   await browser.$('[data-testid="look-pop"]').waitForExist();
   await more("look");
   await more("look-pro");
@@ -2740,7 +2794,7 @@ test("pro tools: blend and mask, turning, the sound mix, pro colour with scopes 
     return b > 180 && r < 80;
   }, { timeout: 10000, timeoutMsg: "the .cube grade did not colour the picture" });
   await browser.$(`[data-clip-id="${redClip.id}"]`).click();
-  await browser.$('[data-testid="look"]').click();
+  await tool("look");
   await browser.$('[data-testid="look-lut"]').waitForExist({ timeoutMsg: "the grade's name is not shown" });
   await shot("pro-colour");
   await browser.$('[data-testid="look-lut-remove"]').click();
@@ -2799,7 +2853,6 @@ test("seven pro tools by hand and by asking: speed curve, 3D, colour steps, part
   const top = (await project()).timeline.tracks.find((t) => t.name === "On top").clips[0];
   const undoText = () => browser.$('[data-testid="undo"]').getText();
   await browser.keys("Home");
-  if ((await browser.$('[data-testid="more-tools"]').getAttribute("aria-expanded")) !== "true") await browser.$('[data-testid="more-tools"]').click();
   if (await browser.$('[data-testid="tip"]').isExisting()) await browser.$('[data-testid="tip"] .ghost').click();
 
   // 1. A speed curve: slow in the middle, drawn as a line.
@@ -2830,7 +2883,7 @@ test("seven pro tools by hand and by asking: speed curve, 3D, colour steps, part
 
   // 3. Colour steps: the sky only, then turned off and removed.
   await browser.$(`[data-clip-id="${main.id}"]`).click();
-  await browser.$('[data-testid="look"]').click();
+  await tool("look");
   await more("look");
   await more("look-steps");
   await browser.$('[data-step-add="sky"]').click();
@@ -2850,7 +2903,7 @@ test("seven pro tools by hand and by asking: speed curve, 3D, colour steps, part
   await browser.keys("Escape");
 
   // 4. Particles from the playhead, then changed and removed (under Effects).
-  await browser.$('[data-testid="effects"]').click();
+  await tool("effects");
   await browser.$('[data-testid="particles"]').click();
   await browser.$('[data-particles="confetti"]').click();
   await browser.waitUntil(async () => ((await project()).timeline.particles ?? []).length === 1, { timeoutMsg: "no particles" });
@@ -2864,7 +2917,7 @@ test("seven pro tools by hand and by asking: speed curve, 3D, colour steps, part
 
   // 5. Plugins: Old TV on the picture, Echo on the sound.
   await browser.$(`[data-clip-id="${main.id}"]`).click();
-  await browser.$('[data-testid="effects"]').click();
+  await tool("effects");
   await browser.$('[data-testid="plugins"]').click();
   await browser.$('[data-plugin-add="qassa.scanlines"]').click();
   await browser.waitUntil(async () => ((await all()).find((c) => c.id === main.id)?.plugins ?? []).some((u) => u.id === "qassa.scanlines"), { timeoutMsg: "no Old TV" });
@@ -2888,7 +2941,7 @@ test("seven pro tools by hand and by asking: speed curve, 3D, colour steps, part
     window.dispatchEvent(new PointerEvent("pointerup", at));
   }, top.id);
   await browser.waitUntil(async () => (await browser.$$(".clip.selected").length) === 2, { timeoutMsg: "both clips were not picked" });
-  await browser.$('[data-testid="effects"]').click();
+  await tool("effects");
   await browser.$('[data-testid="group"]').click();
   await browser.waitUntil(async () => Object.keys((await project()).timeline.groups ?? {}).length === 1 && (await all()).length === 1, { timeoutMsg: "the clips did not group" });
   assert.equal(await undoText(), "Undo group");
@@ -2899,7 +2952,7 @@ test("seven pro tools by hand and by asking: speed curve, 3D, colour steps, part
 
   // 7. A title that follows the moving square.
   await invoke("execute", { command: { command: "addTitle", title: { id: "follow1", text: "Look", start: Math.round(0.2 * TICKS), duration: 3 * TICKS, look: "note" } } });
-  await browser.$('[data-testid="titles"]').click();
+  await tool("titles");
   const pin = await browser.$('[data-row-pin]');
   await pin.waitForExist({ timeoutMsg: "no follow choice on the title" });
   await pin.selectByAttribute("value", "moving");
@@ -3037,10 +3090,8 @@ test("no filming: scenes added to a filmed video at the playhead, on top, one un
   await browser.$('[data-testid="back"]').click();
   await browser.$(`.project-card[title="${imported.projectPath}"]`).click();
   await browser.waitUntil(async () => (await clips()).length === 1, { timeout: 15000, timeoutMsg: "the filmed video never opened" });
-  const tools = await browser.$('[data-testid="more-tools"]');
-  await tools.waitForExist();
-  if ((await tools.getAttribute("aria-expanded")) !== "true") await tools.click();
-  await browser.$('[data-testid="add-scenes"]').click();
+  await browser.$('[data-testid="rail"]').waitForExist();
+  await tool("add-scenes");
   await browser.$('[data-testid="no-filming"][data-broll="yes"]').waitForExist({ timeoutMsg: "no B-roll window" });
   await browser.$('[data-testid="nf-have-idea"]').click();
   await browser.$('[data-testid="nf-kind-list"]').click();
@@ -3402,7 +3453,7 @@ test("make new things: a scene's background made from words, marked as made with
 
 test("make new things: music from words goes on the Music track, marked as AI-made", async () => {
   // In the editor, on the video just made.
-  await browser.$('[data-testid="music"]').click();
+  await tool("music");
   await browser.$('[data-testid="music-words"]').waitForExist({ timeoutMsg: "no Music from words" });
   await setInput('[data-testid="music-words-input"]', "warm, for a calm morning");
   await browser.$('[data-testid="music-words-warm"]').click();
@@ -3417,7 +3468,7 @@ test("make new things: music from words goes on the Music track, marked as AI-ma
   assert.equal(await browser.$('[data-testid="undo"]').getText(), "Undo music");
   await browser.pause(300);
   await shot("music-words");
-  await browser.$('[data-testid="music"]').click();
+  await tool("music");
 });
 
 test("make new things: a real photo moves in depth, as a clip marked as moved by AI", async () => {
@@ -3524,7 +3575,7 @@ test("moving icons: found by a word in the editor and added as a sticker that dr
   await browser.$('[data-testid="back"]').click();
   await browser.$(`.project-card[title="${imported.projectPath}"]`).click();
   await browser.waitUntil(async () => (await clips()).length === 1, { timeout: 15000, timeoutMsg: "the video never opened" });
-  await browser.$('[data-testid="titles"]').click();
+  await tool("titles");
   await browser.$('[data-testid="sticker-picker"]').waitForExist();
   await browser.$('[data-testid="sticker-tab-icons"]').click();
   await setInput('[data-testid="icon-search"]', "صاروخ");
@@ -3554,8 +3605,7 @@ test("no filming: a talking character opens the 3D panel, from Home and from the
   await browser.$(`.project-card[title="${imported.projectPath}"]`).click();
   await browser.waitUntil(async () => (await clips()).length === 1, { timeout: 15000, timeoutMsg: "the video never opened" });
   assert.equal(await browser.$('[data-testid="stage-panel"]').isExisting(), false, "an opened project starts without the panel");
-  if ((await browser.$('[data-testid="more-tools"]').getAttribute("aria-expanded")) !== "true") await browser.$('[data-testid="more-tools"]').click();
-  await browser.$('[data-testid="add-scenes"]').click();
+  await tool("add-scenes");
   await more("nf-more-ways");
   await browser.$('[data-testid="nf-have-stage3d"]').click();
   await browser.$('[data-testid="stage-panel"]').waitForExist({ timeoutMsg: "the editor's answer did not open the 3D panel" });

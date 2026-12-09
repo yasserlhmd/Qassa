@@ -82,7 +82,7 @@ test("make, edit, export and reopen a video in the browser", { skip, timeout: 30
   await page.goto(base);
 
   // Home, marked as a preview, with the heavy AI left to the desktop app.
-  await page.getByText("New video", { exact: true }).waitFor();
+  await page.getByTestId("new-video").waitFor();
   assert.ok(await page.getByText("Browser preview").isVisible());
   await page.getByRole("button", { name: "Settings" }).click();
   assert.equal(await page.getByText("Your voice", { exact: true }).count(), 0);
@@ -90,7 +90,7 @@ test("make, edit, export and reopen a video in the browser", { skip, timeout: 30
   await page.keyboard.press("Escape");
 
   // A new wide video, and a clip from the file picker.
-  await page.getByText("New video", { exact: true }).click();
+  await page.getByTestId("new-video").click();
   await page.getByText("YouTube", { exact: true }).click();
   // The button is disabled while the new video is still being set up; a
   // click on it then does nothing, so wait until it can be pressed.

@@ -84,7 +84,15 @@ const newPlanTurn = (id: number, request: string, depth: number): PlanTurn => ({
  * investigates a problem and finds its most likely cause. Nothing is
  * hidden: a live checklist says what is done, what runs now and what is
  * next, and one button undoes a whole run. */
-export function ChatPanel(p: { hidden: boolean; snap: Snapshot; onSnap: (s: Snapshot) => void; ctx: Ctx; onClose: () => void }) {
+export function ChatPanel(p: {
+  hidden: boolean;
+  snap: Snapshot;
+  onSnap: (s: Snapshot) => void;
+  ctx: Ctx;
+  onClose: () => void;
+  /** "Do it for me" from the jobs bar: planned straight away (Plan changes nothing until "Do it"). */
+  ask?: { text: string; n: number } | null;
+}) {
   const t = useT();
   const { lang } = useContext(LangContext);
   const [mode, setModeState] = useState<Mode>(savedMode);
@@ -131,6 +139,18 @@ export function ChatPanel(p: { hidden: boolean; snap: Snapshot; onSnap: (s: Snap
     const last = turnsRef.current[turnsRef.current.length - 1];
     return last && last.kind === "plan" && !last.ran && last.bp && !last.error ? last : null;
   };
+
+  // A job's "Do it for me" arrives as a request: plan it, so the person sees
+  // the steps and can untick any before anything changes.
+  const asked = useRef(0);
+  useEffect(() => {
+    const a = p.ask;
+    if (!a || a.n === asked.current) return;
+    asked.current = a.n;
+    setMode("plan");
+    void plan(a.text, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.ask]);
 
   async function submit(request: string) {
     request = request.trim();

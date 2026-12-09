@@ -60,4 +60,7 @@ export const TEMPLATES: Template[] = [
   { id: "tutorial", format: "landscape", title: "tplTutorial", hint: "tplTutorialHint", captions: { ...base, look: "boxed", size: 0.8, maxWords: 7 } },
   { id: "vlog", format: "vertical", title: "tplVlog", hint: "tplVlogHint", captions: { ...base, look: "yellow", maxWords: 5, animation: "pop" } },
   { id: "quote", format: "square", title: "tplQuote", hint: "tplQuoteHint", captions: { ...base, place: "middle", size: 1.3, maxWords: 4 } },
+  { id: "podcast", format: "vertical", title: "tplPodcast", hint: "tplPodcastHint", captions: { ...base, look: "boxed", maxWords: 5, animation: "words" } },
+  { id: "promo", format: "vertical", title: "tplPromo", hint: "tplPromoHint", captions: { ...base, look: "yellow", size: 1.15, maxWords: 3, animation: "pop", keywords: true } },
+  { id: "event", format: "landscape", title: "tplEvent", hint: "tplEventHint", captions: { ...base, enabled: false } },
 ];

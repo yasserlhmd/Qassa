@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -8,12 +8,14 @@ import { api, type Cleanup, type ExportDone, type ExportPlan, type Span } from "
 import { ExportButton } from "./ExportChoices";
 import { nextStep, type Step, type StepKind } from "../nextStep";
 import { shortSeconds } from "../textMath";
-import { exportNote, isAndroid, isIos, offered } from "../platform";
-import { LangContext, undoText, useT } from "../i18n";
+import { exportNote, isAndroid, isIos, isPhone, offered } from "../platform";
+import { LangContext, undoText, useT, type Key } from "../i18n";
 import { splitTargets } from "../timelineMath";
 import type { Command, Id, Snapshot, Time } from "../types";
 import { TICKS_PER_SECOND, fileName, formatClock, frameTicks, groupOf, timelineEnd } from "../types";
 import { BackIcon, CaptionsIcon, CheckIcon, FolderIcon, PauseIcon, PlayIcon, PlusIcon, RedoIcon, ScissorsIcon, SparkIcon, TextIcon, TrashIcon, UndoIcon, TitleIcon, MusicIcon, ChatIcon, LibraryIcon, StyleIcon, PersonIcon } from "./Icons";
+import { CubeIcon, FlagIcon, FreezeIcon, ImageIcon, LipsIcon, LookIcon, MediaIcon, MicIcon, NoteIcon, PublishIcon, ShieldIcon, SpeakIcon, WaveIcon } from "./Icons";
+import { AI_TOOLS, JOBS, jobOfPanel, saveJob, savedJob, type Job, type ProjectTool } from "../toolsMath";
 import { StylePanel } from "./StylePanel";
 import { StagePanel } from "./StagePanel";
 import { ChatPanel } from "./Chat";
@@ -28,7 +30,7 @@ import { EffectsControl } from "./Advanced";
 import { MotionControl } from "./Motion";
 import { CropControl } from "./Crop";
 import { LayoutControl } from "./Layout";
-import { MoreMenu, Shortcuts, VoiceOver, type MoreItem } from "./More";
+import { MORE_TOOLS, MoreMenu, Shortcuts, VoiceOver, type MoreItem } from "./More";
 import { Speak } from "./Speak";
 import { ChangeVoice } from "./YourVoice";
 import { LipSync, type LipSyncClip } from "./Presenter";
@@ -119,19 +121,27 @@ export function Editor({ snap, startAt, startPanel, onSnap, onClose, onError }: 
   const [packing, setPacking] = useState<string[] | null>(null);
   const [clickTest, setClickTest] = useState(false);
   const [noFilming, setNoFilming] = useState(false);
-  // Training wheels (docs/UX.md rules 8 and 12): the main tools first; the
-  // rest wait behind "More tools" until someone asks, and stay once they do.
-  const [moreTools, setMoreTools] = useState(() => {
+  // The job being done (docs/UX.md, "Where things live"): the rail picks it,
+  // the bar shows its tools. Opening a panel from anywhere shows its job.
+  const [job, setJobState] = useState<Job>(savedJob);
+  const setJob = (j: Job) => {
+    setJobState(j);
+    saveJob(j);
+  };
+  useEffect(() => {
+    const j = jobOfPanel(panel);
+    if (j) setJobState(j);
+  }, [panel]);
+  // "Do it for me": a request handed to Ask Qassa, shown as a plan first.
+  const [ask, setAsk] = useState<{ text: string; n: number } | null>(null);
+  // A beginner's first video: once the tips are done, one click offers a whole
+  // first edit (as a plan), shown until it is used or turned down once.
+  const [tipsDone, setTipsDone] = useState(() => stored("qassa.tips.done"));
+  const [firstEditDone, setFirstEditDone] = useState(() => stored(FIRST_EDIT_KEY));
+  const endFirstEdit = () => {
+    setFirstEditDone(true);
     try {
-      return localStorage.getItem("qassa.moreTools") === "1";
-    } catch {
-      return false;
-    }
-  });
-  const showMoreTools = (on: boolean) => {
-    setMoreTools(on);
-    try {
-      localStorage.setItem("qassa.moreTools", on ? "1" : "0");
+      localStorage.setItem(FIRST_EDIT_KEY, "1");
     } catch {
       /* storage unavailable */
     }
@@ -600,6 +610,43 @@ export function Editor({ snap, startAt, startPanel, onSnap, onClose, onError }: 
   // Music lives on audio tracks; those are the ones that can duck under speech.
   const musicTracks = tl.tracks.filter((tr) => tr.kind === "audio" && tr.clips.some((c) => selected.includes(c.id)));
 
+  type ToolPanel = "captions" | "text" | "shorts" | "titles" | "music" | "library" | "style";
+  /** A tool that opens its panel beside the picture. */
+  const panelTool = (which: ToolPanel, icon: ReactNode, name: Key, hint: Key) => (
+    <button
+      className={panel === which ? "soft icon-text active" : "soft icon-text"}
+      onClick={() => togglePanel(which)}
+      disabled={empty}
+      title={t(hint)}
+      aria-pressed={panel === which}
+      data-testid={which}
+    >
+      {icon}
+      <span>{t(name)}</span>
+      <AiMark tool={which} />
+    </button>
+  );
+  /** A tool that opens its own window or acts at the playhead (also on its key). */
+  const moreTool = (what: MoreItem, icon: ReactNode) => {
+    if (!offered(what)) return null;
+    const m = MORE_TOOLS.find((x) => x.what === what);
+    if (!m) return null;
+    return (
+      <button
+        className="soft icon-text"
+        onClick={() => more(what)}
+        disabled={empty}
+        title={m.key && !isPhone() ? `${t(m.name)} (${m.key})` : t(m.name)}
+        data-more={what}
+        data-testid={`tool-${what}`}
+      >
+        {icon}
+        <span>{t(SHORT[what] ?? m.name)}</span>
+        <AiMark tool={what} />
+      </button>
+    );
+  };
+
   return (
     <div className={`app ${dropping ? "dropping" : ""}`} data-drop-text={t("dropOverlay")}>
       <header className="toolbar">
@@ -703,6 +750,64 @@ export function Editor({ snap, startAt, startPanel, onSnap, onClose, onError }: 
         </div>
       )}
 
+      <div className="workspace">
+      <nav className="rail" aria-label={t("jobs")} data-testid="rail" data-tip="rail">
+        {JOBS.map((j) => (
+          <button
+            key={j.id}
+            className={job === j.id && !empty ? "rail-item active" : "rail-item"}
+            onClick={() => setJob(j.id)}
+            disabled={empty}
+            aria-pressed={job === j.id}
+            title={t(j.hint)}
+            data-testid={`job-${j.id}`}
+            data-tools={j.tools.join(" ")}
+          >
+            <JobIcon job={j.id} />
+            <span>{t(j.name)}</span>
+          </button>
+        ))}
+        <button
+          className="rail-item do-for-me"
+          data-tip="for-me"
+          onClick={() => {
+            const def = JOBS.find((j) => j.id === job);
+            if (!def) return;
+            setAsk((a) => ({ text: t(def.ask), n: (a?.n ?? 0) + 1 }));
+            setPanel("chat");
+          }}
+          disabled={empty}
+          title={t("doForMeHint", { ask: t(JOBS.find((j) => j.id === job)?.ask ?? "askEdit") })}
+          data-testid="do-for-me"
+        >
+          <SparkIcon />
+          <span>{t("doForMe")}</span>
+        </button>
+      </nav>
+      <div className="work-main">
+      {!empty && tipsDone && !firstEditDone && !hasWords && !(tl.titles?.length) && !tl.tracks.some((tr) => tr.kind === "audio" && tr.clips.length) && (
+        <div className="first-edit" role="region" aria-label={t("firstEditTitle")} data-testid="first-edit">
+          <SparkIcon />
+          <div className="first-edit-text">
+            <strong>{t("firstEditTitle")}</strong>
+            <span>{t("firstEditText")}</span>
+          </div>
+          <button
+            className="primary"
+            onClick={() => {
+              endFirstEdit();
+              setAsk((a) => ({ text: t("askFirstEdit"), n: (a?.n ?? 0) + 1 }));
+              setPanel("chat");
+            }}
+            data-testid="first-edit-go"
+          >
+            {t("firstEditGo")}
+          </button>
+          <button className="ghost" onClick={endFirstEdit} data-testid="first-edit-skip">
+            {t("firstEditSkip")}
+          </button>
+        </div>
+      )}
       <main className="stage">
         {empty ? (
           <div className="empty-wrap">
@@ -841,6 +946,7 @@ export function Editor({ snap, startAt, startPanel, onSnap, onClose, onError }: 
               onMasks,
             }}
             onClose={() => setPanel(null)}
+            ask={ask}
           />
         )}
         {/* v1.7: ready-to-post check before export */}
@@ -879,8 +985,8 @@ export function Editor({ snap, startAt, startPanel, onSnap, onClose, onError }: 
       </main>
 
       <div className="controls">
-        <div className="controls-side">
-          <button className="soft icon-text add-clips" onClick={() => chooseFiles()} disabled={busy} title={t("addClips")}>
+        <div className="controls-side job-tools" data-job={job}>
+          <button className="primary icon-text add-clips" onClick={() => chooseFiles()} disabled={busy} title={t("addClips")} data-testid="add-clips">
             <PlusIcon />
             <span>{busy ? t("importing") : t("addClips")}</span>
           </button>
@@ -890,96 +996,48 @@ export function Editor({ snap, startAt, startPanel, onSnap, onClose, onError }: 
               <span>{t("addFromFiles")}</span>
             </button>
           )}
-          <button
-            className={captionsOpen ? "soft icon-text active" : "soft icon-text"}
-            onClick={() => togglePanel("captions")}
-            disabled={empty}
-            title={t("captionsHint")}
-            aria-pressed={captionsOpen}
-            data-testid="captions"
-          >
-            <CaptionsIcon />
-            <span>{t("captions")}</span>
-          </button>
-          <button
-            className={panel === "text" ? "soft icon-text active" : "soft icon-text"}
-            onClick={() => togglePanel("text")}
-            disabled={empty}
-            title={t("textHint")}
-            aria-pressed={panel === "text"}
-            data-testid="text"
-          >
-            <TextIcon />
-            <span>{t("text")}</span>
-          </button>
-          <button
-            className={panel === "titles" ? "soft icon-text active" : "soft icon-text"}
-            onClick={() => togglePanel("titles")}
-            disabled={empty}
-            title={t("titlesHint")}
-            aria-pressed={panel === "titles"}
-            data-testid="titles"
-          >
-            <TitleIcon />
-            <span>{t("titles")}</span>
-          </button>
-          <button
-            className={panel === "music" ? "soft icon-text active" : "soft icon-text"}
-            onClick={() => togglePanel("music")}
-            disabled={empty}
-            title={t("musicHint")}
-            aria-pressed={panel === "music"}
-            data-testid="music"
-          >
-            <MusicIcon />
-            <span>{t("music")}</span>
-          </button>
-          <button
-            className={moreTools ? "soft icon-text tools-toggle active" : "soft icon-text tools-toggle"}
-            onClick={() => showMoreTools(!moreTools)}
-            disabled={empty}
-            aria-expanded={moreTools}
-            title={t("moreToolsHint")}
-            data-testid="more-tools"
-          >
-            <PlusIcon />
-            <span>{moreTools ? t("fewerTools") : t("moreTools")}</span>
-          </button>
-          <span className="tools-extra" hidden={!moreTools} data-testid="tools-extra">
-            <button
-              className={panel === "library" ? "soft icon-text active" : "soft icon-text"}
-              onClick={() => togglePanel("library")}
-              disabled={empty}
-              title={t("libraryHint")}
-              aria-pressed={panel === "library"}
-              data-testid="library"
-            >
-              <LibraryIcon />
-              <span>{t("library")}</span>
-            </button>
-            <button
-              className={panel === "style" ? "soft icon-text wide-label active" : "soft icon-text wide-label"}
-              onClick={() => togglePanel("style")}
-              disabled={empty}
-              title={t("styleHint")}
-              aria-pressed={panel === "style"}
-              data-testid="style"
-            >
-              <StyleIcon />
-              <span>{t("style")}</span>
-            </button>
-            <button
-              className={panel === "shorts" ? "soft icon-text active" : "soft icon-text"}
-              onClick={() => togglePanel("shorts")}
-              disabled={empty}
-              title={t("shortsHint")}
-              aria-pressed={panel === "shorts"}
-              data-testid="shorts"
-            >
+          <span className="tool-sep" aria-hidden />
+          {/* Every job's tools stay mounted (work running in one keeps going), only the chosen job's show. */}
+          <span className="tool-group" hidden={job !== "media"} data-job="media">
+            {panelTool("library", <LibraryIcon />, "library", "libraryHint")}
+            <button className="soft icon-text" onClick={() => setNoFilming(true)} disabled={empty} title={t("nfToolHint")} data-testid="add-scenes">
               <SparkIcon />
-              <span>{t("shorts")}</span>
+              <span>{t("toolScenes")}</span>
+              <AiMark tool="add-scenes" />
             </button>
+            {offered("stage3d") && (
+              <button
+                className={panel === "stage3d" ? "soft icon-text active" : "soft icon-text"}
+                onClick={() => togglePanel("stage3d")}
+                aria-pressed={panel === "stage3d"}
+                title={t("scene3dHint")}
+                data-testid="tool-stage3d"
+              >
+                <CubeIcon />
+                <span>{t("scene3d")}</span>
+                <AiMark tool="stage3d" />
+              </button>
+            )}
+          </span>
+          <span className="tool-group" hidden={job !== "edit"} data-job="edit">
+            {panelTool("text", <TextIcon />, "text", "textHint")}
+            {panelTool("shorts", <SparkIcon />, "shorts", "shortsHint")}
             <VerticalButton disabled={empty} onSnap={update} onError={onError} />
+            {moreTool("freeze", <FreezeIcon />)}
+            {moreTool("marker", <FlagIcon />)}
+          </span>
+          <span className="tool-group" hidden={job !== "words"} data-job="words">
+            {panelTool("captions", <CaptionsIcon />, "captions", "captionsHint")}
+            {panelTool("titles", <TitleIcon />, "titles", "titlesHint")}
+          </span>
+          <span className="tool-group" hidden={job !== "audio"} data-job="audio">
+            {panelTool("music", <MusicIcon />, "music", "musicHint")}
+            {moreTool("voice", <MicIcon />)}
+            {moreTool("speak", <SpeakIcon />)}
+            {moreTool("changeVoice", <WaveIcon />)}
+            {moreTool("lipSync", <LipsIcon />)}
+          </span>
+          <span className="tool-group" hidden={job !== "look"} data-job="look">
             <LookButton
               clips={backdropClips}
               size={[tl.settings.width, tl.settings.height]}
@@ -997,10 +1055,31 @@ export function Editor({ snap, startAt, startPanel, onSnap, onClose, onError }: 
               onFound={onMasks}
               onError={onError}
             />
-            <button className="soft icon-text wide-label" onClick={() => setNoFilming(true)} disabled={empty} title={t("nfToolHint")} data-testid="add-scenes">
-              <SparkIcon />
-              <span>{t("nfTool")}</span>
+            {panelTool("style", <StyleIcon />, "style", "styleHint")}
+            <EffectsControl
+              particles={{ particles: tl.particles ?? [], playhead, end: timelineEnd(tl), onRun: run }}
+              plugins={{ clip: pluginClip, asset: pluginClip ? tl.assets[pluginClip.asset] : undefined, onRun: run, onError }}
+              group={{ selected: pickedClips, snap, update, onError, onPicked: setSelected }}
+            />
+          </span>
+          <span className="tool-group" hidden={job !== "publish"} data-job="publish">
+            <button
+              className={panel === "ready" ? "soft icon-text active" : "soft icon-text"}
+              onClick={() => {
+                setPendingExport(null);
+                setPanel((o) => (o === "ready" ? null : "ready"));
+              }}
+              disabled={empty}
+              aria-pressed={panel === "ready"}
+              title={t("finishCheckHint")}
+              data-testid="finish-check"
+            >
+              <ShieldIcon />
+              <span>{t("finishCheck")}</span>
             </button>
+            {moreTool("cover", <ImageIcon />)}
+            {moreTool("postKit", <NoteIcon />)}
+            {moreTool("checkClips", <CheckIcon />)}
           </span>
         </div>
         <div className="controls-center">
@@ -1018,23 +1097,21 @@ export function Editor({ snap, startAt, startPanel, onSnap, onClose, onError }: 
             {formatClock(playhead)} / {formatClock(end)}
           </span>
         </div>
-        <div className="controls-side controls-end">
-          <span className="tools-extra" hidden={!moreTools}>
-            <LayoutControl clips={pickedPictures} tracks={tl.tracks} assets={tl.assets} playhead={playhead} onRun={run} onSnap={pickAdded} onCut={update} addOnTop={api.addOnTop} onError={onError} />
-            <CropControl
-              clips={pickedPictures.length ? pickedPictures : motionClip ? [motionClip] : []}
-              assets={tl.assets}
-              onRun={run}
-              onSteadied={onMasks}
-              onError={onError}
-            />
-            <MotionControl clip={motionClip} hasWords={Object.keys(tl.transcripts ?? {}).length > 0} playhead={playhead} onRun={run} onSeek={seek} />
-            <EffectsControl
-              particles={{ particles: tl.particles ?? [], playhead, end: timelineEnd(tl), onRun: run }}
-              plugins={{ clip: pluginClip, asset: pluginClip ? tl.assets[pluginClip.asset] : undefined, onRun: run, onError }}
-              group={{ selected: pickedClips, snap, update, onError, onPicked: setSelected }}
-            />
-          </span>
+        <div className="controls-side controls-end" role="group" aria-label={t("clipTools")} title={t("clipToolsHint")} data-tip="clip-tools">
+          {!empty && selected.length === 0 && (
+            <span className="clip-hint" aria-hidden data-testid="pick-clip-hint">
+              {t("pickClipHint")}
+            </span>
+          )}
+          <LayoutControl clips={pickedPictures} tracks={tl.tracks} assets={tl.assets} playhead={playhead} onRun={run} onSnap={pickAdded} onCut={update} addOnTop={api.addOnTop} onError={onError} />
+          <CropControl
+            clips={pickedPictures.length ? pickedPictures : motionClip ? [motionClip] : []}
+            assets={tl.assets}
+            onRun={run}
+            onSteadied={onMasks}
+            onError={onError}
+          />
+          <MotionControl clip={motionClip} hasWords={Object.keys(tl.transcripts ?? {}).length > 0} playhead={playhead} onRun={run} onSeek={seek} />
           <SpeedControl
             clips={speedClips}
             onSet={(speed) => run({ command: "setSpeed", clips: speedClips.map((c) => c.id), speed })}
@@ -1094,6 +1171,9 @@ export function Editor({ snap, startAt, startPanel, onSnap, onClose, onError }: 
         </div>
       </div>
 
+      </div>
+      </div>
+
       <div className="timeline-wrap" dir="ltr">
         <Timeline
           timeline={tl}
@@ -1117,7 +1197,7 @@ export function Editor({ snap, startAt, startPanel, onSnap, onClose, onError }: 
         />
       </div>
 
-      {!empty && <Tips />}
+      {!empty && <Tips onDone={() => setTipsDone(true)} />}
       {shortcutsOpen && <Shortcuts onClose={() => setShortcutsOpen(false)} />}
       {coverOpen && <Cover start={snap.timeline.titles?.find((x) => x.look === "hook")?.text ?? ""} onError={onError} onClose={() => setCoverOpen(false)} />}
       {postKitOpen && <PostKit onError={onError} onClose={() => setPostKitOpen(false)} />}
@@ -1310,4 +1390,51 @@ function ProjectName({ name, onRename }: { name: string; onRename: (n: string) =
       }}
     />
   );
+}
+
+const FIRST_EDIT_KEY = "qassa.firstEdit.done";
+function stored(key: string): boolean {
+  try {
+    return localStorage.getItem(key) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** Short names in the jobs bar (the full name is the tooltip). */
+const SHORT: Partial<Record<MoreItem, Key>> = {
+  voice: "toolVoice",
+  speak: "toolSpeak",
+  changeVoice: "toolChangeVoice",
+  lipSync: "toolLipSync",
+  freeze: "toolFreeze",
+  marker: "toolMarker",
+  cover: "toolCover",
+  postKit: "toolPostKit",
+  checkClips: "toolCheckClips",
+};
+
+/** The rail's picture for each job. */
+function JobIcon({ job }: { job: Job }) {
+  switch (job) {
+    case "media":
+      return <MediaIcon />;
+    case "edit":
+      return <ScissorsIcon />;
+    case "words":
+      return <TitleIcon />;
+    case "audio":
+      return <MusicIcon />;
+    case "look":
+      return <LookIcon />;
+    case "publish":
+      return <PublishIcon />;
+  }
+}
+
+/** A small spark on tools Qassa's AI does for you. */
+function AiMark({ tool }: { tool: string }) {
+  const t = useT();
+  if (!AI_TOOLS.has(tool as ProjectTool)) return null;
+  return <i className="ai-mark" title={t("aiMarkHint")} aria-label={t("aiMark")} />;
 }
