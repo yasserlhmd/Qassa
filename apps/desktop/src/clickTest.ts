@@ -14,10 +14,10 @@ export interface Task {
 }
 
 export const TASKS: Task[] = [
-  { id: "pauses", ask: "ctAskPauses", right: ["text", "next-step-go", "remove-pauses"] },
-  { id: "captions", ask: "ctAskCaptions", right: ["captions"] },
-  { id: "vertical", ask: "ctAskVertical", right: ["make-vertical", "next-step-go"] },
-  { id: "shorts", ask: "ctAskShorts", right: ["shorts"] },
+  { id: "pauses", ask: "ctAskPauses", right: ["text", "next-step-go", "remove-pauses", "job-edit", "do-for-me"] },
+  { id: "captions", ask: "ctAskCaptions", right: ["captions", "job-words"] },
+  { id: "vertical", ask: "ctAskVertical", right: ["make-vertical", "next-step-go", "job-edit"] },
+  { id: "shorts", ask: "ctAskShorts", right: ["shorts", "job-edit"] },
   { id: "cut", ask: "ctAskCut", right: ["cut"] },
   { id: "undo", ask: "ctAskUndo", right: ["undo"] },
   { id: "export", ask: "ctAskExport", right: ["export", "next-step-go"] },

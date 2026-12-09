@@ -1724,7 +1724,7 @@ test("Arabic switches the whole interface to right-to-left", async () => {
   await browser.$('[data-testid="back"]').click();
   await browser.$("button=العربية").click();
   assert.equal(await browser.execute(() => document.documentElement.dir), "rtl");
-  assert.equal(await text(".home-title"), "فيديوهاتي");
+  assert.equal(await text("#start-title"), "ابدأ فيديو");
   await browser.pause(800);
   await shot("home-arabic");
   await browser.$("button=English").click();
@@ -1737,9 +1737,10 @@ test("the first-click test records where people click and scores it", async () =
   await browser.$('[data-testid="ct-start"]').click();
   const tasks = [
     ["text", "next-step-go"],
-    ["captions"],
-    ["make-vertical"],
-    ["shorts"],
+    // A first click on the right job counts too: the tool is one click further.
+    ["captions", "job-words"],
+    ["make-vertical", "job-edit"],
+    ["shorts", "job-edit"],
     ["cut"],
     ["undo"],
     ["export"],
