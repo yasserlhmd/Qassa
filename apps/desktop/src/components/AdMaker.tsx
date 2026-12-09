@@ -990,48 +990,47 @@ export function AdMaker(p: { onClose: () => void; onOpen: (snap: Snapshot) => vo
             </ul>
           </section>
         )}
-      </main>
-
-      <footer className="ad-bar">
-        {at > 0 && (
-          <button className="ghost" onClick={() => setStep(STEPS[at - 1])} data-testid="ad-back">
-            {t("adBack")}
-          </button>
-        )}
-        <span className="grow" />
-        {step === "product" && (
-          <button className="primary" onClick={toQuestions} data-testid="ad-next">
-            {cardEmpty(card) ? t("adSkipToQuestions") : t("adNext")}
-          </button>
-        )}
-        {step === "questions" && (
-          <button className="primary" onClick={toPlan} disabled={busy === "plan"} data-testid="ad-next">
-            {t("adMakePlan")}
-          </button>
-        )}
-        {step === "plan" && (
-          <button className="primary" onClick={toFilm} data-testid="ad-next">
-            {t("adToFilm")}
-          </button>
-        )}
-        {step === "film" && (
-          <button className="primary" onClick={toFinish} data-testid="ad-next">
-            {t("adToFinish")}
-          </button>
-        )}
-        {step === "finish" && (
-          <>
-            {blocking > 0 && (
-              <button className="soft" onClick={() => setStep("plan")} data-testid="ad-fix">
-                {t("adFixInPlan")}
-              </button>
-            )}
-            <button className="primary" onClick={putOnTimeline} disabled={blocking > 0 || issues === null || busy === "draft"} title={blocking > 0 ? t("adFixFirst") : undefined} data-testid="ad-draft">
-              {t("adPutOnTimeline")}
+        <footer className="ad-bar">
+          {at > 0 && (
+            <button className="ghost" onClick={() => setStep(STEPS[at - 1])} data-testid="ad-back">
+              {t("adBack")}
             </button>
-          </>
-        )}
-      </footer>
+          )}
+          <span className="grow" />
+          {step === "product" && (
+            <button className="primary" onClick={toQuestions} data-testid="ad-next">
+              {cardEmpty(card) ? t("adSkipToQuestions") : t("adNext")}
+            </button>
+          )}
+          {step === "questions" && (
+            <button className="primary" onClick={toPlan} disabled={busy === "plan"} data-testid="ad-next">
+              {t("adMakePlan")}
+            </button>
+          )}
+          {step === "plan" && (
+            <button className="primary" onClick={toFilm} data-testid="ad-next">
+              {t("adToFilm")}
+            </button>
+          )}
+          {step === "film" && (
+            <button className="primary" onClick={toFinish} data-testid="ad-next">
+              {t("adToFinish")}
+            </button>
+          )}
+          {step === "finish" && (
+            <>
+              {blocking > 0 && (
+                <button className="soft" onClick={() => setStep("plan")} data-testid="ad-fix">
+                  {t("adFixInPlan")}
+                </button>
+              )}
+              <button className="primary" onClick={putOnTimeline} disabled={blocking > 0 || issues === null || busy === "draft"} title={blocking > 0 ? t("adFixFirst") : undefined} data-testid="ad-draft">
+                {t("adPutOnTimeline")}
+              </button>
+            </>
+          )}
+        </footer>
+      </main>
 
       {prompting !== null && script && (
         <Prompter

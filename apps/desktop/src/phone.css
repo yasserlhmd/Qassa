@@ -94,7 +94,7 @@ html.phone .modal-backdrop { place-items: end stretch; }
 html.phone .modal-backdrop .modal {
   width: 100% !important; max-width: none !important; box-sizing: border-box;
   max-height: calc(100% - max(env(safe-area-inset-top), 24px)); overflow-y: auto;
-  border-radius: 18px 18px 0 0; padding: 20px 16px max(env(safe-area-inset-bottom), 20px);
+  border-radius: 18px 18px 0 0; --modal-pad-b: max(env(safe-area-inset-bottom), 20px); padding: 20px 16px var(--modal-pad-b);
 }
 html.phone .modal-row { flex-wrap: wrap; gap: 8px; }
 

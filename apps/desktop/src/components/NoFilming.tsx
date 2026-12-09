@@ -1081,30 +1081,35 @@ export function NoFilming(p: {
             )}
           </section>
         )}
+        <footer className="ad-bar">
+          {step === "make" && (
+            <button className="ghost" onClick={() => setStep("have")} disabled={busy === "make"} data-testid="nf-back">
+              {t("adBack")}
+            </button>
+          )}
+          <span className="grow" />
+          {step === "make" && broll && (
+            <div className="chips" role="radiogroup" aria-label={t("nfWhere")}>
+              {(["top", "instead"] as const).map((o) => (
+                <button key={o} role="radio" aria-checked={over === o} className={`chip${over === o ? " on" : ""}`} onClick={() => setOver(o)} data-testid={`nf-over-${o}`} title={t(o === "top" ? "nfOnTopHint" : "nfInsteadHint")}>
+                  {t(o === "top" ? "nfOnTop" : "nfInstead")}
+                </button>
+              ))}
+            </div>
+          )}
+          {/* A greyed-out button always says what it is waiting for. */}
+          {step === "make" && !ready && busy === null && !isAd && (
+            <span className="panel-note ad-bar-why" data-testid="nf-why">
+              {t("nfErrEmpty")}
+            </span>
+          )}
+          {step === "make" && (
+            <button className="primary" onClick={make} disabled={!ready || busy !== null} title={isAd && blocking > 0 ? t("adFixFirst") : undefined} data-testid="nf-make">
+              {busy === "make" ? (drawing !== null ? t("nfDrawing", { n: Math.round(drawing * 100) }) : t("nfMaking")) : broll ? t("nfAddToVideo") : t("nfMakeIt")}
+            </button>
+          )}
+        </footer>
       </main>
-
-      <footer className="ad-bar">
-        {step === "make" && (
-          <button className="ghost" onClick={() => setStep("have")} disabled={busy === "make"} data-testid="nf-back">
-            {t("adBack")}
-          </button>
-        )}
-        <span className="grow" />
-        {step === "make" && broll && (
-          <div className="chips" role="radiogroup" aria-label={t("nfWhere")}>
-            {(["top", "instead"] as const).map((o) => (
-              <button key={o} role="radio" aria-checked={over === o} className={`chip${over === o ? " on" : ""}`} onClick={() => setOver(o)} data-testid={`nf-over-${o}`} title={t(o === "top" ? "nfOnTopHint" : "nfInsteadHint")}>
-                {t(o === "top" ? "nfOnTop" : "nfInstead")}
-              </button>
-            ))}
-          </div>
-        )}
-        {step === "make" && (
-          <button className="primary" onClick={make} disabled={!ready || busy !== null} title={isAd && blocking > 0 ? t("adFixFirst") : undefined} data-testid="nf-make">
-            {busy === "make" ? (drawing !== null ? t("nfDrawing", { n: Math.round(drawing * 100) }) : t("nfMaking")) : broll ? t("nfAddToVideo") : t("nfMakeIt")}
-          </button>
-        )}
-      </footer>
     </div>
   );
 }
