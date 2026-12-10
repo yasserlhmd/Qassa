@@ -216,6 +216,17 @@ button.soft { background: var(--surface-2); }
   padding: 24px; display: flex; flex-direction: column; gap: 16px; box-shadow: 0 20px 60px rgb(0 0 0 / 0.5);
 }
 .modal-title { font-size: 18px; font-weight: 600; }
+/* The way forward never falls below the fold. A dialog taller than the
+   screen scrolls inside itself, and the row with its main button sticks to
+   the bottom of the dialog while the rest scrolls under it. */
+.modal { --modal-pad-b: 24px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; box-sizing: border-box; }
+.modal > :last-child:has(> button.primary) {
+  position: sticky; bottom: calc(-1 * var(--modal-pad-b)); z-index: 2;
+  margin-block-end: calc(-1 * var(--modal-pad-b)); padding-block: 10px var(--modal-pad-b);
+  background: var(--surface); flex-shrink: 0;
+}
+/* In a panel, the main button stays in sight until you scroll down to it. */
+.panel-body > button.primary { position: sticky; bottom: 4px; z-index: 2; flex-shrink: 0; box-shadow: 0 6px 0 4px var(--surface), 0 -10px 14px -4px var(--surface); }
 .modal-row { display: flex; justify-content: space-between; align-items: center; color: var(--muted); }
 .progress { height: 8px; background: var(--surface-3); border-radius: 4px; overflow: hidden; }
 .progress-bar { height: 100%; background: var(--accent); transition: width 0.15s; }
@@ -956,7 +967,7 @@ button.link.danger { color: var(--danger); }
 .style-files { display: flex; gap: 8px; flex-wrap: wrap; }
 /* ---------- Ad maker ---------- */
 .make-ad-card .new-plus { color: var(--accent); }
-.ad-maker { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; background: var(--bg); }
+.ad-maker { position: fixed; inset: 0 0 auto 0; height: 100vh; height: 100dvh; z-index: 20; display: flex; flex-direction: column; background: var(--bg); }
 .ad-top { display: flex; align-items: center; gap: 20px; padding: 14px 20px; border-bottom: 1px solid var(--line); }
 .ad-steps { display: flex; gap: 6px; list-style: none; margin: 0 auto; padding: 0; flex-wrap: wrap; justify-content: center; }
 .ad-steps li { display: flex; align-items: center; gap: 6px; padding: 4px 12px 4px 4px; border-radius: 999px; color: var(--muted); font-size: 13px; }
@@ -965,7 +976,7 @@ button.link.danger { color: var(--danger); }
 .ad-steps li.on { background: var(--accent-soft); color: var(--accent); }
 .ad-steps li.on .ad-step-n { background: var(--accent); color: #1b0d05; }
 .ad-steps li.done .ad-step-n { background: var(--surface-3); color: var(--text); }
-.ad-main { flex: 1; min-height: 0; overflow-y: auto; user-select: text; }
+.ad-main { flex: 1; min-height: 0; overflow-y: auto; user-select: text; display: flex; flex-direction: column; }
 .ad-page { width: min(780px, 100%); margin: 0 auto; padding: 20px 20px 40px; display: flex; flex-direction: column; gap: 14px; }
 .ad-h { font-size: 20px; font-weight: 700; margin: 10px 0 -4px; }
 .ad-h3 { font-size: 15px; font-weight: 700; margin: 12px 0 -4px; }
@@ -1012,7 +1023,18 @@ button.mini-btn { padding: 4px 8px; font-size: 12px; }
 .ad-caption-text { margin: 0; white-space: pre-wrap; line-height: 1.6; }
 .ad-variants { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 12px; }
 .ad-variants li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 10px; background: var(--surface); border-radius: 8px; }
-.ad-bar { display: flex; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); }
+/* The way forward sits right under the page, in the same column, and
+   sticks to the bottom of the screen when the page is long: it is never
+   far away in a corner, and never below the fold. */
+.ad-bar {
+  position: sticky; bottom: 0; z-index: 2; flex: none; box-sizing: border-box;
+  width: min(780px, 100%); margin: 0 auto;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  padding: 12px 20px max(12px, env(safe-area-inset-bottom));
+  background: var(--bg); border-top: 1px solid var(--line);
+}
+.ad-bar > button.primary { min-height: 44px; padding-inline: 22px; font-size: 15px; }
+.ad-bar-why { flex: 1 1 180px; text-align: end; }
 /* Your devices (built-in sync) */
 .sync-modal { display: grid; gap: 14px; }
 .sync-lead { margin: 0; color: var(--muted); }

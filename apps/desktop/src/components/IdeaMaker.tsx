@@ -583,42 +583,41 @@ export function IdeaMaker(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
             )}
           </section>
         )}
+        <footer className="ad-bar">
+          {at > 0 && (
+            <button className="ghost" onClick={() => setStep(STEPS[at - 1])} disabled={busy === "draft"} data-testid="idea-back">
+              {t("adBack")}
+            </button>
+          )}
+          <span className="grow" />
+          {step === "idea" && (
+            <button className="primary" onClick={toQuestions} disabled={!brief.topic.trim()} data-testid="idea-next">
+              {t("adNext")}
+            </button>
+          )}
+          {step === "questions" && (
+            <button className="primary" onClick={toPlan} disabled={busy === "plan"} data-testid="idea-next">
+              {t("ideaMakePlan")}
+            </button>
+          )}
+          {step === "plan" && (
+            <button className="primary" onClick={toMake} data-testid="idea-next">
+              {t("ideaToMake")}
+            </button>
+          )}
+          {step === "make" && (
+            <button
+              className="primary"
+              onClick={way === "film" ? filmDraft : textDraft}
+              disabled={blocking > 0 || issues === null || busy === "draft" || (way === "text" && voiceId === null)}
+              title={blocking > 0 ? t("adFixFirst") : undefined}
+              data-testid="idea-draft"
+            >
+              {way === "film" ? t("adPutOnTimeline") : t("ideaMakeVideo")}
+            </button>
+          )}
+        </footer>
       </main>
-
-      <footer className="ad-bar">
-        {at > 0 && (
-          <button className="ghost" onClick={() => setStep(STEPS[at - 1])} disabled={busy === "draft"} data-testid="idea-back">
-            {t("adBack")}
-          </button>
-        )}
-        <span className="grow" />
-        {step === "idea" && (
-          <button className="primary" onClick={toQuestions} disabled={!brief.topic.trim()} data-testid="idea-next">
-            {t("adNext")}
-          </button>
-        )}
-        {step === "questions" && (
-          <button className="primary" onClick={toPlan} disabled={busy === "plan"} data-testid="idea-next">
-            {t("ideaMakePlan")}
-          </button>
-        )}
-        {step === "plan" && (
-          <button className="primary" onClick={toMake} data-testid="idea-next">
-            {t("ideaToMake")}
-          </button>
-        )}
-        {step === "make" && (
-          <button
-            className="primary"
-            onClick={way === "film" ? filmDraft : textDraft}
-            disabled={blocking > 0 || issues === null || busy === "draft" || (way === "text" && voiceId === null)}
-            title={blocking > 0 ? t("adFixFirst") : undefined}
-            data-testid="idea-draft"
-          >
-            {way === "film" ? t("adPutOnTimeline") : t("ideaMakeVideo")}
-          </button>
-        )}
-      </footer>
 
       {prompting !== null && script && (
         <Prompter
