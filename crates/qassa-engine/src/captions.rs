@@ -415,7 +415,7 @@ fn card_scale(text: &str) -> f32 {
         _ => 0.068,
     };
     let longest = text.split_whitespace().map(|w| w.chars().count()).max().unwrap_or(1).max(1);
-    f32::min(by_count, 0.84 / (longest as f32 * 0.66)).max(0.045)
+    f32::min(by_count, 0.84 / (longest as f32 * 0.56)).max(0.045)
 }
 
 /// A title's entrance at `since` seconds. A title on the very first frame
