@@ -1,6 +1,7 @@
 // Make a video from an idea: helpers for the steps (idea, questions, plan, make).
 import type { AdLang, AdPlan, AdScript, BeatKind, Dialect, Placement } from "./adsMath";
 import type { TtsVoice } from "./api";
+import type { Key } from "./i18n";
 
 export type IdeaGoal = "teach" | "list" | "story" | "opinion";
 export type IdeaVoice = "face" | "voiceOnly" | "textOnly";
@@ -17,6 +18,8 @@ export interface IdeaBrief {
 }
 /** Same shape as an ad plan: angles with 15/30/60 s scripts, hooks and shots. */
 export type IdeaPlan = AdPlan;
+/** An idea's script has points and an ending where an ad has a problem, a fix and a call to buy. */
+export const IDEA_BEAT_KEYS: Record<BeatKind, Key> = { hook: "adBeatHook", problem: "ideaBeatPoint", fix: "ideaBeatPoint", proof: "ideaBeatPoint", cta: "ideaBeatEnding" };
 export interface IdeaCard { kind: BeatKind; spoken: string; onScreen: string }
 export type IdeaWay = "film" | "text";
 
@@ -66,3 +69,21 @@ export function ideaErrorCode(e: unknown): string | null {
   const m = /^idea:(\w+)/.exec(String(e));
   return m ? m[1] : null;
 }
+
+/** The chat asks for the points first: they are what the script is made of. */
+export const pointsFirst = <Q extends { id: string }>(list: Q[]): Q[] => [...list.filter((q) => q.id === "points"), ...list.filter((q) => q.id !== "points")];
+
+/** Several points typed on one line ("sleep early, no phone, a dark room") become lines. */
+export function pointLines(text: string): string {
+  if (text.trim().includes("\n")) return text;
+  const parts = text
+    .replace(/(?:^|\s)[0-9\u0660-\u0669]{1,2}[.)-]\s*/gu, ";")
+    .split(/[;؛،,]/u)
+    .map((x) => x.trim().replace(/^(?:and|و)\s+/iu, ""))
+    .filter(Boolean);
+  return parts.length > 1 ? parts.join("\n") : text;
+}
+
+/** A subject that says what kind of video it is ("3 tips for …") is not asked again. */
+export const isList = (topic: string): boolean =>
+  /[0-9\u0660-\u0669]|\b(?:tips?|steps?|ways|reasons|mistakes|things|ideas|rules)\b|نصائح|نصيحة|خطوات|طرق|أسباب|اسباب|أخطاء|اخطاء|أفكار|افكار|قواعد/iu.test(topic);

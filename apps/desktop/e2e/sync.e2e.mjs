@@ -81,6 +81,7 @@ function startPeer(args) {
 test("a code from someone else's device asks first, and Cancel joins nothing", async () => {
   // The clip opens as a saved project; go back to Home.
   await waitFor(async () => existsSync(join(library, "red.qassa")), "the project was never saved");
+  await $id("to-studio").click();
   await $id("back").click();
   await $id("home-settings").click();
   await $id("home-sync").click();

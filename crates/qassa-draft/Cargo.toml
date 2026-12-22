@@ -1,0 +1,18 @@
+[package]
+name = "qassa-draft"
+description = "Qassa's no-filming drafts: a script's cards become a text-and-voice video on the timeline, on the desktop and in the browser"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+qassa-ads = { path = "../qassa-ads" }
+qassa-timeline = { path = "../qassa-timeline" }
+qassa-media = { path = "../qassa-media" }
+qassa-engine = { path = "../qassa-engine" }
+serde.workspace = true
+
+[lints]
+workspace = true

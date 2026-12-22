@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { draftName, ideaBrief, ideaErrorCode, startVoice, textCards, voicesFor, wayFor } from "../ideaMath";
+import { draftName, ideaBrief, ideaErrorCode, isList, pointLines, startVoice, textCards, voicesFor, wayFor } from "../ideaMath";
 import type { TtsVoice } from "../api";
 
 const voice = (id: string, language: string, missing: number): TtsVoice => ({ id, name: id, language, female: false, bytes: 1, licence: "", free: true, missing });
@@ -54,5 +54,18 @@ describe("make a video from an idea", () => {
   it("reads the idea errors", () => {
     expect(ideaErrorCode("idea:noCards")).toBe("noCards");
     expect(ideaErrorCode(new Error("other"))).toBeNull();
+  });
+});
+
+describe("points typed in the chat", () => {
+  it("one line of several points becomes lines", () => {
+    expect(pointLines("Sleep early, no phone, and a dark room")).toBe("Sleep early\nno phone\na dark room");
+    expect(pointLines("1. Sleep early 2. No phone")).toBe("Sleep early\nNo phone");
+    expect(pointLines("النوم مبكراً، بدون جوال")).toBe("النوم مبكراً\nبدون جوال");
+    expect(pointLines("One point only")).toBe("One point only");
+    expect(pointLines("a, b\nc")).toBe("a, b\nc");
+  });
+  it("a subject with a number or 'tips' is a list", () => {
+    expect([isList("3 tips for sleep"), isList("نصائح للنوم"), isList("my trip to Oman")]).toEqual([true, true, false]);
   });
 });

@@ -1,144 +1,190 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useDismiss } from "../hooks";
-import { api, type FoundVideo, type ProjectSummary, type VideoFormat } from "../api";
-import { LangContext, ago, useT } from "../i18n";
-import { useContext } from "react";
-import type { Snapshot } from "../types";
-import { fileName, formatClock } from "../types";
-import { MegaphoneIcon, PlusIcon } from "./Icons";
-import { BrandForm } from "./BrandForm";
-import { BrandProfiles } from "./BrandProfiles";
-import { AiModels } from "./AiModels";
-import { YourVoice } from "./YourVoice";
-import { isAndroid, offered } from "../platform";
-import { YourPresenter } from "./Presenter";
-import { DeviceScreen } from "./DeviceScreen";
-import { UpdateBanner } from "./UpdateBanner";
-import { Prompter, openRecording } from "./Prompter";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { OpenElsewhere, YourDevices, useSyncStatus } from "./YourDevices";
-import { listen } from "@tauri-apps/api/event";
+import { api, type ProjectSummary, type VideoFormat } from "../api";
+import { savedMode, saveMode } from "../chatStore";
+import { turnId, type SayTurn } from "../chatTurns";
+import { useLang, useT, type Key } from "../i18n";
+import { draftName } from "../ideaMath";
+import { readIntent, shapeFrom, shapeOf, type Maker } from "../intent";
+import { pickMedia } from "../pick";
+import { isIos, isPhone, isWeb, offered } from "../platform";
+import { SLASH_REQUESTS, WEB_TOOLS } from "../replyMath";
 import { TEMPLATES, type Template } from "../titlesMath";
-import { DEFAULT_BRAND, type Brand } from "../types";
-import { Logo } from "./Logo";
-// Ad maker
+import type { Snapshot } from "../types";
+import { fileName } from "../types";
 import { AdMaker } from "./AdMaker";
-// Make a video from an idea
-import { IdeaMaker } from "./IdeaMaker";
-import { BulbIcon } from "./Icons";
-// Series
-import { FilmIcon } from "./Icons";
-import { SeriesPanel } from "./Series";
-// Coming up
 import { ComingUp } from "./ComingUp";
-// No filming
+import { Composer, type AddItem, type SlashItem } from "./Composer";
+import { IdeaChat, type IdeaChatHandle } from "./IdeaChat";
+import { IdeaMaker } from "./IdeaMaker";
+import { BulbIcon, CalendarIcon, FilmIcon, FolderIcon, MediaIcon, MegaphoneIcon, MenuIcon, NoteIcon, PlusIcon, SparkIcon } from "./Icons";
 import { NoFilming } from "./NoFilming";
-import { StockSettings } from "./StockSettings";
-import { SparkIcon } from "./Icons";
+import { Prompter, openRecording } from "./Prompter";
+import { SayBubble } from "./SayBubble";
+import { SeriesPanel } from "./Series";
+import { UpdateBanner } from "./UpdateBanner";
 
-interface Props {
-  /** `at`: where to put the playhead, when opened from a search. */
-  onOpen: (snap: Snapshot, at?: number, panel?: "stage3d") => void;
-  onError: (e: unknown) => void;
+/** What a new video opens with. */
+export interface OpenWith {
+  /** Where the playhead goes (a place found by searching). */
+  at?: number;
+  panel?: "stage3d";
+  /** A request Qassa takes up as soon as the video is open. */
+  ask?: string;
+  /** What was already said, kept in the video's own chat. */
+  said?: SayTurn[];
 }
 
-/** The start screen: your videos, newest first, and a big "New video". */
-export function Home({ onOpen, onError }: Props) {
+type Sheet = Maker | "coming" | "idea";
+
+/** The opening screen: one question and one message box. Whatever is typed,
+ * dropped or picked becomes a video with its own chat. Every other way to
+ * start is under "+". */
+export function Home(p: {
+  projects: ProjectSummary[] | null;
+  /** A first message, carried here from another video's chat. */
+  first?: string;
+  sideOpen: boolean;
+  onSide: () => void;
+  onOpen: (snap: Snapshot, w?: OpenWith) => void;
+  onOpenVideo: (path: string) => void;
+  onError: (e: unknown) => void;
+}) {
   const t = useT();
-  const { lang, setLang } = useContext(LangContext);
-  const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
-  const [picking, setPicking] = useState(false);
-  const [branding, setBranding] = useState<Brand | null>(null);
-  const [models, setModels] = useState(false);
-  const [voice, setVoice] = useState(false);
-  const [presenter, setPresenter] = useState(false);
-  const [device, setDevice] = useState(false);
-  const [prompter, setPrompter] = useState(false);
-  const [adMaker, setAdMaker] = useState(false);
-  // Make a video from an idea
-  const [ideaMaker, setIdeaMaker] = useState(false);
-  // Series
-  const [series, setSeries] = useState(false);
-  // No filming
-  const [noFilming, setNoFilming] = useState(false);
-  const [stockSettings, setStockSettings] = useState(false);
-  /** The idea it starts with, from "Coming up". */
-  const [ideaTopic, setIdeaTopic] = useState<string | undefined>(undefined);
+  const { lang } = useLang();
+  const { onOpen, onError } = p;
+  const web = isWeb();
+  const [text, setText] = useState("");
+  const [files, setFiles] = useState<string[]>([]);
+  const [mode, setModeState] = useState(() => (savedMode() === "action" ? ("action" as const) : ("plan" as const)));
+  const [said, setSaid] = useState<SayTurn[]>([]);
+  const [idea, setIdea] = useState<{ id: number; request: string; topic: string } | null>(null);
+  /** An edit asked for before there were clips. */
+  const [pending, setPending] = useState<string | null>(null);
+  const [working, setWorking] = useState(false);
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [topic, setTopic] = useState<string | undefined>(undefined);
+  const [dropping, setDropping] = useState(false);
   /** The last recording the teleprompter saved, still shown after it closes. */
   const [recording, setRecording] = useState<{ path: string; format: VideoFormat } | null>(null);
-  const [devices, setDevices] = useState(false);
-  const [elsewhere, setElsewhere] = useState<{ name: string; go: () => void } | null>(null);
-  const sync = useSyncStatus();
-  const syncedWith = sync?.enabled ? sync.devices.filter((d) => !d.me).length : 0;
-  const [query, setQuery] = useState("");
-  const [found, setFound] = useState<FoundVideo[] | null>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const ideaChat = useRef<IdeaChatHandle>(null);
+  const end = useRef<HTMLDivElement>(null);
+  const now = useRef({ pending, sheet });
+  now.current = { pending, sheet };
 
-  // Search what was said, a moment after typing stops.
+  const talking = said.length > 0 || idea !== null;
   useEffect(() => {
-    const q = query.trim();
-    if (q.length < 2) {
-      setFound(null);
-      return;
-    }
-    let live = true;
-    const id = setTimeout(() => {
-      api.searchLibrary(q).then((f) => live && setFound(f), onError);
-    }, 300);
-    return () => {
-      live = false;
-      clearTimeout(id);
-    };
-  }, [query, onError]);
+    if (talking) end.current?.scrollIntoView({ block: "end" });
+  });
 
-  /** Opens a project, first asking if another device has it open right now. */
-  async function openChecked(path: string, at?: number) {
-    const go = async () => {
-      setElsewhere(null);
+  const say = (request: string, words: string, offer?: SayTurn["offer"]) => setSaid((all) => [...all, { kind: "say", id: turnId(), request, text: words, offer }]);
+
+  /** The clips and the words become a video; its chat takes the words up. */
+  const make = useCallback(
+    async (request: string, paths: string[]) => {
+      setWorking(true);
       try {
-        onOpen(await api.openProject(path), at);
+        const asked = shapeFrom(request);
+        const stem = fileName(paths[0]).replace(/\.[^.]+$/, "");
+        await api.createProject(asked ?? "vertical", draftName(request, stem));
+        let snap = await api.importMedia(paths);
+        // No shape asked for: the video takes the shape of what was filmed.
+        const first = Object.values(snap.timeline.assets).find((a) => a.kind !== "audio" && a.width > 0);
+        const shape = !asked && first ? shapeOf(first.width, first.height) : null;
+        if (shape && shape !== "vertical") snap = await api.setShape(snap, shape);
+        onOpen(snap, { ask: request || undefined });
       } catch (e) {
+        setWorking(false);
         onError(e);
       }
-    };
-    const name = await api.syncOpenElsewhere(path).catch(() => null);
-    if (name) setElsewhere({ name, go });
-    else await go();
-  }
+    },
+    [onOpen, onError],
+  );
 
-  async function openAt(path: string, at: number) {
-    await openChecked(path, at);
-  }
+  const addFiles = useCallback(
+    (paths: string[]) => {
+      if (paths.length === 0) return;
+      const waiting = now.current.pending;
+      if (waiting) {
+        setPending(null);
+        void make(waiting, paths);
+      } else {
+        setFiles((f) => [...f, ...paths.filter((x) => !f.includes(x))]);
+        if (!isPhone()) input.current?.focus();
+      }
+    },
+    [make],
+  );
+  const choose = (fromFiles = false) => pickMedia(fromFiles).then(addFiles, onError);
 
-  async function openBrand() {
-    try {
-      setBranding((await api.getBrand()) ?? DEFAULT_BRAND);
-    } catch (e) {
-      onError(e);
-    }
-  }
-
-  async function saveBrand(b: Brand) {
-    try {
-      await api.saveBrand(b, false);
-      setBranding(b);
-    } catch (e) {
-      onError(e);
-    }
-  }
-
+  // Files dropped anywhere on the page join the message (the makers take their own).
   useEffect(() => {
-    const load = () =>
-      api.listProjects().then(setProjects).catch((e) => {
-        setProjects([]);
-        onError(e);
-      });
-    load();
-    // Videos made or changed on another device show up here.
-    const off = listen("sync-changed", load);
+    const un = getCurrentWebview().onDragDropEvent((e) => {
+      if (now.current.sheet) return setDropping(false);
+      if (e.payload.type === "enter" || e.payload.type === "over") setDropping(true);
+      else {
+        setDropping(false);
+        if (e.payload.type === "drop") addFiles(e.payload.paths);
+      }
+    });
     return () => {
-      off.then((f) => f());
+      un.then((f) => f());
     };
-  }, [onError]);
+  }, [addFiles]);
+
+  function openSheet(which: Sheet, about?: string) {
+    setTopic(about);
+    setSheet(which);
+  }
+
+  function submit(request: string) {
+    request = request.trim();
+    if (working) return;
+    if (files.length) {
+      setText("");
+      return void make(request, files);
+    }
+    if (!request) return;
+    setText("");
+    if (idea && ideaChat.current?.say(request)) return;
+    const intent = readIntent(request, { footage: false, videos: p.projects ?? [] });
+    switch (intent.kind) {
+      case "idea":
+        return setIdea({ id: turnId(), request, topic: intent.topic });
+      case "maker":
+        return openSheet(intent.maker);
+      case "open":
+        return p.onOpenVideo(intent.path);
+      case "scene":
+        if (!offered("stage3d")) return say(request, t("sayScene3dElsewhere"));
+        setWorking(true);
+        return void api
+          .createProject(shapeFrom(request) ?? "vertical", draftName(request, t("untitled")))
+          .then((snap) => onOpen(snap, { ask: request }), (e) => {
+            setWorking(false);
+            onError(e);
+          });
+      case "say":
+        return say(request, t(intent.what === "hello" ? "sayHello" : intent.what === "thanks" ? "sayThanks" : "sayHelp"));
+      case "do":
+        if (intent.what === "yes" && pending) return void choose();
+        return say(request, t(intent.what === "no" ? "sayHello" : "sayHelp"));
+      default:
+        setPending(request);
+        say(request, t("sayNeedClips"), "addClips");
+    }
+  }
+
+  // A message brought from another video's chat is taken up once.
+  const taken = useRef(false);
+  useEffect(() => {
+    if (taken.current || !p.first) return;
+    taken.current = true;
+    submit(p.first);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function create(format: VideoFormat, tpl?: Template) {
     try {
@@ -148,219 +194,168 @@ export function Home({ onOpen, onError }: Props) {
     }
   }
 
-  async function open(p: ProjectSummary) {
-    await openChecked(p.path);
-  }
+  const add: AddItem[] = [
+    { id: "home-add-clips", icon: <MediaIcon />, label: t("vibeAddClips"), go: () => void choose() },
+    ...(isIos() ? [{ id: "home-add-files", icon: <FolderIcon />, label: t("vibeAddFiles"), go: () => void choose(true) }] : []),
+    { id: "make-from-idea", icon: <BulbIcon />, label: t("ideaMake"), go: () => openSheet("idea"), ai: true },
+    { id: "make-no-filming", icon: <SparkIcon />, label: t("nfMake"), go: () => openSheet("noFilming"), ai: true },
+    { id: "make-ad", icon: <MegaphoneIcon />, label: t("adMake"), go: () => openSheet("ad"), ai: true },
+    { id: "home-prompter", icon: <NoteIcon />, label: t("startPrompter"), go: () => openSheet("prompter") },
+    { id: "new-episode", icon: <FilmIcon />, label: t("newEpisode"), go: () => openSheet("episode") },
+    { id: "home-coming", icon: <CalendarIcon />, label: t("vibeComing"), go: () => openSheet("coming") },
+    { id: "new-video", icon: <PlusIcon />, label: t("vibeNewBlank"), go: () => openSheet("blank") },
+  ];
+  const slash: SlashItem[] = SLASH_REQUESTS.filter((r) => !web || WEB_TOOLS.has(r.tool)).map((r) => ({
+    id: r.id,
+    label: t(`slash_${r.id}` as Key),
+    go: () => (r.fill ? setText(r[lang]) : submit(r[lang])),
+  }));
+  const starters = t(web ? "vibeStartersWeb" : "vibeStarters").split("|");
+  const recent = (p.projects ?? []).slice(0, 3);
+
+  const composer = (
+    <Composer
+      value={text}
+      onChange={setText}
+      onSend={() => submit(text)}
+      placeholder={t(files.length ? "vibePlaceholderFiles" : idea ? "vibePlaceholderAnswer" : "vibePlaceholder")}
+      mode={mode}
+      modes={["plan", "action"]}
+      onMode={(m) => {
+        setModeState(m === "action" ? "action" : "plan");
+        saveMode(m);
+      }}
+      working={working}
+      files={files}
+      onDropFile={(f) => setFiles((all) => all.filter((x) => x !== f))}
+      add={add}
+      slash={slash}
+      autoFocus={!isPhone()}
+      input={input}
+      hint={talking ? undefined : t("vibeSlashTip")}
+    />
+  );
 
   return (
-    <div className="home">
-      <header className="home-top">
-        <div>
-          <Logo size={44} />
-          <div className="tagline">{t("appTagline")}</div>
-        </div>
-        <input
-          className="home-search"
-          type="search"
-          dir="auto"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={t("searchSaid")}
-          aria-label={t("searchSaid")}
-          data-testid="library-search"
-        />
-        <span className="home-actions">
-          <SettingsMenu
-            synced={syncedWith}
-            items={[
-              { id: "home-brand", label: t("yourBrand"), go: openBrand },
-              { id: "home-voice", label: t("yourVoice"), go: () => setVoice(true) },
-              { id: "home-presenter", label: t("yourPresenter"), go: () => setPresenter(true) },
-              { id: "home-ai", label: t("aiModels"), go: () => setModels(true) },
-              { id: "home-stock", label: t("stockTitle"), go: () => setStockSettings(true) },
-              { id: "home-sync", label: t("syncTitle"), go: () => setDevices(true), badge: syncedWith > 0 ? syncedWith + 1 : 0 },
-              { id: "home-device", label: t("devButton"), go: () => setDevice(true) },
-            ].filter((i) => offered(i.id))}
-          />
-          <button className="ghost" onClick={() => setLang(lang === "ar" ? "en" : "ar")}>
-            {t("language")}
+    <div className={dropping ? "home app-drop dropping" : "home"} data-drop-text={t("dropOverlay")} data-talking={talking || undefined}>
+      <header className="home-bar">
+        {!p.sideOpen && (
+          <button className="ghost icon-only" onClick={p.onSide} aria-label={t("sideOpen")} title={t("sideOpen")} data-testid="side-open">
+            <MenuIcon />
           </button>
-        </span>
+        )}
       </header>
 
-      <UpdateBanner onError={onError} />
-
-      {recording && !prompter && (
-        <p className="panel-note home-recording" data-testid="home-recording" aria-live="polite">
-          <span>{t("prompterSavedAfter", { name: fileName(recording.path) })}</span>
-          <button
-            className="soft"
-            onClick={() => openRecording(recording.path, recording.format).then((snap) => onOpen(snap), onError)}
-            data-testid="home-recording-open"
-          >
-            {t("prompterOpenEditor")}
-          </button>
-          <button className="link desktop-only" onClick={() => revealItemInDir(recording.path).catch(onError)}>
-            {t("showInFolder")}
-          </button>
-          <button className="ghost" onClick={() => setRecording(null)} aria-label={t("close")} title={t("close")}>
-            ✕
-          </button>
-        </p>
-      )}
-
-      {found && (
-        <div className="search-results" data-testid="search-results">
-          {found.length === 0 && <p className="home-empty">{t("searchNothing", { q: query.trim() })}</p>}
-          {found.map((v) => (
-            <div key={v.path} className="search-video">
-              <div className="search-video-name">{v.name}</div>
-              {v.hits.map((h) => (
-                <button key={h.start} className="search-hit" onClick={() => openAt(v.path, h.start)} data-testid="search-hit">
-                  <bdi dir="ltr" className="search-time">{formatClock(h.start)}</bdi>
-                  <span dir="auto">
-                    {h.before && `…${h.before} `}
-                    <mark>{h.said}</mark>
-                    {h.after && ` ${h.after}…`}
-                  </span>
-                </button>
-              ))}
-            </div>
-          ))}
+      <div className="home-scroll">
+        <div className="home-notes">
+          <UpdateBanner onError={onError} />
+          {recording && sheet !== "prompter" && (
+            <p className="panel-note home-recording" data-testid="home-recording" aria-live="polite">
+              <span>{t("prompterSavedAfter", { name: fileName(recording.path) })}</span>
+              <button className="soft" onClick={() => openRecording(recording.path, recording.format).then((snap) => onOpen(snap), onError)} data-testid="home-recording-open">
+                {t("prompterOpenEditor")}
+              </button>
+              <button className="link desktop-only" onClick={() => revealItemInDir(recording.path).catch(onError)}>
+                {t("showInFolder")}
+              </button>
+              <button className="ghost" onClick={() => setRecording(null)} aria-label={t("close")} title={t("close")}>
+                ✕
+              </button>
+            </p>
+          )}
         </div>
-      )}
-
-      <section className="start" aria-labelledby="start-title">
-        <h2 className="home-title" id="start-title">{t("startTitle")}</h2>
-        <div className="start-groups">
-          <div className="start-group">
-            <div className="start-group-name">{t("startHave")}</div>
-            <div className="start-cards">
-              <StartCard primary icon={<PlusIcon size={26} />} title={t("startEditClips")} hint={t("startEditClipsHint")} onClick={() => setPicking(true)} testid="new-video" />
-              <StartCard icon={<ScriptIcon />} title={t("startPrompter")} hint={t("startPrompterHint")} onClick={() => setPrompter(true)} testid="home-prompter" />
-            </div>
-          </div>
-          <div className="start-group">
-            <div className="start-group-name">{t("startMake")}</div>
-            <div className="start-cards">
-              <StartCard ai icon={<BulbIcon size={26} />} title={t("ideaMake")} hint={t("ideaMakeHint")} onClick={() => {
-                  setIdeaTopic(undefined);
-                  setIdeaMaker(true);
-                }} testid="make-from-idea" />
-              <StartCard ai icon={<SparkIcon size={26} />} title={t("nfMake")} hint={t("nfMakeHint")} onClick={() => setNoFilming(true)} testid="make-no-filming" />
-              <StartCard ai icon={<MegaphoneIcon size={26} />} title={t("adMake")} hint={t("adMakeHint")} onClick={() => setAdMaker(true)} testid="make-ad" />
-              <StartCard icon={<FilmIcon size={26} />} title={t("newEpisode")} hint={t("newEpisodeHint")} onClick={() => setSeries(true)} testid="new-episode" />
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <h2 className="home-title">{t("myVideos")}</h2>
-      <div className="project-grid">
-        {projects?.map((p) => (
-          <button key={p.path} className="project-card" onClick={() => open(p)} title={p.path}>
-            <Thumbnail project={p} />
-            <span className="project-name">{p.name}</span>
-            <span className="project-meta">
-              <bdi dir="ltr">{formatClock(p.duration)}</bdi> · {ago(lang, p.modified)}
-            </span>
-          </button>
-        ))}
+        {!talking ? (
+          <section className="hello" aria-labelledby="start-title">
+            <h1 id="start-title">{t("vibeHello")}</h1>
+            <p>{t("vibeHelloSub")}</p>
+            {composer}
+            {files.length === 0 && !text && (
+              <>
+                <div className="starters" aria-label={t("vibeStartersLabel")}>
+                  {starters.map((s) => (
+                    <button key={s} className="starter" onClick={() => submit(s)} disabled={working} data-testid="starter">
+                      {s}
+                    </button>
+                  ))}
+                </div>
+                {recent.length > 0 && (
+                  <div className="recents">
+                    <span className="field-label">{t("vibeContinue")}</span>
+                    {recent.map((v) => (
+                      <button key={v.path} className="chip" onClick={() => p.onOpenVideo(v.path)} data-testid="recent-video">
+                        <bdi>{v.name}</bdi>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+        ) : (
+          <ol className="chat-list home-chat" aria-live="polite" data-testid="home-chat">
+            {said.map((turn, i) => (
+              <li key={turn.id} className="chat-turn" data-kind="say">
+                <SayBubble turn={turn}>
+                  {turn.offer === "addClips" && i === said.length - 1 && !idea && (
+                    <button className="primary icon-text" onClick={() => choose()} disabled={working} data-testid="say-add-clips">
+                      <PlusIcon />
+                      {t("vibeAddClips")}
+                    </button>
+                  )}
+                </SayBubble>
+              </li>
+            ))}
+            {idea && (
+              <IdeaChat
+                key={idea.id}
+                handle={ideaChat}
+                request={idea.request}
+                topic={idea.topic}
+                onFilm={(about) => openSheet("idea", about)}
+                onMade={(snap, turns) => onOpen(snap, { said: turns })}
+                onBusy={setWorking}
+                onError={onError}
+              />
+            )}
+          </ol>
+        )}
+        <div ref={end} />
       </div>
-      {projects?.length === 0 && <p className="home-empty">{t("noVideosYet")}</p>}
+      {talking && <div className="home-dock">{composer}</div>}
 
-      {/* Android deletes an app's own folder with the app: say so (exports are safe in Movies). */}
-      {isAndroid() && !!projects?.length && (
-        <p className="panel-note" data-testid="home-android-keep">
-          {t("androidKeepNote")}
-        </p>
+      {sheet === "prompter" && (
+        <Prompter onClose={() => setSheet(null)} onOpen={(snap) => onOpen(snap)} onError={onError} onSaved={(path, format) => setRecording({ path, format })} />
       )}
-
-      <ComingUp
-        onMake={(topic) => {
-          setIdeaTopic(topic);
-          setIdeaMaker(true);
-        }}
-        onError={onError}
-      />
-
-      {voice && <YourVoice onClose={() => setVoice(false)} onError={onError} />}
-      {presenter && <YourPresenter onClose={() => setPresenter(false)} onError={onError} />}
-      {models && (
-        <AiModels
-          onClose={() => setModels(false)}
-          onError={onError}
-          onDevice={() => {
-            setModels(false);
-            setDevice(true);
-          }}
-        />
-      )}
-      {device && (
-        <DeviceScreen
-          onClose={() => setDevice(false)}
-          onError={onError}
-          onModels={() => {
-            setDevice(false);
-            setModels(true);
-          }}
-        />
-      )}
-      {stockSettings && <StockSettings onClose={() => setStockSettings(false)} onError={onError} />}
-      {devices && <YourDevices onClose={() => setDevices(false)} onError={onError} />}
-      {elsewhere && <OpenElsewhere name={elsewhere.name} onOpen={elsewhere.go} onCancel={() => setElsewhere(null)} />}
-      {prompter && (
-        <Prompter onClose={() => setPrompter(false)} onOpen={(snap) => onOpen(snap)} onError={onError} onSaved={(path, format) => setRecording({ path, format })} />
-      )}
-      {adMaker && <AdMaker onClose={() => setAdMaker(false)} onOpen={(snap) => onOpen(snap)} onError={onError} />}
-      {series && (
-        <SeriesPanel
-          onClose={() => setSeries(false)}
-          onOpen={(snap) => {
-            setSeries(false);
-            onOpen(snap);
-          }}
-          onError={onError}
-        />
-      )}
-      {noFilming && (
+      {sheet === "ad" && <AdMaker onClose={() => setSheet(null)} onOpen={(snap) => onOpen(snap)} onError={onError} />}
+      {sheet === "episode" && <SeriesPanel onClose={() => setSheet(null)} onOpen={(snap) => onOpen(snap)} onError={onError} />}
+      {sheet === "noFilming" && (
         <NoFilming
-          onClose={() => setNoFilming(false)}
+          onClose={() => setSheet(null)}
           onOpen={(snap) => onOpen(snap)}
           onError={onError}
-          onIdea={() => {
-            setNoFilming(false);
-            setIdeaTopic(undefined);
-            setIdeaMaker(true);
-          }}
+          onIdea={() => openSheet("idea")}
           onStage3d={(format) => {
-            setNoFilming(false);
-            api
-              .createProject(format, t("untitled"))
-              .then((snap) => onOpen(snap, 0, "stage3d"), onError);
+            setSheet(null);
+            api.createProject(format, t("untitled")).then((snap) => onOpen(snap, { panel: "stage3d" }), onError);
           }}
         />
       )}
-      {ideaMaker && <IdeaMaker topic={ideaTopic} onClose={() => setIdeaMaker(false)} onOpen={(snap) => onOpen(snap)} onError={onError} />}
-      {branding && (
-        <div className="modal-backdrop" onClick={() => setBranding(null)}>
-          <div className="modal brand-modal" onClick={(e) => e.stopPropagation()} data-testid="brand-modal">
-            <div className="modal-title">{t("yourBrand")}</div>
-            <p className="panel-note">{t("brandIntro")}</p>
-            <BrandProfiles brand={branding} apply={false} onBrand={(b) => setBranding(b)} onError={onError} />
-            <BrandForm brand={branding} onChange={saveBrand} showToggle={false} />
+      {sheet === "idea" && <IdeaMaker topic={topic} onClose={() => setSheet(null)} onOpen={(snap) => onOpen(snap)} onError={onError} />}
+      {sheet === "coming" && (
+        <div className="modal-backdrop" onClick={() => setSheet(null)}>
+          <div className="modal coming-modal" onClick={(e) => e.stopPropagation()}>
+            <ComingUp onMake={(about) => openSheet("idea", about)} onError={onError} />
             <div className="modal-row">
-              <span className="panel-note">{t("brandSaved")}</span>
-              <button className="primary" onClick={() => setBranding(null)} data-testid="brand-done">
+              <span className="grow" />
+              <button className="primary" onClick={() => setSheet(null)} data-testid="coming-close">
                 {t("close")}
               </button>
             </div>
           </div>
         </div>
       )}
-
-      {picking && (
-        <div className="modal-backdrop" onClick={() => setPicking(false)}>
+      {sheet === "blank" && (
+        <div className="modal-backdrop" onClick={() => setSheet(null)}>
           <div className="modal format-picker" onClick={(e) => e.stopPropagation()}>
             <div className="modal-title">{t("whatMaking")}</div>
             <div className="field-label">{t("pickJob")}</div>
@@ -383,39 +378,13 @@ export function Home({ onOpen, onError }: Props) {
               <FormatCard shape="landscape" title={t("landscape")} hint={t("landscapeHint")} onPick={create} />
               <FormatCard shape="square" title={t("square")} hint={t("squareHint")} onPick={create} />
             </div>
-            <button className="ghost" onClick={() => setPicking(false)}>
+            <button className="ghost" onClick={() => setSheet(null)}>
               {t("cancel")}
             </button>
           </div>
         </div>
       )}
     </div>
-  );
-}
-
-function StartCard(p: { icon: ReactNode; title: string; hint: string; onClick: () => void; testid: string; primary?: boolean; ai?: boolean }) {
-  const t = useT();
-  return (
-    <button className={p.primary ? "start-card primary-start" : "start-card"} onClick={p.onClick} data-testid={p.testid}>
-      <span className="start-icon">{p.icon}</span>
-      <span className="start-text">
-        <span className="start-name">
-          {p.title}
-          {p.ai && <i className="ai-mark" title={t("aiMarkHint")} aria-label={t("aiMark")} />}
-        </span>
-        <span className="start-hint">{p.hint}</span>
-      </span>
-    </button>
-  );
-}
-
-/** A sheet of paper with lines: reading a script. */
-function ScriptIcon() {
-  return (
-    <svg width={26} height={26} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="5" y="3" width="14" height="18" rx="2" />
-      <path d="M8.5 8h7M8.5 12h7M8.5 16h4" />
-    </svg>
   );
 }
 
@@ -426,68 +395,5 @@ function FormatCard(p: { shape: VideoFormat; title: string; hint: string; onPick
       <span className="format-title">{p.title}</span>
       <span className="format-hint">{p.hint}</span>
     </button>
-  );
-}
-
-function Thumbnail({ project }: { project: ProjectSummary }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const portrait = project.height > project.width;
-  useEffect(() => {
-    if (project.clips === 0) return;
-    let alive = true;
-    api
-      .projectThumbnail(project.path, 320, 320)
-      .then((img) => {
-        const c = ref.current;
-        if (!alive || !c) return;
-        c.width = img.width;
-        c.height = img.height;
-        c.getContext("2d")?.putImageData(img, 0, 0);
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [project.path, project.modified, project.clips]);
-  return (
-    <span className="thumb">
-      <canvas ref={ref} className={portrait ? "thumb-portrait" : "thumb-wide"} />
-    </span>
-  );
-}
-
-/** Home's settings: things set up once (brand, AI, devices) wait behind one
- * button, so the home screen leads with making a video (docs/UX.md rule 13). */
-function SettingsMenu(p: { synced: number; items: { id: string; label: string; go: () => void; badge?: number }[] }) {
-  const t = useT();
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLSpanElement>(null);
-  useDismiss(open, box, () => setOpen(false));
-  return (
-    <span className="volume settings-menu" ref={box}>
-      <button className="soft" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu" data-testid="home-settings">
-        {t("settings")}
-        {p.synced > 0 && <span className="sync-count" aria-label={t("syncCount", { n: p.synced + 1 })}>{p.synced + 1}</span>}
-      </button>
-      {open && (
-        <div className="volume-pop more-pop settings-pop" role="menu" data-testid="settings-pop">
-          {p.items.map((x) => (
-            <button
-              key={x.id}
-              role="menuitem"
-              className="more-item"
-              onClick={() => {
-                setOpen(false);
-                x.go();
-              }}
-              data-testid={x.id}
-            >
-              <span>{x.label}</span>
-              {x.badge ? <span className="sync-count">{x.badge}</span> : null}
-            </button>
-          ))}
-        </div>
-      )}
-    </span>
   );
 }

@@ -1,22 +1,50 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api } from "./api";
+import { listen } from "@tauri-apps/api/event";
+import { api, type ProjectSummary } from "./api";
+import { savedView, saveView, type View } from "./chatStore";
 import { Editor } from "./components/Editor";
-import { Home } from "./components/Home";
+import { Home, type OpenWith } from "./components/Home";
+import { Sidebar } from "./components/Sidebar";
 import { LangContext, errorWords, initialLang, type Lang } from "./i18n";
 import type { Snapshot } from "./types";
 import { Mark } from "./components/Logo";
-import { JoinRequest } from "./components/YourDevices";
+import { JoinRequest, OpenElsewhere } from "./components/YourDevices";
 import { startPrefSync } from "./syncedPrefs";
 
-/** Home screen when no project is open, the editor otherwise. */
+const SIDE_KEY = "qassa.side";
+/** Below these widths the side list lies over the page instead of beside it. */
+const HOME_WIDE = 900;
+const VIDEO_WIDE = 1180;
+
+function useWidth(): number {
+  const [w, setW] = useState(() => window.innerWidth);
+  useEffect(() => {
+    const on = () => setW(window.innerWidth);
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, []);
+  return w;
+}
+
+/** One app shell, the way a chat app is built: your videos on the side, and
+ * beside them either the opening screen or one video with its own chat. */
 export default function App() {
   const [lang, setLangState] = useState<Lang>(initialLang);
   const [snap, setSnap] = useState<Snapshot | null>(null);
-  const [startAt, setStartAt] = useState(0);
-  /** A panel the editor opens right away, chosen on Home. */
-  const [startPanel, setStartPanel] = useState<"stage3d" | undefined>(undefined);
+  /** What the open video starts with; `n` makes every opening a fresh editor. */
+  const [opened, setOpened] = useState<OpenWith & { n: number }>({ n: 0 });
+  const [home, setHome] = useState<{ n: number; first?: string }>({ n: 0 });
   const [loaded, setLoaded] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
+  const [view, setViewState] = useState<View>(savedView);
+  const [locked, setLocked] = useState(false);
+  const [elsewhere, setElsewhere] = useState<{ name: string; go: () => void } | null>(null);
+
+  const setView = useCallback((v: View) => {
+    setViewState(v);
+    saveView(v);
+  }, []);
 
   const setLang = useCallback((l: Lang) => {
     setLangState(l);
@@ -59,6 +87,61 @@ export default function App() {
       .finally(() => setLoaded(true));
   }, [fail]);
 
+  // The side list: read again whenever a video opens, closes, is renamed or
+  // saved (its length and place change), or arrives from another device.
+  const savedRef = useRef(0);
+  if (snap && !snap.dirty) savedRef.current = snap.revision;
+  const saved = savedRef.current;
+  useEffect(() => {
+    let live = true;
+    const load = () =>
+      api.listProjects().then(
+        (all) => live && setProjects(all),
+        (e) => {
+          if (!live) return;
+          setProjects((old) => old ?? []);
+          fail(e);
+        },
+      );
+    load();
+    const off = listen("sync-changed", load);
+    return () => {
+      live = false;
+      off.then((f) => f());
+    };
+  }, [openPath, saved, fail]);
+
+  // The side list lies beside the page when there is room, over it otherwise.
+  const width = useWidth();
+  const over = document.documentElement.classList.contains("phone") || width < (snap ? VIDEO_WIDE : HOME_WIDE);
+  const [docked, setDocked] = useState(() => {
+    try {
+      return localStorage.getItem(SIDE_KEY) !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const [drawer, setDrawer] = useState(false);
+  useEffect(() => setDrawer(false), [over, openPath]);
+  const sideOpen = over ? drawer : docked;
+  const setSide = (open: boolean) => {
+    if (over) return setDrawer(open);
+    setDocked(open);
+    try {
+      localStorage.setItem(SIDE_KEY, open ? "1" : "0");
+    } catch {
+      /* storage unavailable */
+    }
+  };
+
+  const open = useCallback((s: Snapshot, w: OpenWith = {}) => {
+    setOpened((o) => ({ ...w, n: o.n + 1 }));
+    // A message carried to the opening screen is used up.
+    setHome((h) => ({ n: h.n + 1 }));
+    setSnap(s);
+  }, []);
+
+  /** Closes the open video, which saves it. */
   async function close() {
     try {
       await api.closeProject();
@@ -66,24 +149,81 @@ export default function App() {
       fail(e);
     }
     setSnap(null);
+    setLocked(false);
   }
+
+  async function goHome(first?: string) {
+    setDrawer(false);
+    if (snap) await close();
+    setHome((h) => ({ n: h.n + 1, first }));
+  }
+
+  /** Opens a video, first asking if another device has it open right now. */
+  async function openVideo(path: string, at?: number) {
+    const go = async () => {
+      setElsewhere(null);
+      setDrawer(false);
+      setLoaded(false);
+      try {
+        if (snap) await close();
+        open(await api.openProject(path), { at });
+      } catch (e) {
+        fail(e);
+      } finally {
+        setLoaded(true);
+      }
+    };
+    const name = await api.syncOpenElsewhere(path).catch(() => null);
+    if (name) setElsewhere({ name, go });
+    else await go();
+  }
+
+  // Editing by hand takes the whole window.
+  const showSide = !(snap && view === "studio");
 
   return (
     <LangContext.Provider value={{ lang, setLang }}>
-      {!loaded ? (
-        <div className="loading" aria-label="Qassa"><Mark size={72} /></div>
-      ) : snap ? (
-        <Editor snap={snap} startAt={startAt} startPanel={startPanel} onSnap={setSnap} onClose={close} onError={fail} />
-      ) : (
-        <Home
-          onOpen={(s, at, panel) => {
-            setStartAt(at ?? 0);
-            setStartPanel(panel);
-            setSnap(s);
-          }}
-          onError={fail}
-        />
-      )}
+      <div className="shell">
+        {showSide && (
+          <Sidebar
+            open={sideOpen}
+            over={over}
+            projects={projects}
+            current={openPath}
+            locked={locked}
+            onClose={() => setSide(false)}
+            onNew={() => goHome()}
+            onOpenVideo={openVideo}
+            onError={fail}
+          />
+        )}
+        <div className="shell-main">
+          {!loaded ? (
+            <div className="loading" aria-label="Qassa"><Mark size={72} /></div>
+          ) : snap ? (
+            <Editor
+              key={opened.n}
+              snap={snap}
+              startAt={opened.at}
+              startPanel={opened.panel}
+              startAsk={opened.ask}
+              startSaid={opened.said}
+              view={view}
+              onView={setView}
+              sideOpen={sideOpen}
+              onSide={() => setSide(true)}
+              onSnap={setSnap}
+              onClose={close}
+              onNewVideo={goHome}
+              onBusy={setLocked}
+              onError={fail}
+            />
+          ) : (
+            <Home key={home.n} first={home.first} projects={projects} sideOpen={sideOpen} onSide={() => setSide(true)} onOpen={open} onOpenVideo={openVideo} onError={fail} />
+          )}
+        </div>
+      </div>
+      {elsewhere && <OpenElsewhere name={elsewhere.name} onOpen={elsewhere.go} onCancel={() => setElsewhere(null)} />}
       <JoinRequest />
       {message && (
         <div className="toast toast-error" role="alert">

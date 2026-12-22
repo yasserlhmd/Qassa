@@ -76,7 +76,42 @@ editors (CapCut, InShot) became the default for beginners. Sources are at the en
     first lines, puts the rest in More options, and adds a plain-words hint. A new
     one-time setting goes in Settings. No technical words in the visible layer.
 
+## Chat first (2026-12-22)
+
+Qassa opens like a coding assistant, not like an editor: one message box, "What are we
+making?", and nothing else to learn. Making a video is a conversation; the tools are
+still all there, one click away.
+
+- **One video is one chat.** The side list holds the videos, newest first, with **New
+  video** on top, search in what was said, and Settings at the bottom. Opening a video
+  brings its conversation back (`src/chatStore.ts`, kept on the device only, the last 40
+  messages of the last 60 videos). On a phone or a narrow window the list is a drawer.
+- **The opening screen** has the message box, four example requests, and the last videos.
+  The **+** in the box adds clips and holds the other ways to start (From an idea, No
+  filming, Make an ad, Teleprompter, New episode, Coming up, an empty video). Clips
+  dropped on the page wait in the box as chips until the message says what to do.
+- **What a message means** is read by plain word rules, English and Arabic, at once and
+  with no model (`src/intent.ts`): an edit, a new video from an idea, a maker, opening a
+  video, a complaint to look into, or just talk. An edit without clips asks for the clips
+  and runs when they arrive. An idea becomes a short chat: make it for me or I'll film it,
+  a few questions (each can be skipped; the points of the script are suggested by an AI when one is ready, or asked for first), the script as a card to change, then the video.
+- **A video opens as a chat beside the picture** (`data-view="chat"`): conversation on one
+  side, the picture, Play and a slim timeline on the other. On a phone the picture stays
+  on top and the chat is under it. **Edit by hand** switches to every tool ("Where things
+  live" below) and **Chat** switches back; Qassa remembers which one is preferred.
+- **The box works like the ones people know:** Enter sends, Shift+Enter makes a new line,
+  **/** lists everything Qassa can do, and the
+  send button becomes Stop while it works. "yes", "undo" and "play" work as words.
+- **Every answer ends somewhere:** what was done and checked, Undo all, choices that fit
+  the step (another mood, another look), and up to three things worth doing next.
+- **Plan first** is where it starts; **Just do it** runs at once. **Find a problem** looks
+  into a complaint.
+- Every ready-made request (`src/slashRequests.json`) is tested against the planner in
+  both languages, so a button never asks for something Qassa does not understand.
+
 ## Where things live (2026-12 layout)
+
+This is the **Edit by hand** view.
 
 Every tool has exactly one place, chosen by the job an editor is doing for a client,
 in the order a video is made (`src/toolsMath.ts`, tested in `__tests__/tools.test.ts`):
@@ -101,12 +136,10 @@ in the order a video is made (`src/toolsMath.ts`, tested in `__tests__/tools.tes
 - Opening a panel from anywhere (Next step, Ask Qassa) switches the rail to its job, so
   people learn where a tool lives by using it. The ⋯ menu keeps only view tools
   (full screen, keyboard shortcuts).
-- **Home** asks what people have, not which feature they want: "I have footage" (Edit
-  my clips, Film with a teleprompter) or "No footage yet" (From an idea, No filming,
-  Make an ad, New episode). Then their videos, then Coming up. Search sits in the top
-  bar. "What is it for?" offers seven client jobs (talking short, YouTube lesson, vlog,
-  quote, podcast clip, product promo, event or wedding film), each setting size and
-  captions; plain sizes come after.
+- **Starting** a video is the opening chat (see "Chat first"). "What is it for?" (an empty
+  video) offers seven client jobs (talking short, YouTube lesson, vlog, quote, podcast
+  clip, product promo, event or wedding film), each setting size and captions; plain sizes
+  come after.
 
 ### Beginners (people who know nothing about editing)
 

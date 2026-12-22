@@ -1,8 +1,9 @@
 // The browser version, end to end, in a real Chromium: the built web app
 // (pnpm build:web after scripts/build-web.sh) with the Rust engine in
 // WebAssembly. Starts a video, adds a clip, checks the preview really
-// draws it, undoes, exports an MP4 with WebCodecs, and finds the video
-// again after a reload. Needs Playwright and ffmpeg (to make the clip).
+// draws it, edits it by asking in the chat, undoes, exports an MP4 with
+// WebCodecs, and finds the video and its chat again after a reload. Then
+// makes a whole video from one sentence. Needs Playwright and ffmpeg (to make the clip).
 import { createServer } from "node:http";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
@@ -61,7 +62,7 @@ after(async () => {
 /** How colourful the preview is: 0 for a black or empty picture. */
 function colourOf(page) {
   return page.evaluate(() => {
-    const c = document.querySelector("canvas");
+    const c = document.querySelector(".preview-canvas");
     if (!c || !c.width) return 0;
     const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
     let lit = 0;
@@ -82,7 +83,7 @@ test("make, edit, export and reopen a video in the browser", { skip, timeout: 30
   await page.goto(base);
 
   // Home, marked as a preview, with the heavy AI left to the desktop app.
-  await page.getByTestId("new-video").waitFor();
+  await page.getByText("What are we making?").waitFor();
   assert.ok(await page.getByText("Browser preview").isVisible());
   await page.getByRole("button", { name: "Settings" }).click();
   assert.equal(await page.getByText("Your voice", { exact: true }).count(), 0);
@@ -90,11 +91,12 @@ test("make, edit, export and reopen a video in the browser", { skip, timeout: 30
   await page.keyboard.press("Escape");
 
   // A new wide video, and a clip from the file picker.
+  await page.getByTestId("composer-add").click();
   await page.getByTestId("new-video").click();
   await page.getByText("YouTube", { exact: true }).click();
   // The button is disabled while the new video is still being set up; a
   // click on it then does nothing, so wait until it can be pressed.
-  const add = page.locator("button.empty:not([disabled])");
+  const add = page.locator('[data-testid="say-add-clips"]:not([disabled])');
   await add.waitFor();
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), add.click()]);
   await chooser.setFiles(clip);
@@ -110,6 +112,24 @@ test("make, edit, export and reopen a video in the browser", { skip, timeout: 30
   await page.waitForFunction(() => !document.body.innerText.includes("bars.webm"));
   await page.keyboard.press("Control+Shift+z");
   await page.getByText("bars.webm").first().waitFor();
+
+  // Asking in the chat: a plan first, "yes" runs it, and it is really done.
+  const ask = page.getByTestId("chat-input");
+  await ask.fill("Make it vertical and add calm music, then add captions");
+  await ask.press("Enter");
+  await page.getByTestId("plan-run").waitFor();
+  assert.deepEqual(await page.getByTestId("chat-step").evaluateAll((l) => l.map((e) => e.dataset.tool).sort()), ["music", "vertical"]);
+  // What the browser cannot do yet is said, not skipped in silence.
+  assert.match(await page.locator(".chat-turn").last().innerText(), /desktop app/i);
+  await ask.fill("yes");
+  await ask.press("Enter");
+  await page.getByTestId("chat-undo-all").waitFor({ timeout: 60_000 });
+  assert.deepEqual(await page.getByTestId("chat-step").evaluateAll((l) => l.map((e) => e.dataset.status)), ["done", "done"]);
+  await page.waitForTimeout(500);
+  const shape = await page.evaluate(() => { const c = document.querySelector(".preview-canvas"); return c.height / c.width; });
+  assert.ok(shape > 1.5, `the picture is tall now (${shape})`);
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "web-chat.png") });
+  assert.ok((await colourOf(page)) > 0.3, "and still shows the clip");
 
   // Export: an MP4 made by the browser's encoder, downloaded.
   const download = page.waitForEvent("download", { timeout: 240_000 });
@@ -127,8 +147,46 @@ test("make, edit, export and reopen a video in the browser", { skip, timeout: 30
   // Kept in the browser: after a reload the video is in "My videos".
   await page.reload();
   await page.getByText("My videos").first().waitFor();
-  await page.getByText("My video", { exact: true }).first().waitFor();
+  await page.locator(".project-card", { hasText: "My video" }).first().click();
+  // ... with its conversation.
+  await page.getByText("Make it vertical and add calm music, then add captions").first().waitFor();
 
   assert.deepEqual(errors.filter((e) => !/favicon|Failed to load resource/.test(e)), []);
   await ctx.close();
 });
+
+for (const [lang, idea, points] of [
+  ["en", "Make a video about 3 tips for better sleep", "Sleep at the same time, no phone in bed, and a dark room"],
+  ["ar", "سوي فيديو عن 3 نصائح لنوم أفضل", "النوم في وقت ثابت، بدون جوال في السرير، غرفة مظلمة"],
+]) {
+  test(`one sentence becomes a video, with no clips and no key (${lang})`, { skip, timeout: 120_000 }, async () => {
+    const ctx = await browser.newContext({ ...playwright.devices["Pixel 7"] });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    await page.addInitScript((l) => localStorage.setItem("qassa.lang", l), lang);
+    await page.goto(base);
+    await page.getByTestId("chat-input").fill(idea);
+    await page.getByTestId("chat-send").click();
+    await page.getByTestId("idea-chat-make").click();
+    // The points first, on one line; then "enough" goes straight to the script.
+    await page.locator('[data-question="points"]').waitFor();
+    await page.getByTestId("chat-input").fill(points);
+    await page.getByTestId("chat-send").click();
+    await page.getByTestId("idea-chat-enough").click();
+    const script = page.getByTestId("script-card");
+    await script.waitFor({ timeout: 20_000 });
+    if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `web-script-${lang}.png`), scale: "css" });
+    const lines = await page.getByTestId("script-line").evaluateAll((l) => l.map((x) => x.value));
+    assert.ok(!lines.some((l) => l.includes("[")), `nothing left to fill in: ${lines.join(" | ")}`);
+    assert.ok(lines.length >= 5, lines.join(" | "));
+    await page.getByTestId("vibe-make").click();
+    await page.getByTestId("play").waitFor({ timeout: 60_000 });
+    await page.waitForTimeout(1500);
+    const drawn = await page.evaluate(() => { const c = document.querySelector(".preview-canvas"); return new Set(c.getContext("2d").getImageData(0, 0, c.width, c.height).data.filter((_, i) => i % 4 === 0)).size; });
+    assert.ok(drawn > 10, "the first card is drawn");
+    if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `web-made-${lang}.png`), scale: "css" });
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+}

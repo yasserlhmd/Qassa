@@ -34,6 +34,21 @@ fn diagnose(app: &AppHandle, symptom: &str) -> Topics {
     }
 }
 
+/// Points for a video about `topic`, written by the AI that is ready here.
+/// Empty when there is none: the chat then asks the person for theirs.
+#[tauri::command]
+pub async fn idea_points_for(app: AppHandle, topic: String, arabic: bool) -> Result<Vec<String>, String> {
+    let topic: String = topic.chars().take(300).collect();
+    tauri::async_runtime::spawn_blocking(move || {
+        if crate::shorts::fake() {
+            return Vec::new();
+        }
+        thinker(&app).and_then(|t| t.points(&topic, arabic, &mut |_| true).ok()).unwrap_or_default()
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
 /// The person's own service, else the built-in model if it is downloaded.
 fn thinker(app: &AppHandle) -> Option<Thinker> {
     if let Some(remote) = crate::models::own_service(app) {

@@ -1,17 +1,4 @@
 /* Ask Qassa: modes, the live checklist and its helpers. */
-.chat-modes {
-  display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
-  margin: 4px 16px 0; padding: 4px; border-radius: 12px; background: var(--surface-2);
-}
-.chat-mode {
-  position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px;
-  padding: 6px 4px; border-radius: 9px; background: transparent; color: var(--muted); font-weight: 600;
-}
-.chat-mode:not(:disabled):hover { color: var(--text); }
-.chat-mode.active { background: var(--surface-3); color: var(--text); box-shadow: 0 1px 0 rgb(0 0 0 / 0.25); }
-.chat-mode-badge { font-size: 10px; font-weight: 600; color: var(--accent); letter-spacing: 0.02em; }
-.chat-mode-hint { margin: 6px 16px 0; font-size: 12px; line-height: 1.45; color: var(--muted); min-height: 2.9em; }
-
 .board { display: flex; flex-direction: column; gap: 8px; width: 100%; }
 .board-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .board-helpers { font-size: 11px; color: var(--muted); cursor: help; }

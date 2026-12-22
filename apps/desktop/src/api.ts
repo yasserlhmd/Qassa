@@ -231,6 +231,11 @@ export const api = {
   seriesDelete: (id: string) => invoke<{ list: Series[] }>("series_delete", { id }).then((s) => s.list),
   /** Makes and opens episode `number` of a series; an empty title is "Episode N". */
   seriesNewEpisode: (id: string, number: number, title: string) => invoke<Snapshot>("series_new_episode", { id, number, title }),
+  /** The frame of a new video, once its clips say which way they were filmed. */
+  setShape: (snap: Snapshot, shape: VideoFormat) => {
+    const [width, height] = shape === "landscape" ? [1920, 1080] : shape === "square" ? [1080, 1080] : [1080, 1920];
+    return invoke<Snapshot>("execute", { command: { command: "reframe", settings: { ...snap.timeline.settings, width, height }, framing: [] } });
+  },
   renameProject: (name: string) => invoke<Snapshot>("rename_project", { name }),
   closeProject: () => invoke<Snapshot>("close_project"),
   exportPath: () => invoke<string>("export_path"),
@@ -452,6 +457,8 @@ export interface IdeaTextVideo { cards: IdeaCard[]; voice: string | null; speed:
 export const ideaApi = {
   questions: (brief: IdeaBrief, lang: AdLang) => invoke<AdQuestion[]>("idea_questions_for", { brief, lang }),
   answer: (brief: IdeaBrief, id: string, value: string) => invoke<IdeaBrief>("idea_answer_for", { brief, id, value }),
+  /** Points suggested by the AI on this device (or the person's own service); none when there is no AI ready. */
+  points: (topic: string, arabic: boolean) => invoke<string[]>("idea_points_for", { topic, arabic }),
   plan: (brief: IdeaBrief, lang: AdLang) => invoke<IdeaPlan>("idea_plan_for", { brief, lang }),
   check: (brief: IdeaBrief, script: AdScript) => invoke<AdIssue[]>("idea_check_for", { brief, script }),
   /** A text-and-voice draft on the open project, one undo step ("idea-voice-read" while reading). */

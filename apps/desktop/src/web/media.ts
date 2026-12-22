@@ -12,6 +12,8 @@ export const TICKS = 705_600_000;
 export const RATE = 48_000;
 /** Pictures larger than this (long side) are scaled down when handed over. */
 const MOST = 1920;
+/** Pictures for a check: small, because a check keeps many at once. */
+const CHECK_MOST = 360;
 
 const IMAGE = /\.(png|jpe?g|webp|bmp|gif|avif)$/i;
 const AUDIO = /\.(mp3|wav|m4a|aac|ogg|oga|opus|flac|weba)$/i;
@@ -164,13 +166,13 @@ function surface(w: number, h: number): CanvasRenderingContext2D | OffscreenCanv
   return canvas.getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D;
 }
 
-function fitted(w: number, h: number): [number, number] {
-  const s = Math.min(1, MOST / Math.max(w, h, 1));
+function fitted(w: number, h: number, most: number): [number, number] {
+  const s = Math.min(1, most / Math.max(w, h, 1));
   return [Math.max(2, Math.round(w * s)), Math.max(2, Math.round(h * s))];
 }
 
-function hand(engine: Engine, path: string, ticks: number, picture: CanvasImageSource, w0: number, h0: number): void {
-  const [w, h] = fitted(w0, h0);
+function hand(engine: Engine, path: string, ticks: number, picture: CanvasImageSource, w0: number, h0: number, most = MOST): void {
+  const [w, h] = fitted(w0, h0, most);
   const ctx = surface(w, h);
   ctx.drawImage(picture, 0, 0, w, h);
   const data = ctx.getImageData(0, 0, w, h).data;
@@ -211,4 +213,31 @@ export function grab(engine: Engine, path: string, ticks: number): Promise<void>
   });
   src.busy = job.catch(() => {});
   return job;
+}
+
+/** A second player for the video at `path`, giving small pictures to its
+ * copy in the engine. Null when it is not a video. */
+export async function openPictures(engine: Engine, path: string, copy: string): Promise<{ grab(ticks: number): Promise<void>; close(): void } | null> {
+  const src = sources.get(path);
+  if (!src?.video) return null;
+  const el = document.createElement("video");
+  el.preload = "auto";
+  el.muted = true;
+  el.playsInline = true;
+  el.src = src.url;
+  await once(el, "loadeddata");
+  return {
+    async grab(ticks) {
+      const want = Math.min(Math.max(0, ticks / TICKS), Math.max(0, src.duration - 0.001));
+      if (Math.abs(el.currentTime - want) > 0.001) {
+        el.currentTime = want;
+        await once(el, "seeked").catch(() => {});
+      }
+      hand(engine, copy, ticks, el, src.width, src.height, CHECK_MOST);
+    },
+    close() {
+      el.removeAttribute("src");
+      el.load();
+    },
+  };
 }

@@ -331,3 +331,46 @@ export const EffectsIcon = (p: { size?: number }) => (
     <circle cx="12" cy="11" r="2" />
   </Svg>
 );
+
+/* Chat-first screens */
+export const SendIcon = (p: { size?: number }) => (
+  <Svg size={p.size}>
+    <path d="M12 19V5M6 11l6-6 6 6" />
+  </Svg>
+);
+export const StopIcon = (p: { size?: number }) => (
+  <Svg size={p.size}>
+    <rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" />
+  </Svg>
+);
+export const MenuIcon = (p: { size?: number }) => (
+  <Svg size={p.size}>
+    <rect x="3" y="4.5" width="18" height="15" rx="3" />
+    <path d="M9 4.5v15" />
+  </Svg>
+);
+export const NewChatIcon = (p: { size?: number }) => (
+  <Svg size={p.size}>
+    <path d="M12 4H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-5" />
+    <path d="M18.4 3.6a1.8 1.8 0 0 1 2.5 2.5L13 14l-3.4.9.9-3.4z" />
+  </Svg>
+);
+export const GearIcon = (p: { size?: number }) => (
+  <Svg size={p.size}>
+    <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+    <circle cx="15" cy="7" r="2" />
+    <circle cx="9" cy="17" r="2" />
+  </Svg>
+);
+export const ToolsIcon = (p: { size?: number }) => (
+  <Svg size={p.size}>
+    <path d="M4 6h16M4 12h10M4 18h13" />
+    <circle cx="17.5" cy="12" r="2" />
+  </Svg>
+);
+export const CalendarIcon = (p: { size?: number }) => (
+  <Svg size={p.size}>
+    <rect x="4" y="5" width="16" height="15" rx="3" />
+    <path d="M4 10h16M9 3v4M15 3v4" />
+  </Svg>
+);

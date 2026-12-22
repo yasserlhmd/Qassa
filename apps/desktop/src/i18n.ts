@@ -6,6 +6,7 @@ import { arStage, enStage } from "./i18nStage";
 import { arPro, enPro } from "./i18nPro";
 import { arAdvanced, enAdvanced } from "./i18nAdvanced";
 import { arWorkspace, enWorkspace } from "./i18nWorkspace";
+import { arVibe, enVibe } from "./i18nVibe";
 
 export type Lang = "en" | "ar";
 
@@ -15,6 +16,7 @@ const en = {
   ...enPro,
   ...enAdvanced,
   ...enWorkspace,
+  ...enVibe,
   appTagline: "Make videos people want to watch",
   myVideos: "My videos",
   newVideo: "New video",
@@ -1959,6 +1961,7 @@ const ar: Record<Key, string> = {
   ...arPro,
   ...arAdvanced,
   ...arWorkspace,
+  ...arVibe,
   appTagline: "اصنع فيديوهات يحب الناس مشاهدتها",
   myVideos: "فيديوهاتي",
   newVideo: "فيديو جديد",

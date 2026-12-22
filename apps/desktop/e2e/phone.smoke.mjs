@@ -58,14 +58,47 @@ async function fitsThePhone(page, name) {
 for (const lang of ["en", "ar"]) {
   test(`Home fits a phone (${lang})`, { skip }, async () => {
     const { ctx, page, errors } = await open("home", lang);
-    await page.getByTestId("new-video").waitFor();
+    await page.locator("#start-title").waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.dir), lang === "ar" ? "rtl" : "ltr");
     await fitsThePhone(page, `home-${lang}`);
-    // Two videos side by side in the grid.
-    const cards = await page.locator(".project-card").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width));
-    assert.ok(cards.every((w) => w < 220), "cards share the width");
+    // The message box is in sight, and its + menu is a bottom sheet.
+    const height = await page.evaluate(() => window.innerHeight);
+    const box = await page.getByTestId("composer").boundingBox();
+    assert.ok(box.y >= 0 && box.y + box.height <= height, "the message box is on screen");
+    await page.getByTestId("composer-add").click();
+    await page.getByTestId("new-video").waitFor();
+    await fitsThePhone(page, `home-add-${lang}`);
+    await page.keyboard.press("Escape");
+    // The videos wait in the side list, which closes again.
+    await page.getByTestId("side-open").click();
+    assert.equal(await page.locator(".project-card").count(), 2);
+    await page.waitForTimeout(300);
+    await fitsThePhone(page, `home-side-${lang}`);
+    await page.getByTestId("side-close").click();
     assert.deepEqual(errors, []);
     await ctx.close();
+  });
+
+  test(`a video and its chat fit a phone (${lang})`, { skip }, async () => {
+    for (const device of ["Pixel 7", "Pixel 7 landscape"]) {
+      const { ctx, page, errors } = await open("chat", lang, device);
+      await page.getByTestId("play").waitFor();
+      await fitsThePhone(page, `chat-${lang}-${device.includes("land") ? "wide" : "tall"}`);
+      const at = async (l) => l.evaluate((e) => e.getBoundingClientRect().toJSON());
+      const { w, h } = await page.evaluate(() => ({ w: innerWidth, h: innerHeight }));
+      for (const [name, l] of [["picture", page.locator(".canvas-area")], ["message box", page.getByTestId("composer")], ["Export", page.getByTestId("export")]]) {
+        const b = await at(l.first());
+        assert.ok(b.width > 60 && b.height > 30 && b.left >= -1 && b.right <= w + 1 && b.top >= -1 && b.bottom <= h + 1, `${device}: the ${name} is on screen (${JSON.stringify(b)})`);
+      }
+      assert.equal(await page.locator(".rail").isVisible(), false, "no tool buttons in the chat view");
+      await page.getByTestId("chat-input").fill("/");
+      await page.getByTestId("slash-menu").waitFor();
+      await page.getByTestId("chat-input").fill("");
+      await page.getByTestId("to-studio").click();
+      await page.locator(".rail").waitFor();
+      assert.deepEqual(errors, []);
+      await ctx.close();
+    }
   });
 
   test(`the editor has a bottom toolbar and bottom sheets (${lang})`, { skip }, async () => {
@@ -110,7 +143,8 @@ for (const lang of ["en", "ar"]) {
     // "Add clips" opens Photos; "From Files" sits next to it for sound and the rest.
     await page.getByTestId("add-from-files").waitFor();
     await page.getByTestId("back").click();
-    await page.getByTestId("new-video").waitFor();
+    await page.locator("#start-title").waitFor();
+    await page.getByTestId("side-open").click();
     await page.getByTestId("home-settings").click();
     await page.getByTestId("home-sync").click();
     const note = page.getByTestId("sync-ios-open");

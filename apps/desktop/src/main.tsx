@@ -5,6 +5,7 @@ import App from "./App";
 import "./styles.css";
 import "./phone.css";
 import "./workspace.css";
+import "./vibe.css";
 import { markPhone } from "./platform";
 import { keepPopsOnScreen } from "./popFit";
 

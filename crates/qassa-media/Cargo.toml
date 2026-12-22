@@ -21,5 +21,8 @@ ffmpeg-next = "9"
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
 ffmpeg-next = { version = "9", features = ["static"] }
 
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen-test = "0.3"
+
 [lints]
 workspace = true

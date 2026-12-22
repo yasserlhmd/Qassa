@@ -102,7 +102,7 @@ Arabic is a first-class language in Qassa: the whole app switches to right-to-le
 > ⚠️ **Not yet verified:** caption accuracy for different Arabic dialects. Please tell us how it works for yours.
 
 ### How do I switch the app language?
-Click **العربية** / **English** at the top right of the home screen.
+Click **العربية** / **English** at the bottom of the side list.
 
 ---
 

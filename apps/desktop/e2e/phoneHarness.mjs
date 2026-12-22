@@ -57,10 +57,11 @@ export function editorSnapshot() {
 }
 
 /** Stands in for the Rust side: every command answers, most with nothing. */
-export function fakeTauri({ snapshot, lang }) {
+export function fakeTauri({ snapshot, lang, view }) {
   try {
     localStorage.setItem("qassa.lang", lang);
     localStorage.setItem("qassa.tips.done", "1");
+    if (view) localStorage.setItem("qassa.view", view);
   } catch {
     /* no storage */
   }
@@ -68,8 +69,8 @@ export function fakeTauri({ snapshot, lang }) {
   const answers = {
     get_project: snapshot,
     list_projects: [
-      { path: "/phone/Qassa/Trip.qassa", name: "Trip", modified: Date.now() / 1000, duration: 30 * 705_600_000, format: "vertical" },
-      { path: "/phone/Qassa/Recipe.qassa", name: "Recipe", modified: Date.now() / 1000 - 3600, duration: 12 * 705_600_000, format: "vertical" },
+      { path: "/phone/Qassa/Trip.qassa", name: "Trip", modified: Date.now(), duration: 30 * 705_600_000, format: "vertical" },
+      { path: "/phone/Qassa/Recipe.qassa", name: "Recipe", modified: Date.now() - 3_600_000, duration: 12 * 705_600_000, format: "vertical" },
     ],
     autosave: snapshot,
     sync_status: null,
@@ -101,6 +102,7 @@ export function fakeTauri({ snapshot, lang }) {
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
 }
 
+/** `mode`: "home", "chat" (a video with its chat) or "editor" (every tool by hand). */
 export async function open(browser, base, mode, lang, device = "Pixel 7") {
   // Playwright's Chromium cannot pretend to be Safari, but an iPhone's
   // screen, touch and user agent are what the layout looks at.
@@ -109,7 +111,7 @@ export async function open(browser, base, mode, lang, device = "Pixel 7") {
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
-  await page.addInitScript(fakeTauri, { snapshot: mode === "editor" ? editorSnapshot() : { ...editorSnapshot(), projectPath: null }, lang });
+  await page.addInitScript(fakeTauri, { snapshot: mode === "home" ? { ...editorSnapshot(), projectPath: null } : editorSnapshot(), lang, view: mode === "editor" ? "studio" : "chat" });
   await page.goto(base);
   return { ctx, page, errors };
 }

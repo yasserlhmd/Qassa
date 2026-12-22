@@ -18,13 +18,6 @@ html.phone input[type="range"] { min-height: 32px; }
 html.phone input:not([type="range"]):not([type="checkbox"]):not([type="radio"]), html.phone textarea, html.phone select { font-size: 16px; }
 html.phone kbd { display: none; }
 
-/* ---------- Home ---------- */
-html.phone .home { padding: max(env(safe-area-inset-top), 24px) 16px max(env(safe-area-inset-bottom), 24px); }
-html.phone .home-top { flex-direction: column; gap: 12px; margin-bottom: 16px; }
-html.phone .home-actions { justify-content: flex-start; }
-html.phone .home-search { width: 100%; box-sizing: border-box; }
-html.phone .project-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-
 /* ---------- Editor ---------- */
 html.phone .app { box-sizing: border-box; padding-top: max(env(safe-area-inset-top), 24px); padding-bottom: env(safe-area-inset-bottom); }
 html.phone .toolbar { padding: 4px 8px; gap: 4px; overflow-x: auto; scrollbar-width: none; }

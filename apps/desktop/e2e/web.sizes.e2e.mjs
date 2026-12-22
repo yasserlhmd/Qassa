@@ -119,6 +119,10 @@ for (const [size, spec] of SIZES) {
     await note.waitFor();
     await note.click();
 
+    await reachable(page, page.getByTestId("composer"), "the message box", size);
+    await reachable(page, page.getByTestId("composer-add"), "the + button", size);
+    await noSideScroll(page, size, "opening screen");
+    await page.getByTestId("composer-add").click();
     const newVideo = page.getByTestId("new-video");
     await reachable(page, newVideo, "New video", size);
     await noSideScroll(page, size, "home screen");
@@ -127,11 +131,18 @@ for (const [size, spec] of SIZES) {
     await reachable(page, youtube, "the YouTube format", size);
     await youtube.click();
 
-    const add = page.locator("button.empty:not([disabled])");
+    const add = page.locator('[data-testid="say-add-clips"]:not([disabled])');
     await reachable(page, add, "Add clips", size);
     const [chooser] = await Promise.all([page.waitForEvent("filechooser"), add.click()]);
     await chooser.setFiles(clip);
-    await page.getByText("bars.webm").first().waitFor({ timeout: 30_000 });
+    await page.locator(".app:not([data-empty])").waitFor({ timeout: 30_000 });
+    await noSideScroll(page, size, "video and its chat");
+    await reachable(page, page.getByTestId("composer"), "the message box beside the video", size);
+    // Every tool by hand, and back to the chat.
+    const byHand = page.getByTestId("to-studio");
+    await reachable(page, byHand, "Edit by hand", size);
+    await byHand.click();
+    await page.getByText("bars.webm").first().waitFor();
     await noSideScroll(page, size, "editor");
 
     const next = page.getByTestId("next-step-go");
@@ -144,7 +155,11 @@ for (const [size, spec] of SIZES) {
       await reachable(page, closeCheck, "the clip check's close button", size);
       await closeCheck.click();
     }
-    await reachable(page, page.locator("canvas").first(), "the preview", size);
+    await reachable(page, page.locator(".preview-canvas").first(), "the preview", size);
+    const toChat = page.getByTestId("to-chat");
+    await reachable(page, toChat, "Chat", size);
+    await toChat.click();
+    await reachable(page, page.locator(".preview-canvas").first(), "the preview beside the chat", size);
     const exportButton = page.getByRole("button", { name: w.export, exact: true });
     await reachable(page, exportButton, "Export", size);
     await exportButton.click();

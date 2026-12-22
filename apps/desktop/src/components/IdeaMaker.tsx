@@ -11,12 +11,11 @@ import { Prompter } from "./Prompter";
 import { beatSeconds, finalScript, makeDraft, num, shotFor, sizeText, sortIssues, type AdIssue, type AdQuestion, type BeatKind } from "../adsMath";
 import { offered as deviceOffers } from "../platform";
 import { CALM, cssFade } from "../sceneMath";
-import { draftName, ideaBrief, ideaErrorCode, startVoice, textCards, voicesFor, wayFor, type IdeaBrief, type IdeaPlan, type IdeaVoice, type IdeaWay } from "../ideaMath";
+import { IDEA_BEAT_KEYS, draftName, ideaBrief, ideaErrorCode, startVoice, textCards, voicesFor, wayFor, type IdeaBrief, type IdeaPlan, type IdeaVoice, type IdeaWay } from "../ideaMath";
 
 const STEPS = ["idea", "questions", "plan", "make"] as const;
 type Step = (typeof STEPS)[number];
 const STEP_KEYS: Record<Step, Key> = { idea: "ideaStepIdea", questions: "ideaStepQuestions", plan: "ideaStepPlan", make: "ideaStepMake" };
-const BEAT_KEYS: Record<BeatKind, Key> = { hook: "adBeatHook", problem: "adBeatProblem", fix: "adBeatFix", proof: "adBeatProof", cta: "adBeatCta" };
 const VOICE_KEYS: Record<IdeaVoice, Key> = { face: "ideaFace", voiceOnly: "ideaVoiceOnly", textOnly: "ideaTextOnly" };
 // The same calm fades as the no-filming scenes (sceneMath), in the engine's order.
 const BACKGROUNDS = CALM.map(cssFade);
@@ -88,7 +87,7 @@ export function IdeaMaker(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
   const baseScript = angle?.scripts.find((s) => s.seconds === length) ?? angle?.scripts[0] ?? null;
   const editKey = `${angle?.id}:${baseScript?.seconds}`;
   const script = useMemo(() => (baseScript ? finalScript(baseScript, hook, edits[editKey] ?? {}) : null), [baseScript, hook, edits, editKey]);
-  const beatLabels = useMemo(() => Object.fromEntries(Object.entries(BEAT_KEYS).map(([k, key]) => [k, t(key)])) as Record<BeatKind, string>, [t]);
+  const beatLabels = useMemo(() => Object.fromEntries(Object.entries(IDEA_BEAT_KEYS).map(([k, key]) => [k, t(key)])) as Record<BeatKind, string>, [t]);
   const scriptLang = plan?.scriptLanguage ?? lang;
   const offered = useMemo(() => voicesFor(voices, scriptLang), [voices, scriptLang]);
   // Piper reads aloud only on a computer (the same as "Read aloud").

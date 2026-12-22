@@ -10,6 +10,7 @@ import * as player from "./player";
 import * as store from "./store";
 import { download, exportVideo } from "./exporter";
 import { pickFiles } from "./dialog";
+import { timelineEnd } from "../types";
 import { WebSession } from "./pkg/qassa_web.js";
 
 type Snap = { timeline: Timeline; projectPath: string | null; dirty: boolean };
@@ -17,6 +18,7 @@ type Timeline = { settings: { width: number; height: number }; assets: Record<st
 
 const S = media.TICKS;
 const EXPORTS = "/browser/exports/";
+const THUMBS = "/browser/thumbs";
 
 const snap = (e: Engine) => e.snapshot() as Snap;
 const ticks = (v: unknown) => Math.round(Number(v ?? 0));
@@ -51,6 +53,23 @@ const SIZES: Record<string, [number, number]> = { vertical: [1080, 1920], landsc
 
 /** Picks out a frame header from engine bytes as the desktop sends them. */
 const buffer = (b: Uint8Array) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+
+/** Files Qassa writes itself (music, card backgrounds). */
+const MADE = "/browser/made/";
+
+/** An engine picture (width, height, RGBA) as a PNG file. */
+async function pngOf(bytes: Uint8Array): Promise<Blob> {
+  const head = new DataView(bytes.buffer, bytes.byteOffset, 8);
+  const canvas = document.createElement("canvas");
+  canvas.width = head.getUint32(0, true);
+  canvas.height = head.getUint32(4, true);
+  const pixels = new Uint8ClampedArray(buffer(bytes) as ArrayBuffer, 8);
+  canvas.getContext("2d")!.putImageData(new ImageData(pixels, canvas.width, canvas.height), 0, 0);
+  return new Promise((done, fail) => canvas.toBlob((b) => (b ? done(b) : fail(new Error("no picture"))), "image/png"));
+}
+
+/** The video's length in seconds. */
+const lengthOf = (tl: Timeline) => timelineEnd(tl as unknown as Parameters<typeof timelineEnd>[0]) / S;
 
 let exporting = false;
 let cancelled = false;
@@ -155,7 +174,7 @@ export const handlers: Record<string, Handler> = {
       } catch {
         /* a damaged project still shows */
       }
-      return { path: p.path, name: p.name, modified: Math.floor(p.modified), duration, width, height, clips };
+      return { path: p.path, name: p.name, modified: Math.floor(p.modified * 1000), duration, width, height, clips };
     });
   },
   async rename_project({ name }) {
@@ -187,7 +206,20 @@ export const handlers: Record<string, Handler> = {
   async project_thumbnail({ path, maxWidth, maxHeight }) {
     const p = await store.getProject(String(path));
     if (!p) throw new Error("missing");
-    // A second engine would double the memory: draw a plain card instead.
+    // The open video draws its own picture (half a second in, when its first
+    // title is up), kept for later. A second engine for the others would
+    // double the memory: without a kept picture they get a plain card.
+    const kept = THUMBS + p.path;
+    const e = await engine();
+    if (snap(e).projectPath === p.path && player.clock() === null && !exporting) {
+      const picture = await e.render(S / 2, Number(maxWidth) || 160, Number(maxHeight) || 160).catch(() => null);
+      if (picture) {
+        await media.keepBlob(kept, new Blob([picture as Uint8Array<ArrayBuffer>]));
+        return buffer(picture);
+      }
+    }
+    const old = await media.fileFor(kept);
+    if (old) return old.arrayBuffer();
     const tl = JSON.parse(p.json);
     const w = Number(maxWidth) || 160;
     const h = Math.round((w * (tl.settings?.height ?? 1920)) / (tl.settings?.width ?? 1080));
@@ -217,6 +249,61 @@ export const handlers: Record<string, Handler> = {
     const e = await engine();
     return JSON.parse(e.session.executeAll(String(label), JSON.stringify(commands ?? []), revision == null ? undefined : Number(revision)));
   },
+  // --- The chat and videos from an idea: the engine's word rules ---
+  async chat_plan({ request }) {
+    return JSON.parse((await engine()).session.chatPlan(String(request ?? "")));
+  },
+  async chat_diagnose({ symptom }) {
+    await engine();
+    return JSON.parse(WebSession.chatDiagnose(String(symptom ?? "")));
+  },
+  /** No language model here: the chat asks for the points. */
+  idea_points_for: () => [],
+  async idea_questions_for({ brief, lang }) {
+    await engine();
+    return JSON.parse(WebSession.ideaQuestions(JSON.stringify(brief), String(lang)));
+  },
+  async idea_answer_for({ brief, id, value }) {
+    await engine();
+    return JSON.parse(WebSession.ideaAnswer(JSON.stringify(brief), String(id), String(value)));
+  },
+  async idea_plan_for({ brief, lang }) {
+    await engine();
+    return JSON.parse(WebSession.ideaPlan(JSON.stringify(brief), String(lang)));
+  },
+  async idea_check_for({ brief, script }) {
+    await engine();
+    return JSON.parse(WebSession.ideaCheck(JSON.stringify(brief), JSON.stringify(script)));
+  },
+  /** No voices here yet: the cards are timed to be read. */
+  idea_read_cards: ({ video }) => (video as { cards: unknown[] }).cards.map(() => null),
+  async idea_text_video({ video }) {
+    const e = await engine();
+    const { width, height } = snap(e).timeline.settings;
+    const path = `${MADE}card-${Date.now()}.png`;
+    await media.keepBlob(path, await pngOf(WebSession.cardPicture(width, height, Number((video as { background?: number }).background ?? 0))));
+    if (!(await media.open(e, path))) throw new Error("This browser could not draw the background.");
+    return JSON.parse(e.session.ideaTextVideo(JSON.stringify(video), path));
+  },
+  async add_music({ mood, seed }) {
+    const e = await engine();
+    const seconds = lengthOf(snap(e).timeline);
+    if (seconds < 1) throw new Error("Add a video first, so the music knows how long to be.");
+    const path = `${MADE}qassa-music-${mood}-${seed}-${Math.round(seconds * 1000)}.wav`;
+    if (!(await media.fileFor(path))) {
+      await media.keepBlob(path, new Blob([buffer(WebSession.musicWav(String(mood), seconds, Number(seed ?? 1))) as ArrayBuffer], { type: "audio/wav" }));
+    }
+    if (!(await media.open(e, path))) throw new Error("This browser could not open the music.");
+    return JSON.parse(e.session.addMusic(path));
+  },
+  async make_vertical() {
+    const e = await engine();
+    e.session.makeVertical();
+    // The screens listen for the end after the call returns.
+    window.setTimeout(() => emit("reframe-done", { error: null, cancelled: false }), 0);
+    return null;
+  },
+  cancel_vertical: () => null,
   async post_check({ whereTo }) {
     const e = await engine();
     emit("post-check-progress", 0);
@@ -226,7 +313,14 @@ export const handlers: Record<string, Handler> = {
   },
   async clip_check({ assets }) {
     const e = await engine();
-    return JSON.parse(await e.drawn(() => e.session.clipCheck(JSON.stringify(assets ?? []))));
+    const all = snap(e).timeline.assets ?? {};
+    const ids = (assets as string[] | undefined)?.length ? (assets as string[]) : Object.keys(all);
+    const reports: unknown[] = [];
+    for (const id of ids) {
+      if (!all[id] || media.kindOf(all[id].path) !== "video") continue;
+      reports.push(...JSON.parse(await e.checked(all[id].path, () => e.session.clipCheck(JSON.stringify([id])))));
+    }
+    return reports;
   },
   safe_area({ whereTo, width, height }) {
     return JSON.parse(WebSession.safeArea(String(whereTo), Number(width), Number(height)));
