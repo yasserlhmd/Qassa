@@ -551,6 +551,8 @@ pub fn add_soft_subtitles(_path: impl AsRef<Path>, _cues: &[(Time, Time, String)
 #[allow(dead_code)]
 mod tests {
     use super::*;
+    // Run natively and in WebAssembly.
+    #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
     fn info() -> MediaInfo {
