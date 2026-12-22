@@ -141,6 +141,16 @@ async function more(id) {
   await box.waitForExist({ timeoutMsg: `no More options for ${id}` });
   if (!(await box.getProperty("open"))) await box.$("summary").click();
   await browser.waitUntil(async () => box.getProperty("open"), { timeoutMsg: `More options for ${id} did not open` });
+  // The pop-over fits itself to the window as it grows (popFit.ts): a click
+  // aimed before it settles lands beside the button.
+  const place = () => browser.execute((s) => JSON.stringify(document.querySelector(s)?.getBoundingClientRect() ?? null), `[data-testid="more-${id}"]`);
+  let last = await place();
+  await browser.waitUntil(async () => {
+    const now = await place();
+    const still = now === last;
+    last = now;
+    return still;
+  }, { interval: 100, timeoutMsg: `More options for ${id} never settled` });
 }
 // Project tools live under their job on the rail (docs/UX.md, "Where things
 // live"); pick the job first when another one is showing, as a person would.
@@ -2214,7 +2224,7 @@ test("video from an idea: questions, a plan from the person's points, and a text
   assert.ok(pictures.clips.every((c) => tl.assets[c.asset].kind === "image"));
   assert.equal(voices.clips.length, cards, "each card read aloud");
   assert.equal(tl.titles.length, cards);
-  assert.equal(tl.titles[0].look, "hook");
+  assert.ok(tl.titles.every((x) => x.look === "card"), "big words on every card");
   assert.equal(tl.markers.length, cards);
   // Each voice starts with its card.
   assert.deepEqual(voices.clips.map((c) => c.start), pictures.clips.map((c) => c.start));
