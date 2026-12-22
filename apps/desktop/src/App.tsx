@@ -138,8 +138,10 @@ export default function App() {
     setOpened((o) => ({ ...w, n: o.n + 1 }));
     // A message carried to the opening screen is used up.
     setHome((h) => ({ n: h.n + 1 }));
+    // Begun by talking: it goes on as a chat, wherever the last video was left.
+    if (w.said || w.ask) setView("chat");
     setSnap(s);
-  }, []);
+  }, [setView]);
 
   /** Closes the open video, which saves it. */
   async function close() {

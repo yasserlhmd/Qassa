@@ -17,6 +17,9 @@ pub enum TitleLook {
     Banner,
     /// Smaller words on a soft dark box near the top: a note or a label.
     Note,
+    /// Very big words in the middle, sized by how many there are: a card
+    /// that is only words.
+    Card,
 }
 
 /// How a title comes on screen.

@@ -173,6 +173,10 @@ impl CaptionPainter {
                 let y = if captions_at == Some(CaptionPlace::Top) { 0.36 } else { 0.12 };
                 (WHITE, m * 0.05, fh * y, 0.0, Some((INK, 170)))
             }
+            TitleLook::Card => {
+                let y = if captions_at == Some(CaptionPlace::Middle) { 0.3 } else { 0.45 };
+                (WHITE, m * card_scale(&title.text), fh * y, 0.05, None)
+            }
         };
         // Word by word, each with its trailing space, so colours and typing
         // work per word while the line keeps its layout.
@@ -401,6 +405,19 @@ pub struct Entrance {
     pub rise: f32,
 }
 
+/// Letter size of a card's words, as a part of the frame's short side: fewer
+/// words, bigger letters, and the longest word still fits on one line.
+fn card_scale(text: &str) -> f32 {
+    let by_count = match text.split_whitespace().count() {
+        0..=3 => 0.135,
+        4..=6 => 0.115,
+        7..=12 => 0.09,
+        _ => 0.068,
+    };
+    let longest = text.split_whitespace().map(|w| w.chars().count()).max().unwrap_or(1).max(1);
+    f32::min(by_count, 0.84 / (longest as f32 * 0.66)).max(0.045)
+}
+
 /// A title's entrance at `since` seconds. A title on the very first frame
 /// (the thumbnail apps show) is readable from that frame: it moves, but
 /// never starts hidden.
@@ -613,6 +630,7 @@ fn rounded_rect_coverage(x: f32, y: f32, (x0, y0, x1, y1): (f32, f32, f32, f32),
 #[cfg(test)]
 mod tests {
     use super::*;
+    use qassa_timeline::Id;
 
     #[test]
     fn window_max_matches_brute_force() {
@@ -624,6 +642,40 @@ mod tests {
                 let hi = (i + r).min(src.len() - 1);
                 assert_eq!(fast[i], *src[lo..=hi].iter().max().unwrap(), "r={r} i={i}");
             }
+        }
+    }
+
+    #[test]
+    fn card_words_are_big_and_stay_inside_the_picture() {
+        let edges = |text: &str| {
+            let (w, h) = (270usize, 480usize);
+            let mut frame = RgbaFrame { width: w as u32, height: h as u32, data: [40, 40, 60, 255].repeat(w * h), time: Time::ZERO };
+            let title = Title {
+                id: Id::new("t"),
+                text: text.into(),
+                start: Time::ZERO,
+                duration: Time::from_seconds(4.0),
+                look: TitleLook::Card,
+                motion: Default::default(),
+                pin: None,
+            };
+            CaptionPainter::new().paint_title(&mut frame, &title, Time::from_seconds(2.0), None, None);
+            let inked: Vec<(usize, usize)> = (0..w * h).filter(|i| frame.data[i * 4..i * 4 + 3] != [40, 40, 60]).map(|i| (i % w, i / w)).collect();
+            let xs = (inked.iter().map(|p| p.0).min().unwrap(), inked.iter().map(|p| p.0).max().unwrap());
+            let ys = (inked.iter().map(|p| p.1).min().unwrap(), inked.iter().map(|p| p.1).max().unwrap());
+            (xs, ys)
+        };
+        for text in [
+            "Sleep",
+            "3 tips for better sleep",
+            "Internationalisation matters",
+            "نصائح لنوم أفضل",
+            "First: go to bed at the same time every night, even at the weekend",
+        ] {
+            let (xs, ys) = edges(text);
+            assert!(xs.0 > 8 && xs.1 < 262, "{text}: {xs:?}");
+            assert!(ys.0 > 60 && ys.1 < 380, "{text}: {ys:?}");
+            assert!(ys.1 - ys.0 > 18, "{text}: big enough, {ys:?}");
         }
     }
 

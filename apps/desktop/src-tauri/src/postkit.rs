@@ -72,7 +72,7 @@ fn talk(app: &AppHandle) -> Result<Talk, String> {
         *langs.entry(t.language.as_str()).or_default() += t.words.len();
     }
     let language = langs.into_iter().max_by_key(|(_, n)| *n).map(|(l, _)| l.to_owned()).unwrap_or_else(|| "en".into());
-    let hook = tl.titles.iter().find(|t| t.look == TitleLook::Hook).map(|t| t.text.clone());
+    let hook = tl.titles.iter().find(|t| matches!(t.look, TitleLook::Hook | TitleLook::Card)).map(|t| t.text.clone());
     let parts = outline(&all, tl.duration());
     Ok(Talk { sentences: all, parts, language, hook })
 }

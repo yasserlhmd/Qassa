@@ -1266,12 +1266,12 @@ export function Editor({ snap, startAt, startPanel, startAsk, startSaid, view, o
 
       {!empty && !chatView && <Tips onDone={() => setTipsDone(true)} />}
       {shortcutsOpen && <Shortcuts onClose={() => setShortcutsOpen(false)} />}
-      {coverOpen && <Cover start={snap.timeline.titles?.find((x) => x.look === "hook")?.text ?? ""} onError={onError} onClose={() => setCoverOpen(false)} />}
+      {coverOpen && <Cover start={snap.timeline.titles?.find((x) => x.look === "hook" || x.look === "card")?.text ?? ""} onError={onError} onClose={() => setCoverOpen(false)} />}
       {postKitOpen && <PostKit onError={onError} onClose={() => setPostKitOpen(false)} />}
       {speakAt !== null && (
         <Speak
           at={speakAt}
-          start={snap.timeline.titles?.find((x) => x.look === "hook")?.text ?? ""}
+          start={snap.timeline.titles?.find((x) => x.look === "hook" || x.look === "card")?.text ?? ""}
           onDone={update}
           onError={onError}
           onClose={() => setSpeakAt(null)}

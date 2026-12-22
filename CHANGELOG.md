@@ -9,6 +9,7 @@ The milestone names (v0.1 to v1.x) below are the steps on the [roadmap](https://
 ### Changed
 - **Qassa opens as a chat.** The buttons of the old home screen are gone: one message box asks "What are we making?", in English or Arabic, and works with no key and nothing downloaded. Say an idea and Qassa asks a few questions, writes a script you can change and makes the video; drop clips in and say what to do with them. Your videos are in a list at the side, and each one keeps its own conversation. A video opens as a chat beside the picture: ask for a change, see the plan, say "yes", and get choices for what to do next. Type **/** for everything Qassa can do. All the tools are still there under **Edit by hand**, and the other ways to start (teleprompter, no filming, ads, episodes, coming up) are under **+**. On a phone the picture stays on top and the chat is under it.
 - **The browser version edits by chat too**, and makes a video from one sentence.
+- **Big words**: a new title look, very large in the middle of the picture and sized by how many words there are. Videos made from an idea use it.
 - **Points for your script.** When an AI is ready (on your computer, or your own key), Qassa suggests the points of the script itself and you change what you like; otherwise it asks for yours first, instead of leaving blanks to fill in.
 
 ### Fixed

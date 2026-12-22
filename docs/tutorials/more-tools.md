@@ -21,6 +21,7 @@ Words on the video for a few seconds. The first seconds decide if people keep wa
    - **Hook**: big outlined words near the top.
    - **Banner**: on a box in your brand colour, in the middle.
    - **Note**: small, on a dark box.
+   - **Big words**: very large, in the middle; fewer words, bigger letters.
 4. Choose how long it **Shows for**.
 
 Titles fade in and out, stay clear of the captions, and show as flags along the top of the timeline. When you cut parts of the video, each title moves with its picture.

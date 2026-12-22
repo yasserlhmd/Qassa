@@ -1789,8 +1789,9 @@ test("a video from one sentence: the opening chat asks, writes the script and ma
   await browser.waitUntil(async () => (await clips()).length > 0, { timeout: 60000, timeoutMsg: "the video was not made" });
   await browser.$('[data-testid="chat-panel"]').waitForDisplayed();
   await shot("vibe-made");
-  const view = await browser.execute(() => document.querySelector(".app").dataset.view);
-  if (view === "chat") await browser.$('[data-testid="to-studio"]').click();
+  // It goes on as a chat, even though the last video was edited by hand.
+  assert.equal(await browser.execute(() => document.querySelector(".app").dataset.view), "chat");
+  await browser.$('[data-testid="to-studio"]').click();
 });
 
 test("Arabic switches the whole interface to right-to-left", async () => {

@@ -145,7 +145,8 @@ helper.
 
 The **Titles** panel puts words on the video for a few seconds at the
 playhead: a **Hook** (big outlined words near the top), a **Banner** (on a box
-in the brand colour, in the middle) or a **Note** (small, on a dark box). They
+in the brand colour, in the middle), a **Note** (small, on a dark box) or
+**Big words** (very large in the middle, for a card that is only words). They
 fade in and out, keep clear of the captions, show as flags along the top of
 the timeline, and are drawn by the same code in the preview and the export.
 When pauses, words or parts are cut, each title moves with the picture it

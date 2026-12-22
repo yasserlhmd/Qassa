@@ -14,6 +14,7 @@ export const TITLE_LOOKS: { look: TitleLook; label: Key }[] = [
   { look: "hook", label: "titleLookHook" },
   { look: "banner", label: "titleLookBanner" },
   { look: "note", label: "titleLookNote" },
+  { look: "card", label: "titleLookCard" },
 ];
 
 /** How long a title stays, in seconds. Three is about how long a short

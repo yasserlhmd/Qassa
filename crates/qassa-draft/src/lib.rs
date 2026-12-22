@@ -114,13 +114,12 @@ pub fn text_video_ops(engine: &mut Engine, video: &TextVideo, background: &Asset
         let words = if card.on_screen.trim().is_empty() { card.spoken.trim() } else { card.on_screen.trim() };
         let text: String = words.chars().take(200).collect();
         if !text.is_empty() {
-            let look = if card.kind == BeatKind::Hook { TitleLook::Hook } else { TitleLook::Banner };
             titles.push(Title {
                 id: engine.new_id("title"),
                 text,
                 start: at,
                 duration: length,
-                look,
+                look: TitleLook::Card,
                 motion: if i == 0 { TitleMotion::Pop } else { TitleMotion::Slide },
                 pin: Default::default(),
             });
@@ -201,8 +200,8 @@ mod tests {
         assert_eq!(voices, vec![0.0, 2.3]);
         assert_eq!(tl.tracks[1].name, "Voice-over");
         assert_eq!(tl.titles.iter().map(|t| t.text.as_str()).collect::<Vec<_>>(), vec!["3 filming tips", "1. Face the window"]);
-        assert_eq!(tl.titles[0].look, TitleLook::Hook);
-        assert_eq!(tl.titles[1].look, TitleLook::Banner);
+        assert_eq!(tl.titles[0].look, TitleLook::Card);
+        assert_eq!(tl.titles[1].look, TitleLook::Card);
         assert_eq!(tl.markers.len(), 2);
         assert!((tl.duration().as_seconds() - 4.1).abs() < 1e-6);
         assert!(engine.undo());
