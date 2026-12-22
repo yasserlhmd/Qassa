@@ -1,0 +1,19 @@
+[
+  { "id": "ready", "tool": "captions", "en": "Make it ready to post", "ar": "جهزه للنشر" },
+  { "id": "pauses", "tool": "pauses", "en": "Remove the pauses", "ar": "احذف السكتات" },
+  { "id": "takes", "tool": "takes", "en": "Remove bad takes", "ar": "احذف المحاولات المكررة" },
+  { "id": "captions", "tool": "captions", "en": "Add captions", "ar": "أضف ترجمة" },
+  { "id": "translate", "tool": "translate", "en": "Translate the captions to Arabic", "ar": "ترجم الكلام للإنجليزي" },
+  { "id": "vertical", "tool": "vertical", "en": "Make it vertical", "ar": "اجعله طولي" },
+  { "id": "music", "tool": "music", "en": "Add calm music", "ar": "أضف موسيقى هادئة" },
+  { "id": "title", "tool": "title", "en": "Add a title saying ", "ar": "أضف عنوان يقول ", "fill": true },
+  { "id": "voice", "tool": "cleanVoice", "en": "Clean up my voice", "ar": "نظف صوتي" },
+  { "id": "look", "tool": "look", "en": "Warm colours", "ar": "ألوان دافئة" },
+  { "id": "transitions", "tool": "transitions", "en": "Add smooth transitions", "ar": "أضف انتقالات ناعمة" },
+  { "id": "zoom", "tool": "zoomIn", "en": "Add a slow zoom", "ar": "أضف تقريب" },
+  { "id": "fade", "tool": "fadeOut", "en": "Add a fade out", "ar": "تلاشي في النهاية" },
+  { "id": "shorts", "tool": "shorts", "en": "Find shorts in this", "ar": "طلع مقاطع قصيرة" },
+  { "id": "cover", "tool": "cover", "en": "Make a cover", "ar": "سوي غلاف للفيديو" },
+  { "id": "post", "tool": "postKit", "en": "Write a description and hashtags", "ar": "اكتب وصف وهاشتاقات" },
+  { "id": "export", "tool": "export", "en": "Export it", "ar": "صدر الفيديو" }
+]

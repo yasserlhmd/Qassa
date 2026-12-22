@@ -2,7 +2,7 @@
    Editor: a jobs rail on the start side (Media, Edit, Text, Audio, Look,
    Publish, and "Do it for me"), the chosen job's tools on the start of the
    bar, Play in the middle, and the clip tools on the end side.
-   Home: two ways in ("I have footage" / "No footage yet"), then your videos. */
+   The opening screen and the chat view are in vibe.css. */
 
 /* ---------- Editor ---------- */
 .workspace { flex: 1; min-height: 0; display: flex; }
@@ -76,49 +76,10 @@
   box-shadow: 0 0 6px rgb(255 122 69 / 0.7); margin-inline-start: -2px; align-self: flex-start; margin-top: 2px;
 }
 
-/* ---------- Home ---------- */
-.home-top { gap: 20px; align-items: center; }
-.home-top .home-search { margin: 0; flex: 1; max-width: 520px; }
-.home-actions { display: flex; align-items: center; gap: 8px; flex: none; }
-.start { margin: 0 0 28px; }
-.start-groups { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 4fr); gap: 18px; }
-.start-group { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.start-group-name { color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; }
-:root[lang="ar"] .start-group-name { text-transform: none; letter-spacing: 0; font-size: 13px; }
-.start-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
-.start-group:first-child .start-cards { grid-template-columns: 1fr; }
-.start-card {
-  display: flex; align-items: center; gap: 12px; padding: 14px; min-height: 76px;
-  background: var(--surface); border-radius: 14px; text-align: start;
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-.start-card:hover:not(:disabled) { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--surface-3); }
-.start-icon { flex: none; width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
-.start-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.start-name { font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
-.start-hint { color: var(--muted); font-size: 12px; line-height: 1.35; }
-.start-card.primary-start { background: linear-gradient(135deg, var(--brand-a), var(--brand-b)); box-shadow: 0 8px 26px rgb(240 80 46 / 0.28); }
-.start-card.primary-start:hover:not(:disabled) { background: linear-gradient(135deg, #ffa86f, #f3613f); }
-.start-card.primary-start .start-icon { background: rgb(255 255 255 / 0.22); color: #fff; }
-.start-card.primary-start .start-name { color: #1b0d05; font-size: 16px; }
-.start-card.primary-start .start-hint { color: rgb(27 13 5 / 0.75); }
-@media (max-width: 900px) {
-  .start-groups { grid-template-columns: 1fr; }
-  .start-group:first-child .start-cards { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
-}
-
 /* What is it for? Jobs first (each sets size and captions), sizes after. */
 .format-picker .templates { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
 
 /* ---------- Phone ---------- */
-html.phone .home-top { align-items: stretch; }
-html.phone .home-top .home-search { max-width: none; order: 3; }
-html.phone .start-groups { grid-template-columns: 1fr; gap: 12px; }
-html.phone .start-cards, html.phone .start-group:first-child .start-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-html.phone .start-card { flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px; }
-html.phone .start-icon { width: 38px; height: 38px; }
-html.phone .start-hint { display: none; }
-
 /* The editor on a phone: the same parts in one column. The jobs become a
    row of tabs above their tools, and the clip tools stay at the bottom. */
 html.phone .workspace, html.phone .work-main { display: contents; }
@@ -142,7 +103,6 @@ html.phone .job-tools .tool-group .icon-text > span { display: inline; }
   html.phone .controls-end { grid-column: 2; grid-row: 5; }
   html.phone .controls-center { grid-column: 1; grid-row: 4 / 6; }
 }
-.home .coming { margin-top: 32px; }
 /* The picker scrolls on short screens, so every choice stays reachable. */
 .modal.format-picker { max-height: calc(100vh - 24px); overflow-y: auto; }
 @media (max-height: 760px) {

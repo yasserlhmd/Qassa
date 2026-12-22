@@ -13,6 +13,10 @@ qassa-stage = { path = "../qassa-stage" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
+
+# The language models run in helper programs or a chosen service: not in the
+# browser, which uses the word rules (chat, diagnose).
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 ureq = { version = "3", features = ["platform-verifier"] }
 qassa-net = { path = "../qassa-net" }
 sha2 = "0.10"

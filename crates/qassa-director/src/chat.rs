@@ -977,4 +977,28 @@ mod tests {
         // Titles read the same way.
         assert_eq!(tools("add a title 'Lina's coffee'"), vec![t("title", Some("Lina's coffee"))]);
     }
+
+    /// The chat's "/" menu and its suggestions send these words: each must
+    /// give its own tool, in both languages, with nothing left over.
+    #[test]
+    fn every_ready_made_request_is_understood() {
+        #[derive(Deserialize)]
+        struct Ready {
+            id: String,
+            tool: String,
+            en: String,
+            ar: String,
+            #[serde(default)]
+            fill: bool,
+        }
+        let all: Vec<Ready> = serde_json::from_str(include_str!("../../../apps/desktop/src/slashRequests.json")).unwrap();
+        for r in all {
+            for words in [&r.en, &r.ar] {
+                let words = if r.fill { format!("{words}Hello") } else { words.clone() };
+                let plan = rules_plan(&words);
+                assert!(plan.steps.iter().any(|s| s.tool == r.tool), "{}: {words:?} gave {:?}", r.id, plan.steps);
+                assert!(plan.unknown.is_empty(), "{}: {words:?} left {:?}", r.id, plan.unknown);
+            }
+        }
+    }
 }

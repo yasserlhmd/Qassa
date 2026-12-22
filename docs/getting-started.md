@@ -6,71 +6,55 @@ You don't need to know anything about video editing. Qassa saves your work all t
 
 ---
 
-## 1. The home screen: My videos
+## 1. Tell Qassa what you want
 
-![The home screen](images/home.png)
+![The opening screen](images/home.png)
 
-When Qassa opens you see **My videos**: every video you've made, newest first. There are no files to save or open. Each video is kept for you automatically.
+Qassa opens with one question: **What are we making?** Type it in your own words, in English or Arabic, and press Enter. For example:
 
-At the top right:
-- **AI models**: see and manage the AI that Qassa uses ([more](faq.md#ai)).
-- **Your brand**: your logo, name and colour for every new video ([Brand kit](tutorials/brand-kit.md)).
-- **العربية / English**: switch the language of the app. In Arabic the whole app goes right to left.
+- *Make a video about 3 tips for better sleep*: Qassa asks a few short questions, writes a script you can change, and makes the video. No filming needed.
+- *Cut the pauses and add captions*: Qassa asks for your clips, then does it.
+- *Make an ad for my product*, or *Turn my photos into a video without filming*.
 
-## 2. Start a new video
+To add clips, photos or sound, drag them onto the window or press **+** in the message box. **+** also holds the other ways to start: a teleprompter, a new episode, ideas by date, or an empty video in the size you pick.
 
-Click **New video**. Qassa asks **"What are you making?"**
+Qassa accepts videos (MP4, MOV, MKV, WebM, AVI), sound (MP3, WAV, M4A, AAC, OGG, Opus, FLAC) and pictures (PNG, JPG, WebP, GIF).
 
-![What are you making?](images/new-video.png)
+## 2. Your videos
 
-**Start from a look** gives you a ready style:
+The list at the side holds every video you've made, newest first. There are no files to save or open, and each video keeps its own conversation. **New video** starts another one. At the bottom are **Settings** (your brand, AI models, your devices) and **العربية / English**. On a phone, open the list with the button in the top corner.
 
-| Look | Shape | Captions |
-|---|---|---|
-| **Talking short** | Tall (phone) | Big words that light up as you speak |
-| **YouTube lesson** | Wide | Calm captions in a box |
-| **Vlog story** | Tall | Classic yellow captions |
-| **Quote post** | Square | Large words in the middle |
+## 3. Edit by talking
 
-**Or start blank** with just a shape:
-- **Reels, TikTok, Shorts**: tall 9:16, for phones
-- **YouTube**: wide 16:9
-- **Square post**: 1:1, for feeds
+![A video and its chat](images/ask-qassa.png)
 
-Not sure? Pick **Talking short**. You can change the shape later with **Vertical** or **Crop**.
+Your video sits beside the chat. Say what to change: *remove the pauses*, *make it vertical*, *add calm music*, *warm colours*.
 
-## 3. Add your clips
+- **Plan first** shows the steps and changes nothing until you press **Do it** (or type *yes*). **Just do it** runs them straight away.
+- Type **/** to see everything Qassa can do.
+- After each change Qassa says what it did and offers what to do next. **Undo** takes any of it back.
+- Something looks or sounds wrong? Pick **Find a problem** and describe it.
+- When you're happy, press **Export**.
 
-The editor opens with one big area: **"Drop your videos, music or photos here"**. Drag files from your file manager into it, or click it to choose them.
+## 4. Edit by hand
 
-Qassa accepts videos (MP4, MOV, MKV, WebM, AVI), sound (MP3, WAV, M4A, AAC, OGG, Opus, FLAC) and pictures (PNG, JPG, WebP, GIF). Add two or more pictures and Qassa offers to **Make a slideshow**.
-
-To add more later, use **+** (Add clips) at the bottom left.
-
-## 4. Know your way around
-
-The first time, three short tips point at the main controls. Here is the whole screen:
+Press **Edit by hand** to see every tool. **Chat** at the start of the tool list goes back to the conversation. Qassa remembers which one you like.
 
 | Area | What it's for |
 |---|---|
-| **Top left** | **My videos** (go back home), the video's name (click to rename), "All changes saved" |
-| **Next:** | Qassa's suggestion for the most useful next step. Click it to do it, or ✕ to hide it |
-| **Top right** | **Ask Qassa**, **Undo**, **Redo**, **Export** |
+| **Top** | **My videos** (go back), the video's name (click to rename), Qassa's suggestion for the **next** step, **Ask Qassa**, **Undo**, **Redo**, **Export** |
+| **Side** | The jobs: **Media**, **Edit**, **Text**, **Audio**, **Look**, **Publish**. Each shows its own tools below the picture. **Do it for me** asks Qassa to do the job |
 | **Middle** | The preview of your video |
-| **Bottom bar, left** | **+** Add clips, **Captions**, **Text**, **Titles**, **Music**, and **More tools**, which shows **Library**, **Copy a style**, **Shorts**, **Vertical**, **Look**, **Background**, **Layout**, **Crop** and **Motion** |
-| **Bottom bar, middle** | Play/pause and the time |
-| **Bottom bar, right** | **Speed**, **Volume**, **Cut**, **Delete**, **More** (⋯) |
+| **Beside Play** | The tools for the clip you picked: **Layout**, **Crop**, **Motion**, **Speed**, **Volume**, **Cut**, **Delete** |
 | **Timeline** | Your clips in order. The **white line** is the playhead: where you are in the video |
 
-On smaller screens some buttons show only their icon. Point at any button to see its name and keyboard key.
-
-Qassa shows the tools most videos need first. Click **More tools** once to see the rest; Qassa remembers. Inside panels, less common settings wait under **More options**, already set to good defaults. Things you set up once (your brand, AI models, your devices) are under **Settings** on the home screen.
+Point at any button to see its name and keyboard key. Less common settings wait under **More options**, already set to good defaults.
 
 ## 5. The quick way: Make it ready
 
 For a video of you talking to the camera, this is the fastest path:
 
-1. Click **Ask Qassa** (top right).
+1. Open the video. Its chat is beside it.
 2. Click **Make it ready**.
 3. Qassa shows the steps and does them one by one: removes pauses, repeats and filler words, adds captions, makes it vertical, adds a zoom, music and a hook title.
 4. Watch the result with **Space**.

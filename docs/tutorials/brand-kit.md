@@ -6,7 +6,7 @@ Set your logo, name and colour once. Qassa puts them on every new video.
 
 ## Set it up
 
-1. On the home screen, click **Your brand** (top right). You can also open it from the **Titles** panel in the editor.
+1. In the side list, open **Settings** and click **Your brand**. You can also open it from the **Titles** panel in the editor.
 2. Fill in:
    - **Your name or handle**, like `@yourname`.
    - **Logo**: **Choose a picture** (a PNG with a transparent background looks best).

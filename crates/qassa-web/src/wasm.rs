@@ -9,6 +9,10 @@ fn js<T, E: ToString>(r: Result<T, E>) -> Result<T, JsValue> {
     r.map_err(|e| JsValue::from_str(&e.to_string()))
 }
 
+fn script_lang(lang: &str) -> qassa_ads::Lang {
+    serde_json::from_value(serde_json::Value::String(lang.to_owned())).unwrap_or_default()
+}
+
 #[wasm_bindgen]
 pub struct WebSession(Session);
 
@@ -71,6 +75,73 @@ impl WebSession {
 
     pub fn execute(&mut self, command_json: &str) -> Result<String, JsValue> {
         js(self.0.execute_json(command_json))?;
+        Ok(self.0.snapshot_json())
+    }
+
+    #[wasm_bindgen(js_name = chatPlan)]
+    pub fn chat_plan(&self, request: &str) -> Result<String, JsValue> {
+        js(serde_json::to_string(&self.0.chat_plan(request)))
+    }
+
+    #[wasm_bindgen(js_name = chatDiagnose)]
+    pub fn chat_diagnose(symptom: &str) -> Result<String, JsValue> {
+        js(serde_json::to_string(&Session::chat_diagnose(symptom)))
+    }
+
+    #[wasm_bindgen(js_name = ideaQuestions)]
+    pub fn idea_questions(brief: &str, lang: &str) -> Result<String, JsValue> {
+        let brief: qassa_ads::IdeaBrief = js(serde_json::from_str(brief))?;
+        js(serde_json::to_string(&qassa_ads::idea_questions(&brief, script_lang(lang))))
+    }
+
+    #[wasm_bindgen(js_name = ideaAnswer)]
+    pub fn idea_answer(brief: &str, id: &str, value: &str) -> Result<String, JsValue> {
+        let mut brief: qassa_ads::IdeaBrief = js(serde_json::from_str(brief))?;
+        qassa_ads::idea_answer(&mut brief, id, value);
+        js(serde_json::to_string(&brief))
+    }
+
+    #[wasm_bindgen(js_name = ideaPlan)]
+    pub fn idea_plan(brief: &str, lang: &str) -> Result<String, JsValue> {
+        let brief: qassa_ads::IdeaBrief = js(serde_json::from_str(brief))?;
+        js(serde_json::to_string(&qassa_ads::idea_plan(&brief, script_lang(lang))))
+    }
+
+    #[wasm_bindgen(js_name = ideaCheck)]
+    pub fn idea_check(brief: &str, script: &str) -> Result<String, JsValue> {
+        let brief: qassa_ads::IdeaBrief = js(serde_json::from_str(brief))?;
+        let script: qassa_ads::Script = js(serde_json::from_str(script))?;
+        js(serde_json::to_string(&qassa_ads::idea_check(&brief, &script)))
+    }
+
+    #[wasm_bindgen(js_name = ideaTextVideo)]
+    pub fn idea_text_video(&mut self, video: &str, background: &str) -> Result<String, JsValue> {
+        let video: qassa_draft::TextVideo = js(serde_json::from_str(video))?;
+        js(self.0.idea_text_video(&video, background))?;
+        Ok(self.0.snapshot_json())
+    }
+
+    #[wasm_bindgen(js_name = cardPicture)]
+    pub fn card_picture(width: u32, height: u32, which: usize) -> Vec<u8> {
+        crate::card_picture(width, height, which)
+    }
+
+    /// `mood` as the screens name it ("calm"): a WAV file for the length.
+    #[wasm_bindgen(js_name = musicWav)]
+    pub fn music_wav(mood: &str, seconds: f32, seed: f64) -> Result<Vec<u8>, JsValue> {
+        let mood = js(serde_json::from_value(serde_json::Value::String(mood.to_owned())))?;
+        Ok(crate::music_wav(mood, seconds, seed as u64))
+    }
+
+    #[wasm_bindgen(js_name = addMusic)]
+    pub fn add_music(&mut self, path: &str) -> Result<String, JsValue> {
+        js(self.0.add_music(path))?;
+        Ok(self.0.snapshot_json())
+    }
+
+    #[wasm_bindgen(js_name = makeVertical)]
+    pub fn make_vertical(&mut self) -> Result<String, JsValue> {
+        js(self.0.make_vertical())?;
         Ok(self.0.snapshot_json())
     }
 
@@ -201,6 +272,18 @@ pub fn push_audio(path: &str, rate: u32, samples: Vec<f32>) {
 #[wasm_bindgen(js_name = hasAudio)]
 pub fn has_audio(path: &str) -> bool {
     qassa_media::has_audio_data(path)
+}
+
+/// Opens a copy of a file for a check; its path, or null when not open.
+#[wasm_bindgen(js_name = openCopy)]
+pub fn open_copy(path: &str) -> Option<String> {
+    qassa_media::open_copy(path).then(|| qassa_media::copy_path(path))
+}
+
+/// Closes a copy made by `openCopy` and forgets its pictures.
+#[wasm_bindgen(js_name = closeCopy)]
+pub fn close_copy(path: &str) {
+    qassa_media::unregister(&qassa_media::copy_path(path));
 }
 
 /// Pictures asked for but not given since the last call: JSON

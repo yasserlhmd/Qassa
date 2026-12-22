@@ -103,7 +103,7 @@ export interface CaptionStyle {
   font?: string;
 }
 export type CaptionAnimation = "none" | "pop" | "words";
-export type TitleLook = "hook" | "banner" | "note";
+export type TitleLook = "hook" | "banner" | "note" | "card";
 export type TitleMotion = "fade" | "pop" | "slide" | "type";
 export interface Title { id: Id; text: string; start: Time; duration: Time; look: TitleLook; motion?: TitleMotion; pin?: Pin | null }
 export interface ProgressBar { place: "top" | "bottom" }

@@ -707,6 +707,7 @@ pub fn run() {
             basics::add_on_top,
             chat::chat_plan,
             chat::chat_diagnose,
+            chat::idea_points_for,
             textedit::cut_words,
             reframe::make_vertical,
             reframe::cancel_vertical,

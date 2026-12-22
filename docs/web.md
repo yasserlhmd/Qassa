@@ -17,6 +17,12 @@ server: files are opened in the page and never uploaded.
 - The real preview: cuts, text, titles, stickers, colour and looks,
   transitions, layouts, motion are drawn by the same engine as the desktop.
 - Play with sound (the engine's own mix), undo and redo.
+- The chat: the opening screen, the chat beside the video, and the edits the
+  engine makes by itself (vertical, music, titles, looks, speed, transitions,
+  zooms, fades and more). Requests are read by word rules, in English and
+  Arabic. What needs the desktop's AI is said in the plan.
+- A video from one sentence: Qassa asks, writes the script and lays it out as
+  text cards with no voice yet.
 - Clip check after import and the ready-to-post check before export.
 - Export an MP4 (H.264 with AAC or Opus sound) with the browser's encoder
   (WebCodecs). It is downloaded.
@@ -49,8 +55,8 @@ wasm32-unknown-unknown` and `wasm-bindgen-cli` at the version in
 `cd apps/desktop && pnpm dev:web`, or serve `apps/desktop/dist-web`.
 
 Tests: `cargo test -p qassa-web --target wasm32-unknown-unknown` (the
-engine's browser side, in Node) and `pnpm e2e:web` (make, edit, export and
-reopen a video in Chromium). `.github/workflows/web.yml` runs both and, on
+engine's browser side, in Node) and `pnpm e2e:web` (make, edit by chat, export and
+reopen a video in Chromium, and a video from one sentence). `.github/workflows/web.yml` runs both and, on
 main, publishes to the `app/` folder of the gh-pages branch.
 
 ## Screen sizes

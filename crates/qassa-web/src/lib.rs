@@ -17,10 +17,11 @@
 //! wasm-bindgen-test-runner, see .cargo/config.toml).
 #![cfg(target_arch = "wasm32")]
 
+use qassa_draft::{gradient, text_video_ops, TextVideo, IDEA_LABEL};
 use qassa_engine::loudness::Master;
 use qassa_engine::{resized, to_samples, AudioMixer, Engine, Renderer};
 use qassa_media::MediaInfo;
-use qassa_timeline::{AssetKind, Command, Rational, Time, Timeline, TICKS_PER_SECOND};
+use qassa_timeline::{AssetKind, Command, Framing, Rational, Settings, Time, Timeline, TrackKind, TICKS_PER_SECOND};
 use serde::{Deserialize, Serialize};
 
 /// What the screens get after every change: the same fields as the
@@ -80,6 +81,22 @@ pub fn frame_bytes(frame: &qassa_media::RgbaFrame) -> Vec<u8> {
     bytes.extend_from_slice(&frame.height.to_le_bytes());
     bytes.extend_from_slice(&frame.data);
     bytes
+}
+
+/// The longest request read, as on the desktop.
+fn cut(text: &str) -> String {
+    text.chars().take(2000).collect()
+}
+
+/// The calm background behind an idea's cards, in the pictures' layout.
+pub fn card_picture(width: u32, height: u32, which: usize) -> Vec<u8> {
+    frame_bytes(&gradient(width, height, which))
+}
+
+/// Music written for a video `seconds` long, as a WAV file.
+pub fn music_wav(mood: qassa_music::Mood, seconds: f32, seed: u64) -> Vec<u8> {
+    const RATE: u32 = 48_000;
+    qassa_music::wav(&qassa_music::compose(mood, seconds, seed, RATE), RATE)
 }
 
 /// One open project in the page, with the player's sound mixer.
@@ -182,6 +199,59 @@ impl Session {
         self.execute(&command)
     }
 
+    /// What a chat request asks for, by the word rules (the browser has no
+    /// language model).
+    pub fn chat_plan(&self, request: &str) -> qassa_director::chat::Plan {
+        qassa_director::chat::rules_plan_with(&cut(request), !self.engine.timeline().stages.is_empty())
+    }
+
+    /// Which parts of the video to look at for a described problem.
+    pub fn chat_diagnose(symptom: &str) -> qassa_director::diagnose::Topics {
+        use qassa_director::diagnose::{all_topics, rules_topics};
+        let found = rules_topics(&cut(symptom));
+        if found.topics.is_empty() {
+            all_topics()
+        } else {
+            found
+        }
+    }
+
+    /// Puts an idea's cards on the timeline as one undo step. `background`
+    /// is a picture the page already opened (see [`card_picture`]).
+    pub fn idea_text_video(&mut self, video: &TextVideo, background: &str) -> Result<(), String> {
+        if !video.cards.iter().any(|c| !c.spoken.trim().is_empty() || !c.on_screen.trim().is_empty()) {
+            return Err("idea:noCards".into());
+        }
+        let id = self.engine.new_id("asset");
+        let asset = qassa_media::asset_from_file(id, background).map_err(|e| e.to_string())?;
+        let ops = text_video_ops(&mut self.engine, video, &asset, &[]);
+        self.engine.apply_ops(IDEA_LABEL, ops).map_err(|e| e.to_string())
+    }
+
+    /// Puts a sound the page made and opened under the video as its music.
+    pub fn add_music(&mut self, path: &str) -> Result<(), String> {
+        self.engine.add_music(path).map(|_| ()).map_err(|e| e.to_string())
+    }
+
+    /// Makes the frame 9:16 with every clip filling it from its middle.
+    /// (The desktop app also follows the speaker's face.)
+    pub fn make_vertical(&mut self) -> Result<(), String> {
+        let tl = self.engine.timeline();
+        let framing: Vec<_> = tl
+            .tracks
+            .iter()
+            .filter(|t| t.kind == TrackKind::Video && !t.locked)
+            .flat_map(|t| &t.clips)
+            .filter(|c| tl.assets.contains_key(&c.asset))
+            .map(|c| (c.id.clone(), Some(Framing::centre())))
+            .collect();
+        if framing.is_empty() {
+            return Err("There is no video to make vertical.".into());
+        }
+        let settings = Settings { width: 1080, height: 1920, ..tl.settings.clone() };
+        self.execute(&Command::Reframe { settings, framing })
+    }
+
     /// Several commands as one undo step (a check's fix). With `revision`,
     /// a project changed since is left alone ("checks:stale"), as on the desktop.
     pub fn execute_all(&mut self, label: &str, commands: &[Command], revision: Option<u64>) -> Result<(), String> {
@@ -212,7 +282,15 @@ impl Session {
             .assets
             .values()
             .filter(|a| a.kind == AssetKind::Video && (assets.is_empty() || assets.contains(&a.id)))
-            .filter_map(|a| qassa_checks::check_clip(a, project, &mut |_| true).ok())
+            .filter_map(|a| {
+                // The page opens a copy for the check (see `open_copy`).
+                let mut a = a.clone();
+                let copy = qassa_media::copy_path(&a.path);
+                if qassa_media::is_registered(&copy) {
+                    a.path = copy;
+                }
+                qassa_checks::check_clip(&a, project, &mut |_| true).ok()
+            })
             .collect();
         serde_json::to_string(&reports).unwrap_or_else(|_| "[]".into())
     }
@@ -403,6 +481,33 @@ mod tests {
         assert_eq!(ex.frame(0).unwrap().len(), (ex.width * ex.height * 4) as usize);
         ex.prepare_sound().unwrap();
         assert!(!ex.sound(0).is_empty());
+    }
+
+    #[test]
+    fn a_chat_request_becomes_a_plan() {
+        let plan = Session::new().chat_plan("make it vertical and add calm music");
+        assert_eq!(plan.steps.iter().map(|s| s.tool.as_str()).collect::<Vec<_>>(), ["vertical", "music"]);
+        assert!(!Session::chat_diagnose("the sound is too quiet").topics.is_empty());
+        assert!(!Session::chat_diagnose("hmm").topics.is_empty());
+    }
+
+    #[test]
+    fn an_idea_becomes_a_video_in_one_undo_step() {
+        let mut s = Session::new();
+        picture("/web/1/card.png");
+        let video: TextVideo = serde_json::from_str(
+            r#"{"cards":[{"kind":"hook","spoken":"Three tips for sleep","onScreen":"3 tips"},{"kind":"cta","spoken":"Save this one","onScreen":""}],"voice":null,"background":0,"speed":1.0,"lang":"en"}"#,
+        )
+        .unwrap();
+        s.idea_text_video(&video, "/web/1/card.png").unwrap();
+        assert!(s.snapshot().timeline.tracks.iter().any(|t| !t.clips.is_empty()));
+        s.make_vertical().unwrap();
+        assert_eq!(s.snapshot().timeline.settings.height, 1920);
+        assert!(s.undo());
+        assert!(s.undo());
+        assert!(s.snapshot().timeline.tracks.iter().all(|t| t.clips.is_empty()));
+        assert_eq!(card_picture(8, 8, 0).len(), 8 + 8 * 8 * 4);
+        assert!(music_wav(qassa_music::Mood::Calm, 2.0, 1).starts_with(b"RIFF"));
     }
 
     #[test]

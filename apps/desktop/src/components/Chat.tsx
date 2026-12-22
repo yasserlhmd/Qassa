@@ -1,104 +1,78 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "../api";
 import { type ChatPlan, type RunContext } from "../chatRun";
 import { stepName, resultText, SUGGESTIONS } from "../chatMath";
-import { active, agentStatus, compile, merge, waitsFor, widestStep, AGENTS, type AgentId, type Blueprint, type Check, type Mode, type Status, MODES } from "../agents";
+import { active, agentStatus, compile, merge, waitsFor, widestStep, AGENTS, type AgentId, type Blueprint, type Mode, type Status } from "../agents";
 import { runBlueprint } from "../agentRun";
-import { investigators, report, type Finding, type Report, type Topic } from "../investigate";
+import { loadChat, saveChat, savedMode, saveMode } from "../chatStore";
+import { newPlanTurn, turnId, type DebugTurn, type PlanTurn, type SayTurn, type Turn } from "../chatTurns";
+import { investigators, report, type Finding, type Topic } from "../investigate";
 import { LangContext, useT, type Key } from "../i18n";
-import type { Snapshot } from "../types";
-import { ChatIcon } from "./Icons";
+import { readIntent } from "../intent";
+import { isPhone, isWeb, offered } from "../platform";
+import { followUps, runReply, splitForDevice, SLASH_REQUESTS, WEB_TOOLS } from "../replyMath";
+import { formatClock, timelineEnd, type Snapshot, type Time } from "../types";
+import { Composer, type AddItem, type SlashItem } from "./Composer";
+import { ChatIcon, PlusIcon } from "./Icons";
+import { Mark } from "./Logo";
+import { SayBubble } from "./SayBubble";
 import "../chat.css";
 
-/** One request and what became of it: a plan to look at, a plan running, or
- * an investigation. */
-interface PlanTurn {
-  kind: "plan";
-  id: number;
-  request: string;
-  bp: Blueprint | null;
-  /** True once "Do it" ran it (or it ran straight away in Action mode). */
-  ran: boolean;
-  status: Record<number, Status>;
-  notes: Record<number, string>;
-  checks: Record<number, Check | null>;
-  blockedBy: Record<number, number>;
-  undoable: number;
-  /** Undo steps there were before the run: Undo all goes back to here. */
-  depth: number;
-  /** The project revision right after the run, so Undo all only offers
-   * itself while nothing else changed since. */
-  after: number | null;
-  finished: boolean;
-  stopped: boolean;
-  undone: boolean;
-  error?: string;
-}
-
-interface DebugTurn {
-  kind: "debug";
-  id: number;
-  request: string;
-  topics: Topic[] | null;
-  by: string;
-  /** Per investigator: how far it got and what it found. */
-  looking: Partial<Record<Topic, { status: Status; checks: number; found: Finding[] }>>;
-  report: Report | null;
-}
-
-type Turn = PlanTurn | DebugTurn;
 type Ctx = Omit<RunContext, "snap" | "update">;
-
-const MODE_KEY = "qassa.chatMode";
-function savedMode(): Mode {
-  try {
-    const m = localStorage.getItem(MODE_KEY);
-    if (m === "plan" || m === "action" || m === "debug") return m;
-  } catch {
-    /* storage unavailable */
-  }
-  return "plan";
+/** A request handed to the chat. `run`: in the person's own mode, not always as a plan. */
+export interface Ask {
+  text: string;
+  n: number;
+  run?: boolean;
 }
 
-const newPlanTurn = (id: number, request: string, depth: number): PlanTurn => ({
-  kind: "plan",
-  id,
-  request,
-  bp: null,
-  ran: false,
-  status: {},
-  notes: {},
-  checks: {},
-  blockedBy: {},
-  undoable: 0,
-  depth,
-  after: null,
-  finished: false,
-  stopped: false,
-  undone: false,
-});
+type TunePanel = "captions" | "titles" | "music";
+const TUNES: [TunePanel, Key, string[]][] = [
+  ["captions", "vibeTuneCaptions", ["captions", "captionStyle", "translate"]],
+  ["titles", "vibeTuneTitles", ["title"]],
+  ["music", "vibeTuneMusic", ["music"]],
+];
 
-/** Side panel: say what you want, in one of three modes. Plan lists the
- * smallest steps and changes nothing; Action runs a plan exactly, with
- * helpers that work side by side and a check after every step; Debug
+/** Steps that only open a window or a panel: a plan to look at first would be one click too many. */
+const OPENS = new Set(["export", "cover", "shorts"]);
+
+/** The chat of one video: say what you want, in one of three modes. Plan
+ * lists the smallest steps and changes nothing; Action runs a plan exactly,
+ * with helpers that work side by side and a check after every step; Debug
  * investigates a problem and finds its most likely cause. Nothing is
  * hidden: a live checklist says what is done, what runs now and what is
- * next, and one button undoes a whole run. */
+ * next, and one button undoes a whole run. The chat is kept with its video. */
 export function ChatPanel(p: {
   hidden: boolean;
+  /** Beside the video for good (the chat view), not a panel that closes. */
+  docked: boolean;
   snap: Snapshot;
   onSnap: (s: Snapshot) => void;
   ctx: Ctx;
   onClose: () => void;
-  /** "Do it for me" from the jobs bar: planned straight away (Plan changes nothing until "Do it"). */
-  ask?: { text: string; n: number } | null;
+  ask?: Ask | null;
+  /** What was said before this video existed. */
+  said?: SayTurn[];
+  add: AddItem[];
+  onAddClips: () => void;
+  /** Clips are being added right now. */
+  adding: boolean;
+  onPlay: (on: boolean) => void;
+  /** Opens the panel that fine-tunes what a run just made. */
+  onTune: (panel: TunePanel) => void;
+  onNewVideo: (request: string) => void;
+  onBusy: (busy: boolean) => void;
 }) {
   const t = useT();
   const { lang } = useContext(LangContext);
+  const web = isWeb();
   const [mode, setModeState] = useState<Mode>(savedMode);
   const [text, setText] = useState("");
-  const [turns, setTurns] = useState<Turn[]>([]);
+  const path = p.snap.projectPath;
+  const [turns, setTurns] = useState<Turn[]>(() => [...loadChat(path), ...(p.said ?? [])]);
   const [working, setWorking] = useState(false);
+  /** An edit asked for before there were clips. */
+  const [pending, setPending] = useState<string | null>(null);
   const latest = useRef(p.snap);
   latest.current = p.snap;
   const stop = useRef(false);
@@ -109,69 +83,142 @@ export function ChatPanel(p: {
 
   const setMode = (m: Mode) => {
     setModeState(m);
-    try {
-      localStorage.setItem(MODE_KEY, m);
-    } catch {
-      /* storage unavailable */
-    }
+    saveMode(m);
   };
 
+  useEffect(() => saveChat(path, turns), [path, turns]);
+  const { onBusy } = p;
+  useEffect(() => onBusy(working), [working, onBusy]);
   useEffect(() => {
-    if (!p.hidden) input.current?.focus();
+    // On a phone the keyboard would cover the video: it opens on a tap.
+    if (!p.hidden && !isPhone()) input.current?.focus();
   }, [p.hidden, mode]);
+  // The newest words stay in sight, also when the answer or the panel changes
+  // size later; scrolling up to read stops that until the next turn.
   useEffect(() => {
-    list.current?.lastElementChild?.scrollIntoView({ block: "end" });
-  }, [turns]);
+    const el = list.current;
+    const body = el?.parentElement;
+    if (!el || !body || p.hidden || turns.length === 0) return;
+    let follow = true;
+    let top = 0;
+    const down = () => { if (follow) body.scrollTop = body.scrollHeight; };
+    const onScroll = () => {
+      const near = body.scrollHeight - body.scrollTop - body.clientHeight < 40;
+      follow = near || (follow && body.scrollTop >= top);
+      top = body.scrollTop;
+    };
+    down();
+    const ro = new ResizeObserver(down);
+    ro.observe(el);
+    ro.observe(body);
+    body.addEventListener("scroll", onScroll);
+    return () => {
+      ro.disconnect();
+      body.removeEventListener("scroll", onScroll);
+    };
+  }, [turns, p.hidden]);
 
   const change = <T extends Turn>(id: number, f: (t: T) => T) => setTurns((all) => all.map((x) => (x.id === id ? f(x as T) : x)));
+  const say = (request: string, words: string, offer?: SayTurn["offer"]) => setTurns((all) => [...all, { kind: "say", id: turnId(), request, text: words, offer }]);
 
-  const runCtx = (): RunContext => ({
-    ...p.ctx,
-    snap: () => latest.current,
-    update: (s) => {
-      latest.current = s;
-      p.onSnap(s);
-    },
-  });
+  const take = (s: Snapshot) => {
+    latest.current = s;
+    p.onSnap(s);
+  };
+  const runCtx = (): RunContext => ({ ...p.ctx, snap: () => latest.current, update: take });
+  const isEmpty = (s: Snapshot) => s.timeline.tracks.every((tr) => tr.clips.length === 0) && !(s.timeline.stages ?? []).length;
+  const empty = isEmpty(p.snap);
 
   /** The last plan that hasn't run yet: Plan mode adds to it. */
   const openPlan = (): PlanTurn | null => {
     const last = turnsRef.current[turnsRef.current.length - 1];
-    return last && last.kind === "plan" && !last.ran && last.bp && !last.error ? last : null;
+    return last && last.kind === "plan" && !last.ran && last.bp && last.bp.tasks.length > 0 && !last.error && !last.closed ? last : null;
   };
 
-  // A job's "Do it for me" arrives as a request: plan it, so the person sees
-  // the steps and can untick any before anything changes.
+  // A request from outside the message box: the opening screen's (in the mode
+  // chosen there), or a job's "Do it for me" (always a plan first).
   const asked = useRef(0);
   useEffect(() => {
     const a = p.ask;
     if (!a || a.n === asked.current) return;
     asked.current = a.n;
+    if (a.run) return void submit(a.text);
     setMode("plan");
     void plan(a.text, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p.ask]);
 
+  // Clips arrived: what was asked before they were there is done now.
+  useEffect(() => {
+    if (!pending || empty || working || p.adding) return;
+    setPending(null);
+    void plan(pending, mode === "action");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pending, empty, working, p.adding]);
+
   async function submit(request: string) {
     request = request.trim();
     if (!request || working) return;
     setText("");
-    if (mode === "debug") return investigate(request);
+    const none = isEmpty(latest.current);
+    const intent = readIntent(request, { footage: !none });
+    switch (intent.kind) {
+      case "say":
+        return say(request, t(intent.what === "hello" ? "sayHelloVideo" : intent.what === "thanks" ? "sayThanks" : "sayHelp"));
+      case "do":
+        return act(request, intent.what);
+      case "idea":
+      case "maker":
+        return say(request, t("sayNewVideo"), "newVideo");
+      case "scene":
+        if (!offered("stage3d")) return say(request, t("sayScene3dElsewhere"));
+        return plan(request, mode === "action");
+    }
+    if (none) {
+      setPending(request);
+      return say(request, t("sayNeedClipsHere"), "addClips");
+    }
+    if (mode === "debug" || intent.kind === "debug") return investigate(request);
     return plan(request, mode === "action");
+  }
+
+  /** Short words that are not edits: undo, play, yes. */
+  async function act(request: string, what: "undo" | "redo" | "play" | "pause" | "yes" | "no") {
+    if (what === "play" || what === "pause") {
+      p.onPlay(what === "play");
+      return say(request, t(what === "play" ? "sayPlaying" : "sayPaused"));
+    }
+    if (what === "yes" || what === "no") {
+      const waiting = openPlan();
+      if (what === "no") return say(request, t("sayNo"));
+      return waiting ? runPlan(waiting) : say(request, t("sayNoPlan"));
+    }
+    const s = latest.current;
+    if (what === "undo" ? !s.canUndo : !s.canRedo) return say(request, t("sayNothingUndo"));
+    take(await (what === "undo" ? api.undo() : api.redo()));
+    say(request, t(what === "undo" ? "sayUndone" : "sayRedone"));
   }
 
   async function plan(request: string, andRun: boolean, given?: ChatPlan) {
     setWorking(true);
     const adding = !andRun && !given ? openPlan() : null;
-    const id = adding?.id ?? Date.now();
+    const id = adding?.id ?? turnId();
     if (adding) change<PlanTurn>(id, (x) => ({ ...x, request: `${x.request}\n${request}` }));
     else setTurns((all) => [...all, newPlanTurn(id, request, latest.current.undoDepth)]);
     try {
       const got = given ?? (await api.chatPlan(request));
       const by = got.by === "ai" ? "ai" : "rules";
-      const bp = adding?.bp ? merge(adding.bp, got.steps, latest.current, got.unknown, by) : compile(got.steps, latest.current, got.unknown, by);
-      change<PlanTurn>(id, (x) => ({ ...x, bp, status: Object.fromEntries(bp.tasks.map((k) => [k.id, "wait" as Status])) }));
-      if (andRun) await execute(id, bp);
+      const { can, cannot } = splitForDevice(got.steps, web);
+      const elsewhere = cannot.map((s) => stepName(t, s));
+      const bp = adding?.bp ? merge(adding.bp, can, latest.current, got.unknown, by) : compile(can, latest.current, got.unknown, by);
+      change<PlanTurn>(id, (x) => ({
+        ...x,
+        bp,
+        elsewhere: [...new Set([...(x.elsewhere ?? []), ...elsewhere])],
+        status: Object.fromEntries(bp.tasks.map((k) => [k.id, "wait" as Status])),
+      }));
+      const onlyOpens = bp.tasks.length > 0 && bp.tasks.every((k) => OPENS.has(k.step.tool));
+      if (bp.tasks.length > 0 && (andRun || onlyOpens)) await execute(id, bp);
     } catch (e) {
       change<PlanTurn>(id, (x) => ({ ...x, error: String(e), finished: true }));
     } finally {
@@ -183,7 +230,8 @@ export function ChatPanel(p: {
   async function execute(id: number, bp: Blueprint) {
     setWorking(true);
     stop.current = false;
-    change<PlanTurn>(id, (x) => ({ ...x, ran: true, depth: latest.current.undoDepth }));
+    const was: Time = timelineEnd(latest.current.timeline);
+    change<PlanTurn>(id, (x) => ({ ...x, ran: true, was, depth: latest.current.undoDepth }));
     try {
       const r = await runBlueprint(bp, runCtx(), {
         shouldStop: () => stop.current,
@@ -199,9 +247,16 @@ export function ChatPanel(p: {
       });
       change<PlanTurn>(id, (x) => ({ ...x, undoable: r.undoable, stopped: r.stopped, after: latest.current.revision }));
     } finally {
-      change<PlanTurn>(id, (x) => ({ ...x, finished: true }));
+      change<PlanTurn>(id, (x) => ({ ...x, finished: true, now: timelineEnd(latest.current.timeline) }));
       setWorking(false);
     }
+  }
+
+  /** Stop: no new step starts, and a long one that can be stopped is. */
+  function halt() {
+    stop.current = true;
+    if (web) return;
+    for (const cancel of [api.cancelCaptions, api.cancelVertical, api.ttsCancel]) cancel().catch(() => {});
   }
 
   async function runPlan(turn: PlanTurn) {
@@ -218,7 +273,7 @@ export function ChatPanel(p: {
 
   async function investigate(request: string) {
     setWorking(true);
-    const id = Date.now();
+    const id = turnId();
     setTurns((all) => [...all, { kind: "debug", id, request, topics: null, by: "rules", looking: {}, report: null }]);
     try {
       const found = await api.chatDiagnose(request);
@@ -255,53 +310,75 @@ export function ChatPanel(p: {
     await plan(t("debugFixIt"), andRun, { steps: turn.report.fix, unknown: [], by: "rules" });
   }
 
+  /** Takes a run back, and everything done after it. */
   async function undoAll(turn: PlanTurn) {
     setWorking(true);
     try {
       let s = latest.current;
       while (s.undoDepth > turn.depth && s.canUndo) s = await api.undo();
-      latest.current = s;
-      p.onSnap(s);
-      change<PlanTurn>(turn.id, (x) => ({ ...x, undone: true }));
+      take(s);
+      setTurns((all) => all.map((x) => (x.kind === "plan" && x.ran && !x.closed && x.id >= turn.id ? { ...x, undone: true } : x)));
     } finally {
       setWorking(false);
     }
   }
 
-  const debugSuggestions = t("debugSuggestions").split("|");
+  const submitRef = useRef(submit);
+  submitRef.current = submit;
+  const clear = useCallback(() => setTurns([]), []);
+  const slash = useMemo<SlashItem[]>(
+    () => [
+      ...SLASH_REQUESTS.filter((r) => !web || WEB_TOOLS.has(r.tool)).map((r) => ({
+        id: r.id,
+        label: t(`slash_${r.id}` as Key),
+        go: () => (r.fill ? setText(r[lang]) : void submitRef.current(r[lang])),
+      })),
+      { id: "clear", label: t("slash_clear"), go: clear },
+    ],
+    [web, t, lang, clear],
+  );
+
+  const last = turns[turns.length - 1];
+  const doneTools = useMemo(() => (last?.kind === "plan" && last.bp ? last.bp.tasks.map((k) => k.step.tool) : []), [last]);
+  const next = !working && !empty && last && (last.kind === "plan" ? last.finished && !last.error : last.kind === "say" && !last.offer) ? followUps(p.snap, lang, { web, done: doneTools }) : [];
+  // The panel that fine-tunes what was just made, one tap away.
+  const tune =
+    last?.kind === "plan" && last.finished && !last.undone && !last.closed
+      ? TUNES.filter(([, , tools]) => last.bp?.tasks.some((k) => tools.includes(k.step.tool) && last.status[k.id] === "done"))
+      : [];
+  const suggestions = mode === "debug" ? t("debugSuggestions").split("|") : web ? t("vibeStartersWeb").split("|").slice(1, 3) : SUGGESTIONS[lang];
+  const clips = p.snap.timeline.tracks.filter((tr) => tr.kind === "video").reduce((n, tr) => n + tr.clips.length, 0);
+  const intro = empty ? t("introEmpty") : t(clips > 1 ? "introClips" : "introClipsOne", { time: formatClock(timelineEnd(p.snap.timeline)), n: clips });
 
   return (
-    <aside className="side-panel chat-panel" hidden={p.hidden} data-testid="chat-panel" aria-label={t("chat")}>
-      <div className="panel-head">
-        <span className="panel-title icon-text">
-          <ChatIcon />
-          {t("chat")}
-        </span>
-        <button className="ghost icon-only" onClick={p.onClose} title={t("close")}>
-          ✕
-        </button>
-      </div>
-      <div className="chat-modes" role="radiogroup" aria-label={t("chat")}>
-        {MODES.map((m) => (
-          <button
-            key={m}
-            role="radio"
-            aria-checked={mode === m}
-            className={mode === m ? "chat-mode active" : "chat-mode"}
-            onClick={() => setMode(m)}
-            disabled={working}
-            data-testid={`mode-${m}`}
-          >
-            {t(m === "plan" ? "modePlan" : m === "action" ? "modeAction" : "modeDebug")}
-            {m === "plan" && <span className="chat-mode-badge">{t("modeRecommended")}</span>}
+    <aside className={p.docked ? "chat-panel docked" : "side-panel chat-panel"} hidden={p.hidden} data-testid="chat-panel" aria-label={t("chat")}>
+      {!p.docked && (
+        <div className="panel-head">
+          <span className="panel-title icon-text">
+            <ChatIcon />
+            {t("chat")}
+          </span>
+          <button className="ghost icon-only" onClick={p.onClose} title={t("close")} aria-label={t("close")}>
+            ✕
           </button>
-        ))}
-      </div>
-      <p className="chat-mode-hint" data-testid="mode-hint">
-        {t(`modeHint_${mode}` as Key)}
-      </p>
+        </div>
+      )}
       <div className="panel-body chat-body">
-        {mode !== "debug" && (
+        {turns.length === 0 && (p.docked || empty) && (
+          <div className="chat-answer chat-intro">
+            <Mark size={24} />
+            <div className="chat-qassa chat-say">
+              <p className="chat-text" data-testid="chat-intro">{intro}</p>
+              {empty && (
+                <button className="primary icon-text" onClick={p.onAddClips} disabled={p.adding} data-testid="say-add-clips">
+                  <PlusIcon />
+                  {p.adding ? t("importing") : t("vibeAddClips")}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+        {mode !== "debug" && !web && !empty && (turns.length === 0 || !p.docked) && (
           <button
             className={turns.length ? "chat-ready small" : "chat-ready"}
             onClick={() => plan(t("readyRequest"), mode === "action")}
@@ -312,10 +389,10 @@ export function ChatPanel(p: {
             {turns.length === 0 && <span className="chat-ready-sub">{t("readyHint")}</span>}
           </button>
         )}
-        {turns.length === 0 && (
+        {turns.length === 0 && !empty && (
           <>
             <div className="chat-suggestions">
-              {(mode === "debug" ? debugSuggestions : SUGGESTIONS[lang]).map((s) => (
+              {suggestions.map((s) => (
                 <button key={s} className="chat-suggestion" onClick={() => submit(s)} disabled={working} data-testid="chat-suggestion">
                   {s}
                 </button>
@@ -325,58 +402,124 @@ export function ChatPanel(p: {
           </>
         )}
         <ol className="chat-list" ref={list} aria-live="polite">
-          {turns.map((turn) => (
-            <li key={turn.id} className="chat-turn" data-kind={turn.kind}>
-              <div className="chat-me" dir="auto">
-                {turn.request}
-              </div>
-              <div className="chat-qassa" data-testid="chat-answer">
-                {turn.kind === "plan" ? (
-                  <PlanView
-                    turn={turn}
-                    working={working}
-                    revision={p.snap.revision}
-                    onToggle={(k) => toggle(turn, k)}
-                    onRun={() => runPlan(turn)}
-                    onStop={() => (stop.current = true)}
-                    onUndo={() => undoAll(turn)}
-                  />
+          {turns.map((turn, i) => {
+            const newest = i === turns.length - 1;
+            return (
+              <li key={turn.id} className="chat-turn" data-kind={turn.kind}>
+                {turn.kind === "say" ? (
+                  <SayBubble turn={turn}>
+                    {newest && turn.offer === "addClips" && (
+                      <button className="primary icon-text" onClick={p.onAddClips} disabled={p.adding} data-testid="say-add-clips">
+                        <PlusIcon />
+                        {p.adding ? t("importing") : t("vibeAddClips")}
+                      </button>
+                    )}
+                    {newest && turn.offer === "newVideo" && (
+                      <button className="primary" onClick={() => p.onNewVideo(turn.request)} data-testid="say-new-video">
+                        {t("sayNewVideoGo")}
+                      </button>
+                    )}
+                  </SayBubble>
                 ) : (
-                  <DebugView turn={turn} working={working} onFix={(run) => fix(turn, run)} onAgain={() => investigate(turn.request)} />
+                  <>
+                    <div className="chat-me" dir="auto">
+                      {turn.request}
+                    </div>
+                    <div className="chat-answer">
+                      <Mark size={24} />
+                      <div className="chat-qassa" data-testid="chat-answer">
+                        {turn.kind === "plan" ? (
+                          <>
+                            <PlanWords turn={turn} />
+                            <Folded fold={!newest && turn.finished && !turn.error} label={t("vibeSteps")}>
+                              <PlanView
+                                turn={turn}
+                                working={working}
+                                revision={p.snap.revision}
+                                onToggle={(k) => toggle(turn, k)}
+                                onRun={() => runPlan(turn)}
+                                onStop={halt}
+                                onUndo={() => undoAll(turn)}
+                              />
+                            </Folded>
+                            {turn.ran && turn.finished && turn.undoable > 0 && !turn.undone && !turn.closed && p.snap.revision !== turn.after && p.snap.undoDepth > turn.depth && (
+                              <button className="link chat-rewind" onClick={() => undoAll(turn)} disabled={working} data-testid="chat-rewind">
+                                {t("vibeRewind")}
+                              </button>
+                            )}
+                          </>
+                        ) : (
+                          <Folded fold={!newest && !!turn.report} label={t("vibeSteps")}>
+                            <DebugView turn={turn} working={working} onFix={(run) => fix(turn, run)} onAgain={() => investigate(turn.request)} />
+                          </Folded>
+                        )}
+                      </div>
+                    </div>
+                  </>
                 )}
-              </div>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ol>
+        {(next.length > 0 || tune.length > 0) && (
+          <div className="chat-next" aria-label={t("vibeNextLabel")}>
+            {tune.map(([panel, name]) => (
+              <button key={panel} className="chip" onClick={() => p.onTune(panel)} data-testid={`tune-${panel}`}>
+                {t(name)}
+              </button>
+            ))}
+            {next.map((s) => (
+              <button key={s} className="chip" onClick={() => submit(s)} data-testid="chat-next">
+                {s}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
-      <form
-        className="chat-input"
-        onSubmit={(e) => {
-          e.preventDefault();
-          submit(text);
-        }}
-      >
-        <textarea
-          ref={input}
-          dir="auto"
-          rows={2}
-          value={text}
-          placeholder={t(`placeholder_${mode}` as Key)}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            e.stopPropagation();
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              submit(text);
-            }
-          }}
-          data-testid="chat-input"
-        />
-        <button className="primary" type="submit" disabled={working || !text.trim()} data-testid="chat-send">
-          {t(`send_${mode}` as Key)}
-        </button>
-      </form>
+      <Composer
+        value={text}
+        onChange={setText}
+        onSend={() => submit(text)}
+        placeholder={t(p.docked && mode !== "debug" ? "vibePlaceholderChat" : (`placeholder_${mode}` as Key))}
+        mode={mode}
+        onMode={setMode}
+        working={working}
+        onStop={halt}
+        add={p.add}
+        slash={slash}
+        sendLabel={t(`send_${mode}` as Key)}
+        input={input}
+        hint={t(`modeHint_${mode}` as Key)}
+      />
     </aside>
+  );
+}
+
+/** What Qassa says about a plan, in a sentence. */
+function PlanWords({ turn }: { turn: PlanTurn }) {
+  const t = useT();
+  if (turn.error || !turn.bp) return null;
+  const names = turn.elsewhere?.length ? turn.elsewhere.join(" · ") : null;
+  const n = turn.bp.tasks.length;
+  if (n === 0) return names ? <p className="chat-text" data-testid="chat-said">{t("vibeOnlyElsewhere", { names })}</p> : null;
+  return (
+    <>
+      <p className="chat-text" dir="auto" data-testid="chat-said">
+        {turn.finished ? runReply(t, turn) : turn.ran ? t("vibeWorking") : t(n === 1 ? "vibePlanLeadOne" : "vibePlanLead")}
+      </p>
+      {names && <p className="chat-step-note">{t("vibeElsewhere", { names })}</p>}
+    </>
+  );
+}
+
+/** Older answers keep their steps behind one line. */
+function Folded(p: { fold: boolean; label: string; children: ReactNode }) {
+  if (!p.fold) return <>{p.children}</>;
+  return (
+    <details className="chat-fold">
+      <summary>{p.label}</summary>
+      {p.children}
+    </details>
   );
 }
 
@@ -399,6 +542,7 @@ function PlanView(p: { turn: PlanTurn; working: boolean; revision: number; onTog
   const next = live.find((k) => status(k.id) === "wait");
   const together = widestStep(live);
 
+  if (bp.tasks.length === 0 && turn.elsewhere?.length) return <Unknown list={bp.unknown} />;
   if (bp.tasks.length === 0)
     return (
       <>
@@ -442,7 +586,7 @@ function PlanView(p: { turn: PlanTurn; working: boolean; revision: number; onTog
         <Helper key={agent} agent={agent} turn={turn} tasks={tasks.filter((k) => k.agent === agent)} live={live} status={status} name={name} onToggle={p.onToggle} />
       ))}
       <Unknown list={bp.unknown} />
-      {!turn.ran && (
+      {!turn.ran && !turn.closed && (
         <div className="board-actions">
           <span className="panel-note">{live.length ? t("planEditHint") : t("planEmpty")}</span>
           <button className="primary" onClick={p.onRun} disabled={p.working || live.length === 0} data-testid="plan-run">

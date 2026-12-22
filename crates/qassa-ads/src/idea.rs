@@ -352,6 +352,18 @@ fn beat(kind: BeatKind, spoken: String, on_screen: String) -> Beat {
     Beat { kind, spoken, on_screen }
 }
 
+/// Whether a topic starts with its own count: "3 tips for…", "٥ أفكار…".
+fn counts_itself(topic: &str) -> bool {
+    let mut words = topic.split_whitespace();
+    let number: Option<u32> = words.next().and_then(|w| {
+        w.chars().try_fold(0u32, |n, c| {
+            let d = c.to_digit(10).or_else(|| ('٠'..='٩').position(|a| a == c).map(|d| d as u32))?;
+            n.checked_mul(10)?.checked_add(d)
+        })
+    });
+    number.is_some_and(|n| (2..=20).contains(&n)) && words.next().is_some()
+}
+
 /// Short words for the screen: up to six words of the line.
 fn screen(text: &str) -> String {
     let words: Vec<&str> = text.split_whitespace().collect();
@@ -488,6 +500,10 @@ fn family_lines(w: &Words, family: HookFamily) -> Vec<(String, String)> {
         ],
         HookFamily::Claim => {
             // The count is the person's own points; Arabic says two with the dual.
+            // A topic that already counts ("3 tips for…") is not counted twice.
+            if counts_itself(&w.topic) {
+                return vec![p("إليك {topic}.", "Here are {topic}.", "{topic}", "{topic}"), p("جرّب {topic}.", "Try these {topic}.", "{topic}", "{topic}")];
+            }
             let (ar, en) = match n {
                 2 => ("{topic}: أهم نقطتين تحتاج معرفتهما.".to_owned(), "2 things to know about {topic}.".to_owned()),
                 3.. => (format!("{{topic}}: أهم {} نقاط تحتاج معرفتها.", arabic_number(n)), format!("{n} things to know about {{topic}}.")),
@@ -932,5 +948,23 @@ mod tests {
             let text = all_text(&idea_plan(&b, lang)).to_lowercase();
             assert!(!text.contains("true story") && !text.contains("قصة حقيقية"), "{text}");
         }
+    }
+
+    #[test]
+    fn a_topic_that_counts_is_not_counted_twice() {
+        assert!(counts_itself("3 tips for better sleep"));
+        assert!(counts_itself("٥ أفكار للفطور"));
+        assert!(!counts_itself("filming with your phone"));
+        assert!(!counts_itself("5G phones"));
+        assert!(!counts_itself("2026 trends"));
+        assert!(!counts_itself("3"));
+        let w = Words {
+            lang: Lang::En,
+            topic: "3 tips for better sleep".into(),
+            audience: None,
+            points: vec!["a".into(), "b".into(), "c".into()],
+            ending: String::new(),
+        };
+        assert_eq!(family_lines(&w, HookFamily::Claim)[0].0, "Here are 3 tips for better sleep.");
     }
 }

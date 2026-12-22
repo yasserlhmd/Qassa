@@ -37,10 +37,10 @@ const SHEET = ".modal, .ad-maker, [role=dialog], .side-panel";
 const DEEP = /^(make-no-filming|make-ad|make-from-idea|new-episode)$/;
 const SKIP = /^(back|undo|redo|play|nf-close|home-settings)$/;
 
-/** A fresh page on Home ("home") or with a video open ("editor"). */
+/** A fresh page on Home ("home"), a video's chat ("chat") or its tools ("editor"). */
 async function fresh(ctx, mode, lang = "en") {
   const page = await ctx.newPage();
-  await page.addInitScript(fakeTauri, { snapshot: mode === "editor" ? editorSnapshot() : { ...editorSnapshot(), projectPath: null }, lang });
+  await page.addInitScript(fakeTauri, { snapshot: mode === "home" ? { ...editorSnapshot(), projectPath: null } : editorSnapshot(), lang, view: mode === "editor" ? "studio" : "chat" });
   await page.addInitScript(() => {
     localStorage.setItem("qassa.firstEdit.done", "1");
     // Lists the stand-in knows nothing about come back empty, not missing.
@@ -51,7 +51,7 @@ async function fresh(ctx, mode, lang = "en") {
     };
   });
   await page.goto(server.base);
-  await page.waitForSelector("[data-testid]");
+  await page.waitForSelector("#start-title, .app");
   return page;
 }
 
@@ -99,7 +99,7 @@ for (const [size, device] of SIZES) {
     const ctx = await browser.newContext(device());
     const hidden = [];
     let checked = 0;
-    for (const mode of ["home", "editor"]) {
+    for (const mode of ["home", "chat", "editor"]) {
       // Every way in: the page's own buttons, and in the editor each job's tools.
       const page = await fresh(ctx, mode);
       const paths = (await buttonsIn(page)).filter((id) => !SKIP.test(id)).map((id) => [id]);
@@ -109,7 +109,16 @@ for (const [size, device] of SIZES) {
           for (const id of await buttonsIn(page)) if (!SKIP.test(id) && !id.startsWith("job-")) paths.push([job, id]);
         }
       }
+      // The + menu, and Settings in the side list, open more.
+      const menus = mode === "editor" ? [] : [["composer-add"], [...(await page.getByTestId("side-open").isVisible() ? ["side-open"] : []), "home-settings"]];
       await page.close();
+      for (const menu of menus) {
+        const p = await fresh(ctx, mode);
+        const before = new Set(await buttonsIn(p));
+        await follow(p, menu);
+        for (const id of await buttonsIn(p)) if (!before.has(id) && !SKIP.test(id)) paths.push([...menu, id]);
+        await p.close();
+      }
       const seen = new Set();
       const queue = paths.filter((p) => !seen.has(p.join(">")) && seen.add(p.join(">")));
       while (queue.length) {
@@ -121,7 +130,7 @@ for (const [size, device] of SIZES) {
           if (m) {
             checked++;
             if (m.mains > 0 && m.tappable === 0) hidden.push(`${path.join(" > ")} (${m.sheet}: main button at y=${m.top})`);
-            if (path.length === 1 && DEEP.test(path[0])) {
+            if (DEEP.test(path.at(-1))) {
               for (const id of await buttonsIn(p, true)) {
                 if (/close|cancel|back/.test(id)) continue;
                 const k = [...path, id].join(">");
@@ -145,7 +154,7 @@ test("No filming: the Make button sits right under the page on a tablet and says
   for (const lang of ["en", "ar"]) {
     const ctx = await browser.newContext({ viewport: { width: 1078, height: 1120 }, hasTouch: true, isMobile: true });
     const page = await fresh(ctx, "home", lang);
-    await follow(page, ["make-no-filming", "nf-have-idea"]);
+    await follow(page, ["composer-add", "make-no-filming", "nf-have-idea"]);
     const make = page.getByTestId("nf-make");
     await make.waitFor();
     assert.equal(await make.isDisabled(), true);

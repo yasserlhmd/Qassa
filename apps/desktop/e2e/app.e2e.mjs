@@ -141,6 +141,16 @@ async function more(id) {
   await box.waitForExist({ timeoutMsg: `no More options for ${id}` });
   if (!(await box.getProperty("open"))) await box.$("summary").click();
   await browser.waitUntil(async () => box.getProperty("open"), { timeoutMsg: `More options for ${id} did not open` });
+  // The pop-over fits itself to the window as it grows (popFit.ts): a click
+  // aimed before it settles lands beside the button.
+  const place = () => browser.execute((s) => JSON.stringify(document.querySelector(s)?.getBoundingClientRect() ?? null), `[data-testid="more-${id}"]`);
+  let last = await place();
+  await browser.waitUntil(async () => {
+    const now = await place();
+    const still = now === last;
+    last = now;
+    return still;
+  }, { interval: 100, timeoutMsg: `More options for ${id} never settled` });
 }
 // Project tools live under their job on the rail (docs/UX.md, "Where things
 // live"); pick the job first when another one is showing, as a person would.
@@ -162,8 +172,29 @@ async function home(id) {
   await browser.$('[data-testid="home-settings"]').click();
   await browser.$(`[data-testid="${id}"]`).click();
 }
+// Ways to start sit in the message box's + menu on the opening screen.
+async function start(id) {
+  await browser.$('.home [data-testid="composer-add"]').click();
+  await browser.$(`[data-testid="${id}"]`).click();
+}
+/** Types a message and sends it. */
+async function say(words) {
+  await browser.$('[data-testid="chat-input"]').setValue(words);
+  await browser.keys("Enter");
+}
 const durations = async () =>
   (await project()).timeline.tracks[0].clips.map((c) => Math.round((c.duration / TICKS) * 10) / 10);
+
+test("a video opens as a chat beside the picture; Edit by hand shows every tool", async () => {
+  await browser.$('[data-testid="chat-panel"]').waitForDisplayed({ timeout: 15000, timeoutMsg: "no chat beside the video" });
+  await browser.waitUntil(async () => (await clips()).length === 2, { timeout: 15000 });
+  assert.ok(await browser.$(".preview-canvas").isDisplayed(), "the video sits beside the chat");
+  assert.equal(await browser.$('[data-testid="rail"]').isDisplayed(), false, "no tool buttons in the way");
+  assert.match(await text('[data-testid="chat-intro"]'), /2 clips/);
+  await shot("vibe-chat-open");
+  await browser.$('[data-testid="to-studio"]').click();
+  await browser.$('[data-testid="rail"]').waitForDisplayed({ timeoutMsg: "no tools after Edit by hand" });
+});
 
 test("opening files starts a saved project with them on the timeline", async () => {
   await browser.waitUntil(async () => (await clips()).length === 2, { timeout: 15000 });
@@ -841,7 +872,7 @@ test("the device screen says what this computer can do", async () => {
 });
 
 test("the teleprompter scrolls a script, mirrors it, and goes back home", async () => {
-  await browser.$('[data-testid="home-prompter"]').click();
+  await start("home-prompter");
   await browser.$('[data-testid="prompter"]').waitForExist();
   const script = Array.from({ length: 8 }, (_, i) => `Line ${i + 1}: hello and welcome, today I will show you something simple.`).join("\n");
   await browser.execute((script) => {
@@ -879,12 +910,12 @@ test("the teleprompter scrolls a script, mirrors it, and goes back home", async 
   await shot("prompter");
   await browser.$('[data-testid="prompter-close"]').click();
   await browser.$('[data-testid="prompter"]').waitForExist({ reverse: true });
-  await browser.$('[data-testid="new-video"]').waitForExist();
+  await browser.$("#start-title").waitForExist();
   await browser.execute(() => localStorage.removeItem("qassa.prompter"));
 });
 
 test("a new video asks what you are making and sets the size", async () => {
-  await browser.$('[data-testid="new-video"]').click();
+  await start("new-video");
   await shot("new-video-picker");
   await browser.$('[data-format="landscape"]').click();
   await browser.$(".empty").waitForExist();
@@ -1134,7 +1165,7 @@ test("titles and the brand kit go on the video, and templates start new ones", a
   await browser.waitUntil(async () => (await browser.$('[data-testid="brand-handle"]').getValue()) === "@qassa", { timeoutMsg: "switching back did not bring the first brand" });
   await shot("home-brand");
   await browser.$('[data-testid="brand-done"]').click();
-  await browser.$('[data-testid="new-video"]').click();
+  await start("new-video");
   await browser.$('[data-template="talk"]').waitForExist();
   await shot("templates");
   await browser.$('[data-template="talk"]').click();
@@ -1720,11 +1751,64 @@ test("Ask Qassa: Debug finds why the voice is hard to hear and fixes it", async 
   await browser.$('[data-testid="chat-panel"]').waitForDisplayed({ reverse: true });
 });
 
+test("vibe editing: ask from the chat, change it with a tap, and the chat is still there after closing the video", async () => {
+  await browser.$('[data-testid="to-chat"]').click();
+  await browser.$('[data-testid="composer"]').waitForDisplayed();
+  const before = JSON.stringify((await project()).timeline);
+  // "/" lists what Qassa can do; picking one fills in the words.
+  await browser.$('[data-testid="chat-input"]').setValue("/mus");
+  await browser.$('[data-testid="slash-music"]').waitForExist({ timeoutMsg: "no / menu" });
+  await shot("vibe-slash");
+  await browser.$('[data-testid="slash-music"]').click();
+  await browser.waitUntil(async () => (await browser.$$('.chat-turn:last-child [data-testid="plan-run"]')).length === 1, { timeout: 20000, timeoutMsg: "no plan for the music" });
+  await say("yes");
+  await browser.waitUntil(async () => (await project()).timeline.tracks.some((t) => t.name === "Music" && t.clips.length > 0), { timeout: 30000, timeoutMsg: "yes did not run the plan" });
+  await browser.$('[data-testid="chat-next"]').waitForExist({ timeout: 20000, timeoutMsg: "no ideas for what is next" });
+  await shot("vibe-done");
+  await say("undo");
+  await browser.waitUntil(async () => JSON.stringify((await project()).timeline) === before, { timeout: 10000, timeoutMsg: "undo in words did nothing" });
+  const said = (await browser.$$('[data-testid="chat-said"]')).length;
+  assert.ok(said >= 2, `${said} messages`);
+  // The side list goes back to the start; the video's chat waits there.
+  const name = await text(".project-title");
+  await browser.$('[data-testid="side-new"]').click();
+  await browser.$("#start-title").waitForDisplayed();
+  await browser.$(`.project-card*=${name}`).click();
+  await browser.waitUntil(async () => (await browser.$$('[data-testid="chat-said"]')).length === said, { timeout: 15000, timeoutMsg: "the chat was not kept with its video" });
+  await browser.$('[data-testid="to-studio"]').click();
+});
+
+test("a video from one sentence: the opening chat asks, writes the script and makes it", async () => {
+  await browser.$('[data-testid="back"]').click();
+  await browser.$("#start-title").waitForDisplayed();
+  assert.equal(await text("#start-title"), "What are we making?");
+  await shot("vibe-home");
+  await say("Make a video about 3 tips for better sleep");
+  await browser.$('[data-testid="idea-chat-make"]').waitForExist({ timeout: 10000, timeoutMsg: "no reply to an idea" });
+  await browser.$('[data-testid="idea-chat-make"]').click();
+  await browser.$('[data-question="points"]').waitForExist({ timeout: 10000, timeoutMsg: "the points were not asked for" });
+  await say("Sleep at the same time, no phone in bed, a dark room");
+  await browser.waitUntil(async () => {
+    if (await browser.$('[data-testid="script-card"]').isExisting()) return true;
+    const enough = await browser.$('[data-testid="idea-chat-enough"]');
+    if (await enough.isExisting()) await enough.click().catch(() => {});
+    return false;
+  }, { timeout: 30000, interval: 500, timeoutMsg: "no script" });
+  await shot("vibe-script");
+  await browser.$('[data-testid="vibe-make"]').click();
+  await browser.waitUntil(async () => (await clips()).length > 0, { timeout: 60000, timeoutMsg: "the video was not made" });
+  await browser.$('[data-testid="chat-panel"]').waitForDisplayed();
+  await shot("vibe-made");
+  // It goes on as a chat, even though the last video was edited by hand.
+  assert.equal(await browser.execute(() => document.querySelector(".app").dataset.view), "chat");
+  await browser.$('[data-testid="to-studio"]').click();
+});
+
 test("Arabic switches the whole interface to right-to-left", async () => {
   await browser.$('[data-testid="back"]').click();
   await browser.$("button=العربية").click();
   assert.equal(await browser.execute(() => document.documentElement.dir), "rtl");
-  assert.equal(await text("#start-title"), "ابدأ فيديو");
+  assert.equal(await text("#start-title"), "ماذا نصنع اليوم؟");
   await browser.pause(800);
   await shot("home-arabic");
   await browser.$("button=English").click();
@@ -1793,7 +1877,7 @@ test("the first-click test records where people click and scores it", async () =
 
 test("Make an ad: product text and photos, questions, a plan, clips, the check and a draft", async () => {
   await browser.$('[data-testid="back"]').click();
-  await browser.$('[data-testid="make-ad"]').click();
+  await start("make-ad");
   await browser.$('[data-testid="ad-maker"]').waitForExist();
   const step = () => browser.$('[data-testid="ad-maker"]').getAttribute("data-step");
   const setValue = (sel, value) =>
@@ -1926,7 +2010,7 @@ test("script-true captions: the script's words, a skipped line found, a new take
   assert.ok(!kept?.error, kept?.error);
   assert.equal(readFileSync(`${red}.script.txt`, "utf8"), script);
   await browser.$('[data-testid="back"]').click();
-  await browser.$('[data-testid="new-video"]').click();
+  await start("new-video");
   await browser.$('[data-format="vertical"]').click();
   await browser.$(".empty").waitForExist();
   const name = (await text(".project-title")) ?? "My video";
@@ -2073,7 +2157,7 @@ test("video from an idea: questions, a plan from the person's points, and a text
   const step = () => browser.$('[data-testid="idea-maker"]').getAttribute("data-step");
   const count = async (sel) => (await browser.$$(sel)).length;
   await browser.$('[data-testid="back"]').click();
-  await browser.$('[data-testid="make-from-idea"]').click();
+  await start("make-from-idea");
   await browser.$('[data-testid="idea-maker"]').waitForExist();
   await setInput('[data-testid="idea-topic"]', "Filming with a phone");
   await browser.$('[data-testid="idea-voice-textOnly"]').click();
@@ -2140,7 +2224,7 @@ test("video from an idea: questions, a plan from the person's points, and a text
   assert.ok(pictures.clips.every((c) => tl.assets[c.asset].kind === "image"));
   assert.equal(voices.clips.length, cards, "each card read aloud");
   assert.equal(tl.titles.length, cards);
-  assert.equal(tl.titles[0].look, "hook");
+  assert.ok(tl.titles.every((x) => x.look === "card"), "big words on every card");
   assert.equal(tl.markers.length, cards);
   // Each voice starts with its card.
   assert.deepEqual(voices.clips.map((c) => c.start), pictures.clips.map((c) => c.start));
@@ -2155,7 +2239,7 @@ test("a series: a new episode has the opening, ending, look, captions and the ne
   const tl = async () => (await project()).timeline;
   await browser.$('[data-testid="back"]').click();
   // A series is set up and continued from one place: "New episode" on Home.
-  await browser.$('[data-testid="new-episode"]').click();
+  await start("new-episode");
   await browser.$('[data-testid="series-add"]').click();
   await setInput('[data-testid="series-name"]', "Kitchen stories");
   await browser.execute((p) => { window.__qassaPickFile = () => p; }, join(work, "red.mp4"));
@@ -2204,7 +2288,7 @@ test("a series: a new episode has the opening, ending, look, captions and the ne
 
   // Next time it is episode 5; in Arabic the words and digits are Arabic.
   await browser.$('[data-testid="back"]').click();
-  await browser.$('[data-testid="new-episode"]').click();
+  await start("new-episode");
   await browser.waitUntil(async () => (await text('[data-testid="series-row"]'))?.includes("Next: Episode 5"), { timeoutMsg: "the count did not go up" });
   await browser.$('[data-testid="series-edit"]').click();
   await more("series");
@@ -2226,6 +2310,7 @@ test("coming up: the next days to post about for the country, a calendar reminde
   // A fixed "today", so the list is the same on every run.
   await browser.execute(() => { window.__qassaToday = "2030-01-20"; window.__qassaNoOpen = true; });
   await browser.$('[data-testid="back"]').click();
+  await start("home-coming");
   await browser.$('[data-testid="coming-up"]').waitForExist();
   await more("coming");
   await browser.$('[data-testid="coming-region"]').selectByAttribute("value", "kw");
@@ -2256,11 +2341,15 @@ test("coming up: the next days to post about for the country, a calendar reminde
   assert.match(cal.replaceAll("\r\n ", ""), /depends on the moon/, "the reminder says the date depends on the moon");
 
   // In Arabic, the expected date says so.
+  await browser.$('[data-testid="coming-close"]').click();
   await browser.$("button=العربية").click();
+  await start("home-coming");
   await browser.waitUntil(async () => (await text('[data-moment="eidFitr"] [data-testid="coming-expected"]')) === "متوقع", { timeoutMsg: "no Arabic expected mark" });
   await browser.pause(400);
   await shot("coming-up-arabic");
+  await browser.$('[data-testid="coming-close"]').click();
   await browser.$("button=English").click();
+  await start("home-coming");
 
   // Make a video for this: the idea maker, with the day as the idea.
   await browser.$('[data-moment="kwNational"] [data-testid="coming-make"]').click();
@@ -2270,7 +2359,7 @@ test("coming up: the next days to post about for the country, a calendar reminde
   await browser.$('[data-testid="idea-close"]').click();
   await browser.$('[data-testid="idea-maker"]').waitForExist({ reverse: true });
   // The plain button still starts with an empty idea.
-  await browser.$('[data-testid="make-from-idea"]').click();
+  await start("make-from-idea");
   assert.equal(await browser.$('[data-testid="idea-topic"]').getValue(), "");
   await browser.$('[data-testid="idea-close"]').click();
   await browser.execute(() => { delete window.__qassaToday; });
@@ -3023,7 +3112,7 @@ test("no filming: a photo story from two photos, faces kept in view, music on th
   const a = photo("trip-1", "testsrc2=size=800x600");
   const b = photo("trip-2", "color=c=0x3366aa:size=600x800");
   await toHome();
-  await browser.$('[data-testid="make-no-filming"]').click();
+  await start("make-no-filming");
   await browser.$('[data-testid="no-filming"]').waitForExist();
   assert.equal(await nfStep(), "have");
   // Only choices that work today: no dead buttons.
@@ -3054,7 +3143,7 @@ test("no filming: a photo story from two photos, faces kept in view, music on th
 test("no filming: words that move, read by a computer voice, in Arabic", async () => {
   await toHome();
   await browser.$("button=العربية").click();
-  await browser.$('[data-testid="make-no-filming"]').click();
+  await start("make-no-filming");
   await browser.$('[data-testid="nf-have-idea"]').click();
   await browser.waitUntil(async () => (await nfStep()) === "make");
   await browser.$('[data-testid="nf-kind-kinetic"]').click();
@@ -3081,7 +3170,7 @@ test("no filming: words that move, read by a computer voice, in Arabic", async (
 
 test("no filming: scenes added to a filmed video at the playhead, on top, one undo step", async () => {
   await toHome();
-  await browser.$('[data-testid="new-video"]').click();
+  await start("new-video");
   await browser.$('[data-format="vertical"]').click();
   await browser.$(".empty").waitForExist();
   const imported = await invoke("import_media", { paths: [join(work, "red.mp4")] });
@@ -3143,7 +3232,7 @@ function makePdf(name, texts) {
 test("no filming: a PDF becomes a scene per page, read aloud, pages picked under More options", async () => {
   const pdf = makePdf("talk-slides.pdf", ["Why light matters", "Face the window", "Hold it steady"]);
   await toHome();
-  await browser.$('[data-testid="make-no-filming"]').click();
+  await start("make-no-filming");
   await browser.$('[data-testid="nf-have-pdf"]').click();
   await browser.waitUntil(async () => (await nfStep()) === "make");
   await browser.execute((p) => { window.__qassaPickFiles = () => p; }, [pdf]);
@@ -3172,7 +3261,7 @@ test("no filming: my screen, recorded (a prepared file stands in), framed with a
   execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30:duration=3", "-f", "lavfi", "-i", "sine=duration=3",
     "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", rec]);
   await toHome();
-  await browser.$('[data-testid="make-no-filming"]').click();
+  await start("make-no-filming");
   await browser.$('[data-testid="nf-have-screen"]').click();
   await browser.waitUntil(async () => (await nfStep()) === "make");
   await browser.execute((p) => { window.__qassaScreenRecording = () => p; }, rec);
@@ -3199,7 +3288,7 @@ test("no filming: my screen, recorded (a prepared file stands in), framed with a
 
 test("free stock: off until turned on, then a picture for my words, with its credit in the ready-to-post check", async () => {
   await toHome();
-  await browser.$('[data-testid="make-no-filming"]').click();
+  await start("make-no-filming");
   await browser.$('[data-testid="nf-have-idea"]').click();
   assert.equal(await browser.$('[data-testid="nf-stock"]').isExisting(), false, "no online search while it is off");
   await browser.$('[data-testid="nf-close"]').click();
@@ -3210,7 +3299,7 @@ test("free stock: off until turned on, then a picture for my words, with its cre
   await browser.waitUntil(async () => browser.$('[data-testid="stock-on"]').isSelected());
   await shot("stock-settings");
   await browser.$('[data-testid="stock-done"]').click();
-  await browser.$('[data-testid="make-no-filming"]').click();
+  await start("make-no-filming");
   await browser.$('[data-testid="nf-have-idea"]').click();
   await browser.$('[data-testid="nf-kind-kinetic"]').click();
   await setInput('[data-testid="nf-text"]', "Take photos near the window at sunset");
@@ -3243,7 +3332,7 @@ test("free stock: off until turned on, then a picture for my words, with its cre
   // Arabic screens, for the record.
   await toHome();
   await browser.$("button=العربية").click();
-  await browser.$('[data-testid="make-no-filming"]').click();
+  await start("make-no-filming");
   await browser.pause(300);
   await shot("nf-have-ar");
   await browser.$('[data-testid="nf-have-pdf"]').click();
@@ -3277,7 +3366,7 @@ const videoSeconds = (path) => Number(execFileSync("ffprobe", ["-v", "error", "-
 
 test("no filming: numbers become a chart that draws itself, with its source and a moving icon", async () => {
   await toHome();
-  await browser.$('[data-testid="make-no-filming"]').click();
+  await start("make-no-filming");
   await browser.$('[data-testid="nf-have-numbers"]').click();
   await browser.waitUntil(async () => (await nfStep()) === "make");
   await setInput('[data-testid="nf-numbers"]', "Visitors this year\nRiyadh, 1,200\nJeddah, 950\nDammam, 400");
@@ -3309,7 +3398,7 @@ test("no filming: numbers become a chart that draws itself, with its source and 
   // In Arabic: big numbers, one scene each, counted up in Arabic digits.
   await toHome();
   await browser.$("button=العربية").click();
-  await browser.$('[data-testid="make-no-filming"]').click();
+  await start("make-no-filming");
   await browser.$('[data-testid="nf-have-numbers"]').click();
   await browser.$('[data-testid="nf-chart-big"]').click();
   await setInput('[data-testid="nf-numbers"]', "المتابعون، ١٢٠٠٠\nالمشاهدات، ٤٥٠٠٠");
@@ -3331,7 +3420,7 @@ test("no filming: a picture drawn line by line on a board", async () => {
   execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=white:size=640x480",
     "-vf", "drawbox=x=120:y=100:w=200:h=200:color=black:t=8,drawbox=x=380:y=220:w=140:h=160:color=0x3366aa:t=fill", "-frames:v", "1", picture]);
   await toHome();
-  await browser.$('[data-testid="make-no-filming"]').click();
+  await start("make-no-filming");
   await more("nf-more-ways");
   await browser.$('[data-testid="nf-have-whiteboard"]').click();
   await browser.waitUntil(async () => (await nfStep()) === "make");
@@ -3358,7 +3447,7 @@ test("no filming: a picture drawn line by line on a board", async () => {
   // Arabic screens, for the record.
   await toHome();
   await browser.$("button=العربية").click();
-  await browser.$('[data-testid="make-no-filming"]').click();
+  await start("make-no-filming");
   await more("nf-more-ways");
   await browser.pause(300);
   await shot("nf-have-ar-w3");
@@ -3414,7 +3503,7 @@ test("make new things: off until downloaded, with its size first, then set up", 
 
 test("make new things: a scene's background made from words, marked as made with AI", async () => {
   await toHome();
-  await browser.$('[data-testid="make-no-filming"]').click();
+  await start("make-no-filming");
   await browser.$('[data-testid="nf-have-idea"]').click();
   await browser.$('[data-testid="nf-kind-kinetic"]').click();
   await setInput('[data-testid="nf-text"]', "Morning light over a quiet sea");
@@ -3475,7 +3564,7 @@ test("make new things: a real photo moves in depth, as a clip marked as moved by
   const photo = join(work, "depth-photo.jpg");
   execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=900x600", "-frames:v", "1", photo]);
   await toHome();
-  await browser.$('[data-testid="make-no-filming"]').click();
+  await start("make-no-filming");
   await browser.$('[data-testid="nf-have-photos"]').click();
   await browser.waitUntil(async () => (await nfStep()) === "make");
   await browser.execute((p) => { window.__qassaPickFiles = () => p; }, [photo]);
@@ -3508,7 +3597,7 @@ test("make new things: a real photo moves in depth, as a clip marked as moved by
 
 test("make new things: an ad never makes the product, only the place or the mood", async () => {
   await toHome();
-  await browser.$('[data-testid="make-no-filming"]').click();
+  await start("make-no-filming");
   await browser.$('[data-testid="nf-ad"]').click();
   await browser.$('[data-testid="nf-have-idea"]').click();
   await browser.waitUntil(async () => (await nfStep()) === "make");
@@ -3545,7 +3634,7 @@ test("make new things: the screens in Arabic", async () => {
   await browser.pause(300);
   await shot("make-packs-ar");
   await browser.$('[data-testid="ai-done"]').click();
-  await browser.$('[data-testid="make-no-filming"]').click();
+  await start("make-no-filming");
   await browser.$('[data-testid="nf-have-idea"]').click();
   await browser.$('[data-testid="nf-kind-kinetic"]').click();
   await setInput('[data-testid="nf-text"]', "شروق هادئ فوق البحر");
@@ -3567,7 +3656,7 @@ test("make new things: the screens in Arabic", async () => {
 
 test("moving icons: found by a word in the editor and added as a sticker that draws itself on", async () => {
   await toHome();
-  await browser.$('[data-testid="new-video"]').click();
+  await start("new-video");
   await browser.$('[data-format="vertical"]').click();
   await browser.$(".empty").waitForExist();
   const imported = await invoke("import_media", { paths: [join(work, "red.mp4")] });
@@ -3591,7 +3680,7 @@ test("moving icons: found by a word in the editor and added as a sticker that dr
 test("no filming: a talking character opens the 3D panel, from Home and from the editor", async () => {
   // From Home: a new video in the chosen shape, straight into the 3D panel.
   await toHome();
-  await browser.$('[data-testid="make-no-filming"]').click();
+  await start("make-no-filming");
   await more("nf-more-ways");
   await browser.$('[data-testid="nf-have-stage3d"]').click();
   await browser.$('[data-testid="stage-panel"]').waitForExist({ timeout: 15000, timeoutMsg: "Home's answer did not open the 3D panel" });

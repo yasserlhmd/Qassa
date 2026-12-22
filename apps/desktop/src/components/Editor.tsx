@@ -1,5 +1,4 @@
 import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { open } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
@@ -14,11 +13,15 @@ import { splitTargets } from "../timelineMath";
 import type { Command, Id, Snapshot, Time } from "../types";
 import { TICKS_PER_SECOND, fileName, formatClock, frameTicks, groupOf, timelineEnd } from "../types";
 import { BackIcon, CaptionsIcon, CheckIcon, FolderIcon, PauseIcon, PlayIcon, PlusIcon, RedoIcon, ScissorsIcon, SparkIcon, TextIcon, TrashIcon, UndoIcon, TitleIcon, MusicIcon, ChatIcon, LibraryIcon, StyleIcon, PersonIcon } from "./Icons";
-import { CubeIcon, FlagIcon, FreezeIcon, ImageIcon, LipsIcon, LookIcon, MediaIcon, MicIcon, NoteIcon, PublishIcon, ShieldIcon, SpeakIcon, WaveIcon } from "./Icons";
+import { MenuIcon, ToolsIcon, CubeIcon, FlagIcon, FreezeIcon, ImageIcon, LipsIcon, LookIcon, MediaIcon, MicIcon, NoteIcon, PublishIcon, ShieldIcon, SpeakIcon, WaveIcon } from "./Icons";
 import { AI_TOOLS, JOBS, jobOfPanel, saveJob, savedJob, type Job, type ProjectTool } from "../toolsMath";
 import { StylePanel } from "./StylePanel";
 import { StagePanel } from "./StagePanel";
-import { ChatPanel } from "./Chat";
+import { ChatPanel, type Ask } from "./Chat";
+import { moveChat, type View } from "../chatStore";
+import type { SayTurn } from "../chatTurns";
+import { pickMedia } from "../pick";
+import type { AddItem } from "./Composer";
 import { Preview } from "./Preview";
 import { Timeline, type ClipChange } from "./Timeline";
 import { clampZoom } from "../gestureMath";
@@ -62,24 +65,31 @@ import "../moreOptions.css";
 import { NoFilming } from "./NoFilming";
 import { brollStretch } from "../sceneMath";
 
-const MEDIA_EXTENSIONS = [
-  "mp4", "mov", "mkv", "webm", "avi", "m4v",
-  "mp3", "wav", "m4a", "aac", "ogg", "opus", "flac",
-  "png", "jpg", "jpeg", "webp", "gif",
-];
-
 interface Props {
   snap: Snapshot;
   /** Where the playhead starts (a place found by searching). */
   startAt?: Time;
   /** A panel to open right away (Home's "talking character" answer opens the 3D panel). */
   startPanel?: "stage3d";
+  /** A request Qassa takes up right away, and what was said before the video existed. */
+  startAsk?: string;
+  startSaid?: SayTurn[];
+  /** The chat beside the video, or every tool by hand. */
+  view: View;
+  onView: (v: View) => void;
+  sideOpen: boolean;
+  onSide: () => void;
+  /** Leaves for the opening screen, with a first message for it. */
+  onNewVideo: (request?: string) => void;
+  /** Qassa is changing the video: it must not be left now. */
+  onBusy: (busy: boolean) => void;
   onSnap: (s: Snapshot) => void;
   onClose: () => void;
   onError: (e: unknown) => void;
 }
 
-export function Editor({ snap, startAt, startPanel, onSnap, onClose, onError }: Props) {
+export function Editor({ snap, startAt, startPanel, startAsk, startSaid, view, onView, sideOpen, onSide, onSnap, onClose, onNewVideo, onBusy, onError }: Props) {
+  const chatView = view === "chat";
   const t = useT();
   const { lang } = useContext(LangContext);
   const ios = isIos();
@@ -133,7 +143,8 @@ export function Editor({ snap, startAt, startPanel, onSnap, onClose, onError }: 
     if (j) setJobState(j);
   }, [panel]);
   // "Do it for me": a request handed to Ask Qassa, shown as a plan first.
-  const [ask, setAsk] = useState<{ text: string; n: number } | null>(null);
+  const [ask, setAsk] = useState<Ask | null>(startAsk ? { text: startAsk, n: 1, run: true } : null);
+  const [chatting, setChatting] = useState(false);
   // A beginner's first video: once the tips are done, one click offers a whole
   // first edit (as a plan), shown until it is used or turned down once.
   const [tipsDone, setTipsDone] = useState(() => stored("qassa.tips.done"));
@@ -230,17 +241,12 @@ export function Editor({ snap, startAt, startPanel, onSnap, onClose, onError }: 
     [update, onError],
   );
 
-  async function chooseFiles(fromFiles = false) {
-    // End-to-end tests answer the file picker themselves.
-    const hook = (window as { __qassaPickFiles?: () => string[] }).__qassaPickFiles;
-    if (hook) return importPaths(hook());
-    // On an iPhone or iPad, "Add clips" opens the photo library (Photos),
-    // where people keep what they film; "From Files" opens the Files app for
-    // sound and everything else.
-    const picked =
-      ios && !fromFiles ? await open({ multiple: true, pickerMode: "media" }) : await open({ multiple: true, filters: [{ name: "Video, audio, photos", extensions: MEDIA_EXTENSIONS }] });
-    if (picked) importPaths(Array.isArray(picked) ? picked : [picked]);
-  }
+  const chooseFiles = (fromFiles = false) => pickMedia(fromFiles).then(importPaths, onError);
+
+  // Leaving while clips come in, a request runs or a file is written could
+  // put one video's changes in another.
+  const holds = busy || chatting || exportProgress !== null;
+  useEffect(() => onBusy(holds), [holds, onBusy]);
 
   useEffect(() => {
     const un = getCurrentWebview().onDragDropEvent((e) => {
@@ -647,14 +653,43 @@ export function Editor({ snap, startAt, startPanel, onSnap, onClose, onError }: 
     );
   };
 
+  /** What "+" adds to this video from the chat. */
+  const addMenu: AddItem[] = [
+    { id: "chat-add-clips", icon: <MediaIcon />, label: t("vibeAddClips"), go: () => void chooseFiles() },
+    ...(ios ? [{ id: "chat-add-files", icon: <FolderIcon />, label: t("vibeAddFiles"), go: () => void chooseFiles(true) }] : []),
+    ...(empty
+      ? []
+      : [
+          { id: "chat-library", icon: <LibraryIcon />, label: t("library"), go: () => setPanel("library") },
+          { id: "chat-scenes", icon: <SparkIcon />, label: t("toolScenes"), go: () => setNoFilming(true), ai: true },
+        ]),
+    ...(offered("stage3d") ? [{ id: "chat-stage3d", icon: <CubeIcon />, label: t("scene3d"), go: () => setPanel("stage3d"), ai: true }] : []),
+  ];
+
   return (
-    <div className={`app ${dropping ? "dropping" : ""}`} data-drop-text={t("dropOverlay")}>
+    <div className={`app ${dropping ? "dropping" : ""}`} data-view={view} data-empty={empty || undefined} data-drop-text={t("dropOverlay")}>
       <header className="toolbar">
-        <button className="ghost icon-text" onClick={onClose} aria-label={t("back")} data-testid="back">
-          <BackIcon />
-          <span>{t("back")}</span>
-        </button>
-        <ProjectName name={projectName} onRename={async (n) => update(await api.renameProject(n))} />
+        {!chatView ? (
+          <button className="ghost icon-text" onClick={onClose} disabled={holds} aria-label={t("back")} data-testid="back">
+            <BackIcon />
+            <span>{t("back")}</span>
+          </button>
+        ) : (
+          !sideOpen && (
+            <button className="ghost icon-only" onClick={onSide} aria-label={t("sideOpen")} title={t("sideOpen")} data-testid="side-open">
+              <MenuIcon />
+            </button>
+          )
+        )}
+        <ProjectName
+          name={projectName}
+          onRename={async (n) => {
+            const renamed = await api.renameProject(n);
+            // One video, one chat: it keeps its conversation under the new name.
+            moveChat(snap.projectPath, renamed.projectPath);
+            update(renamed);
+          }}
+        />
         <span className="save-state" aria-live="polite">
           {snap.dirty ? t("saving") : (
             <>
@@ -667,7 +702,7 @@ export function Editor({ snap, startAt, startPanel, onSnap, onClose, onError }: 
             {t("proxyWorking", { pct: Math.round(copying * 100) })}
           </span>
         )}
-        {step && (
+        {step && !chatView && (
           <span className="next-step" data-testid="next-step" data-step={step.kind}>
             <button
               className="next-step-go"
@@ -695,16 +730,23 @@ export function Editor({ snap, startAt, startPanel, onSnap, onClose, onError }: 
           </span>
         )}
         <span className="grow" />
-        <button
-          className={panel === "chat" ? "soft icon-text ask-qassa active" : "soft icon-text ask-qassa"}
-          onClick={() => togglePanel("chat")}
-          title={t("chatHint")}
-          aria-pressed={panel === "chat"}
-          data-testid="ask-qassa"
-        >
-          <ChatIcon />
-          <span>{t("chat")}</span>
-        </button>
+        {chatView ? (
+          <button className="soft icon-text to-studio" onClick={() => onView("studio")} title={t("viewStudioHint")} data-testid="to-studio">
+            <ToolsIcon />
+            <span>{t("viewStudio")}</span>
+          </button>
+        ) : (
+          <button
+            className={panel === "chat" ? "soft icon-text ask-qassa active" : "soft icon-text ask-qassa"}
+            onClick={() => togglePanel("chat")}
+            title={t("chatHint")}
+            aria-pressed={panel === "chat"}
+            data-testid="ask-qassa"
+          >
+            <ChatIcon />
+            <span>{t("chat")}</span>
+          </button>
+        )}
         <button
           className="ghost icon-text"
           onClick={undo}
@@ -737,21 +779,37 @@ export function Editor({ snap, startAt, startPanel, onSnap, onClose, onError }: 
         />
       </header>
 
-      {snap.readOnly && (
-        <div className="banner banner-warn" data-testid="newer-project">
-          {t("newerProject")}
-        </div>
-      )}
-      {snap.missingMedia.length > 0 && (
-        <div className="banner banner-warn" title={snap.missingMedia.join("\n")}>
-          {snap.missingMedia.length === 1
-            ? t("missingOne", { name: fileName(snap.missingMedia[0]) })
-            : t("missingMany", { n: snap.missingMedia.length })}
+      {(snap.readOnly || snap.missingMedia.length > 0) && (
+        <div className="banners">
+          {snap.readOnly && (
+            <div className="banner banner-warn" data-testid="newer-project">
+              {t("newerProject")}
+            </div>
+          )}
+          {snap.missingMedia.length > 0 && (
+            <div className="banner banner-warn" title={snap.missingMedia.join("\n")}>
+              {snap.missingMedia.length === 1
+                ? t("missingOne", { name: fileName(snap.missingMedia[0]) })
+                : t("missingMany", { n: snap.missingMedia.length })}
+            </div>
+          )}
         </div>
       )}
 
       <div className="workspace">
       <nav className="rail" aria-label={t("jobs")} data-testid="rail" data-tip="rail">
+        <button
+          className="rail-item to-chat"
+          onClick={() => {
+            setPanel(null);
+            onView("chat");
+          }}
+          title={t("viewChatHint")}
+          data-testid="to-chat"
+        >
+          <ChatIcon />
+          <span>{t("viewChat")}</span>
+        </button>
         {JOBS.map((j) => (
           <button
             key={j.id}
@@ -785,7 +843,7 @@ export function Editor({ snap, startAt, startPanel, onSnap, onClose, onError }: 
         </button>
       </nav>
       <div className="work-main">
-      {!empty && tipsDone && !firstEditDone && !hasWords && !(tl.titles?.length) && !tl.tracks.some((tr) => tr.kind === "audio" && tr.clips.length) && (
+      {!chatView && !panel && !empty && tipsDone && !firstEditDone && !hasWords && !(tl.titles?.length) && !tl.tracks.some((tr) => tr.kind === "audio" && tr.clips.length) && (
         <div className="first-edit" role="region" aria-label={t("firstEditTitle")} data-testid="first-edit">
           <SparkIcon />
           <div className="first-edit-text">
@@ -809,6 +867,7 @@ export function Editor({ snap, startAt, startPanel, onSnap, onClose, onError }: 
         </div>
       )}
       <main className="stage">
+        <div className="canvas-area" aria-label={t("canvasLabel")}>
         {empty ? (
           <div className="empty-wrap">
             <button className="empty" onClick={() => chooseFiles()} disabled={busy}>
@@ -861,7 +920,7 @@ export function Editor({ snap, startAt, startPanel, onSnap, onClose, onError }: 
                 )}
                 {/* v1.7: safe area over the preview, and its switch */}
                 {(safeOn || panel === "ready") && safe && <SafeAreaOverlay rect={rect} safe={safe} />}
-                {tl.settings.height > tl.settings.width && (
+                {!chatView && tl.settings.height > tl.settings.width && (
                   <button
                     className={safeOn ? "chip on safe-toggle" : "chip safe-toggle"}
                     style={{ top: rect.top + 8, left: rect.left + rect.width - 8 }}
@@ -930,25 +989,6 @@ export function Editor({ snap, startAt, startPanel, onSnap, onClose, onError }: 
           <StagePanel snap={snap} playhead={playhead} onRun={run} onSeek={seek} onError={onError} onClose={() => setPanel(null)} />
         )}
         {panel === "style" && !empty && <StylePanel onSnap={update} onError={onError} onClose={() => setPanel(null)} />}
-        {(
-          <ChatPanel
-            hidden={panel !== "chat"}
-            snap={snap}
-            onSnap={update}
-            ctx={{
-              playhead: () => state.current.playhead,
-              openPanel: (which) => setPanel(which),
-              openPostKit: () => setPostKitOpen(true),
-              openCover: () => setCoverOpen(true),
-              exportVideo: async () => exportVideo(),
-              freeze: () => more("freeze"),
-              marker: () => more("marker"),
-              onMasks,
-            }}
-            onClose={() => setPanel(null)}
-            ask={ask}
-          />
-        )}
         {/* v1.7: ready-to-post check before export */}
         {panel === "ready" && !empty && (
           <ReadyCheckPanel
@@ -982,6 +1022,33 @@ export function Editor({ snap, startAt, startPanel, onSnap, onClose, onError }: 
             onClose={() => setPanel(null)}
           />
         )}
+        </div>
+        <ChatPanel
+          hidden={!chatView && panel !== "chat"}
+          docked={chatView}
+          snap={snap}
+          onSnap={update}
+          ctx={{
+            playhead: () => state.current.playhead,
+            openPanel: (which) => setPanel(which),
+            openPostKit: () => setPostKitOpen(true),
+            openCover: () => setCoverOpen(true),
+            exportVideo: async () => exportVideo(),
+            freeze: () => more("freeze"),
+            marker: () => more("marker"),
+            onMasks,
+          }}
+          onClose={() => setPanel(null)}
+          ask={ask}
+          said={startSaid}
+          add={addMenu}
+          onAddClips={() => chooseFiles()}
+          adding={busy}
+          onPlay={setPlaying}
+          onTune={setPanel}
+          onNewVideo={onNewVideo}
+          onBusy={setChatting}
+        />
       </main>
 
       <div className="controls">
@@ -1197,14 +1264,14 @@ export function Editor({ snap, startAt, startPanel, onSnap, onClose, onError }: 
         />
       </div>
 
-      {!empty && <Tips onDone={() => setTipsDone(true)} />}
+      {!empty && !chatView && <Tips onDone={() => setTipsDone(true)} />}
       {shortcutsOpen && <Shortcuts onClose={() => setShortcutsOpen(false)} />}
-      {coverOpen && <Cover start={snap.timeline.titles?.find((x) => x.look === "hook")?.text ?? ""} onError={onError} onClose={() => setCoverOpen(false)} />}
+      {coverOpen && <Cover start={snap.timeline.titles?.find((x) => x.look === "hook" || x.look === "card")?.text ?? ""} onError={onError} onClose={() => setCoverOpen(false)} />}
       {postKitOpen && <PostKit onError={onError} onClose={() => setPostKitOpen(false)} />}
       {speakAt !== null && (
         <Speak
           at={speakAt}
-          start={snap.timeline.titles?.find((x) => x.look === "hook")?.text ?? ""}
+          start={snap.timeline.titles?.find((x) => x.look === "hook" || x.look === "card")?.text ?? ""}
           onDone={update}
           onError={onError}
           onClose={() => setSpeakAt(null)}
@@ -1365,7 +1432,7 @@ function ProjectName({ name, onRename }: { name: string; onRename: (n: string) =
   useEffect(() => setValue(name), [name]);
   if (!editing)
     return (
-      <button className="project-title" onClick={() => setEditing(true)} title={t("rename")}>
+      <button className="project-title" dir="auto" onClick={() => setEditing(true)} title={t("rename")}>
         {name}
       </button>
     );

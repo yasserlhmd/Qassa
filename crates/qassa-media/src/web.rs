@@ -70,6 +70,8 @@ struct File {
     audio: Option<(u32, std::rc::Rc<Vec<f32>>)>,
     /// How close a given frame must be to count (half a frame).
     tolerance: i64,
+    /// Keeps every picture given (a copy made to be checked).
+    keeps_all: bool,
 }
 
 #[derive(Default)]
@@ -102,13 +104,31 @@ pub fn unregister(path: &str) {
     STORE.with(|s| s.borrow_mut().files.remove(path));
 }
 
+/// Where the copy of `path` made by [`open_copy`] is found.
+pub fn copy_path(path: &str) -> String {
+    format!("/check{path}")
+}
+
+/// Opens a second copy of a file, with its own pictures, all kept until
+/// [`unregister`]. A check looks at far more pictures than a file normally
+/// keeps, and must not push out the ones being shown.
+pub fn open_copy(path: &str) -> bool {
+    STORE.with(|s| {
+        let mut s = s.borrow_mut();
+        let Some(f) = s.files.get(path).filter(|f| f.info.is_some()) else { return false };
+        let copy = File { info: f.info.clone(), frames: Vec::new(), audio: f.audio.clone(), tolerance: f.tolerance, keeps_all: true };
+        s.files.insert(copy_path(path), copy);
+        true
+    })
+}
+
 /// Gives the picture of `path` at source time `time`.
 pub fn push_frame(path: &str, time: Time, width: u32, height: u32, data: Vec<u8>) {
     STORE.with(|s| {
         let mut s = s.borrow_mut();
         let file = s.files.entry(path.to_owned()).or_default();
         file.frames.retain(|f| f.time != time);
-        if file.frames.len() >= FRAMES_PER_FILE {
+        if !file.keeps_all && file.frames.len() >= FRAMES_PER_FILE {
             file.frames.remove(0);
         }
         file.frames.push(RgbaFrame { width, height, data, time });
@@ -531,6 +551,9 @@ pub fn add_soft_subtitles(_path: impl AsRef<Path>, _cues: &[(Time, Time, String)
 #[allow(dead_code)]
 mod tests {
     use super::*;
+    // Run natively and in WebAssembly.
+    #[cfg(target_arch = "wasm32")]
+    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     fn info() -> MediaInfo {
         MediaInfo {
@@ -566,6 +589,27 @@ mod tests {
         assert_eq!((f.width, f.height), (2, 2));
         assert_eq!(f.data[0], 200);
         assert!(take_wanted().is_empty());
+    }
+
+    #[test]
+    fn a_copy_keeps_every_picture_and_leaves_the_file_alone() {
+        register("/d.mp4", info());
+        push_frame("/d.mp4", Time::ZERO, 4, 2, vec![9; 32]);
+        assert!(open_copy("/d.mp4"));
+        let copy = copy_path("/d.mp4");
+        let at = |i: usize| Time::from_seconds(i as f64);
+        for i in 0..FRAMES_PER_FILE * 3 {
+            push_frame(&copy, at(i), 4, 2, vec![200; 32]);
+        }
+        let mut d = VideoDecoder::open(&copy).unwrap();
+        for i in 0..FRAMES_PER_FILE * 3 {
+            assert_eq!(d.frame_at(at(i), 4, 2).unwrap().data[0], 200);
+        }
+        assert!(take_wanted().is_empty());
+        assert_eq!(VideoDecoder::open("/d.mp4").unwrap().frame_at(Time::ZERO, 4, 2).unwrap().data[0], 9);
+        unregister(&copy);
+        assert!(VideoDecoder::open(&copy).is_err());
+        assert!(!open_copy("/unknown.mp4"));
     }
 
     #[test]
