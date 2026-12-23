@@ -49,7 +49,11 @@ export function IdeaChat(p: {
   const [voices, setVoices] = useState<TtsVoice[]>([]);
   const [voice, setVoice] = useState<string | null>(null);
   const [reading, setReading] = useState<number | null>(null);
+  /** How much of the voice has arrived, while it downloads. */
+  const [getting, setGetting] = useState<number | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  /** The voice could not be had (no internet, mostly): the video can do without. */
+  const [voiceless, setVoiceless] = useState(false);
 
   const busy = phase === "writing" || phase === "making";
   useEffect(() => onBusy(busy), [busy, onBusy]);
@@ -94,9 +98,15 @@ export function IdeaChat(p: {
     };
   }, [plan]);
   useEffect(() => {
-    const un = listen<number>("idea-voice-read", (e) => setReading(e.payload));
+    const un = [
+      listen<number>("idea-voice-read", (e) => {
+        setGetting(null);
+        setReading(e.payload);
+      }),
+      listen<number>("idea-voice-progress", (e) => setGetting(e.payload)),
+    ];
     return () => {
-      un.then((f) => f());
+      for (const u of un) u.then((f) => f());
     };
   }, []);
 
@@ -150,10 +160,11 @@ export function IdeaChat(p: {
     }
   }
 
-  async function make(said: string) {
+  async function make(said: string, by: string | null = voice) {
     if (!script || busy) return;
     if (scene.cards.length === 0) return fail("idea:noCards");
     setProblem(null);
+    setVoiceless(false);
     setPhase("making");
     try {
       const issue = (await ideaApi.check(brief.current, script)).find((i) => i.blocks);
@@ -162,14 +173,23 @@ export function IdeaChat(p: {
         return setPhase("script");
       }
       const cards = await scene.finished();
-      const video = { cards, voice, speed: 1, background: scene.look, lang: plan?.scriptLanguage ?? lang };
-      if (voice) setReading(0);
+      const video = { cards, voice: by, speed: 1, background: scene.look, lang: plan?.scriptLanguage ?? lang };
+      if (by) setReading(0);
       // The slow part first: a Stop or a failure leaves no empty project behind.
-      const read = await ideaApi.readCards(video);
+      let read: Awaited<ReturnType<typeof ideaApi.readCards>>;
+      try {
+        read = await ideaApi.readCards(video);
+      } catch (e) {
+        setPhase("script");
+        // Said in the script card, where it stays, with a way on.
+        if (by && !["cancelled", "busy", "noCards"].includes(ideaErrorCode(e) ?? "")) setVoiceless(true);
+        else fail(e);
+        return;
+      }
       await api.createProject("vertical", draftName(brief.current.topic, t("ideaDraftName")));
       let snap = await ideaApi.textVideo(video, read);
       // Quiet music under it; the video is whole without it too.
-      const music = await api.addMusic(voice ? "calm" : "chill", 1).catch(() => null);
+      const music = await api.addMusic(by ? "calm" : "chill", 1).catch(() => null);
       snap = music ?? snap;
       p.onMade(snap, [...turns, { kind: "say", id: turnId(), request: said, text: t(music ? "ideaChatMade" : "ideaChatMadePlain", { n: cards.length }) }]);
     } catch (e) {
@@ -177,6 +197,7 @@ export function IdeaChat(p: {
       fail(e);
     } finally {
       setReading(null);
+      setGetting(null);
     }
   }
 
@@ -308,12 +329,27 @@ export function IdeaChat(p: {
                         {t("ideaChatFix", { what: problem })}
                       </p>
                     )}
+                    {voiceless && (
+                      <p className="chat-problem" role="alert" data-testid="script-voiceless">
+                        {t("ideaChatVoiceless")}{" "}
+                        <button
+                          className="link"
+                          onClick={() => {
+                            setVoice(null);
+                            void make(t("ideaChatNoVoiceMake"), null);
+                          }}
+                          data-testid="script-voiceless-make"
+                        >
+                          {t("ideaChatNoVoiceMake")}
+                        </button>
+                      </p>
+                    )}
                     <button className="primary" onClick={() => make(t("ideaChatMakeIt"))} disabled={busy} data-testid="vibe-make">
                       {t(phase === "making" ? "ideaChatMaking" : "ideaChatMakeIt")}
                     </button>
                     {reading !== null && (
                       <p className="panel-note">
-                        {t("ideaReading", { p: num(lang, Math.round(reading * 100)) })}{" "}
+                        {getting !== null ? t("speakDownloading", { n: num(lang, Math.round(getting * 100)) }) : t("ideaReading", { p: num(lang, Math.round(reading * 100)) })}{" "}
                         <button className="link" onClick={() => api.ttsCancel().catch(onError)}>
                           {t("ideaStop")}
                         </button>
