@@ -71,7 +71,7 @@ mod tests {
         for look in 0..LOOKS.len() {
             let cards: Vec<_> = (0..3).map(|c| backdrop(27, 48, look, c).data).collect();
             assert!(cards[0] != cards[1] && cards[1] != cards[2]);
-            for px in cards.iter().flat_map(|d| d.chunks_exact(4)) {
+            for px in cards.iter().flat_map(|d| d.as_chunks::<4>().0) {
                 let l = 0.2126 * linear(px[0]) + 0.7152 * linear(px[1]) + 0.0722 * linear(px[2]);
                 assert!(l < limit, "look {look} is too bright: {px:?}");
             }
