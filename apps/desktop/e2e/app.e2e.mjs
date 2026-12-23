@@ -1816,6 +1816,8 @@ test("a video from one sentence: the opening chat writes the script and makes it
   await browser.waitUntil(async () => (await text(".timecode")).match(/0:0[1-9]/), { timeout: 15000, timeoutMsg: "the new video does not play" });
   await browser.$('[data-testid="chat-panel"]').waitForDisplayed();
   await shot("vibe-made");
+  // Free photos were allowed for this video; the later tests start with them off, as a new install does.
+  await invoke("stock_set", { on: false });
   // It goes on as a chat, even though the last video was edited by hand.
   assert.equal(await browser.execute(() => document.querySelector(".app").dataset.view), "chat");
   await browser.$('[data-testid="to-studio"]').click();
