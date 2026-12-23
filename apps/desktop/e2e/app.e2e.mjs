@@ -1778,7 +1778,7 @@ test("vibe editing: ask from the chat, change it with a tap, and the chat is sti
   await browser.$('[data-testid="to-studio"]').click();
 });
 
-test("a video from one sentence: the opening chat asks, writes the script and makes it", async () => {
+test("a video from one sentence: the opening chat writes the script and makes it", async () => {
   await browser.$('[data-testid="back"]').click();
   await browser.$("#start-title").waitForDisplayed();
   assert.equal(await text("#start-title"), "What are we making?");
@@ -1786,17 +1786,18 @@ test("a video from one sentence: the opening chat asks, writes the script and ma
   await say("Make a video about 3 tips for better sleep");
   await browser.$('[data-testid="idea-chat-make"]').waitForExist({ timeout: 10000, timeoutMsg: "no reply to an idea" });
   await browser.$('[data-testid="idea-chat-make"]').click();
-  await browser.$('[data-question="points"]').waitForExist({ timeout: 10000, timeoutMsg: "the points were not asked for" });
-  await say("Sleep at the same time, no phone in bed, a dark room");
-  await browser.waitUntil(async () => {
-    if (await browser.$('[data-testid="script-card"]').isExisting()) return true;
-    const enough = await browser.$('[data-testid="idea-chat-enough"]');
-    if (await enough.isExisting()) await enough.click().catch(() => {});
-    return false;
-  }, { timeout: 30000, interval: 500, timeoutMsg: "no script" });
+  // An everyday subject: Qassa has the points itself and asks nothing.
+  await browser.$('[data-testid="script-card"]').waitForExist({ timeout: 30000, timeoutMsg: "no script" });
+  const lines = await browser.execute(() => [...document.querySelectorAll('[data-testid="script-line"]')].map((x) => x.value));
+  assert.ok(lines.length >= 5 && !lines.some((l) => l.includes("[")), lines.join(" | "));
+  // No voice here: the voices are downloads.
+  await browser.$('[data-testid="script-no-voice"]').click();
   await shot("vibe-script");
   await browser.$('[data-testid="vibe-make"]').click();
   await browser.waitUntil(async () => (await clips()).length > 0, { timeout: 60000, timeoutMsg: "the video was not made" });
+  // Every scene moves and carries its own picture (a drawn icon).
+  const made = (await project()).timeline.tracks;
+  assert.ok(made.flatMap((t) => t.clips).length >= lines.length, JSON.stringify(made.map((t) => [t.name, t.clips.length])));
   await browser.$('[data-testid="chat-panel"]').waitForDisplayed();
   await shot("vibe-made");
   // It goes on as a chat, even though the last video was edited by hand.

@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { api, ideaApi, type TtsVoice } from "../api";
-import { finalScript, num, sizeText, type AdQuestion } from "../adsMath";
+import { finalScript, num, sizeText } from "../adsMath";
 import { turnId, type SayTurn } from "../chatTurns";
-import { useLang, useT } from "../i18n";
-import { IDEA_BEAT_KEYS, draftName, ideaBrief, ideaErrorCode, isList, pointLines, pointsFirst, textCards, voicesFor, type IdeaBrief, type IdeaPlan } from "../ideaMath";
+import { useLang, useT, type Key } from "../i18n";
+import { IDEA_BEAT_KEYS, draftName, filled, ideaBrief, ideaErrorCode, isList, pointLines, voicesFor, type IdeaBrief, type IdeaPlan } from "../ideaMath";
 import { plain, readIntent } from "../intent";
 import { offered } from "../platform";
 import type { Snapshot } from "../types";
+import { AiModels } from "./AiModels";
 import { SayBubble } from "./SayBubble";
+import { SceneLookPicker, SceneTile, useSceneLook } from "./SceneLook";
 
 type Phase = "way" | "ask" | "writing" | "script" | "making";
 
@@ -17,8 +19,9 @@ export interface IdeaChatHandle {
   say: (text: string) => boolean;
 }
 
-/** A video from an idea, as a conversation: Qassa asks one thing at a time,
- * shows a script to change, and makes the video from it. It uses the same
+/** A video from an idea, as a conversation: Qassa asks for the points only
+ * when it has none to suggest, shows a script and its look to change, and
+ * makes the video from it. It uses the same
  * steps as the idea maker (which "I'll film it" opens). */
 export function IdeaChat(p: {
   request: string;
@@ -36,8 +39,8 @@ export function IdeaChat(p: {
   const [phase, setPhase] = useState<Phase>("way");
   const [turns, setTurns] = useState<SayTurn[]>(() => [{ kind: "say", id: turnId(), request: p.request, text: t("ideaChatWay") }]);
   const brief = useRef<IdeaBrief>({ ...ideaBrief(lang), topic: p.topic, voice: "textOnly" });
-  const [questions, setQuestions] = useState<AdQuestion[]>([]);
-  const [at, setAt] = useState(0);
+  /** The AI's settings, opened from here. */
+  const [settingAi, setSettingAi] = useState(false);
   const [plan, setPlan] = useState<IdeaPlan | null>(null);
   const [angleAt, setAngleAt] = useState(0);
   const [hookAt, setHookAt] = useState(0);
@@ -70,18 +73,21 @@ export function IdeaChat(p: {
   const hook = angle?.hooks[hookAt % Math.max(1, angle.hooks.length)] ?? null;
   const base = angle?.scripts.find((s) => s.seconds === length) ?? angle?.scripts[0] ?? null;
   const editKey = `${angle?.id}:${hook?.id}:${base?.seconds}`;
-  const script = useMemo(() => (base ? finalScript(base, hook, edits[editKey] ?? {}) : null), [base, hook, edits, editKey]);
+  // Parts that still wait for a point ("[your third point]") are left out.
+  const script = useMemo(() => (base ? finalScript(filled(base), hook, edits[editKey] ?? {}) : null), [base, hook, edits, editKey]);
+  const scene = useSceneLook(script, p.topic, onError);
   const readers = useMemo(() => voicesFor(voices, plan?.scriptLanguage ?? lang).slice(0, 4), [voices, plan, lang]);
   const picked = readers.find((v) => v.id === voice);
 
-  // Read-aloud voices: one already on this computer is used; one that needs a download waits to be chosen.
+  // A voice makes it a video rather than cards: the first is picked, one already on this
+  // computer before one to download (its size is shown before anything is made).
   useEffect(() => {
     if (!plan || !offered("speak")) return;
     let live = true;
     api.ttsVoices().then((v) => {
       if (!live) return;
       setVoices(v);
-      setVoice(voicesFor(v, plan.scriptLanguage).find((x) => x.missing === 0)?.id ?? null);
+      setVoice(voicesFor(v, plan.scriptLanguage)[0]?.id ?? null);
     }, () => {});
     return () => {
       live = false;
@@ -97,19 +103,16 @@ export function IdeaChat(p: {
   async function start(said: string) {
     try {
       if (isList(brief.current.topic)) brief.current = await ideaApi.answer(brief.current, "goal", "list");
-      // An AI that is ready here writes the points, and the script comes straight away.
       push(said, t("ideaChatThinking"));
       setPhase("writing");
-      const points = await ideaApi.points(brief.current.topic, /\p{Script=Arabic}/u.test(brief.current.topic)).catch(() => []);
-      if (points?.length >= 2) {
-        brief.current = await ideaApi.answer(brief.current, "points", points.join("\n"));
-        return await write(null);
+      // From the AI that is ready here, or Qassa's common points for an everyday subject.
+      const none = { points: [], byAi: false };
+      const found = await ideaApi.points(brief.current.topic, /\p{Script=Arabic}/u.test(brief.current.topic)).then((x) => x ?? none, () => none);
+      if (found.points.length >= 2) {
+        brief.current = await ideaApi.answer(brief.current, "points", found.points.join("\n"));
+        return await write(null, found.byAi ? "ideaChatScript" : "ideaChatScriptCommon");
       }
-      const list = pointsFirst((await ideaApi.questions(brief.current, lang)).filter((q) => q.id !== "voice" && q.id !== "dialect"));
-      setQuestions(list);
-      setAt(0);
-      if (list.length === 0) return await write(null);
-      answer(list[0].text);
+      answer(t("ideaChatPoints"));
       setPhase("ask");
     } catch (e) {
       setPhase("way");
@@ -117,20 +120,17 @@ export function IdeaChat(p: {
     }
   }
 
-  async function reply(said: string, value: string | null) {
+  async function reply(said: string) {
     try {
-      if (value !== null) brief.current = await ideaApi.answer(brief.current, questions[at].id, questions[at].id === "points" ? pointLines(value) : value);
-      const next = at + 1;
-      if (next >= questions.length) return await write(said);
-      push(said, questions[next].text);
-      setAt(next);
+      brief.current = await ideaApi.answer(brief.current, "points", pointLines(said));
+      await write(said);
     } catch (e) {
       fail(e);
     }
   }
 
   /** `said` null: Qassa is already answering. */
-  async function write(said: string | null) {
+  async function write(said: string | null, words: Key = "ideaChatScript") {
     const back = phase === "writing" ? "way" : phase;
     if (said === null) answer(t("ideaChatWriting"));
     else push(said, t("ideaChatWriting"));
@@ -142,7 +142,7 @@ export function IdeaChat(p: {
       setHookAt(0);
       setEdits({});
       setProblem(null);
-      answer(t("ideaChatScript"));
+      answer(t(words));
       setPhase("script");
     } catch (e) {
       setPhase(back);
@@ -152,8 +152,7 @@ export function IdeaChat(p: {
 
   async function make(said: string) {
     if (!script || busy) return;
-    const cards = textCards(script);
-    if (cards.length === 0) return fail("idea:noCards");
+    if (scene.cards.length === 0) return fail("idea:noCards");
     setProblem(null);
     setPhase("making");
     try {
@@ -162,14 +161,15 @@ export function IdeaChat(p: {
         setProblem(issue.text[lang]);
         return setPhase("script");
       }
-      const video = { cards, voice, speed: 1, background: 0, lang: plan?.scriptLanguage ?? lang };
+      const cards = await scene.finished();
+      const video = { cards, voice, speed: 1, background: scene.look, lang: plan?.scriptLanguage ?? lang };
       if (voice) setReading(0);
       // The slow part first: a Stop or a failure leaves no empty project behind.
       const read = await ideaApi.readCards(video);
       await api.createProject("vertical", draftName(brief.current.topic, t("ideaDraftName")));
       let snap = await ideaApi.textVideo(video, read);
       // Quiet music under it; the video is whole without it too.
-      const music = await api.addMusic("calm", 1).catch(() => null);
+      const music = await api.addMusic(voice ? "calm" : "chill", 1).catch(() => null);
       snap = music ?? snap;
       p.onMade(snap, [...turns, { kind: "say", id: turnId(), request: said, text: t(music ? "ideaChatMade" : "ideaChatMadePlain", { n: cards.length }) }]);
     } catch (e) {
@@ -180,7 +180,6 @@ export function IdeaChat(p: {
     }
   }
 
-  const q = questions[at];
   const film = () => p.onFilm(brief.current.topic);
   useImperativeHandle(p.handle, () => ({
     say: (text) => {
@@ -188,7 +187,6 @@ export function IdeaChat(p: {
       const n = plain(text);
       const intent = readIntent(text, { footage: false });
       const yes = intent.kind === "do" && intent.what === "yes";
-      const no = intent.kind === "do" && intent.what === "no";
       if (phase === "way") {
         if (/\b(?:film|record|myself|camera|i will|i'll)\b|اصور|بصور|بنفسي|كاميرا/u.test(n)) film();
         else if (yes || /\b(?:you|make it|for me|do it)\b|انت|اصنعه|سوه|اعمله/u.test(n)) void start(text);
@@ -196,7 +194,7 @@ export function IdeaChat(p: {
         return true;
       }
       if (phase === "ask") {
-        void reply(text, q?.id !== "points" && (no || /^(?:skip|تخط|تخطي|التالي)$/u.test(n)) ? null : text);
+        void reply(text);
         return true;
       }
       // The script is on screen.
@@ -239,34 +237,28 @@ export function IdeaChat(p: {
                     </button>
                   </div>
                 )}
-                {phase === "ask" && q && (
-                  <div className="chat-chips" data-question={q.id}>
-                    {q.chips.map((c) => (
-                      <button key={c} className="chip" onClick={() => reply(c, c)} data-testid="idea-chat-chip">
-                        <bdi>{c}</bdi>
-                      </button>
-                    ))}
-                    {/* Without the points there is nothing to say yet: that one is not skipped. */}
-                    {q.id === "points" ? (
-                      <span className="panel-note">{t("ideaChatPointsHint")}</span>
-                    ) : (
-                      <>
-                        <button className="chip quiet" onClick={() => reply(t("ideaChatSkip"), null)} data-testid="idea-chat-skip">
-                          {t("ideaChatSkip")}
+                {phase === "ask" && (
+                  <>
+                    <PointsForm onSend={(points) => reply(points.join("\n"))} />
+                    {offered("home-ai") && (
+                      <p className="panel-note">
+                        {t("ideaChatAiOffer")}{" "}
+                        <button className="link" onClick={() => setSettingAi(true)} data-testid="idea-chat-ai">
+                          {t("ideaChatAiSet")}
                         </button>
-                        <button className="chip quiet" onClick={() => write(t("ideaChatEnough"))} data-testid="idea-chat-enough">
-                          {t("ideaChatEnough")}
-                        </button>
-                      </>
+                      </p>
                     )}
-                  </div>
+                  </>
                 )}
                 {(phase === "script" || phase === "making") && script && angle && (
                   <div className="script-card" data-testid="script-card">
                     <ol className="script-lines">
                       {script.beats.map((b, n) => (
                         <li key={n}>
-                          <span className="ad-beat-kind">{t(IDEA_BEAT_KEYS[b.kind])}</span>
+                          <span className="script-scene">
+                            <SceneTile scene={scene} card={n} disabled={busy} />
+                            <span className="ad-beat-kind">{t(IDEA_BEAT_KEYS[b.kind])}</span>
+                          </span>
                           <textarea
                             dir="auto"
                             rows={Math.max(1, Math.ceil(b.spoken.length / 52))}
@@ -296,10 +288,11 @@ export function IdeaChat(p: {
                         </button>
                       )}
                     </div>
+                    <SceneLookPicker scene={scene} disabled={busy} />
                     {readers.length > 0 && (
                       <div className="chat-chips" role="radiogroup" aria-label={t("ideaChatVoice")}>
                         <span className="field-label">{t("ideaChatVoice")}</span>
-                        <button role="radio" aria-checked={!voice} className={!voice ? "chip on" : "chip"} disabled={busy} onClick={() => setVoice(null)}>
+                        <button role="radio" aria-checked={!voice} className={!voice ? "chip on" : "chip"} disabled={busy} onClick={() => setVoice(null)} data-testid="script-no-voice">
                           {t("ideaChatNoVoice")}
                         </button>
                         {readers.map((v) => (
@@ -333,6 +326,44 @@ export function IdeaChat(p: {
           </SayBubble>
         </li>
       ))}
+      {settingAi && (
+        <AiModels
+          onError={onError}
+          onClose={() => {
+            setSettingAi(false);
+            // With an AI ready now, it writes the points; without one the form is still here.
+            void ideaApi.points(p.topic, /\p{Script=Arabic}/u.test(p.topic)).then((x) => {
+              if (x.byAi) void start(t("ideaChatAiSet"));
+            }, onError);
+          }}
+        />
+      )}
     </>
+  );
+}
+
+const POINT_HINTS: Key[] = ["ideaChatPoint1", "ideaChatPoint2", "ideaChatPoint3"];
+
+/** Three lines to fill in, each with something to start from. */
+function PointsForm(p: { onSend: (points: string[]) => void }) {
+  const t = useT();
+  const [points, setPoints] = useState(["", "", ""]);
+  const given = points.map((x) => x.trim()).filter(Boolean);
+  return (
+    <form
+      className="points-form"
+      data-question="points"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (given.length) p.onSend(given);
+      }}
+    >
+      {POINT_HINTS.map((hint, i) => (
+        <input key={hint} className="text-input" dir="auto" value={points[i]} placeholder={t(hint)} aria-label={t(hint)} onChange={(e) => setPoints((all) => all.map((x, k) => (k === i ? e.target.value : x)))} data-testid="idea-chat-point" />
+      ))}
+      <button className="primary" disabled={given.length === 0} data-testid="idea-chat-points">
+        {t("ideaChatPointsGo")}
+      </button>
+    </form>
   );
 }

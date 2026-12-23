@@ -74,6 +74,8 @@ interface Props {
   /** A request Qassa takes up right away, and what was said before the video existed. */
   startAsk?: string;
   startSaid?: SayTurn[];
+  /** Plays as soon as it opens. */
+  startPlaying?: boolean;
   /** The chat beside the video, or every tool by hand. */
   view: View;
   onView: (v: View) => void;
@@ -88,13 +90,13 @@ interface Props {
   onError: (e: unknown) => void;
 }
 
-export function Editor({ snap, startAt, startPanel, startAsk, startSaid, view, onView, sideOpen, onSide, onSnap, onClose, onNewVideo, onBusy, onError }: Props) {
+export function Editor({ snap, startAt, startPanel, startAsk, startSaid, startPlaying, view, onView, sideOpen, onSide, onSnap, onClose, onNewVideo, onBusy, onError }: Props) {
   const chatView = view === "chat";
   const t = useT();
   const { lang } = useContext(LangContext);
   const ios = isIos();
   const [playhead, setPlayhead] = useState<Time>(startAt ?? 0);
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlaying] = useState(!!startPlaying);
   const [selected, setSelected] = useState<Id[]>([]);
   // A title waiting for a click on the thing it should follow.
   const [pinPick, setPinPick] = useState<Id | null>(null);

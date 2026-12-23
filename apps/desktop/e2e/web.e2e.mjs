@@ -156,10 +156,15 @@ test("make, edit, export and reopen a video in the browser", { skip, timeout: 30
 });
 
 for (const [lang, idea, points] of [
-  ["en", "Make a video about 3 tips for better sleep", "Sleep at the same time, no phone in bed, and a dark room"],
-  ["ar", "سوي فيديو عن 3 نصائح لنوم أفضل", "النوم في وقت ثابت، بدون جوال في السرير، غرفة مظلمة"],
+  // Everyday subjects: Qassa has the points itself, and asks nothing.
+  ["en", "Make a video about 3 tips for better sleep", null],
+  ["ar", "سوي فيديو عن 3 نصائح لنوم أفضل", null],
+  // A subject only the person knows: three short lines to fill in, once.
+  ["en", "Make a video about 3 things I love about my grandmother's village", ["The smell of fresh bread", "Everyone knows your name", "The stars at night"]],
+  ["ar", "سوي فيديو عن 3 أشياء أحبها في قرية جدتي", ["رائحة الخبز الطازج", "الكل يعرف اسمك", "النجوم في الليل"]],
 ]) {
-  test(`one sentence becomes a video, with no clips and no key (${lang})`, { skip, timeout: 120_000 }, async () => {
+  const kind = points ? "own" : "known";
+  test(`one sentence becomes a video, with no clips and no key (${lang}, ${kind} subject)`, { skip, timeout: 120_000 }, async () => {
     const ctx = await browser.newContext({ ...playwright.devices["Pixel 7"] });
     const page = await ctx.newPage();
     const errors = [];
@@ -169,23 +174,27 @@ for (const [lang, idea, points] of [
     await page.getByTestId("chat-input").fill(idea);
     await page.getByTestId("chat-send").click();
     await page.getByTestId("idea-chat-make").click();
-    // The points first, on one line; then "enough" goes straight to the script.
-    await page.locator('[data-question="points"]').waitFor();
-    await page.getByTestId("chat-input").fill(points);
-    await page.getByTestId("chat-send").click();
-    await page.getByTestId("idea-chat-enough").click();
+    if (points) {
+      await page.locator('[data-question="points"]').waitFor();
+      for (const [i, line] of points.entries()) await page.getByTestId("idea-chat-point").nth(i).fill(line);
+      if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `web-points-${lang}.png`), scale: "css" });
+      await page.getByTestId("idea-chat-points").click();
+    }
     const script = page.getByTestId("script-card");
     await script.waitFor({ timeout: 20_000 });
-    if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `web-script-${lang}.png`), scale: "css" });
+    if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `web-script-${lang}-${kind}.png`), scale: "css" });
     const lines = await page.getByTestId("script-line").evaluateAll((l) => l.map((x) => x.value));
     assert.ok(!lines.some((l) => l.includes("[")), `nothing left to fill in: ${lines.join(" | ")}`);
     assert.ok(lines.length >= 5, lines.join(" | "));
+    if (points) for (const line of points) assert.ok(lines.some((l) => l.includes(line)), `"${line}" is in the script: ${lines.join(" | ")}`);
+    assert.equal(await page.getByTestId("scene-tile").count(), lines.length, "each line shows its scene");
+    await page.getByTestId("scene-look").nth(3).click();
     await page.getByTestId("vibe-make").click();
     await page.getByTestId("play").waitFor({ timeout: 60_000 });
     await page.waitForTimeout(1500);
     const drawn = await page.evaluate(() => { const c = document.querySelector(".preview-canvas"); return new Set(c.getContext("2d").getImageData(0, 0, c.width, c.height).data.filter((_, i) => i % 4 === 0)).size; });
     assert.ok(drawn > 10, "the first card is drawn");
-    if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `web-made-${lang}.png`), scale: "css" });
+    if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `web-made-${lang}-${kind}.png`), scale: "css" });
     assert.deepEqual(errors, []);
     await ctx.close();
   });

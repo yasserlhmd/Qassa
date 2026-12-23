@@ -210,6 +210,7 @@ export default function App() {
               startPanel={opened.panel}
               startAsk={opened.ask}
               startSaid={opened.said}
+              startPlaying={opened.play}
               view={view}
               onView={setView}
               sideOpen={sideOpen}

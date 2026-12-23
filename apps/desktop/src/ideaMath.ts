@@ -2,6 +2,7 @@
 import type { AdLang, AdPlan, AdScript, BeatKind, Dialect, Placement } from "./adsMath";
 import type { TtsVoice } from "./api";
 import type { Key } from "./i18n";
+import type { Credit } from "./types";
 
 export type IdeaGoal = "teach" | "list" | "story" | "opinion";
 export type IdeaVoice = "face" | "voiceOnly" | "textOnly";
@@ -20,7 +21,8 @@ export interface IdeaBrief {
 export type IdeaPlan = AdPlan;
 /** An idea's script has points and an ending where an ad has a problem, a fix and a call to buy. */
 export const IDEA_BEAT_KEYS: Record<BeatKind, Key> = { hook: "adBeatHook", problem: "ideaBeatPoint", fix: "ideaBeatPoint", proof: "ideaBeatPoint", cta: "ideaBeatEnding" };
-export interface IdeaCard { kind: BeatKind; spoken: string; onScreen: string }
+/** One scene of a text video; `icon` and `picture` are its look (see cardMath). */
+export interface IdeaCard { kind: BeatKind; spoken: string; onScreen: string; icon?: string; picture?: { path: string; credit?: Credit | null } | null }
 export type IdeaWay = "film" | "text";
 
 export const ideaBrief = (lang: AdLang): IdeaBrief => ({
@@ -70,8 +72,11 @@ export function ideaErrorCode(e: unknown): string | null {
   return m ? m[1] : null;
 }
 
-/** The chat asks for the points first: they are what the script is made of. */
-export const pointsFirst = <Q extends { id: string }>(list: Q[]): Q[] => [...list.filter((q) => q.id === "points"), ...list.filter((q) => q.id !== "points")];
+/** The script without the parts that still wait for a point ("[your third point]"). */
+export function filled(script: AdScript): AdScript {
+  const beats = script.beats.filter((b) => !/\[(?:your \w+ point|فكرتك [^\]]+)\]/iu.test(b.spoken));
+  return beats.length === script.beats.length ? script : { ...script, beats };
+}
 
 /** Several points typed on one line ("sleep early, no phone, a dark room") become lines. */
 export function pointLines(text: string): string {

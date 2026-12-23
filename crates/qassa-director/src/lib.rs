@@ -34,6 +34,7 @@ pub mod postpack;
 mod remote;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod see;
+pub mod tips;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod translate;
 
