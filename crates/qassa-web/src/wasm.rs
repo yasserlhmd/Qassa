@@ -114,16 +114,23 @@ impl WebSession {
         js(serde_json::to_string(&qassa_ads::idea_check(&brief, &script)))
     }
 
+    /// Common points for an everyday subject, as JSON (none for others).
+    #[wasm_bindgen(js_name = commonPoints)]
+    pub fn common_points(topic: &str, arabic: bool) -> Result<String, JsValue> {
+        js(serde_json::to_string(&qassa_director::tips::common_points(topic, arabic)))
+    }
+
     #[wasm_bindgen(js_name = ideaTextVideo)]
-    pub fn idea_text_video(&mut self, video: &str, background: &str) -> Result<String, JsValue> {
+    pub fn idea_text_video(&mut self, video: &str, backdrops: &str) -> Result<String, JsValue> {
         let video: qassa_draft::TextVideo = js(serde_json::from_str(video))?;
-        js(self.0.idea_text_video(&video, background))?;
+        let backdrops: Vec<String> = js(serde_json::from_str(backdrops))?;
+        js(self.0.idea_text_video(&video, &backdrops))?;
         Ok(self.0.snapshot_json())
     }
 
     #[wasm_bindgen(js_name = cardPicture)]
-    pub fn card_picture(width: u32, height: u32, which: usize) -> Vec<u8> {
-        crate::card_picture(width, height, which)
+    pub fn card_picture(width: u32, height: u32, look: usize, card: usize) -> Vec<u8> {
+        crate::card_picture(width, height, look, card)
     }
 
     /// `mood` as the screens name it ("calm"): a WAV file for the length.

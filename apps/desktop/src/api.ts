@@ -457,8 +457,8 @@ export interface IdeaTextVideo { cards: IdeaCard[]; voice: string | null; speed:
 export const ideaApi = {
   questions: (brief: IdeaBrief, lang: AdLang) => invoke<AdQuestion[]>("idea_questions_for", { brief, lang }),
   answer: (brief: IdeaBrief, id: string, value: string) => invoke<IdeaBrief>("idea_answer_for", { brief, id, value }),
-  /** Points suggested by the AI on this device (or the person's own service); none when there is no AI ready. */
-  points: (topic: string, arabic: boolean) => invoke<string[]>("idea_points_for", { topic, arabic }),
+  /** Points suggested by the AI on this device (or the person's own service), else common ones for an everyday subject; none for others. */
+  points: (topic: string, arabic: boolean) => invoke<{ points: string[]; byAi: boolean }>("idea_points_for", { topic, arabic }),
   plan: (brief: IdeaBrief, lang: AdLang) => invoke<IdeaPlan>("idea_plan_for", { brief, lang }),
   check: (brief: IdeaBrief, script: AdScript) => invoke<AdIssue[]>("idea_check_for", { brief, script }),
   /** A text-and-voice draft on the open project, one undo step ("idea-voice-read" while reading). */

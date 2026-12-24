@@ -1,13 +1,13 @@
 //! Make a video from an idea: the questions and plan (rules, in qassa-ads),
 //! and the no-filming way: a text-and-voice draft, each part of the script
-//! a card (its words on a calm background) read by a voice on this computer,
-//! or left for the person's own voice-over. Filmed takes use the ad maker's
+//! a scene (its words over a painted background or a photo) read by a voice
+//! on this computer with captions, or left for the person's own voice-over. Filmed takes use the ad maker's
 //! draft (`ads_draft`).
 
 use crate::{snapshot, Shared, Snapshot};
 use qassa_ads::{idea_answer, idea_check, idea_plan, idea_questions, IdeaBrief, IdeaPlan, Issue, Lang, Question, Script};
-use qassa_draft::{gradient, text_video_ops, TextVideo, IDEA_LABEL};
-use qassa_timeline::{Asset, AssetKind, Op};
+use qassa_draft::{backdrop, text_video_ops, Files, TextVideo, IDEA_LABEL};
+use qassa_timeline::{Asset, AssetKind, Op, Transcript};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -136,6 +136,17 @@ pub fn idea_read_cards(app: AppHandle, speaking: State<crate::tts::Speaking>, vi
     }
 }
 
+/// The words of a read card, timed: as heard where the captions model is
+/// here, else spread over the sound.
+fn card_transcript(app: &AppHandle, video: &TextVideo, card: usize, voice: &Asset) -> Option<Transcript> {
+    let language = if video.lang == Lang::En { "en" } else { "ar" };
+    let card = video.cards.get(card)?;
+    let text = if card.spoken.trim().is_empty() { &card.on_screen } else { &card.spoken };
+    let heard = crate::script::hear(app, &voice.path, Some(language));
+    let words = crate::scenes::words_for(std::slice::from_ref(text), &heard, voice.duration, false);
+    Some(Transcript { language: language.into(), words })
+}
+
 /// Puts a text-and-voice draft on the open project's timeline, one undo
 /// step. `voices` are the cards read by [`idea_read_cards`]; a copied
 /// voice's files get their AI mark in the same step.
@@ -151,21 +162,30 @@ pub fn idea_text_video(app: AppHandle, engine: Shared, video: TextVideo, voices:
     };
     let stills = crate::basics::made_dir(&app, "stills")?;
     let stamp = crate::basics::stamp();
-    let bg_path = stills.join(format!("card-{stamp}.png"));
-    let png = qassa_engine::export_png(&gradient(w, h, video.background)).map_err(|e| e.to_string())?;
-    std::fs::write(&bg_path, png).map_err(|e| e.to_string())?;
-    let mut background = qassa_media::asset_from_file("card", &bg_path).map_err(|e| e.to_string())?;
+    let mut files = Files::default();
+    for i in 0..video.cards.len() {
+        // Soft light has no fine detail: half the size looks the same.
+        let png = qassa_engine::export_png(&backdrop(w / 2, h / 2, video.background, i)).map_err(|e| e.to_string())?;
+        let path = stills.join(format!("card-{stamp}-{}.png", i + 1));
+        std::fs::write(&path, png).map_err(|e| e.to_string())?;
+        files.backdrops.push(qassa_media::asset_from_file("card", &path).map_err(|e| e.to_string())?);
+    }
+    // A photo that is gone or unreadable is left out: its card keeps its background.
+    let photo = |path: &str| qassa_media::asset_from_file("photo", path).ok().filter(|a| a.kind == AssetKind::Image);
+    files.pictures = video.cards.iter().map(|c| photo(&c.picture.as_ref()?.path)).collect();
     let read: Vec<Option<ReadCard>> = voices.unwrap_or_default();
-    let mut voices: Vec<Option<Asset>> =
-        read.iter().map(|r| r.as_ref().and_then(|r| qassa_media::asset_from_file("voice", &r.path).ok()).filter(|a| a.kind == AssetKind::Audio)).collect();
+    for (i, r) in read.iter().enumerate() {
+        let voice = r.as_ref().and_then(|r| qassa_media::asset_from_file("voice", &r.path).ok()).filter(|a| a.kind == AssetKind::Audio);
+        files.voices.push(voice.map(|v| {
+            let words = card_transcript(&app, &video, i, &v);
+            (v, words)
+        }));
+    }
     let marks: Vec<Option<qassa_timeline::AiMade>> = read.iter().map(|r| r.as_ref().and_then(|r| r.mark.clone())).collect();
     let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
-    background.id = engine.new_id("asset");
-    for v in voices.iter_mut().flatten() {
-        v.id = engine.new_id("asset");
-    }
-    let mut ops = text_video_ops(&mut engine, &video, &background, &voices);
-    ops.extend(voices.iter().zip(&marks).filter_map(|(v, m)| Some(Op::SetAiMade { asset: v.as_ref()?.id.clone(), mark: Some(m.clone()?) })));
+    files.name(&mut engine);
+    let mut ops = text_video_ops(&mut engine, &video, &files);
+    ops.extend(files.voices.iter().zip(&marks).filter_map(|(v, m)| Some(Op::SetAiMade { asset: v.as_ref()?.0.id.clone(), mark: Some(m.clone()?) })));
     engine.apply_ops(IDEA_LABEL, ops).map_err(|e| e.to_string())?;
     Ok(snapshot(&engine))
 }
@@ -177,7 +197,7 @@ mod tests {
     use qassa_draft::Card;
 
     fn card(kind: BeatKind, spoken: &str, on_screen: &str) -> Card {
-        Card { kind, spoken: spoken.into(), on_screen: on_screen.into() }
+        Card { kind, spoken: spoken.into(), on_screen: on_screen.into(), icon: None, picture: None }
     }
 
     fn spoken(cards: &[&str]) -> TextVideo {

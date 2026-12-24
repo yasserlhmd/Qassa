@@ -7,6 +7,7 @@
 use qassa_director::chat::{rules_plan_with, Plan};
 use qassa_director::diagnose::{all_topics, rules_topics, Topics};
 use qassa_director::Thinker;
+use serde::Serialize;
 use tauri::AppHandle;
 use tauri::Manager;
 
@@ -34,16 +35,28 @@ fn diagnose(app: &AppHandle, symptom: &str) -> Topics {
     }
 }
 
-/// Points for a video about `topic`, written by the AI that is ready here.
-/// Empty when there is none: the chat then asks the person for theirs.
+/// Points for a video, and where they come from.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IdeaPoints {
+    points: Vec<String>,
+    /// Written by an AI for this subject; else they are Qassa's own common ones.
+    by_ai: bool,
+}
+
+/// Points for a video about `topic`, written by the AI that is ready here,
+/// else common ones for an everyday subject. None: the chat asks the person
+/// for theirs.
 #[tauri::command]
-pub async fn idea_points_for(app: AppHandle, topic: String, arabic: bool) -> Result<Vec<String>, String> {
+pub async fn idea_points_for(app: AppHandle, topic: String, arabic: bool) -> Result<IdeaPoints, String> {
     let topic: String = topic.chars().take(300).collect();
     tauri::async_runtime::spawn_blocking(move || {
-        if crate::shorts::fake() {
-            return Vec::new();
+        let ai = if crate::shorts::fake() { None } else { thinker(&app) };
+        let points = ai.and_then(|t| t.points(&topic, arabic, &mut |_| true).ok()).unwrap_or_default();
+        match points.is_empty() {
+            true => IdeaPoints { points: qassa_director::tips::common_points(&topic, arabic), by_ai: false },
+            false => IdeaPoints { points, by_ai: true },
         }
-        thinker(&app).and_then(|t| t.points(&topic, arabic, &mut |_| true).ok()).unwrap_or_default()
     })
     .await
     .map_err(|e| e.to_string())

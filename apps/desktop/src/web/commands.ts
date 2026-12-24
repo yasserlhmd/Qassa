@@ -257,8 +257,11 @@ export const handlers: Record<string, Handler> = {
     await engine();
     return JSON.parse(WebSession.chatDiagnose(String(symptom ?? "")));
   },
-  /** No language model here: the chat asks for the points. */
-  idea_points_for: () => [],
+  /** No language model here: common points, or the chat asks for them. */
+  async idea_points_for({ topic, arabic }) {
+    await engine();
+    return { points: JSON.parse(WebSession.commonPoints(String(topic).slice(0, 300), !!arabic)), byAi: false };
+  },
   async idea_questions_for({ brief, lang }) {
     await engine();
     return JSON.parse(WebSession.ideaQuestions(JSON.stringify(brief), String(lang)));
@@ -279,11 +282,19 @@ export const handlers: Record<string, Handler> = {
   idea_read_cards: ({ video }) => (video as { cards: unknown[] }).cards.map(() => null),
   async idea_text_video({ video }) {
     const e = await engine();
+    const { cards, background } = video as { cards: { picture?: { path: string } | null }[]; background?: number };
     const { width, height } = snap(e).timeline.settings;
-    const path = `${MADE}card-${Date.now()}.png`;
-    await media.keepBlob(path, await pngOf(WebSession.cardPicture(width, height, Number((video as { background?: number }).background ?? 0))));
-    if (!(await media.open(e, path))) throw new Error("This browser could not draw the background.");
-    return JSON.parse(e.session.ideaTextVideo(JSON.stringify(video), path));
+    const stamp = Date.now();
+    const backdrops: string[] = [];
+    for (const [i, card] of cards.entries()) {
+      const path = `${MADE}card-${stamp}-${i + 1}.png`;
+      // Soft light has no fine detail: half the size looks the same.
+      await media.keepBlob(path, await pngOf(WebSession.cardPicture(width >> 1, height >> 1, Number(background ?? 0), i)));
+      if (!(await media.open(e, path))) throw new Error("This browser could not draw the background.");
+      backdrops.push(path);
+      if (card.picture) await media.open(e, card.picture.path).catch(() => false);
+    }
+    return JSON.parse(e.session.ideaTextVideo(JSON.stringify(video), JSON.stringify(backdrops)));
   },
   async add_music({ mood, seed }) {
     const e = await engine();

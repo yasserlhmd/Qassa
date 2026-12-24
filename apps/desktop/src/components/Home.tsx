@@ -34,6 +34,8 @@ export interface OpenWith {
   ask?: string;
   /** What was already said, kept in the video's own chat. */
   said?: SayTurn[];
+  /** Starts playing at once: a video Qassa just made is there to be watched. */
+  play?: boolean;
 }
 
 type Sheet = Maker | "coming" | "idea";
@@ -288,6 +290,12 @@ export function Home(p: {
                     ))}
                   </div>
                 )}
+                {web && (
+                  <p className="web-note" data-testid="web-note">
+                    <span>{t("vibeWebHere")}</span>
+                    <span>{t("vibeWebThere")}</span>
+                  </p>
+                )}
               </>
             )}
           </section>
@@ -312,7 +320,7 @@ export function Home(p: {
                 request={idea.request}
                 topic={idea.topic}
                 onFilm={(about) => openSheet("idea", about)}
-                onMade={(snap, turns) => onOpen(snap, { said: turns })}
+                onMade={(snap, turns) => onOpen(snap, { said: turns, play: true })}
                 onBusy={setWorking}
                 onError={onError}
               />

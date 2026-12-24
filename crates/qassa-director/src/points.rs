@@ -1,30 +1,10 @@
 //! The points of a video, suggested from its subject alone: "3 tips for
-//! better sleep" becomes three short tips. Only a language model can do
-//! this; without one the person is asked for their points instead. The
-//! person always reads the script before the video is made.
+//! better sleep" becomes three short tips, by a language model. (Without one,
+//! see `tips`.) The person always reads the script before the video is made.
 
 use crate::llm::{ThinkError, Thinker};
+use crate::tips::wanted;
 use serde::Deserialize;
-
-/// The most points a script takes.
-pub const MOST: usize = 5;
-
-/// How many points a subject asks for: the number in it, else three.
-pub fn wanted(topic: &str) -> usize {
-    let digits: String = topic
-        .chars()
-        .map(|c| match c {
-            '٠'..='٩' => char::from(b'0' + (c as u32 - '٠' as u32) as u8),
-            c => c,
-        })
-        .skip_while(|c| !c.is_ascii_digit())
-        .take_while(char::is_ascii_digit)
-        .collect();
-    match digits.parse::<usize>() {
-        Ok(n) if (2..=MOST).contains(&n) => n,
-        _ => 3,
-    }
-}
 
 /// The system and user messages for a language model.
 pub fn messages(topic: &str, arabic: bool) -> (String, String) {
@@ -89,14 +69,6 @@ impl Thinker {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_subject_says_how_many() {
-        assert_eq!(wanted("3 tips for better sleep"), 3);
-        assert_eq!(wanted("٤ نصائح لنوم أفضل"), 4);
-        assert_eq!(wanted("coffee"), 3);
-        assert_eq!(wanted("100 ways to save"), 3);
-    }
 
     #[test]
     fn a_reply_becomes_clean_points() {

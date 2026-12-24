@@ -4,21 +4,20 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { adsApi, api, ideaApi, voiceApi, type TtsVoice } from "../api";
 import { profileVoice, readingVoices, type VoiceProfile } from "../voiceMath";
+import { CARD_LOOKS, cardCss, sceneCards } from "../cardMath";
+import { IconArt } from "./IconArt";
 import { useLang, useT, type Key } from "../i18n";
 import type { Snapshot } from "../types";
 import { fileName } from "../types";
 import { Prompter } from "./Prompter";
 import { beatSeconds, finalScript, makeDraft, num, shotFor, sizeText, sortIssues, type AdIssue, type AdQuestion, type BeatKind } from "../adsMath";
 import { offered as deviceOffers } from "../platform";
-import { CALM, cssFade } from "../sceneMath";
-import { IDEA_BEAT_KEYS, draftName, ideaBrief, ideaErrorCode, startVoice, textCards, voicesFor, wayFor, type IdeaBrief, type IdeaPlan, type IdeaVoice, type IdeaWay } from "../ideaMath";
+import { IDEA_BEAT_KEYS, draftName, ideaBrief, ideaErrorCode, startVoice, voicesFor, wayFor, type IdeaBrief, type IdeaPlan, type IdeaVoice, type IdeaWay } from "../ideaMath";
 
 const STEPS = ["idea", "questions", "plan", "make"] as const;
 type Step = (typeof STEPS)[number];
 const STEP_KEYS: Record<Step, Key> = { idea: "ideaStepIdea", questions: "ideaStepQuestions", plan: "ideaStepPlan", make: "ideaStepMake" };
 const VOICE_KEYS: Record<IdeaVoice, Key> = { face: "ideaFace", voiceOnly: "ideaVoiceOnly", textOnly: "ideaTextOnly" };
-// The same calm fades as the no-filming scenes (sceneMath), in the engine's order.
-const BACKGROUNDS = CALM.map(cssFade);
 const CLIP_EXTENSIONS = ["mp4", "mov", "m4v", "webm", "mkv", "avi", "jpg", "jpeg", "png"];
 /** "My own voice": no read-aloud voice. */
 const OWN = "";
@@ -221,7 +220,7 @@ export function IdeaMaker(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
 
   async function textDraft() {
     if (!script) return;
-    const cards = textCards(script);
+    const cards = sceneCards(script, brief.topic);
     if (cards.length === 0) return onError("idea:noCards");
     setBusy("draft");
     setReading(0);
@@ -550,22 +549,23 @@ export function IdeaMaker(p: { onClose: () => void; onOpen: (snap: Snapshot) => 
                 {chosenVoice && chosenVoice.missing > 0 && <p className="panel-note">{t("ideaDownload", { size: sizeText(lang, chosenVoice.missing) })}</p>}
                 <div className="field-label strong">{t("ideaBackground")}</div>
                 <div className="idea-bgs" role="radiogroup" aria-label={t("ideaBackground")}>
-                  {BACKGROUNDS.map((bg, i) => (
+                  {CARD_LOOKS.map((_, i) => (
                     <button
                       key={i}
                       role="radio"
                       aria-checked={background === i}
                       aria-label={t("ideaBgN", { n: num(lang, i + 1) })}
                       className={`idea-bg${background === i ? " on" : ""}`}
-                      style={{ background: bg }}
+                      style={{ background: cardCss(i) }}
                       onClick={() => setBackground(i)}
                       data-testid="idea-bg"
                     />
                   ))}
                 </div>
                 <ol className="idea-cards">
-                  {textCards(script).map((c, i) => (
-                    <li key={i} className="idea-card" style={{ background: BACKGROUNDS[background] }} data-testid="idea-card">
+                  {sceneCards(script, brief.topic).map((c, i) => (
+                    <li key={i} className="idea-card" style={{ background: cardCss(background) }} data-testid="idea-card">
+                      {c.icon && <IconArt name={c.icon} colour={CARD_LOOKS[background].accent} size={26} />}
                       <bdi dir="auto">{c.onScreen || c.spoken}</bdi>
                     </li>
                   ))}

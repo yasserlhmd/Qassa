@@ -94,7 +94,16 @@ still all there, one click away.
   with no model (`src/intent.ts`): an edit, a new video from an idea, a maker, opening a
   video, a complaint to look into, or just talk. An edit without clips asks for the clips
   and runs when they arrive. An idea becomes a short chat: make it for me or I'll film it,
-  a few questions (each can be skipped; the points of the script are suggested by an AI when one is ready, or asked for first), the script as a card to change, then the video.
+  the script as a card to change, then the video.
+- **The video from one sentence** (`crates/qassa-draft`): every line is a scene with a
+  painted moving background, a fitting icon that draws itself (`src/cardMath.ts`), and a
+  fade. In the script card each line shows its scene; under it the person picks colours,
+  what is behind the words (painted, own photos, free photos online after a yes) and a
+  voice. The points come from an AI when one is ready, else from a small list for everyday
+  subjects (`crates/qassa-director/src/tips.rs`), else from three short lines to fill in.
+  It plays as soon as it is made.
+- **The browser version** says on its opening screen what works there and what needs the
+  desktop app, before anyone looks for it.
 - **A video opens as a chat beside the picture** (`data-view="chat"`): conversation on one
   side, the picture, Play and a slim timeline on the other. On a phone the picture stays
   on top and the chat is under it. **Edit by hand** switches to every tool ("Where things

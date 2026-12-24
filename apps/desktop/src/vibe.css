@@ -88,6 +88,8 @@
 .hello h1 { margin: 0; font-size: clamp(26px, 4vw, 36px); font-weight: 600; letter-spacing: -0.02em; text-align: center; }
 :root[lang="ar"] .hello h1 { letter-spacing: 0; }
 .hello > p { margin: 0 0 20px; color: var(--muted); font-size: 15px; text-align: center; }
+.hello > .web-note { margin: 20px 0 0; font-size: 13px; line-height: 1.7; }
+.web-note span { display: block; }
 .hello .composer textarea { min-height: 56px; }
 /* Near the top half of the window the lists open downwards, where there is room. */
 .hello .slash-menu { bottom: auto; top: calc(100% + 8px); }
@@ -130,11 +132,20 @@
 .idea-chat { width: 100%; }
 .script-card { display: flex; flex-direction: column; gap: 14px; padding: 16px; border-radius: 18px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
 .script-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-.script-lines li { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: start; gap: 10px; }
-.script-lines .ad-beat-kind { padding-top: 7px; }
+.script-lines li { display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: center; gap: 10px; }
+.script-scene { display: flex; align-items: center; gap: 10px; }
+.scene-tile { flex: none; width: 36px; height: 56px; padding: 0; border: 0; border-radius: 8px; overflow: hidden; display: grid; place-items: center; }
+.scene-tile > :is(img, canvas) { width: 100%; height: 100%; object-fit: cover; display: block; }
+button.scene-tile:hover { box-shadow: 0 0 0 2px var(--accent); }
+.look-dot { width: 32px; height: 32px; padding: 0; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line); }
+.look-dot.on { box-shadow: 0 0 0 2px var(--accent); }
+html.phone .look-dot { width: 40px; height: 40px; min-height: 40px; margin-inline-end: -2px; }
+.scene-ask { display: flex; flex-direction: column; align-items: start; gap: 8px; }
+.points-form { display: flex; flex-direction: column; gap: 8px; max-width: 520px; }
 .script-lines textarea { width: 100%; font: inherit; line-height: 1.55; color: var(--text); background: transparent; border: 0; border-radius: 8px; padding: 5px 8px; resize: none; outline: 0; user-select: text; field-sizing: content; }
 .script-lines textarea:hover:not(:disabled), .script-lines textarea:focus { background: var(--surface-2); }
-.script-card > .primary { align-self: stretch; padding: 12px; font-size: 15px; border-radius: 12px; }
+/* In sight however long the script gets. */
+.script-card > .primary { position: sticky; bottom: 12px; z-index: 2; align-self: stretch; padding: 12px; font-size: 15px; border-radius: 12px; }
 .chat-panel .composer { flex: none; width: auto; margin: 0 14px 14px; }
 .chat-suggestion { background: transparent; box-shadow: inset 0 0 0 1px var(--surface-3); }
 
@@ -188,8 +199,8 @@ html.phone .starter { border-radius: 14px; }
 html.phone .composer-plus, html.phone .composer-send { width: 44px; height: 44px; }
 html.phone .composer-mode { min-height: 40px; padding-inline: 12px; }
 html.phone .composer-file button { min-height: 36px; }
-html.phone .script-lines li { grid-template-columns: 1fr; gap: 0; }
-html.phone .script-lines .ad-beat-kind { padding: 0 8px; }
+html.phone .script-lines li { grid-template-columns: 36px minmax(0, 1fr); }
+html.phone .script-lines .ad-beat-kind { display: none; }
 html.phone .chat-answer > .mark { display: none; }
 html.phone .chat-next, html.phone .chat-panel.docked :is(.chat-ready, .chat-suggestions), html.phone .chat-panel.docked .chat-body > .panel-note { margin-inline-start: 0; padding-inline-start: 0; }
 html.phone .chat-next { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; flex: none; }

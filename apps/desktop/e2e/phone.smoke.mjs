@@ -162,3 +162,44 @@ test("Android shows neither the iPhone note nor From Files", { skip }, async () 
   assert.equal(await page.getByTestId("add-from-files").count(), 0);
   await ctx.close();
 });
+
+for (const lang of ["en", "ar"]) {
+  test(`a voice that cannot be downloaded says so in the chat, and the video goes on without it (${lang})`, { skip }, async () => {
+    const { ctx, page, errors } = await open("home", lang, "Desktop Chrome"); // voices are for computers
+    await page.getByTestId("chat-input").waitFor();
+    await page.evaluate((lang) => {
+      const beat = (kind, spoken) => ({ kind, start: 0, end: 3, spoken, onScreen: spoken, words: 3 });
+      const scripts = [15, 30, 60].map((seconds) => ({ seconds, words: 9, beats: [beat("hook", "One"), beat("point", "Two"), beat("cta", "Three")] }));
+      const answers = {
+        idea_answer_for: (a) => a.brief,
+        idea_points_for: () => ({ points: ["One", "Two"], byAi: false }),
+        idea_plan_for: () => ({ angles: [{ id: "a", name: "A", reason: "", format: "", scripts, hooks: [], shots: [] }], scriptLanguage: lang, by: "rules" }),
+        idea_check_for: () => [],
+        tts_voices: () => [{ id: "v", name: "Norman", language: lang, female: false, bytes: 1, licence: "", free: true, missing: 90e6 }],
+        // The first go has a voice and no internet.
+        idea_read_cards: (a) => {
+          if (a.video.voice) throw "https://example.org: connection failed";
+          return a.video.cards.map(() => null);
+        },
+      };
+      const was = window.__TAURI_INTERNALS__.invoke;
+      window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
+        window.__calls.push({ cmd, args });
+        return cmd in answers ? answers[cmd](args) : was(cmd, args);
+      };
+    }, lang);
+    await page.getByTestId("chat-input").fill(lang === "ar" ? "سوي فيديو عن 3 نصائح لنوم أفضل" : "Make a video about 3 tips for better sleep");
+    await page.getByTestId("chat-send").click();
+    await page.getByTestId("idea-chat-make").click();
+    await page.getByTestId("script-voice").waitFor();
+    await page.getByTestId("vibe-make").click();
+    const said = page.getByTestId("script-voiceless");
+    await said.waitFor();
+    assert.match(await said.innerText(), lang === "ar" ? /الصوت/ : /voice/);
+    await page.screenshot({ path: join(shots, `voiceless-${lang}.png`) });
+    await page.getByTestId("script-voiceless-make").click();
+    await page.waitForFunction(() => window.__calls.some((c) => c.cmd === "idea_text_video" && c.args.video.voice === null));
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+}

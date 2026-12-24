@@ -1778,7 +1778,7 @@ test("vibe editing: ask from the chat, change it with a tap, and the chat is sti
   await browser.$('[data-testid="to-studio"]').click();
 });
 
-test("a video from one sentence: the opening chat asks, writes the script and makes it", async () => {
+test("a video from one sentence: the opening chat writes the script and makes it", async () => {
   await browser.$('[data-testid="back"]').click();
   await browser.$("#start-title").waitForDisplayed();
   assert.equal(await text("#start-title"), "What are we making?");
@@ -1786,19 +1786,38 @@ test("a video from one sentence: the opening chat asks, writes the script and ma
   await say("Make a video about 3 tips for better sleep");
   await browser.$('[data-testid="idea-chat-make"]').waitForExist({ timeout: 10000, timeoutMsg: "no reply to an idea" });
   await browser.$('[data-testid="idea-chat-make"]').click();
-  await browser.$('[data-question="points"]').waitForExist({ timeout: 10000, timeoutMsg: "the points were not asked for" });
-  await say("Sleep at the same time, no phone in bed, a dark room");
+  // An everyday subject: Qassa has the points itself and asks nothing.
+  await browser.$('[data-testid="script-card"]').waitForExist({ timeout: 30000, timeoutMsg: "no script" });
+  const lines = await browser.execute(() => [...document.querySelectorAll('[data-testid="script-line"]')].map((x) => x.value));
+  assert.ok(lines.length >= 5 && !lines.some((l) => l.includes("[")), lines.join(" | "));
+  // A voice is picked already; free photos go behind the words, after a yes the first time.
+  assert.equal(await browser.$('[data-testid="script-voice"]').getAttribute("aria-checked"), "true", "a voice reads it");
+  await browser.$('[data-testid="scene-behind-online"]').click();
   await browser.waitUntil(async () => {
-    if (await browser.$('[data-testid="script-card"]').isExisting()) return true;
-    const enough = await browser.$('[data-testid="idea-chat-enough"]');
-    if (await enough.isExisting()) await enough.click().catch(() => {});
-    return false;
-  }, { timeout: 30000, interval: 500, timeoutMsg: "no script" });
+    const allow = await browser.$('[data-testid="scene-online-allow"]');
+    if (await allow.isExisting()) await allow.click().catch(() => {});
+    return (await browser.$$('[data-testid="scene-tile"][data-photo]')).length > 0;
+  }, { timeout: 30000, interval: 500, timeoutMsg: "no free photos in the script" });
   await shot("vibe-script");
+  // However long the script gets, its button is in sight and not under the message box.
+  assert.equal(await browser.execute(() => {
+    const b = document.querySelector('[data-testid="vibe-make"]');
+    const r = b.getBoundingClientRect();
+    return b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+  }), true, "Make this video is in sight");
   await browser.$('[data-testid="vibe-make"]').click();
   await browser.waitUntil(async () => (await clips()).length > 0, { timeout: 60000, timeoutMsg: "the video was not made" });
+  const made = (await project()).timeline.tracks;
+  const on = (name) => made.find((t) => t.name === name)?.clips.length ?? 0;
+  const seen = JSON.stringify(made.map((t) => [t.name, t.clips.length]));
+  assert.ok(on("Photos") > 0, `free photos behind the words: ${seen}`);
+  assert.ok(on("Voice-over") >= lines.length, `every line is read aloud: ${seen}`);
+  // It starts by itself: a video just made is there to be watched.
+  await browser.waitUntil(async () => (await text(".timecode")).match(/0:0[1-9]/), { timeout: 15000, timeoutMsg: "the new video does not play" });
   await browser.$('[data-testid="chat-panel"]').waitForDisplayed();
   await shot("vibe-made");
+  // Free photos were allowed for this video; the later tests start with them off, as a new install does.
+  await invoke("stock_set", { on: false });
   // It goes on as a chat, even though the last video was edited by hand.
   assert.equal(await browser.execute(() => document.querySelector(".app").dataset.view), "chat");
   await browser.$('[data-testid="to-studio"]').click();

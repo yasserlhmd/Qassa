@@ -17,7 +17,7 @@
 //! wasm-bindgen-test-runner, see .cargo/config.toml).
 #![cfg(target_arch = "wasm32")]
 
-use qassa_draft::{gradient, text_video_ops, TextVideo, IDEA_LABEL};
+use qassa_draft::{backdrop, text_video_ops, Files, TextVideo, IDEA_LABEL};
 use qassa_engine::loudness::Master;
 use qassa_engine::{resized, to_samples, AudioMixer, Engine, Renderer};
 use qassa_media::MediaInfo;
@@ -88,9 +88,9 @@ fn cut(text: &str) -> String {
     text.chars().take(2000).collect()
 }
 
-/// The calm background behind an idea's cards, in the pictures' layout.
-pub fn card_picture(width: u32, height: u32, which: usize) -> Vec<u8> {
-    frame_bytes(&gradient(width, height, which))
+/// The painted background of an idea's card, in the pictures' layout.
+pub fn card_picture(width: u32, height: u32, look: usize, card: usize) -> Vec<u8> {
+    frame_bytes(&backdrop(width, height, look, card))
 }
 
 /// Music written for a video `seconds` long, as a WAV file.
@@ -216,15 +216,21 @@ impl Session {
         }
     }
 
-    /// Puts an idea's cards on the timeline as one undo step. `background`
-    /// is a picture the page already opened (see [`card_picture`]).
-    pub fn idea_text_video(&mut self, video: &TextVideo, background: &str) -> Result<(), String> {
+    /// Puts an idea's cards on the timeline as one undo step. `backdrops`
+    /// are pictures the page already opened, one per card (see
+    /// [`card_picture`]), as are the cards' own photos.
+    pub fn idea_text_video(&mut self, video: &TextVideo, backdrops: &[String]) -> Result<(), String> {
         if !video.cards.iter().any(|c| !c.spoken.trim().is_empty() || !c.on_screen.trim().is_empty()) {
             return Err("idea:noCards".into());
         }
-        let id = self.engine.new_id("asset");
-        let asset = qassa_media::asset_from_file(id, background).map_err(|e| e.to_string())?;
-        let ops = text_video_ops(&mut self.engine, video, &asset, &[]);
+        let open = |path: &str| qassa_media::asset_from_file("card", path).map_err(|e| e.to_string());
+        let mut files = Files {
+            backdrops: backdrops.iter().map(|p| open(p)).collect::<Result<_, _>>()?,
+            pictures: video.cards.iter().map(|c| open(&c.picture.as_ref()?.path).ok()).collect(),
+            voices: Vec::new(),
+        };
+        files.name(&mut self.engine);
+        let ops = text_video_ops(&mut self.engine, video, &files);
         self.engine.apply_ops(IDEA_LABEL, ops).map_err(|e| e.to_string())
     }
 
@@ -499,14 +505,14 @@ mod tests {
             r#"{"cards":[{"kind":"hook","spoken":"Three tips for sleep","onScreen":"3 tips"},{"kind":"cta","spoken":"Save this one","onScreen":""}],"voice":null,"background":0,"speed":1.0,"lang":"en"}"#,
         )
         .unwrap();
-        s.idea_text_video(&video, "/web/1/card.png").unwrap();
+        s.idea_text_video(&video, &["/web/1/card.png".to_owned()]).unwrap();
         assert!(s.snapshot().timeline.tracks.iter().any(|t| !t.clips.is_empty()));
         s.make_vertical().unwrap();
         assert_eq!(s.snapshot().timeline.settings.height, 1920);
         assert!(s.undo());
         assert!(s.undo());
         assert!(s.snapshot().timeline.tracks.iter().all(|t| t.clips.is_empty()));
-        assert_eq!(card_picture(8, 8, 0).len(), 8 + 8 * 8 * 4);
+        assert_eq!(card_picture(8, 8, 0, 1).len(), 8 + 8 * 8 * 4);
         assert!(music_wav(qassa_music::Mood::Calm, 2.0, 1).starts_with(b"RIFF"));
     }
 
